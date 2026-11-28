@@ -44,6 +44,16 @@ public sealed class AllowlistTests : IDisposable
     }
 
     [Fact]
+    public void DocumentationChangelog_IsNotCompiled()
+    {
+        Directory.CreateDirectory(Path_("docs"));
+        File.WriteAllText(Path_("docs/DOCUMENTATION_CHANGELOG.md"), BadSnippet);
+        var (exit, output) = Run(Request(new[] { "docs/DOCUMENTATION_CHANGELOG.md" }));
+        Assert.Equal(0, exit);
+        Assert.Contains("0 known, 0 new, 0 stale", output);
+    }
+
+    [Fact]
     public void KnownFailure_Passes()
     {
         File.WriteAllText(Path_("a.md"), BadSnippet);

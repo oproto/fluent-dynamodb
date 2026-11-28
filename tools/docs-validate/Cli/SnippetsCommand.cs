@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using DocsValidate.Banned;
 using DocsValidate.Compile;
 using DocsValidate.Harness;
 using DocsValidate.Markdown;
@@ -60,7 +61,8 @@ public static class SnippetsCommand
     {
         var watch = Stopwatch.StartNew();
         var files = req.Paths == null ? FenceExtractor.DefaultFiles(req.Root) : FenceExtractor.ExpandPaths(req.Paths);
-        var blocks = FenceExtractor.ExtractFiles(req.Root, files);
+        // Files that quote wrong code on purpose (Before/After entries) are not compiled, same list as the banned check.
+        var blocks = FenceExtractor.ExtractFiles(req.Root, files).Where(b => !BannedPatternCheck.IsExcludedFile(b.File)).ToList();
         var scopedFiles = req.Paths == null ? null : files.Select(f => FenceExtractor.RelativeName(req.Root, f)).ToHashSet(StringComparer.Ordinal);
 
         PrintInventory(output, files.Count, blocks);

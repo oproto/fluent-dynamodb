@@ -18,6 +18,8 @@ Scan set for every check: `docs/**/*.md`, `README.md` and `.kiro/steering/*.md`.
 
 ### snippets
 
+`docs/DOCUMENTATION_CHANGELOG.md` is not compiled (same exemption as in `banned`). Its Before/After entries quote wrong code and code fragments on purpose, and the repository's documentation rules require a new entry for every correction.
+
 A block fails on any error from the compiler or the generator (a crash such as `CS8785`, or an error inside a generated `*.g.cs`). Warnings are ignored.
 
 Fragments are wrapped automatically. The block is parsed as a file (usings, types, namespaces, top-level statements). Statements, including `await`, move into an async method of a wrapper class. If that does not parse, the block is retried as class members. If that fails too, the block is a `syntax` failure. `#line` directives map every diagnostic back to `file.md:line`.
