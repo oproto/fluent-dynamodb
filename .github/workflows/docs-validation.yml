@@ -1,0 +1,106 @@
+name: Docs Validation
+
+# Compiles the C# snippets in the documentation against the current library, checks for banned (removed) API patterns
+# and checks internal links. See tools/docs-validate/README.md.
+# Do not mark this workflow as a required status check: a path-filtered workflow that is skipped stays "pending" on the PR.
+# Known failures are listed in tools/docs-validate/allowlist/*.json (the ratchet): only new failures fail the run.
+
+on:
+  pull_request:
+    branches: [ main, develop, 'release/**', 'hotfix/**' ]
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - '.kiro/steering/**'
+      - 'tools/docs-validate/**'
+      - 'tools/docs-validate.Tests/**'
+      - '.github/workflows/docs-validation.yml'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'Oproto.FluentDynamoDb/**'
+      - 'Oproto.FluentDynamoDb.SourceGenerator/**'
+      - 'Oproto.FluentDynamoDb.Streams/**'
+      - 'Oproto.FluentDynamoDb.FluentResults/**'
+      - 'Oproto.FluentDynamoDb.Geospatial/**'
+      - 'Oproto.FluentDynamoDb.Logging.Extensions/**'
+      - 'Oproto.FluentDynamoDb.BlobStorage.S3/**'
+      - 'Oproto.FluentDynamoDb.Encryption.Kms/**'
+      - 'Oproto.FluentDynamoDb.SystemTextJson/**'
+      - 'Oproto.FluentDynamoDb.NewtonsoftJson/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  LYCHEE_VERSION: '0.24.2'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  docs-validation:
+    name: Docs Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-docs-validation-nuget-${{ hashFiles('**/*.csproj', 'Directory.Packages.props') }}
+          restore-keys: |
+            ${{ runner.os }}-docs-validation-nuget-
+
+      - name: Install lychee
+        run: |
+          base="https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}"
+          file="lychee-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$file" "$base/$file"
+          curl -sSfL -o "$RUNNER_TEMP/$file.sha256" "$base/$file.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum -c "$file.sha256")
+          mkdir -p "$RUNNER_TEMP/lychee"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/lychee"
+          lychee_bin="$(find "$RUNNER_TEMP/lychee" -type f -name lychee | head -n 1)"
+          chmod +x "$lychee_bin"
+          echo "$(dirname "$lychee_bin")" >> "$GITHUB_PATH"
+
+      - name: Restore tool
+        run: dotnet restore tools/docs-validate
+
+      # /maxcpucount:1 as in test.yml: the library projects generate packages on build and race when built in parallel
+      - name: Build tool
+        run: dotnet build tools/docs-validate --configuration Release --no-restore /maxcpucount:1
+
+      - name: Test tool
+        run: dotnet test tools/docs-validate.Tests --configuration Release /maxcpucount:1
+
+      - name: Validate docs (snippets, banned patterns, internal links)
+        run: dotnet run --project tools/docs-validate --configuration Release --no-build -- all --ci
+
+      # Informational: external URLs break for reasons unrelated to a pull request
+      - name: Check external links (non-blocking)
+        continue-on-error: true
+        run: dotnet run --project tools/docs-validate --configuration Release --no-build -- links --external --require-lychee
+
+      - name: Upload docs validation results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: docs-validation-results
+          path: tools/docs-validate/out/
+          if-no-files-found: warn
+          retention-days: 14
