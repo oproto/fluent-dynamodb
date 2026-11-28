@@ -43,6 +43,15 @@ public partial class User
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
 
+    [DynamoDbAttribute("updatedAt")]
+    public DateTime UpdatedAt { get; set; }
+
+    [DynamoDbAttribute("loginCount")]
+    public int LoginCount { get; set; }
+
+    [DynamoDbAttribute("tenantId")]
+    public string TenantId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("tags")]
     public List<string> Tags { get; set; } = new();
 
@@ -154,6 +163,7 @@ public partial class Customer
 
 [DynamoDbTable("docs")]
 [Scannable]
+[GenerateEntityProperty(Name = "Logs")]
 public partial class LogEntry
 {
     [PartitionKey(Prefix = "LOG")]
@@ -165,4 +175,70 @@ public partial class LogEntry
 
     [DynamoDbAttribute("message")]
     public string Message { get; set; } = string.Empty;
+}
+
+// Composite (multi-item) entity and computed keys, as in .kiro/steering/fluentdynamodb.md
+[DynamoDbTable("docs")]
+public partial class Invoice
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "INVOICE")]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("invoiceNumber")]
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    [RelatedEntity]
+    public List<InvoiceLine> Lines { get; set; } = new();
+}
+
+[DynamoDbTable("docs")]
+public partial class InvoiceLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string InvoiceId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+}
+
+[DynamoDbTable("docs")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Year", "Month", "Day", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public int Year { get; set; }
+
+    [Extracted("Pk", 1)]
+    public int Month { get; set; }
+
+    [Extracted("Pk", 2)]
+    public int Day { get; set; }
+
+    [DynamoDbAttribute("title")]
+    public string Title { get; set; } = string.Empty;
 }

@@ -151,7 +151,27 @@ public sealed class SnippetCompiler
         return Make(wrapped.Kind, "fail", errors, cause, missing, ctx);
     }
 
+    /// <summary>Prelude variables that hold the harness table; they are rebound to the snippet's own generated table.</summary>
+    static readonly string[] TableVariables = { "table", "userTable", "orderTable", "_table" };
+
     List<SnippetDiagnostic> CompileText(Block b, string text)
+    {
+        var first = CompileOnce(b, text);
+        if (first.Errors.Count == 0 || first.OwnTables.Count != 1) return first.Errors;
+
+        // The snippet declares its own entities, so the table class the generator made from them is the one the
+        // snippet means by `table`. Compile again with the prelude's table variables bound to it, and keep that
+        // result only when it has fewer errors.
+        var rebound = text.Replace(": " + Prelude.BaseClass, ": __SnippetPrelude") + "\n"
+            + "abstract class __SnippetPrelude : " + Prelude.BaseClass + " {\n"
+            + string.Concat(TableVariables.Select(v => $" public static new {first.OwnTables[0]} {v} = null!;\n")) + "}\n";
+        var second = CompileOnce(b, rebound);
+        return second.Errors.Count < first.Errors.Count ? second.Errors : first.Errors;
+    }
+
+    sealed record CompileOutcome(List<SnippetDiagnostic> Errors, List<string> OwnTables);
+
+    CompileOutcome CompileOnce(Block b, string text)
     {
         var harness = _harnesses.Get(b.Fixture ?? "default");
         var snippetTree = CSharpSyntaxTree.ParseText(text, GeneratorRunner.ParseOptions, "snippet.cs");
@@ -181,10 +201,22 @@ public sealed class SnippetCompiler
             if (inGenerated) message = $"[{Path.GetFileName(d.Location.SourceTree!.FilePath)}] {message}";
             result.Add(new SnippetDiagnostic(d.Id, message, line, column, inGenerated));
         }
-        return result
+        var errors = result
             .DistinctBy(d => (d.Id, d.Message, d.Line, d.Column))
             .OrderBy(d => d.InGenerated ? 1 : 0).ThenBy(d => d.Line).ThenBy(d => d.Column)
             .ToList();
+
+        var tables = new List<string>();
+        if (errors.Count > 0 && text.Contains("DynamoDbTable", StringComparison.Ordinal)) CollectTables(output.Compilation.Assembly.GlobalNamespace, tables);
+        return new CompileOutcome(errors, tables);
+    }
+
+    static void CollectTables(INamespaceSymbol ns, List<string> tables)
+    {
+        foreach (var type in ns.GetTypeMembers())
+            if (type.Locations.Any(l => l.IsInSource) && type.AllInterfaces.Any(i => i.Name == "IDynamoDbTable"))
+                tables.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+        foreach (var child in ns.GetNamespaceMembers()) CollectTables(child, tables);
     }
 
     static bool IsGeneratorError(SnippetDiagnostic d) =>

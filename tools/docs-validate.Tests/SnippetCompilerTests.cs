@@ -80,9 +80,11 @@ public class SnippetCompilerTests
         var results = CompileSample("fixture.md");
         Assert.Equal("computed-keys", results[0].Fixture);
         Assert.True(results[0].Status == "pass", Describe(results[0]));
-        Assert.Equal("default", results[1].Fixture);
+        Assert.Equal("computed-keys", results[1].Fixture);
         Assert.Equal("fail", results[1].Status);
         Assert.Equal("CS1061", results[1].Diagnostics[0].Id);
+        Assert.Equal("default", results[2].Fixture);
+        Assert.True(results[2].Status == "pass", Describe(results[2]));
     }
 
     [Fact]
@@ -137,5 +139,41 @@ public class SnippetCompilerTests
         Assert.Equal(a, b);
         Assert.NotEqual(a, c);
         Assert.Equal(12, a.Length);
+    }
+
+    static List<SnippetResult> CompileInline(string markdown) =>
+        new SnippetCompiler(TestPaths.Harness, new CompileOptions()).Run(FenceExtractor.Extract("inline.md", markdown));
+
+    [Fact]
+    public void StatementsAfterTypeDeclarations_AreAccepted()
+    {
+        var md = "```csharp\n[DynamoDbTable(\"gadgets\")]\npublic partial class Gadget\n{\n    [PartitionKey]\n    [DynamoDbAttribute(\"pk\")]\n    public string GadgetId { get; set; } = \"\";\n}\n\nvar g = new Gadget { GadgetId = \"g-1\" };\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void SnippetWithItsOwnEntity_UsesItsOwnGeneratedTableForTheTableVariable()
+    {
+        // `table` in the prelude is the harness table; a snippet that declares its own entity means its own generated table
+        var md = "```csharp\n[DynamoDbTable(\"gadgets\")]\npublic partial class Gadget\n{\n    [PartitionKey]\n    [DynamoDbAttribute(\"pk\")]\n    public string GadgetId { get; set; } = \"\";\n}\n\nvar gadget = await table.Gadgets.GetAsync(\"g-1\");\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void UnclosedFence_IsReportedAsASyntaxFailure()
+    {
+        var result = CompileInline("```csharp\nvar a = 1;\n").Single();
+        Assert.Equal("fail", result.Status);
+        Assert.Equal("MD001", result.Diagnostics[0].Id);
+        Assert.Equal("syntax", result.Cause);
+    }
+
+    [Fact]
+    public void BlocksInOtherLanguages_AreNotCompiled()
+    {
+        var results = CompileInline("```bash\nthis is not C#\n```\n\n```xml\n<a>\n```\n");
+        Assert.Empty(results);
     }
 }
