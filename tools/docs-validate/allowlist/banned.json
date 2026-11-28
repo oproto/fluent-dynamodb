@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "kind": "banned",
+  "entries": [
+    {
+      "key": ".kiro/steering/documentation.md|get-builder-execute-async|c8ff77c19eda",
+      "line": 182,
+      "detail": "get-builder-execute-async"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|manual-create-pk-sk|1aadb745b58d",
+      "line": 152,
+      "detail": "manual-create-pk-sk"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|manual-create-pk-sk|fb58d7d829d3",
+      "line": 151,
+      "detail": "manual-create-pk-sk"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|1382171b9ff1",
+      "line": 101,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|147209afd668",
+      "line": 337,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|57a6f9f4b1b7",
+      "line": 63,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|86b8ec8f1d5f",
+      "line": 333,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|b6bc2cddc342",
+      "line": 613,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|c9a1e6e9316d",
+      "line": 96,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|f83d67ef53a7",
+      "line": 618,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/DeveloperGuide.md|manual-idynamodbentity|65cd2ac98b2c",
+      "line": 244,
+      "detail": "manual-idynamodbentity"
+    },
+    {
+      "key": "docs/SourceGeneratorGuide.md|global-secondary-index-attribute|2e69c2d8d9aa",
+      "line": 271,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/SourceGeneratorGuide.md|global-secondary-index-attribute|46de78492619",
+      "line": 56,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/SourceGeneratorGuide.md|global-secondary-index-attribute|6801a55c9e8c",
+      "line": 265,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/SourceGeneratorGuide.md|manual-idynamodbentity|496ffc37cfc5",
+      "line": 112,
+      "detail": "manual-idynamodbentity"
+    },
+    {
+      "key": "docs/advanced-topics/InternalArchitecture.md|manual-idynamodbentity|65cd2ac98b2c",
+      "line": 500,
+      "detail": "manual-idynamodbentity"
+    },
+    {
+      "key": "docs/advanced-topics/TableGenerationCustomization.md|get-builder-execute-async|3ba7f31fa3ad",
+      "line": 444,
+      "detail": "get-builder-execute-async"
+    },
+    {
+      "key": "docs/advanced-topics/TableGenerationCustomization.md|get-builder-execute-async|f6a3a6c79e7e",
+      "line": 1131,
+      "detail": "get-builder-execute-async"
+    },
+    {
+      "key": "docs/core-features/BasicOperations.md|global-secondary-index-attribute|6009b6fe2aee",
+      "line": 205,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/core-features/BasicOperations.md|global-secondary-index-attribute|89e66581d426",
+      "line": 201,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/core-features/ComputedKeyOverloads.md|keys-build-pk-sk|0502406f056f",
+      "line": 42,
+      "detail": "keys-build-pk-sk"
+    },
+    {
+      "key": "docs/core-features/ComputedKeyOverloads.md|keys-build-pk-sk|4790ac48e36f",
+      "line": 288,
+      "detail": "keys-build-pk-sk"
+    },
+    {
+      "key": "docs/core-features/ComputedKeyOverloads.md|keys-build-pk-sk|8c2cd03adf58",
+      "line": 40,
+      "detail": "keys-build-pk-sk"
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|get-builder-execute-async|6913a26dd13a",
+      "line": 35,
+      "detail": "get-builder-execute-async"
+    },
+    {
+      "key": "docs/core-features/ProjectionModels.md|global-secondary-index-attribute|27f3c2bbbf13",
+      "line": 661,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/core-features/ProjectionModels.md|global-secondary-index-attribute|5c31786e8edf",
+      "line": 166,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/core-features/QueryingData.md|global-secondary-index-attribute|6009b6fe2aee",
+      "line": 660,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/core-features/QueryingData.md|global-secondary-index-attribute|89e66581d426",
+      "line": 655,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|27f3c2bbbf13",
+      "line": 694,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|5c31786e8edf",
+      "line": 184,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|8f0325648fe2",
+      "line": 574,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|8f647744f27e",
+      "line": 690,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|9a23ea2a8bf6",
+      "line": 786,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|9b563969249e",
+      "line": 577,
+      "detail": "global-secondary-index-attribute"
+    }
+  ]
+}

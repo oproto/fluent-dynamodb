@@ -11,6 +11,7 @@ This directory contains the CI/CD workflows and configuration for the Oproto.Flu
 - **`release.yml`** - Automated package building and GitHub release creation
 - **`pr-validation.yml`** - Comprehensive PR validation including changelog checks
 - **`failure-notification.yml`** - Automatic issue creation for workflow failures
+- **`docs-validation.yml`** - Compiles the C# snippets in the documentation, checks for banned API patterns and checks internal links
 
 ### Manual Configuration Required
 
@@ -56,6 +57,11 @@ Quick link: Navigate to **Settings → Branches** in your repository.
 - Pull request opened, synchronized, or reopened
 - Targets `main` or `develop`
 
+### Docs Validation Workflow
+- Pull requests to `main`, `develop`, `release/**` or `hotfix/**` that change `docs/**`, `README.md`, `.kiro/steering/**`, `tools/docs-validate/**`, this workflow, `Directory.Build.props`, `Directory.Packages.props` or any library project folder (not the `*.UnitTests` projects)
+- Manual dispatch
+- Not called by the PR validation workflow
+
 ### Failure Notification Workflow
 - Any workflow failure on `main` or `develop` branches
 
@@ -82,6 +88,16 @@ The following status checks are configured in the workflows:
 - `validate-pr`
 
 These status check names must be added to branch protection rules for enforcement.
+
+## Docs Validation
+
+`docs-validation.yml` runs `tools/docs-validate` on one `ubuntu-latest` job. See [tools/docs-validate/README.md](../tools/docs-validate/README.md).
+
+- **Checks:** `snippets` (every `csharp` fence is compiled against the repository's current library and source generator, `json` fences are syntax-checked), `banned` (removed or incorrect API patterns in fences) and `links` (internal files and anchors, with lychee).
+- **Ratchet:** failures that exist today are listed in `tools/docs-validate/allowlist/*.json`. Only a new failure fails the run. CI never writes those files; they are regenerated locally with `--update-allowlist`.
+- **External links:** a separate step with `continue-on-error: true` reports broken URLs without failing the run.
+- **Artifact:** `docs-validation-results` holds the JSON results of the run (`tools/docs-validate/out/`).
+- **Status check:** the job is named `docs-validation`. Do not add it to the branch protection rules as a required check. The workflow is path-filtered, and GitHub leaves a required check pending forever on pull requests that do not touch those paths.
 
 ## Release Process
 
