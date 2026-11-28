@@ -6,7 +6,7 @@ public sealed class Options
     static readonly HashSet<string> MultiValue = new() { "--paths" };
     static readonly HashSet<string> SingleValue = new()
     {
-        "--root", "--fixture-dir", "--results", "--allowlist", "--show-new", "--parallelism",
+        "--root", "--fixture-dir", "--results", "--allowlist", "--show-new", "--parallelism", "--rules", "--lychee", "--config",
     };
     static readonly HashSet<string> Flags = new()
     {

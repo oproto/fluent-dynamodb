@@ -12,9 +12,9 @@ public static class App
 
         Commands:
           snippets            Compile every csharp block and syntax-check json blocks against the real library
-          banned              Check for banned (removed or incorrect) API patterns in docs code fences   [not implemented yet]
-          links               Check internal links and anchors with lychee                               [not implemented yet]
-          all                 Run snippets, banned and links, and print a combined summary              [not implemented yet]
+          banned              Check docs code fences for banned (removed or incorrect) API patterns
+          links               Check internal links and anchors with lychee (links --external also checks URLs)
+          all                 Run snippets, banned and links, and print a combined summary
           harness --check     Build every harness fixture with the source generator and list the accessors
 
         Options for snippets:
@@ -30,6 +30,17 @@ public static class App
           --parallelism <n>         Compile with n threads (default: processor count)
           --root <dir>              Repository root (default: found from the working directory)
 
+        Options for banned:
+          --paths, --results, --allowlist, --update-allowlist, --fail-on-stale, --show-new, --root as above
+          --rules <file>            Pattern file (default: tools/docs-validate/banned-patterns.json)
+        Options for links:
+          --paths, --results, --allowlist, --update-allowlist, --fail-on-stale, --show-new, --root as above
+          --external                Also check external URLs. Informational: not ratcheted, exit 1 on failures
+          --require-lychee          A missing lychee is an error (exit 2) instead of "SKIPPED"
+          --lychee <file>           lychee binary (default: DOCS_VALIDATE_LYCHEE, then PATH)
+          --config <file>           lychee config (default: tools/docs-validate/lychee.toml)
+        Options for all:
+          Accepts the options of the three checks. --ci also implies --require-lychee.
         Exit codes: 0 pass, 1 new failures, 2 tool or harness error.
         """;
 
@@ -56,8 +67,12 @@ public static class App
                 case "harness":
                     if (!options.Has("--check")) throw new DocsToolException("harness needs --check");
                     return HarnessCommand.Check(options.Get("--fixture-dir"), output);
-                case "banned" or "links" or "all":
-                    throw new DocsToolException($"Command '{options.Command}' is not implemented yet.");
+                case "banned":
+                    return BannedCommand.Run(BannedRequest.FromOptions(options), output);
+                case "links":
+                    return LinksCommand.Run(LinksRequest.FromOptions(options), output);
+                case "all":
+                    return AllCommand.Run(options, output);
                 default:
                     throw new DocsToolException($"Unknown command '{options.Command}'. Use --help.");
             }

@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "description": "Patterns that the documentation corrected away from. Applied to fenced code only. Exempt: fences flagged skip, lines containing the cross mark, and docs/DOCUMENTATION_CHANGELOG.md (it quotes old patterns by design). Regexes are .NET, Multiline, matched against the whole fence so a pattern may span lines. Evidence points at the documentation changelog entry or steering section that records the correction.",
+  "rules": [
+    {
+      "id": "get-builder-execute-async",
+      "regex": "\\.Get(?:<[^<>()]+>)?\\((?>[^()]+|\\((?>[^()]+|\\([^()]*\\))*\\))*\\)(?:\\s*\\.(?!Add\\b)\\w+(?:<[^<>()]+>)?\\((?>[^()]+|\\((?>[^()]+|\\([^()]*\\))*\\))*\\))*\\s*\\.ExecuteAsync\\s*\\(",
+      "description": ".ExecuteAsync() called directly on a Get builder. GetItemRequestBuilder has no ExecuteAsync. DynamoDbBatch.Get.Add(table.X.Get(id)).ExecuteAsync() is legitimate and is not matched, because the ExecuteAsync belongs to the batch builder.",
+      "evidence": ".kiro/steering/documentation.md (Verification Process, `ExecuteAsync() does not exist on GetItemRequestBuilder`); docs/DOCUMENTATION_CHANGELOG.md Entry Format example",
+      "replacement": ".GetItemAsync()"
+    },
+    {
+      "id": "keys-build-pk-sk",
+      "regex": "\\bKeys\\.Build(?:Pk|Sk)\\s*\\(",
+      "description": "Keys.BuildPk / Keys.BuildSk were removed. Computed keys are built with Keys.Pk(...) and Keys.Sk(...) taking typed parameters.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-08-14 (Event.Keys.BuildPk, Keys.BuildSk); .kiro/steering/entity-patterns.md Common Mistakes 6",
+      "replacement": "Entity.Keys.Pk(a, b, c) / Entity.Keys.Sk(...)"
+    },
+    {
+      "id": "keys-composite-key",
+      "regex": "\\bKeys\\.Key\\s*\\(",
+      "description": "The composite Keys.Key(pk, sk) method was removed. Use Keys.Pk(...) and Keys.Sk(...) separately.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-08-14 (Keys.Key() sections removed); .kiro/steering/entity-patterns.md Common Mistakes 7",
+      "replacement": "var pk = Entity.Keys.Pk(...); var sk = Entity.Keys.Sk(...);"
+    },
+    {
+      "id": "global-secondary-index-attribute",
+      "regex": "\\[\\s*GlobalSecondaryIndex\\b",
+      "description": "[GlobalSecondaryIndex(..., IsPartitionKey/IsSortKey = true)] was removed.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-04-30 (Index Attribute Redesign); .kiro/steering/entity-patterns.md Common Mistakes 5",
+      "replacement": "[GsiPartitionKey(\"index\")] / [GsiSortKey(\"index\")]"
+    },
+    {
+      "id": "local-secondary-index-attribute",
+      "regex": "\\[\\s*LocalSecondaryIndex\\b",
+      "description": "[LocalSecondaryIndex] was removed.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-04-30 (Index Attribute Redesign); .kiro/steering/entity-patterns.md Common Mistakes 5",
+      "replacement": "[LsiSortKey(\"index\")]"
+    },
+    {
+      "id": "entity-attribute-with-table-attribute",
+      "regex": "\\[\\s*DynamoDbEntity\\s*\\](?:\\s*\\[[^\\]\\r\\n]*\\])*\\s*\\[\\s*DynamoDbTable\\b|\\[\\s*DynamoDbTable\\b[^\\]\\r\\n]*\\](?:\\s*\\[[^\\]\\r\\n]*\\])*\\s*\\[\\s*DynamoDbEntity\\s*\\]",
+      "description": "[DynamoDbEntity] combined with [DynamoDbTable] on one class. [DynamoDbEntity] is only for nested [DynamoDbMap] types.",
+      "evidence": ".kiro/steering/entity-patterns.md (Table Entities, Common Mistakes 1)",
+      "replacement": "[DynamoDbTable(\"Name\")] only"
+    },
+    {
+      "id": "manual-idynamodbentity",
+      "regex": "\\b(?:class|record|struct)\\s+\\w+(?:<[^<>]*>)?\\s*(?:\\([^()]*\\))?\\s*:\\s*(?:[\\w.<>]+\\s*,\\s*)*IDynamoDbEntity\\b",
+      "description": "An entity class that lists IDynamoDbEntity itself. The source generator adds the interface. A generic constraint (where T : IDynamoDbEntity) is not matched.",
+      "evidence": ".kiro/steering/entity-patterns.md (Interface Implementation, Common Mistakes 2)",
+      "replacement": "Remove `: IDynamoDbEntity`; declare the class partial"
+    },
+    {
+      "id": "manual-create-pk-sk",
+      "regex": "\\bCreate(?:Pk|Sk)\\s*\\(",
+      "description": "Hand-written CreatePk()/CreateSk() key methods. The generated Keys class provides Pk() and Sk().",
+      "evidence": ".kiro/steering/entity-patterns.md (Do NOT Write Manual Key Methods, Common Mistakes 3); docs/DOCUMENTATION_CHANGELOG.md 2026-08-14 Quick Reference",
+      "replacement": "Entity.Keys.Pk(value) / Entity.Keys.Sk(value)"
+    },
+    {
+      "id": "builder-use-consistent-read",
+      "regex": "\\.(?:Get|Query|Scan|Update|Delete|Put|Where|WithFilter|WithProjection|Take|StartAt|Paginate|ScanIndexForward)\\s*(?:<[^<>()]+>)?\\((?>[^;()]+|\\((?>[^;()]+|\\([^;()]*\\))*\\))*\\)(?:\\s*\\.\\w+(?:<[^<>()]+>)?\\((?>[^;()]+|\\((?>[^;()]+|\\([^;()]*\\))*\\))*\\))*\\s*\\.UseConsistentRead\\s*\\(",
+      "description": ".UseConsistentRead(...) on a request builder. The builder method is UsingConsistentRead. UseConsistentRead belongs to FluentDynamoDbOptions only, so an options chain such as new FluentDynamoDbOptions().WithLogger(x).UseConsistentRead(true) is not matched.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-11-28 (UseConsistentRead(false) on a Query builder)",
+      "replacement": ".UsingConsistentRead() / .UsingConsistentRead(false)"
+    },
+    {
+      "id": "with-consistent-read",
+      "regex": "\\.WithConsistentRead\\s*\\(",
+      "description": ".WithConsistentRead(...) does not exist on any builder.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-11-28 (InternalArchitecture.md, Troubleshooting.md, LoggingTroubleshooting.md)",
+      "replacement": ".UsingConsistentRead(...)"
+    },
+    {
+      "id": "kms-key-resolver-sync",
+      "regex": "\\bResolveKeyId\\s*\\(",
+      "description": "The synchronous IKmsKeyResolver.ResolveKeyId was replaced by ResolveKeyIdAsync.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-06-28 (Migration Guide for Existing IKmsKeyResolver Implementations)",
+      "replacement": "Task<string> ResolveKeyIdAsync(string? contextId, string? keyAlias = null, CancellationToken cancellationToken = default)"
+    },
+    {
+      "id": "aws-encryption-removed-cache-options",
+      "regex": "\\b(?:DefaultCacheTtlSeconds|MaxMessagesPerDataKey|MaxBytesPerDataKey|CacheEntryCapacity)\\s*=",
+      "description": "Properties removed from AwsEncryptionSdkOptions.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-03-31 (FieldLevelSecurity.md, Configuration.md)",
+      "replacement": "new AwsEncryptionSdkOptions { EnableCaching = true }"
+    }
+  ]
+}

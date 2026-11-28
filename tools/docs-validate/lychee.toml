@@ -1,0 +1,22 @@
+# Link check configuration for `docs-validate links` (lychee).
+# The command line adds --offline for the blocking run, --include-fragments, --root-dir, the inputs and the output file.
+# Inputs are docs/, README.md and .kiro/steering/. .kiro/specs is never an input and is excluded here as well.
+
+# Fragments (#anchors) are checked, so a renamed heading breaks the link check. That option is passed on the command line
+# (--include-fragments): its config value is a boolean in older lychee releases and a string in newer ones.
+
+# .kiro is a hidden directory
+hidden = true
+
+no_progress = true
+
+# Links inside code fences and inline code are examples, not links
+include_verbatim = false
+
+exclude_path = ['\.kiro/specs']
+
+# Used only by `links --external`
+max_retries = 2
+timeout = 20
+accept = [200, 203, 204, 206, 429]
+exclude = ['^https?://localhost', '^https?://127\.0\.0\.1', '^https?://example\.(com|org)', '^https?://your-']
