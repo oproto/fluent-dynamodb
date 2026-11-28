@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "kind": "links",
+  "entries": [
+    {
+      "key": "README.md|docs/advanced-topics/STSIntegration.md",
+      "line": 374,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/CodeExamples.md|docs/advanced-topics/STSIntegration.md",
+      "line": 1113,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/DeveloperGuide.md|docs/advanced-topics/STSIntegration.md",
+      "line": 428,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|README.md#automatic-code-generation",
+      "line": 529,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|README.md#quick-reference",
+      "line": 439,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/GlobalSecondaryIndexes.md#querying-gsis",
+      "line": 288,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/MultiEntityTables.md#entity-accessor-properties",
+      "line": 547,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/MultiEntityTables.md#single-table-design-pattern",
+      "line": 344,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/STSIntegration.md",
+      "line": 646,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/STSIntegration.md#creating-custom-dynamodb-client",
+      "line": 612,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/STSIntegration.md#example-sts-scoped-credentials",
+      "line": 539,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/STSIntegration.md#use-cases",
+      "line": 538,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|docs/advanced-topics/STSIntegration.md#using-withclient-in-operations",
+      "line": 611,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/BasicOperations.md#conditional-operations",
+      "line": 111,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/BasicOperations.md#conditional-put",
+      "line": 422,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/BasicOperations.md#conditional-update",
+      "line": 582,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/BasicOperations.md#set-expressions",
+      "line": 581,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/ExpressionFormatting.md#datetime-formatting-examples",
+      "line": 132,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/ExpressionFormatting.md#overview-and-benefits",
+      "line": 220,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/QueryingData.md#basic-queries",
+      "line": 430,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/core-features/QueryingData.md#gsi-queries",
+      "line": 431,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/examples/AdvancedTypesExamples.md#empty-collection-handling",
+      "line": 708,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/getting-started/FirstEntity.md#generated-field-constants",
+      "line": 574,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/getting-started/FirstEntity.md#generated-key-builders",
+      "line": 264,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/getting-started/FirstEntity.md#generated-mapper",
+      "line": 336,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/getting-started/SingleEntityTables.md#generated-table-class",
+      "line": 491,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/getting-started/SingleEntityTables.md#table-level-operations",
+      "line": 490,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#computed-attribute",
+      "line": 101,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#dynamodbattribute-attribute",
+      "line": 174,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#dynamodbtable-attribute",
+      "line": 178,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#encrypted-attribute",
+      "line": 711,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#extracted-attribute",
+      "line": 234,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#generateaccessors-attribute",
+      "line": 271,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#generateentityproperty-attribute",
+      "line": 276,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#globalsecondaryindex-attribute",
+      "line": 291,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#partitionkey-attribute",
+      "line": 395,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#queryableattribute-attribute",
+      "line": 435,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#relatedentity-attribute",
+      "line": 456,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#sensitive-attribute",
+      "line": 480,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/AttributeReference.md#sortkey-attribute",
+      "line": 525,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/ErrorHandling.md#conditional-check-failures",
+      "line": 205,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/ErrorHandling.md#fluentresults-integration",
+      "line": 249,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/ErrorHandling.md#throughput-exceptions",
+      "line": 560,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/ErrorHandling.md#transaction-errors",
+      "line": 566,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/FormatSpecifiers.md#datetime-formats",
+      "line": 253,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/FormatSpecifiers.md#numeric-formats",
+      "line": 363,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/INDEX.md|docs/reference/Troubleshooting.md#error-partial-class-required",
+      "line": 382,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/QUICK_REFERENCE.md|docs/advanced-topics/GlobalSecondaryIndexes.md#querying-gsis",
+      "line": 860,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/QUICK_REFERENCE.md|docs/advanced-topics/STSIntegration.md#creating-custom-dynamodb-client",
+      "line": 1007,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/QUICK_REFERENCE.md|docs/advanced-topics/STSIntegration.md#using-withclient-in-operations",
+      "line": 1018,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/QUICK_REFERENCE.md|docs/core-features/QueryingData.md#basic-queries",
+      "line": 494,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/QUICK_REFERENCE.md|docs/core-features/QueryingData.md#three-approaches-to-writing-queries",
+      "line": 462,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/README.md|docs/advanced-topics/STSIntegration.md",
+      "line": 211,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/advanced-topics/Discriminators.md|docs/advanced-topics/STSIntegration.md",
+      "line": 1296,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|docs/advanced-topics/STSIntegration.md",
+      "line": 957,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/advanced-topics/PerformanceOptimization.md|docs/advanced-topics/STSIntegration.md",
+      "line": 880,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/advanced-topics/SchemaVersioning.md|docs/advanced-topics/SchemaVersioning.md#support-window-policy",
+      "line": 38,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/core-features/ProjectionModels.md|Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs",
+      "line": 719,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/ProjectionModels.md|Oproto.FluentDynamoDb/Examples/PROJECTION_CONFIGURATION_README.md",
+      "line": 721,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/ProjectionModels.md|Oproto.FluentDynamoDb/Examples/ProjectionPrecedenceRules.cs",
+      "line": 720,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/datetime-kind-guide.md|docs/reference/dynamodb-attribute.md",
+      "line": 435,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/encryption-guide.md|docs/core-features/sensitive-attribute-guide.md",
+      "line": 623,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/encryption-guide.md|docs/packages/encryption-kms.md",
+      "line": 620,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/core-features/format-strings-guide.md|docs/reference/dynamodb-attribute.md",
+      "line": 425,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs",
+      "line": 848,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/examples/ProjectionModelsExamples.md|Oproto.FluentDynamoDb/Examples/ProjectionPrecedenceRules.cs",
+      "line": 849,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/getting-started/FirstEntity.md|docs/core-features/EntityDefinition.md#computed-keys",
+      "line": 655,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/reference/ApiReference.md|docs/advanced-topics/BatchOperations.md",
+      "line": 200,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/reference/ApiReference.md|docs/advanced-topics/Transactions.md",
+      "line": 251,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/reference/Troubleshooting.md|docs/core-features/EntityDefinition.md#partial-classes",
+      "line": 128,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/reference/Troubleshooting.md|docs/core-features/ExpressionFormatting.md#reserved-words",
+      "line": 689,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/reference/Troubleshooting.md|docs/core-features/LinqExpressions.md#when-to-use-string-based",
+      "line": 649,
+      "detail": "Cannot find fragment"
+    },
+    {
+      "key": "docs/templates/README.md|docs/templates/BatchOperations.md",
+      "line": 174,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/templates/README.md|docs/templates/EntityDefinition.md",
+      "line": 171,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/templates/README.md|docs/templates/ExpressionFormatting.md",
+      "line": 173,
+      "detail": "File not found. Check if file exists and path is correct"
+    },
+    {
+      "key": "docs/templates/README.md|docs/templates/QueryingData.md",
+      "line": 172,
+      "detail": "File not found. Check if file exists and path is correct"
+    }
+  ]
+}
