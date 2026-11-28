@@ -49,11 +49,11 @@ public partial class Transaction
     public string Description { get; set; } = string.Empty;
 
     // GSI with custom property name
-    [GlobalSecondaryIndex("status-index", Name = "StatusIndex", IsPartitionKey = true)]
+    [GsiPartitionKey("status-index", Name = "StatusIndex")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 
-    [GlobalSecondaryIndex("status-index", IsSortKey = true)]
+    [GsiSortKey("status-index")]
     [DynamoDbAttribute("created_date")]
     public DateTime CreatedDate { get; set; }
 }
@@ -105,18 +105,22 @@ public static partial class TransactionKeys
 
 ### 3. Entity Implementation
 
-The source generator makes your entity implement `IDynamoDbEntity` with mapping methods:
+The source generator makes your `partial` entity class implement `IDynamoDbEntity` with mapping methods. Do not add the interface yourself. The abridged output below shows the shape of the generated members and is not code you write:
 
-```csharp
-// Generated: Transaction.g.cs
+```csharp skip
+// Abridged generated code (Transaction.g.cs); the generator adds ": IDynamoDbEntity"
 public partial class Transaction : IDynamoDbEntity
 {
-    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity) where TSelf : IDynamoDbEntity
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(
+        TSelf entity, FluentDynamoDbOptions? options = null)
+        where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
 
-    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item) where TSelf : IDynamoDbEntity
+    public static TSelf FromDynamoDb<TSelf>(
+        IList<Dictionary<string, AttributeValue>> items, FluentDynamoDbOptions? options = null)
+        where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
@@ -258,19 +262,38 @@ var pendingTransactions = await table.Query<Transaction>()
 
 ### 4. Custom Index Property Names
 
-Use the `Name` property on `[GlobalSecondaryIndex]` or `[LocalSecondaryIndex]` to customize the generated property name:
+Use the `Name` property on `[GsiPartitionKey]`, `[GsiSortKey]` or `[LsiSortKey]` to customize the generated property name:
 
 ```csharp
-// Custom name: generates table.StatusIndex
-[GlobalSecondaryIndex("status-index", Name = "StatusIndex", IsPartitionKey = true)]
-[DynamoDbAttribute("status")]
-public string Status { get; set; }
+// Custom name: generates table.OrderStatusIndex
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
-// Without Name: derives from DynamoDB index name
-// "status-index" → StatusIndex (PascalCase conversion)
-[GlobalSecondaryIndex("status-index", IsPartitionKey = true)]
-[DynamoDbAttribute("status")]
-public string Status { get; set; }
+    [GsiPartitionKey("status-index", Name = "OrderStatusIndex")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
+```
+
+Without `Name`, the property name derives from the DynamoDB index name by PascalCase conversion: `"status-index"` becomes `StatusIndex`.
+
+```csharp
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    // Generates table.StatusIndex
+    [GsiPartitionKey("status-index")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
 ```
 
 ### 5. Type-Based Table References

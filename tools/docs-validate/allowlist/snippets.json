@@ -3,38 +3,13 @@
   "kind": "snippets",
   "entries": [
     {
-      "key": ".kiro/steering/documentation.md|0f4d203077a3",
-      "line": 114,
-      "detail": "CS0246: The type or namespace name 'MyTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": ".kiro/steering/documentation.md|17bea64aff67",
-      "line": 15,
-      "detail": "CS1061: 'User' does not contain a definition for 'PartitionKey' and no accessible extension method 'PartitionKey' accepting a first argument of type 'User' could be found (are you missing a using dire..."
-    },
-    {
-      "key": ".kiro/steering/documentation.md|2c0ee85446ac",
-      "line": 42,
-      "detail": "CS1061: 'QueryRequestBuilder<User>' does not contain a definition for 'ExecuteAsync' and no accessible extension method 'ExecuteAsync' accepting a first argument of type 'QueryRequestBuilder<User>' co..."
-    },
-    {
-      "key": ".kiro/steering/documentation.md|cd8dceca13d7",
-      "line": 26,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": ".kiro/steering/entity-patterns.md|3a88ea913f80",
-      "line": 144,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Keys'"
-    },
-    {
       "key": ".kiro/steering/entity-patterns.md|3b93a9b31340",
       "line": 129,
       "detail": "CS7014: Attributes are not valid in this context."
     },
     {
       "key": ".kiro/steering/entity-patterns.md|4f090907f528",
-      "line": 290,
+      "line": 293,
       "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
     },
     {
@@ -54,7 +29,7 @@
     },
     {
       "key": ".kiro/steering/entity-patterns.md|b323f6049f52",
-      "line": 192,
+      "line": 195,
       "detail": "CS0117: 'Event.Keys' does not contain a definition for 'BuildPk'"
     },
     {
@@ -64,7 +39,7 @@
     },
     {
       "key": ".kiro/steering/entity-patterns.md|f8154d5fd57c",
-      "line": 204,
+      "line": 207,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
@@ -429,37 +404,32 @@
     },
     {
       "key": "docs/DeveloperGuide.md|08463c49501d",
-      "line": 545,
+      "line": 548,
       "detail": "CS0103: The name 'TenantId' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|09619fe0ce10",
-      "line": 566,
+      "line": 569,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
-      "key": "docs/DeveloperGuide.md|14f87714133c",
-      "line": 244,
-      "detail": "CS0535: 'User' does not implement interface member 'IDynamoDbEntity.ToDynamoDb<TSelf>(TSelf, FluentDynamoDbOptions?)'"
-    },
-    {
       "key": "docs/DeveloperGuide.md|1645cdaf28f9",
-      "line": 364,
+      "line": 367,
       "detail": "CS0103: The name 'ProductFields' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|2a0819de7d4b",
-      "line": 349,
+      "line": 352,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|2d960b324acb",
-      "line": 612,
+      "line": 615,
       "detail": "CS1061: 'PutItemRequestBuilder<User>' does not contain a definition for 'WithConditionExpression' and no accessible extension method 'WithConditionExpression' accepting a first argument of type 'PutIt..."
     },
     {
       "key": "docs/DeveloperGuide.md|3c8d17227c88",
-      "line": 589,
+      "line": 592,
       "detail": "CS0246: The type or namespace name 'QueryableAttributeAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -469,52 +439,52 @@
     },
     {
       "key": "docs/DeveloperGuide.md|abe64a8bbe96",
-      "line": 357,
+      "line": 360,
       "detail": "CS0117: 'Product.Fields' does not contain a definition for 'Status'"
     },
     {
       "key": "docs/DeveloperGuide.md|ad50813119f4",
-      "line": 400,
+      "line": 403,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/DeveloperGuide.md|b0b6db7d4e75",
-      "line": 509,
+      "line": 512,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|b827207a4103",
-      "line": 529,
+      "line": 532,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|d09c635eb32f",
-      "line": 452,
+      "line": 455,
       "detail": "CS0246: The type or namespace name 'LedgerEntry' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/DeveloperGuide.md|d0b8eb732a69",
-      "line": 300,
+      "line": 303,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/DeveloperGuide.md|d649fbffef48",
-      "line": 484,
+      "line": 487,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
       "key": "docs/DeveloperGuide.md|d73b9950422d",
-      "line": 597,
+      "line": 600,
       "detail": "CS0103: The name 'users' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|f1c3a11cf3b5",
-      "line": 659,
+      "line": 662,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
       "key": "docs/DeveloperGuide.md|f8050d248cb3",
-      "line": 273,
+      "line": 276,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
@@ -724,77 +694,62 @@
     },
     {
       "key": "docs/SourceGeneratorGuide.md|0a7e3864bf7c",
-      "line": 663,
+      "line": 686,
       "detail": "CS0246: The type or namespace name 'CustomerData' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|1d1653e58b22",
-      "line": 398,
+      "line": 421,
       "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|230a1c165554",
-      "line": 177,
+      "line": 181,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|24d6309f9f1e",
-      "line": 463,
+      "line": 486,
       "detail": "CS0246: The type or namespace name 'MethodImplAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|3391c8c37edd",
-      "line": 234,
+      "line": 238,
       "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/SourceGeneratorGuide.md|35fa8fda5cc0",
-      "line": 52,
-      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
-    },
-    {
       "key": "docs/SourceGeneratorGuide.md|505252578bfa",
-      "line": 139,
+      "line": 143,
       "detail": "CS0246: The type or namespace name 'TransactionsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|63dd77802810",
-      "line": 322,
+      "line": 345,
       "detail": "CS0246: The type or namespace name 'LedgerEntry' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|730345224b96",
-      "line": 366,
+      "line": 389,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|941be102fe27",
-      "line": 112,
-      "detail": "CS0535: 'Transaction' does not implement interface member 'IDynamoDbEntity.ToDynamoDb<TSelf>(TSelf, FluentDynamoDbOptions?)'"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|cd073bf6d94a",
-      "line": 210,
+      "line": 214,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/SourceGeneratorGuide.md|cfffaaf9be71",
-      "line": 265,
-      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
-    },
-    {
       "key": "docs/SourceGeneratorGuide.md|f14ef63b7ce9",
-      "line": 248,
+      "line": 252,
       "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|f7d73f850890",
-      "line": 295,
+      "line": 318,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|f8efee09e619",
-      "line": 351,
+      "line": 374,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
@@ -1898,11 +1853,6 @@
       "detail": "CS7036: There is no argument given that corresponds to the required parameter 'pk' of 'DocsTable.UserAccessor.Get(string, KeyInputMode)'"
     },
     {
-      "key": "docs/advanced-topics/InternalArchitecture.md|3ee9280ac571",
-      "line": 500,
-      "detail": "CS0535: 'User' does not implement interface member 'IDynamoDbEntity.ToDynamoDb<TSelf>(TSelf, FluentDynamoDbOptions?)'"
-    },
-    {
       "key": "docs/advanced-topics/InternalArchitecture.md|4b2ca6f42e4d",
       "line": 312,
       "detail": "CS0128: A local variable or function named 'users' is already defined in this scope"
@@ -1914,7 +1864,7 @@
     },
     {
       "key": "docs/advanced-topics/InternalArchitecture.md|6fd1015955bb",
-      "line": 607,
+      "line": 610,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -2754,32 +2704,32 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|0e9321b37e0a",
-      "line": 1285,
+      "line": 1310,
       "detail": "CS0106: The modifier 'public' is not valid for this item"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|258c39cb04c0",
-      "line": 530,
+      "line": 555,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|293ac76f1d11",
-      "line": 1264,
+      "line": 1289,
       "detail": "CS1061: 'OrderLine' does not contain a definition for 'Price' and no accessible extension method 'Price' accepting a first argument of type 'OrderLine' could be found (are you missing a using directiv..."
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|2f7b56632dc3",
-      "line": 924,
+      "line": 949,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|319a0346eaa4",
-      "line": 587,
+      "line": 612,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|34b6a214a702",
-      "line": 486,
+      "line": 511,
       "detail": "CS0246: The type or namespace name 'ImmutableEntity' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -2794,12 +2744,12 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|422d3f7defbe",
-      "line": 462,
+      "line": 487,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|441d3993419c",
-      "line": 502,
+      "line": 527,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
@@ -2809,12 +2759,12 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|5144a45b72d0",
-      "line": 557,
+      "line": 582,
       "detail": "CS0103: The name 'OrderLines' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|6be3b65c247f",
-      "line": 416,
+      "line": 422,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -2829,17 +2779,17 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|8054d3d1066a",
-      "line": 1331,
+      "line": 1356,
       "detail": "CS0161: '__Members.CreateOrderAsync(string, List<OrderLineDto>)': not all code paths return a value"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|80acc422c994",
-      "line": 1195,
+      "line": 1220,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|83fec6c3df03",
-      "line": 1357,
+      "line": 1382,
       "detail": "CS0246: The type or namespace name 'Result' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -2849,7 +2799,7 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|91336049b887",
-      "line": 969,
+      "line": 994,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
@@ -2859,13 +2809,8 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|a368e2442666",
-      "line": 613,
+      "line": 638,
       "detail": "CS0161: 'ProductAccessor.Get()': not all code paths return a value"
-    },
-    {
-      "key": "docs/advanced-topics/TableGenerationCustomization.md|abc51668b7ca",
-      "line": 441,
-      "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|ae4fef6bc487",
@@ -2873,18 +2818,13 @@
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/advanced-topics/TableGenerationCustomization.md|b45062202243",
-      "line": 396,
-      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|c15df35eaa8e",
-      "line": 779,
+      "line": 804,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|c2f71cfe3b53",
-      "line": 1090,
+      "line": 1115,
       "detail": "CS0117: 'Order' does not contain a definition for 'Total'"
     },
     {
@@ -2899,7 +2839,7 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|dc3afb630144",
-      "line": 1306,
+      "line": 1331,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -2909,22 +2849,22 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|de64440dd566",
-      "line": 1234,
+      "line": 1259,
       "detail": "DYNDB001: Entity 'InternalEntity' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|ebde61595923",
-      "line": 827,
+      "line": 852,
       "detail": "CS0117: 'Order' does not contain a definition for 'Total'"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|f27fc3626426",
-      "line": 698,
+      "line": 723,
       "detail": "CS0103: The name 'OrderLines' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|f3cf51d1bede",
-      "line": 646,
+      "line": 671,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
@@ -3314,47 +3254,32 @@
     },
     {
       "key": "docs/core-features/ComputedKeyOverloads.md|31be16c57807",
-      "line": 200,
+      "line": 203,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'TimeSeriesEntries' and no accessible extension method 'TimeSeriesEntries' accepting a first argument of type 'DocsTable' could be found (are you ..."
     },
     {
-      "key": "docs/core-features/ComputedKeyOverloads.md|3f68666b37e1",
-      "line": 146,
-      "detail": "FDDB125: Property 'Pk' is a computed key with Prefix = \"ORD\" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if the..."
-    },
-    {
       "key": "docs/core-features/ComputedKeyOverloads.md|4bd0d59c937f",
-      "line": 129,
+      "line": 132,
       "detail": "CS0106: The modifier 'public' is not valid for this item"
     },
     {
       "key": "docs/core-features/ComputedKeyOverloads.md|5a1cfeaf41ca",
-      "line": 251,
+      "line": 254,
       "detail": "CS1501: No overload for method 'GetAsync' takes 4 arguments"
     },
     {
-      "key": "docs/core-features/ComputedKeyOverloads.md|7620d69c7aa6",
-      "line": 37,
-      "detail": "CS0117: 'Event.Keys' does not contain a definition for 'BuildPk'"
-    },
-    {
-      "key": "docs/core-features/ComputedKeyOverloads.md|8933aada18f5",
-      "line": 288,
-      "detail": "CS0117: 'Event.Keys' does not contain a definition for 'BuildPk'"
-    },
-    {
       "key": "docs/core-features/ComputedKeyOverloads.md|8d0a4e335d84",
-      "line": 229,
+      "line": 232,
       "detail": "CS1061: 'Event' does not contain a definition for 'Status' and no accessible extension method 'Status' accepting a first argument of type 'Event' could be found (are you missing a using directive or a..."
     },
     {
       "key": "docs/core-features/ComputedKeyOverloads.md|ba395726600f",
-      "line": 266,
+      "line": 269,
       "detail": "CS1061: 'DocsTable.EventAccessor' does not contain a definition for 'GetAsyncResult' and no accessible extension method 'GetAsyncResult' accepting a first argument of type 'DocsTable.EventAccessor' co..."
     },
     {
       "key": "docs/core-features/ComputedKeyOverloads.md|e7b5ac1a4595",
-      "line": 68,
+      "line": 71,
       "detail": "CS1061: 'Event' does not contain a definition for 'Status' and no accessible extension method 'Status' accepting a first argument of type 'Event' could be found (are you missing a using directive or a..."
     },
     {
@@ -4979,102 +4904,97 @@
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|01db780044c5",
-      "line": 425,
+      "line": 434,
       "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|05953c27bc23",
-      "line": 56,
+      "line": 65,
       "detail": "CS0103: The name 'serviceProvider' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|26ffb95b3135",
-      "line": 161,
+      "line": 170,
       "detail": "CS0234: The type or namespace name 'Core' does not exist in the namespace 'Amazon.Lambda' (are you missing an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4322365f8601",
-      "line": 216,
+      "line": 225,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddConsole' and no accessible extension method 'AddConsole' accepting a first argument of type 'ILoggingBuilder' could be found (are you mi..."
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4a0d7337acde",
-      "line": 366,
+      "line": 375,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4a2765fdef0e",
-      "line": 455,
+      "line": 464,
       "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/core-features/LoggingConfiguration.md|524335203768",
-      "line": 32,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/core-features/LoggingConfiguration.md|7177fbd73500",
-      "line": 138,
+      "line": 147,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|7e6ce2f393cf",
-      "line": 284,
+      "line": 293,
       "detail": "CS1002: ; expected"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|82e90713b709",
-      "line": 322,
+      "line": 331,
       "detail": "CS0103: The name 'item' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|8edda242ece5",
-      "line": 129,
+      "line": 138,
       "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|b49ce8715deb",
-      "line": 237,
+      "line": 246,
       "detail": "CS1503: Argument 1: cannot convert from 'Microsoft.Extensions.Logging.ILogger' to 'Oproto.FluentDynamoDb.Logging.IDynamoDbLogger?'"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|b52c84e22f03",
-      "line": 354,
+      "line": 363,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|b9a273b170dc",
-      "line": 267,
+      "line": 276,
       "detail": "CS0246: The type or namespace name 'MyTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|ba9b86e3bf0c",
-      "line": 385,
+      "line": 394,
       "detail": "CS1503: Argument 1: cannot convert from 'Oproto.FluentDynamoDb.Logging.LogLevel' to 'Microsoft.Extensions.Logging.LogLevel'"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|cefe33e0ae13",
-      "line": 296,
+      "line": 305,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|d6d5ed5e31ed",
-      "line": 71,
+      "line": 80,
       "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|dccc7578b4d1",
-      "line": 251,
+      "line": 260,
       "detail": "CS0246: The type or namespace name 'ILogger' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|f11ac8c386b6",
-      "line": 338,
+      "line": 347,
       "detail": "CS0103: The name 'invalidItem' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|fa4536c86d89",
-      "line": 408,
+      "line": 417,
       "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {

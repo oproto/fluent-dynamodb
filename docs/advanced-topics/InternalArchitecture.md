@@ -496,13 +496,15 @@ Enable detailed build output to see generated file paths:
 
 #### Entity Mapper (User.Mapper.g.cs)
 
-```csharp
+The listing is abridged and illustrative. The generator adds `IDynamoDbEntity` to your `partial` entity class; you never write it yourself.
+
+```csharp skip
+// Abridged generated code: the generator adds ": IDynamoDbEntity" to your partial class
 public partial class User : IDynamoDbEntity
 {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(
-        TSelf entity, 
-        IDynamoDbLogger? logger = null) where TSelf : IDynamoDbEntity
+        TSelf entity,
+        FluentDynamoDbOptions? options = null) where TSelf : IDynamoDbEntity
     {
         if (entity is not User typedEntity)
             throw new ArgumentException($"Expected User, got {entity.GetType().Name}");
@@ -516,9 +518,10 @@ public partial class User : IDynamoDbEntity
     }
     
     public static TSelf FromDynamoDb<TSelf>(
-        Dictionary<string, AttributeValue> item, 
-        IDynamoDbLogger? logger = null) where TSelf : IDynamoDbEntity
+        IList<Dictionary<string, AttributeValue>> items,
+        FluentDynamoDbOptions? options = null) where TSelf : IDynamoDbEntity
     {
+        var item = items[0];
         var entity = new User
         {
             TenantId = item["tenantId"].S,

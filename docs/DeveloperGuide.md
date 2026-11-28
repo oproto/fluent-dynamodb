@@ -238,24 +238,27 @@ public static partial class CustomerKeys
 
 ### Entity Implementation
 
-The generator implements `IDynamoDbEntity` interface:
+The generator adds the `IDynamoDbEntity` interface to your `partial` entity class. Do not add it yourself. The abridged output below shows the shape of the generated members and is not code you write:
 
-```csharp
+```csharp skip
+// Abridged generated code (User.g.cs); the generator adds ": IDynamoDbEntity"
 public partial class User : IDynamoDbEntity
 {
-    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity) 
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(
+        TSelf entity, FluentDynamoDbOptions? options = null)
         where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
 
-    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item) 
+    public static TSelf FromDynamoDb<TSelf>(
+        IList<Dictionary<string, AttributeValue>> items, FluentDynamoDbOptions? options = null)
         where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
 
-    // Additional interface methods...
+    // Additional interface members (MatchesEntity, RequiresWriteTransaction, ...)
 }
 ```
 

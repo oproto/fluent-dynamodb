@@ -141,9 +141,12 @@ The source generator creates a `Keys` class with `Pk()` and `Sk()` methods. Do n
 
 ```csharp
 // ✅ CORRECT: Use source-generated Keys class
+var lineId = "abc123";
 var pk = Order.Keys.Pk(orderId);      // Returns "ORDER#12345"
 var sk = OrderLine.Keys.Sk(lineId);   // Returns "LINE#abc123"
+```
 
+```csharp skip
 // ❌ INCORRECT: Do NOT write manual key methods
 public partial class Order
 {

@@ -125,6 +125,140 @@ var users = await table.Users.Query()
 
 ---
 
+### API Correction: Removed Key, Index and Builder Patterns in Core Guides (batch 1)
+
+**Category:** API Correction
+
+**Summary:** Examples in the developer guide, source generator guide, computed key overloads page, logging page and table generation page used patterns that no longer exist. Each was replaced with the current API and checked with `tools/docs-validate`.
+
+---
+
+### File: docs/core-features/ComputedKeyOverloads.md
+
+**Before:**
+
+```csharp
+var pk = Event.Keys.BuildPk(2024, 12, 25);
+
+[PartitionKey(Prefix = "ORD")]
+[Computed(nameof(Region), nameof(OrderNumber), Separator = "#")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**After:**
+
+```csharp
+var pk = Event.Keys.Pk(2024, 12, 25);
+
+[PartitionKey]
+[Computed("ORD#{Region}#{OrderNumber}")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**Reason:** `Keys.BuildPk`/`Keys.BuildSk` were removed in favor of `Keys.Pk(...)`/`Keys.Sk(...)`. A `Prefix` on a computed key is rejected with FDDB125; the prefix belongs in the `[Computed]` format. The prose that said `BuildPk` applies the prefix was rewritten.
+
+---
+
+### File: docs/SourceGeneratorGuide.md
+
+**Before:**
+
+```csharp
+[GlobalSecondaryIndex("status-index", Name = "StatusIndex", IsPartitionKey = true)]
+[GlobalSecondaryIndex("status-index", IsSortKey = true)]
+```
+
+**After:**
+
+```csharp
+[GsiPartitionKey("status-index", Name = "StatusIndex")]
+[GsiSortKey("status-index")]
+```
+
+**Reason:** `[GlobalSecondaryIndex]` and `[LocalSecondaryIndex]` were removed. The "Custom Index Property Names" section now shows `Name` on `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]`.
+
+---
+
+### File: docs/SourceGeneratorGuide.md, docs/DeveloperGuide.md, docs/advanced-topics/InternalArchitecture.md
+
+**Before:**
+
+```csharp
+public partial class User : IDynamoDbEntity
+{
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity) where TSelf : IDynamoDbEntity
+    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item) where TSelf : IDynamoDbEntity
+}
+```
+
+**After:**
+
+```csharp
+// Abridged generated code: the generator adds ": IDynamoDbEntity" to your partial class
+public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity, FluentDynamoDbOptions? options = null)
+public static TSelf FromDynamoDb<TSelf>(IList<Dictionary<string, AttributeValue>> items, FluentDynamoDbOptions? options = null)
+```
+
+**Reason:** The listings show generated code, not code users write. They now say so, and the signatures match `IDynamoDbEntity` (`FluentDynamoDbOptions`, list of items). Users must not add `: IDynamoDbEntity` themselves.
+
+---
+
+### File: docs/core-features/LoggingConfiguration.md, docs/advanced-topics/TableGenerationCustomization.md
+
+**Before:**
+
+```csharp
+await table.Get<Product>().WithKey("pk", "product-123").ExecuteAsync();
+var item = await table.ReadOnlyEntities.Get().WithKey(ReadOnlyEntityFields.Id, "id123").ExecuteAsync();
+var items = await table.ReadOnlyEntities.Query().Where($"{ReadOnlyEntityFields.Id} = :pk", new { pk = "id123" }).ExecuteAsync();
+```
+
+**After:**
+
+```csharp
+await table.Get<Product>().WithKey("pk", "product-123").GetItemAsync();
+var item = await table.ReadOnlyEntities.Get("id123").GetItemAsync();
+var items = await table.ReadOnlyEntities.Query(x => x.Id == "id123").ToListAsync();
+```
+
+**Reason:** `GetItemRequestBuilder` has `GetItemAsync()`, not `ExecuteAsync()`; queries end in `ToListAsync()`. The table generation page also names the accessor with `[GenerateEntityProperty(Name = "ReadOnlyEntities")]`, because the generated property is the class name plus `s` by default (`ReadOnlyEntitys`), and its entities now declare a partition key.
+
+---
+
+### File: .kiro/steering/documentation.md
+
+**Before:**
+
+```csharp
+var users = await table.Users.Query()
+    .Where($"{UserFields.PartitionKey} = {0} AND begins_with({UserFields.SortKey}, {1})", tenantId, "USER#")
+    .WithFilter($"{UserFields.Status} = {0}", "active")
+    .ExecuteAsync();
+```
+
+**After:**
+
+```csharp
+var orders = await table.Orders.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk(customerId), "ORDER#2024")
+    .WithFilter("category = {0}", "books")
+    .ToListAsync();
+```
+
+**Reason:** The three API-style examples used `ExecuteAsync()` on a query builder (it ends in `ToListAsync()`), an interpolated string (`$"..."` evaluates `{0}` before the library sees it) and `Fields` classes that are not generated under those names. The nested changelog-entry example now sits in a four-backtick fence so its inner fences render correctly.
+
+---
+
+### File: .kiro/steering/entity-patterns.md
+
+**Before:** One code block mixed the correct `Keys.Pk()` usage with the incorrect hand-written `CreatePk()`/`CreateSk()` methods.
+
+**After:** The correct usage is its own compiled block, and the incorrect example is a separate `csharp skip` block.
+
+**Reason:** The deliberately wrong example is exempt from compilation and from the banned-pattern check, while the correct usage is now verified.
+
+---
+
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
