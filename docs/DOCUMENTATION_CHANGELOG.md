@@ -221,7 +221,7 @@ var item = await table.ReadOnlyEntities.Get("id123").GetItemAsync();
 var items = await table.ReadOnlyEntities.Query(x => x.Id == "id123").ToListAsync();
 ```
 
-**Reason:** `GetItemRequestBuilder` has `GetItemAsync()`, not `ExecuteAsync()`; queries end in `ToListAsync()`. The table generation page also names the accessor with `[GenerateEntityProperty(Name = "ReadOnlyEntities")]`, because the generated property is the class name plus `s` by default (`ReadOnlyEntitys`), and its entities now declare a partition key.
+**Reason:** `GetItemRequestBuilder` has `GetItemAsync()`, not `ExecuteAsync()`; queries end in `ToListAsync()`. The table generation page also names the accessor with `[GenerateEntityProperty(Name = "ReadOnlyEntities")]`, because the generated property is the class name plus `s` by default (`ReadOnlyEntitys`), and its entities now declare a partition key. The "Generated code" listing for the `ReadOnlyEntity` accessor now shows the real signatures (`Get(string pk, KeyInputMode mode = KeyInputMode.Default)`, `Query()` and the lambda `Query(...)` overload) instead of the removed parameterless `Get()`, and is marked as an abridged, signatures-only listing.
 
 ---
 

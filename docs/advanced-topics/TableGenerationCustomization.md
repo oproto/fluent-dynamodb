@@ -414,29 +414,18 @@ public partial class ReadOnlyEntity
 }
 ```
 
-**Generated code:**
+**Generated code (abridged, signatures only):**
 
-```csharp
+The generator emits an accessor with only the requested operations. The listing shows the shape of that accessor, not the literal generator output, which also has overloads for key-condition lambdas, format strings and typed keys.
+
+```csharp skip
 public class ReadOnlyEntityAccessor
 {
-    private readonly EcommerceTable _table;
-    
-    internal ReadOnlyEntityAccessor(EcommerceTable table)
-    {
-        _table = table;
-    }
-    
     // Only Get and Query are generated
-    public GetItemRequestBuilder<ReadOnlyEntity> Get()
-    {
-        return new GetItemRequestBuilder<ReadOnlyEntity>(_table.Client, _table.TableName, ReadOnlyEntityMetadata.Instance);
-    }
-    
-    public QueryRequestBuilder<ReadOnlyEntity> Query()
-    {
-        return new QueryRequestBuilder<ReadOnlyEntity>(_table.Client, _table.TableName, ReadOnlyEntityMetadata.Instance);
-    }
-    
+    public GetItemRequestBuilder<ReadOnlyEntity> Get(string pk, KeyInputMode mode = KeyInputMode.Default);
+    public QueryRequestBuilder<ReadOnlyEntity> Query();
+    public QueryRequestBuilder<ReadOnlyEntity> Query(Expression<Func<ReadOnlyEntity, bool>> keyCondition);
+
     // No Put(), Delete(), Update(), or Scan() methods
 }
 ```

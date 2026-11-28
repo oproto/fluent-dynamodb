@@ -2704,32 +2704,32 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|0e9321b37e0a",
-      "line": 1310,
+      "line": 1299,
       "detail": "CS0106: The modifier 'public' is not valid for this item"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|258c39cb04c0",
-      "line": 555,
+      "line": 544,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|293ac76f1d11",
-      "line": 1289,
+      "line": 1278,
       "detail": "CS1061: 'OrderLine' does not contain a definition for 'Price' and no accessible extension method 'Price' accepting a first argument of type 'OrderLine' could be found (are you missing a using directiv..."
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|2f7b56632dc3",
-      "line": 949,
+      "line": 938,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|319a0346eaa4",
-      "line": 612,
+      "line": 601,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|34b6a214a702",
-      "line": 511,
+      "line": 500,
       "detail": "CS0246: The type or namespace name 'ImmutableEntity' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -2744,12 +2744,12 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|422d3f7defbe",
-      "line": 487,
+      "line": 476,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|441d3993419c",
-      "line": 527,
+      "line": 516,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
     },
     {
@@ -2759,13 +2759,8 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|5144a45b72d0",
-      "line": 582,
+      "line": 571,
       "detail": "CS0103: The name 'OrderLines' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableGenerationCustomization.md|6be3b65c247f",
-      "line": 422,
-      "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|6d8aedbd0b8d",
@@ -2779,17 +2774,17 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|8054d3d1066a",
-      "line": 1356,
+      "line": 1345,
       "detail": "CS0161: '__Members.CreateOrderAsync(string, List<OrderLineDto>)': not all code paths return a value"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|80acc422c994",
-      "line": 1220,
+      "line": 1209,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|83fec6c3df03",
-      "line": 1382,
+      "line": 1371,
       "detail": "CS0246: The type or namespace name 'Result' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -2799,7 +2794,7 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|91336049b887",
-      "line": 994,
+      "line": 983,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
@@ -2809,7 +2804,7 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|a368e2442666",
-      "line": 638,
+      "line": 627,
       "detail": "CS0161: 'ProductAccessor.Get()': not all code paths return a value"
     },
     {
@@ -2819,12 +2814,12 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|c15df35eaa8e",
-      "line": 804,
+      "line": 793,
       "detail": "CS0246: The type or namespace name 'EcommerceTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|c2f71cfe3b53",
-      "line": 1115,
+      "line": 1104,
       "detail": "CS0117: 'Order' does not contain a definition for 'Total'"
     },
     {
@@ -2839,7 +2834,7 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|dc3afb630144",
-      "line": 1331,
+      "line": 1320,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -2849,22 +2844,22 @@
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|de64440dd566",
-      "line": 1259,
+      "line": 1248,
       "detail": "DYNDB001: Entity 'InternalEntity' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|ebde61595923",
-      "line": 852,
+      "line": 841,
       "detail": "CS0117: 'Order' does not contain a definition for 'Total'"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|f27fc3626426",
-      "line": 723,
+      "line": 712,
       "detail": "CS0103: The name 'OrderLines' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|f3cf51d1bede",
-      "line": 671,
+      "line": 660,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
