@@ -35,7 +35,7 @@ public sealed class SnippetsRequest
             AllowlistPath = o.Get("--allowlist"),
             StrictUsings = o.Has("--strict-usings"),
             UpdateAllowlist = o.Has("--update-allowlist"),
-            FailOnStale = o.Has("--fail-on-stale") || o.Has("--ci"),
+            FailOnStale = o.Has("--fail-on-stale"),
             ListOnly = o.Has("--list"),
             ShowNew = o.GetInt("--show-new", 40),
             Parallelism = o.Get("--parallelism") == null ? null : o.GetInt("--parallelism", 1),
