@@ -1,6 +1,6 @@
 // Fixture "client-configuration": the single-entity tables the ClientConfiguration page creates with differently
 // configured clients (users and products: generated classes UsersTable and ProductsTable), plus the helper
-// classes the page declares in one block and uses in another (LocalDevelopmentSetup, MultiRegionClientFactory,
+// classes the page declares in one block and uses in another (MultiRegionClientFactory,
 // DynamoDbClientFactory, DynamoDbConfiguration). A snippet that declares the same type shadows it.
 // Entities follow .kiro/steering/entity-patterns.md.
 //
@@ -26,11 +26,6 @@ public partial class Product
     public string ProductId { get; set; } = string.Empty;
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
-}
-public class LocalDevelopmentSetup
-{
-    public IAmazonDynamoDB CreateLocalClient() =>
-        new AmazonDynamoDBClient(new AmazonDynamoDBConfig { ServiceURL = "http://localhost:8000", AuthenticationRegion = "us-east-1" });
 }
 public class MultiRegionClientFactory
 {

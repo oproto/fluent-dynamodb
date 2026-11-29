@@ -40,22 +40,6 @@ var table = new UsersTable(client, "users");
 
 DynamoDB Local is Amazon's downloadable version of DynamoDB for local development and testing.
 
-```csharp
-public class LocalDevelopmentSetup
-{
-    public IAmazonDynamoDB CreateLocalClient()
-    {
-        var config = new AmazonDynamoDBConfig
-        {
-            ServiceURL = "http://localhost:8000",
-            AuthenticationRegion = "us-east-1"
-        };
-        
-        return new AmazonDynamoDBClient(config);
-    }
-}
-```
-
 **Docker Setup:**
 ```bash
 docker run -p 8000:8000 amazon/dynamodb-local
@@ -63,7 +47,12 @@ docker run -p 8000:8000 amazon/dynamodb-local
 
 **Usage with Table:**
 ```csharp fixture=client-configuration
-var localClient = new LocalDevelopmentSetup().CreateLocalClient();
+var config = new AmazonDynamoDBConfig
+{
+    ServiceURL = "http://localhost:8000",
+    AuthenticationRegion = "us-east-1"
+};
+var localClient = new AmazonDynamoDBClient(config);
 var table = new UsersTable(localClient, "users");
 
 // All operations now target DynamoDB Local
@@ -192,7 +181,6 @@ var client = new AmazonDynamoDBClient(config);
 | Batch operations | 60s |
 | Large scans | 120s |
 
-`AmazonDynamoDBConfig` has no separate read/write timeout: `Timeout` covers the whole request.
 
 ### Retry Configuration
 
@@ -375,7 +363,7 @@ var client = new AmazonDynamoDBClient(config);
 
 ### Proxy Bypass
 
-`AmazonDynamoDBConfig` has no proxy bypass setting. To bypass the proxy for local addresses, create the `HttpClient` yourself with an `HttpClientFactory` and configure a `WebProxy`:
+To bypass the proxy for local addresses, create the `HttpClient` yourself with an `HttpClientFactory` and configure a `WebProxy`:
 
 ```csharp
 using System.Net;

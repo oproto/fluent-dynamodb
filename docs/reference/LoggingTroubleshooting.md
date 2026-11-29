@@ -22,17 +22,6 @@ Common logging issues and their solutions, plus guidance on using logs to debug 
 - No log output in console/file/sink
 - Application runs normally
 
-**Diagnosis:**
-
-```csharp fixture=logging
-using Microsoft.Extensions.Logging;
-
-// Check if logger is enabled
-var logger = loggerFactory.CreateLogger<ProductsTable>().ToDynamoDbLogger();
-Console.WriteLine($"Debug enabled: {logger.IsEnabled(Oproto.FluentDynamoDb.Logging.LogLevel.Debug)}");
-Console.WriteLine($"Info enabled: {logger.IsEnabled(Oproto.FluentDynamoDb.Logging.LogLevel.Information)}");
-```
-
 **Solutions:**
 
 1. **Check minimum log level:**
