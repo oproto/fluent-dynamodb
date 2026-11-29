@@ -383,21 +383,6 @@
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/advanced-topics/ClientConfiguration.md|0d8c0995dc31",
-      "line": 110,
-      "detail": "CS0246: The type or namespace name 'IConfiguration' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|40632e0a1b4f",
-      "line": 451,
-      "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|f6bdd58c660e",
-      "line": 409,
-      "detail": "CS0246: The type or namespace name 'IConfiguration' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|45dab46fe174",
       "line": 291,
       "detail": "DYNDB034: Computed property 'TransactionId' cannot reference itself as a source property"
@@ -1309,7 +1294,7 @@
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4a0d7337acde",
-      "line": 368,
+      "line": 370,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
@@ -1319,7 +1304,7 @@
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|b52c84e22f03",
-      "line": 356,
+      "line": 358,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {

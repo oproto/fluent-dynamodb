@@ -1,12 +1,13 @@
 // Fixture "client-configuration": the single-entity tables the ClientConfiguration page creates with differently
-// configured clients (users and products: generated classes UsersTable and ProductsTable), plus the three helper
+// configured clients (users and products: generated classes UsersTable and ProductsTable), plus the helper
 // classes the page declares in one block and uses in another (LocalDevelopmentSetup, MultiRegionClientFactory,
-// DynamoDbClientFactory). A snippet that declares the same type shadows it.
+// DynamoDbClientFactory, DynamoDbConfiguration). A snippet that declares the same type shadows it.
 // Entities follow .kiro/steering/entity-patterns.md.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.
 // Never add members, methods or attributes just to make a nonexistent LIBRARY API compile.
 using Amazon.DynamoDBv2;
+using Microsoft.Extensions.Configuration;
 namespace DocsHarness;
 [DynamoDbTable("users")]
 public partial class User
@@ -38,4 +39,8 @@ public class MultiRegionClientFactory
 public class DynamoDbClientFactory
 {
     public IAmazonDynamoDB CreateClient() => new AmazonDynamoDBClient();
+}
+public static class DynamoDbConfiguration
+{
+    public static IAmazonDynamoDB CreateProductionClient(IConfiguration config) => new AmazonDynamoDBClient();
 }

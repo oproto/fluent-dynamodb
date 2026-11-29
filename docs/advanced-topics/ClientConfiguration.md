@@ -105,6 +105,11 @@ docker run -p 4566:4566 localstack/localstack
 Configure clients based on environment:
 
 ```csharp
+using Amazon;
+using Amazon.DynamoDBv2;
+using Amazon.Runtime;
+using Microsoft.Extensions.Configuration;
+
 public class DynamoDbClientFactory
 {
     private readonly IConfiguration _configuration;
@@ -404,6 +409,11 @@ public class ProxyBypassHttpClientFactory : HttpClientFactory
 ## Complete Configuration Example
 
 ```csharp
+using Amazon;
+using Amazon.DynamoDBv2;
+using Amazon.Runtime;
+using Microsoft.Extensions.Configuration;
+
 public class DynamoDbConfiguration
 {
     public static IAmazonDynamoDB CreateProductionClient(IConfiguration config)
@@ -413,30 +423,28 @@ public class DynamoDbConfiguration
             // Region
             RegionEndpoint = RegionEndpoint.GetBySystemName(
                 config["AWS:Region"] ?? "us-east-1"),
-            
+
             // Timeouts
             Timeout = TimeSpan.FromSeconds(30),
-            ReadWriteTimeout = TimeSpan.FromSeconds(300),
-            
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+
             // Retries
             MaxErrorRetry = 5,
             RetryMode = RequestRetryMode.Adaptive,
             ThrottleRetries = true,
-            
+
             // Connection pooling
-            MaxConnectionsPerServer = 50,
-            ConnectionTimeout = TimeSpan.FromSeconds(10)
+            MaxConnectionsPerServer = 50
         };
-        
-        // Add proxy if configured
+
+        // Add proxy if configured (to bypass the proxy for local addresses, see Proxy Bypass above)
         var proxyHost = config["Proxy:Host"];
         if (!string.IsNullOrEmpty(proxyHost))
         {
             dynamoConfig.ProxyHost = proxyHost;
             dynamoConfig.ProxyPort = int.Parse(config["Proxy:Port"] ?? "8080");
-            dynamoConfig.ProxyBypassOnLocal = true;
         }
-        
+
         return new AmazonDynamoDBClient(dynamoConfig);
     }
 }
@@ -446,15 +454,20 @@ public class DynamoDbConfiguration
 
 ### Singleton Client (Recommended)
 
-```csharp
+```csharp fixture=client-configuration
 // Program.cs
+using Amazon.DynamoDBv2;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
 services.AddSingleton<IAmazonDynamoDB>(sp =>
 {
     var config = sp.GetRequiredService<IConfiguration>();
     return DynamoDbConfiguration.CreateProductionClient(config);
 });
 
-services.AddSingleton<MyTable>();
+// Register the generated table class (here ProductsTable for the Product entity)
+services.AddSingleton(sp => new ProductsTable(sp.GetRequiredService<IAmazonDynamoDB>(), "products"));
 ```
 
 ### Factory Pattern
