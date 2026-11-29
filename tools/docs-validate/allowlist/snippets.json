@@ -2943,219 +2943,59 @@
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'AppConfig' and no accessible extension method 'AppConfig' accepting a first argument of type 'DocsTable' could be found (are you missing a using ..."
     },
     {
-      "key": "docs/core-features/DynamicFields.md|13d042ecf2c5",
-      "line": 557,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
-    },
-    {
       "key": "docs/core-features/DynamicFields.md|1b61be811e9a",
-      "line": 410,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|24b59617b283",
-      "line": 1103,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|2762bc6217d7",
-      "line": 431,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|28a6fb278884",
-      "line": 99,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|33e14ea1766e",
-      "line": 480,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|389a99293c4d",
-      "line": 1221,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
+      "line": 421,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|4b96ee11a950",
-      "line": 594,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
+      "line": 601,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|4f09014cccb0",
-      "line": 448,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|4f845fcbba45",
-      "line": 1255,
-      "detail": "CS0246: The type or namespace name 'ProductTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|53eb51d3d32b",
-      "line": 233,
-      "detail": "CS0117: 'Product' does not contain a definition for 'Pk'"
+      "line": 457,
+      "detail": "CS0853: An expression tree may not contain a named argument specification"
     },
     {
       "key": "docs/core-features/DynamicFields.md|5b034bfa10c7",
-      "line": 758,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|5b12e169e785",
-      "line": 185,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|6a78e1db3bd8",
-      "line": 1059,
-      "detail": "CS1061: 'DocsTable.ProductAccessor' does not contain a definition for 'Scan' and no accessible extension method 'Scan' accepting a first argument of type 'DocsTable.ProductAccessor' could be found (ar..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|745e9e2de629",
-      "line": 504,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|7f891e256a34",
-      "line": 272,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|884fc818047d",
-      "line": 711,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|8b096008ac80",
-      "line": 811,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|8b92c2423a3d",
-      "line": 1195,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|8df9f711ce00",
-      "line": 1092,
-      "detail": "CS1061: 'Product' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Product' could be found (are you missing a using directive or an as..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|8eccf7f13b40",
-      "line": 213,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|986d9a37ef33",
-      "line": 780,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|9d7b542eca0d",
-      "line": 123,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|b57f84def976",
-      "line": 1078,
-      "detail": "CS1061: 'DocsTable.ProductAccessor' does not contain a definition for 'Scan' and no accessible extension method 'Scan' accepting a first argument of type 'DocsTable.ProductAccessor' could be found (ar..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|bb99e44258aa",
-      "line": 1045,
-      "detail": "CS1061: 'DocsTable.ProductAccessor' does not contain a definition for 'Scan' and no accessible extension method 'Scan' accepting a first argument of type 'DocsTable.ProductAccessor' could be found (ar..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|c0f1276d212e",
-      "line": 152,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|c46077197018",
-      "line": 578,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
+      "line": 764,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|c7cfdf2f180b",
-      "line": 788,
-      "detail": "CS0246: The type or namespace name 'ChildReference' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|cc2b7a625455",
-      "line": 665,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
+      "line": 802,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|cc9bb9dae73d",
-      "line": 967,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'BalanceTreeNodes' and no accessible extension method 'BalanceTreeNodes' accepting a first argument of type 'DocsTable' could be found (are you mi..."
+      "line": 1002,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|cd0b71976303",
-      "line": 387,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|d36055bed3fc",
-      "line": 1214,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|d36ad80e088f",
-      "line": 732,
-      "detail": "CS1503: Argument 1: cannot convert from 'Microsoft.Extensions.Logging.ILogger' to 'Oproto.FluentDynamoDb.Logging.IDynamoDbLogger?'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|d9115fca8700",
-      "line": 339,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
+      "line": 400,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|e092ef7144a5",
-      "line": 681,
-      "detail": "CS0103: The name 'node' does not exist in the current context"
+      "line": 703,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|e1e6d8a8ee7a",
-      "line": 904,
-      "detail": "CS0246: The type or namespace name 'ChildReference' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e3a92ad040bd",
-      "line": 636,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e4128aa9a3fe",
-      "line": 286,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
+      "line": 918,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|e528a3517f58",
-      "line": 307,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|ea7930a9bf8c",
-      "line": 353,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|ef6f5ae2fcd6",
-      "line": 175,
-      "detail": "CS1061: 'Product' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'Product' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|f83780e3e980",
-      "line": 874,
-      "detail": "CS0246: The type or namespace name 'BalanceTreeTable' could not be found (are you missing a using directive or an assembly reference?)"
+      "line": 316,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/DynamicFields.md|fa1486e07417",
-      "line": 534,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
+      "line": 545,
+      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|0e09f25c31b5",
@@ -5246,131 +5086,6 @@
       "key": "docs/reference/AttributeReference.md|fd3a822531b8",
       "line": 730,
       "detail": "CS0103: The name 'OrdersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|120cb55ac736",
-      "line": 208,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|13d5c67c4560",
-      "line": 105,
-      "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|2051802be814",
-      "line": 392,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|207a86fec521",
-      "line": 499,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|2f2ef11834fb",
-      "line": 324,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|349ac9ba9f08",
-      "line": 412,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|4a1b262a57b7",
-      "line": 251,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|5365c7a9f38a",
-      "line": 472,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|53917b363720",
-      "line": 570,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|5750d69e4c82",
-      "line": 142,
-      "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|717ceda0d904",
-      "line": 528,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|721f9633dd46",
-      "line": 435,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|854e437e551c",
-      "line": 598,
-      "detail": "CS1002: ; expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|93a0eba55fbc",
-      "line": 60,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|9a7c6986e244",
-      "line": 228,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|9ca93d0bca54",
-      "line": 346,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|a0c2b49c6fb6",
-      "line": 518,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|ad05482d9e0c",
-      "line": 372,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|b24b312a98a7",
-      "line": 615,
-      "detail": "CS0246: The type or namespace name 'await' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|b4d6cbe8015d",
-      "line": 487,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|cd96bef00af3",
-      "line": 174,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|e3318c4bf12d",
-      "line": 25,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|f9fed52f73f4",
-      "line": 274,
-      "detail": "CS0119: 'DocsTable.Put<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|fea6907e13f2",
-      "line": 298,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/FormatSpecifiers.md|fedb1a607ebd",
-      "line": 458,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|0b0b05736213",

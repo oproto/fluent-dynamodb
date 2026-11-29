@@ -93,8 +93,8 @@ After retrieving an entity, access dynamic fields using typed getters:
 
 Use `GetFieldType()` to discover the DynamoDB type of a field before accessing it:
 
-```csharp
-var product = await table.Products.GetAsync(productId);
+```csharp fixture=dynamic-fields
+var product = await table.Products.GetAsync(Product.Keys.Pk(productId), "META");
 
 var fieldType = product.DynamicFields.GetFieldType("color");
 switch (fieldType)
@@ -118,7 +118,7 @@ switch (fieldType)
 
 Use typed getters for type-safe access. These return `null` if the field doesn't exist:
 
-```csharp
+```csharp fixture=dynamic-fields
 // String values
 var color = product.DynamicFields.GetString("color");
 
@@ -148,7 +148,7 @@ var categories = product.DynamicFields.GetStringSet("categories");
 
 Use `TryGet` methods for safe access without exceptions:
 
-```csharp
+```csharp fixture=dynamic-fields
 if (product.DynamicFields.TryGetDecimal("sale_price", out var salePrice))
 {
     Console.WriteLine($"On sale for: {salePrice:C}");
@@ -171,7 +171,7 @@ if (product.DynamicFields.TryGetDateTime("expiry_date", out var expiry))
 
 Use the generic `Get<T>` method for flexibility:
 
-```csharp
+```csharp fixture=dynamic-fields
 var color = product.DynamicFields.Get<string>("color");
 var weight = product.DynamicFields.Get<int>("weight_grams");
 ```
@@ -180,7 +180,7 @@ var weight = product.DynamicFields.Get<int>("weight_grams");
 
 Check for field existence and enumerate fields:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Check if a field exists
 if (product.DynamicFields.ContainsKey("warranty_months"))
 {
@@ -208,7 +208,7 @@ foreach (var kvp in product.DynamicFields)
 
 For complex types or when you need direct access to the underlying `AttributeValue`:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Get raw AttributeValue
 var rawValue = product.DynamicFields.GetRaw("complex_data");
 if (rawValue?.M != null)
@@ -227,7 +227,7 @@ Set dynamic fields before saving an entity:
 
 ### Typed Setters
 
-```csharp
+```csharp fixture=dynamic-fields
 var product = new Product
 {
     Pk = Product.Keys.Pk(productId),
@@ -267,7 +267,7 @@ await table.Products.PutAsync(product);
 
 Set a field to `null` to remove it:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Remove a dynamic field
 product.DynamicFields.SetString("temporary_note", null);
 
@@ -282,7 +282,7 @@ product.DynamicFields.Clear();
 
 For complex types:
 
-```csharp
+```csharp fixture=dynamic-fields
 product.DynamicFields.SetRaw("complex_data", new AttributeValue
 {
     M = new Dictionary<string, AttributeValue>
@@ -301,7 +301,7 @@ There are two approaches to updating dynamic fields, listed in order of preferen
 
 Use the `DynamicFields` property on the update model with a `DynamicFieldCollection`:
 
-```csharp
+```csharp fixture=dynamic-fields
 // PREFERRED: Lambda expression with DynamicFieldCollection
 // Load entity and modify dynamic fields
 var product = await table.Products.GetAsync(pk, sk);
@@ -329,12 +329,11 @@ await table.Products.Update(pk, sk)
 
 You can also create a `DynamicFieldCollection` directly without loading an entity:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Create changes without loading entity
 var changes = new DynamicFieldCollection();
 changes.SetDecimal("sale_price", 24.99m);
 changes.SetDateTime("sale_ends", DateTime.UtcNow.AddDays(7));
-changes.Remove("temporary_note");
 
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel 
@@ -344,23 +343,25 @@ await table.Products.Update(pk, sk)
     .UpdateAsync();
 ```
 
+A new collection contains exactly the fields you set, and every one of them becomes a `SET` clause. `Remove()` on a collection records a `REMOVE` only for a field that is present while change tracking is on (collections loaded with an entity). To remove an attribute from an item you have not loaded, use a manual `REMOVE` expression (see below).
+
 ### Manual Expression Strings (Explicit Control)
 
-For complex scenarios requiring explicit control over the update expression, use the standard `Set()` and `Remove()` methods with attribute name placeholders:
+For complex scenarios requiring explicit control over the update expression, pass a full update expression (`SET` and `REMOVE` clauses) to `Set()` and define the attribute name and value placeholders yourself:
 
-```csharp
+```csharp fixture=dynamic-fields
 // EXPLICIT CONTROL: Manual - for complex scenarios
 await table.Products.Update(pk, sk)
-    .Set("#salePrice = :salePrice, #saleEnds = :saleEnds")
+    .Set("SET #salePrice = :salePrice, #saleEnds = :saleEnds")
     .WithAttribute("#salePrice", "sale_price")
     .WithAttribute("#saleEnds", "sale_ends")
-    .WithValue(":salePrice", new AttributeValue { N = "24.99" })
-    .WithValue(":saleEnds", new AttributeValue { S = DateTime.UtcNow.AddDays(7).ToString("O") })
+    .WithValue(":salePrice", 24.99m)
+    .WithValue(":saleEnds", DateTime.UtcNow.AddDays(7).ToString("O"))
     .UpdateAsync();
 
 // Remove with manual expression
 await table.Products.Update(pk, sk)
-    .Remove("#tempNote")
+    .Set("REMOVE #tempNote")
     .WithAttribute("#tempNote", "temporary_note")
     .UpdateAsync();
 ```
@@ -382,7 +383,7 @@ Change tracking begins automatically when an entity is deserialized from DynamoD
 
 The `ChangesOnly()` method returns a new collection containing only the fields that have been added, modified, or removed since the entity was loaded:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Load an entity
 var product = await table.Products.GetAsync(pk, sk);
 
@@ -406,7 +407,7 @@ await table.Products.Update(pk, sk)
 
 Use `HasChanges` to check if any modifications have been made:
 
-```csharp
+```csharp fixture=dynamic-fields
 var product = await table.Products.GetAsync(pk, sk);
 
 // Make some changes
@@ -427,7 +428,7 @@ if (product.DynamicFields.HasChanges)
 
 The `RemovedFields` property provides access to fields marked for removal:
 
-```csharp
+```csharp fixture=dynamic-fields
 var product = await table.Products.GetAsync(pk, sk);
 
 product.DynamicFields.Remove("old_field");
@@ -444,7 +445,7 @@ foreach (var fieldName in product.DynamicFields.RemovedFields)
 
 By default, `ChangesOnly()` resets change tracking on the source collection. For retry scenarios where you need to preserve tracking, pass `resetTracking: false`:
 
-```csharp
+```csharp fixture=dynamic-fields
 var product = await table.Products.GetAsync(pk, sk);
 product.DynamicFields.SetString("color", "Green");
 
@@ -476,7 +477,7 @@ catch (Exception)
 
 Use `ResetChangeTracking()` to clear all tracked changes without creating a new collection:
 
-```csharp
+```csharp fixture=dynamic-fields
 var product = await table.Products.GetAsync(pk, sk);
 
 product.DynamicFields.SetString("color", "Blue");
@@ -493,18 +494,19 @@ Console.WriteLine(product.DynamicFields.HasChanges); // false
 
 You can create a `DynamicFieldCollection` with changes without loading an entity first:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Create a collection with specific changes
 var changes = new DynamicFieldCollection();
 changes.SetString("color", "Blue");
 changes.SetInt("stock_count", 100);
-changes.Remove("deprecated_field");
 
 // Apply changes to an existing item
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel { DynamicFields = changes })
     .UpdateAsync();
 ```
+
+As in the earlier example, a collection created this way only sets fields; it cannot express a removal.
 
 ### Update Model Integration
 
@@ -529,7 +531,7 @@ When `DynamicFields` is:
 - **null**: No dynamic fields are modified (existing fields remain unchanged)
 - **A collection**: SET clauses are generated for all fields in the collection, REMOVE clauses for `RemovedFields`
 
-```csharp
+```csharp fixture=dynamic-fields
 // Update only regular properties (dynamic fields unchanged)
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel { Price = 29.99m })
@@ -553,7 +555,7 @@ For sparse attribute patterns where dynamic attributes use naming conventions (e
 
 Use `GetFieldNamesByPrefix()` to find all field names matching a prefix:
 
-```csharp
+```csharp fixture=dynamic-fields
 var node = await table.Nodes.GetAsync(pk, sk);
 
 // Get all child field names (e.g., "c_ABC123", "c_DEF456")
@@ -573,7 +575,7 @@ var childIds = node.DynamicFields.GetFieldNamesByPrefix("c_")
 
 Get all fields matching a prefix as a dictionary:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Get all fields with full keys (e.g., "c_ABC123" → AttributeValue)
 var childFields = node.DynamicFields.GetByPrefix("c_");
 
@@ -589,7 +591,7 @@ foreach (var (childId, attributeValue) in childFieldsStripped)
 
 Remove all fields matching a prefix in a single operation:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Remove all child fields and get count of removed fields
 int removedCount = node.DynamicFields.RemoveByPrefix("c_");
 Console.WriteLine($"Removed {removedCount} child fields");
@@ -632,7 +634,7 @@ public partial class ChildReference
 
 Use `GetMap<T>()` to retrieve a Map field as a typed entity:
 
-```csharp
+```csharp fixture=dynamic-fields
 var node = await table.Nodes.GetAsync(pk, sk);
 
 // Get a specific child as a typed entity
@@ -661,7 +663,7 @@ catch (DynamicFieldTypeException ex)
 
 Use `TryGetMap<T>()` for safe access without exceptions:
 
-```csharp
+```csharp fixture=dynamic-fields
 if (node.DynamicFields.TryGetMap<ChildReference>("c_ABC123", out var child))
 {
     Console.WriteLine($"Found child with subtotal: {child.Subtotal}");
@@ -676,7 +678,7 @@ else
 
 Use `SetMap<T>()` to store a typed entity as a Map field:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Set a new child reference
 node.DynamicFields.SetMap("c_ABC123", new ChildReference
 {
@@ -706,7 +708,7 @@ await table.Nodes.Update(pk, sk)
 
 Get all Map fields matching a prefix as typed entities:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Get all children as typed entities with full keys
 var children = node.DynamicFields.GetMapsByPrefix<ChildReference>("c_");
 foreach (var (fullKey, child) in children)
@@ -728,8 +730,8 @@ foreach (var (nodeId, child) in childrenByNodeId)
 
 All typed Map operations accept optional `FluentDynamoDbOptions` for logging and other configuration:
 
-```csharp
-var options = new FluentDynamoDbOptions().WithLogger(logger);
+```csharp fixture=dynamic-fields
+var options = new FluentDynamoDbOptions().WithLogger(new MicrosoftExtensionsLoggingAdapter(logger));
 
 // Read with options
 var child = node.DynamicFields.GetMap<ChildReference>("c_ABC123", options);
@@ -747,7 +749,7 @@ Bulk operations enable efficient batch modifications to multiple dynamic fields 
 
 Use `SetMany()` to add or update multiple fields at once:
 
-```csharp
+```csharp fixture=dynamic-fields
 var fields = new Dictionary<string, AttributeValue>
 {
     ["field1"] = new AttributeValue { S = "value1" },
@@ -767,7 +769,7 @@ await table.Nodes.Update(pk, sk)
 
 Use `SetManyWithPrefix()` to add fields with a prefix prepended to each key:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Keys without prefix
 var transactions = new Dictionary<string, AttributeValue>
 {
@@ -784,7 +786,7 @@ node.DynamicFields.SetManyWithPrefix("t_", transactions);
 
 Use `SetMapsWithPrefix<T>()` to add multiple typed entities with a prefix:
 
-```csharp
+```csharp fixture=dynamic-fields
 var newChildren = new Dictionary<string, ChildReference>
 {
     ["ABC123"] = new ChildReference { Subtotal = 1000m, Status = "active" },
@@ -805,7 +807,7 @@ await table.Nodes.Update(pk, sk)
 
 Use `RemoveMany()` to remove multiple fields by name:
 
-```csharp
+```csharp fixture=dynamic-fields
 var fieldsToRemove = new[] { "c_ABC123", "c_DEF456", "t_TXN001" };
 
 int removedCount = node.DynamicFields.RemoveMany(fieldsToRemove);
@@ -868,7 +870,7 @@ public partial class ChildReference
 
 ### Reading and Processing
 
-```csharp
+```csharp fixture=dynamic-fields
 public class BalanceTreeService
 {
     private readonly BalanceTreeTable _table;
@@ -900,7 +902,7 @@ public class BalanceTreeService
 
 ### Updating with Optimistic Locking
 
-```csharp
+```csharp fixture=dynamic-fields
 public async Task AddChildAsync(string pk, string sk, string childNodeId, ChildReference childRef)
 {
     var node = await _table.BalanceTreeNodes.GetAsync(pk, sk);
@@ -961,7 +963,7 @@ public async Task RemoveAllChildrenAsync(string pk, string sk)
 
 ### Mixed Operations
 
-```csharp
+```csharp fixture=dynamic-fields
 public async Task RebalanceNodeAsync(string pk, string sk)
 {
     var node = await _table.BalanceTreeNodes.GetAsync(pk, sk);
@@ -1040,7 +1042,7 @@ Use dynamic fields in filter expressions with natural typed syntax:
 
 ### Equality Comparisons
 
-```csharp
+```csharp fixture=dynamic-fields
 // Filter by string value
 var blueProducts = await table.Products.Scan()
     .WithFilter(x => x.DynamicFields["color"] == "Blue")
@@ -1054,7 +1056,7 @@ var organicProducts = await table.Products.Scan()
 
 ### Numeric Comparisons
 
-```csharp
+```csharp fixture=dynamic-fields
 // Greater than
 var heavyProducts = await table.Products.Scan()
     .WithFilter(x => x.DynamicFields["weight_grams"] > 500)
@@ -1073,7 +1075,7 @@ var mediumSizes = await table.Products.Scan()
 
 ### Existence Checks
 
-```csharp
+```csharp fixture=dynamic-fields
 // Check if field exists
 var productsWithWarranty = await table.Products.Scan()
     .WithFilter(x => x.DynamicFields.Exists("warranty_months"))
@@ -1087,7 +1089,7 @@ var productsWithoutWarranty = await table.Products.Scan()
 
 ### Combining with Regular Filters
 
-```csharp
+```csharp fixture=dynamic-fields
 var results = await table.Products.Query()
     .Where(x => x.Pk == tenantPk)
     .WithFilter(x => x.Price < 100 && x.DynamicFields["color"] == "Blue")
@@ -1098,10 +1100,13 @@ var results = await table.Products.Query()
 
 Use dynamic fields in condition expressions for conditional writes:
 
-```csharp
+```csharp fixture=dynamic-fields
 // Only update if field exists
+var salePrice = new DynamicFieldCollection();
+salePrice.SetDecimal("sale_price", 19.99m);
+
 await table.Products.Update(pk, sk)
-    .SetDynamicField("sale_price", 19.99m)
+    .Set(x => new ProductUpdateModel { DynamicFields = salePrice })
     .Where(x => x.DynamicFields.Exists("original_price"))
     .UpdateAsync();
 
@@ -1188,7 +1193,7 @@ public partial class Product { }
 
 When accessing a dynamic field with an incompatible type:
 
-```csharp
+```csharp fixture=dynamic-fields
 try
 {
     // Field "color" contains a string, not an integer
@@ -1210,14 +1215,14 @@ catch (DynamicFieldTypeException ex)
 
 Typed getters return `null` for missing fields (no exception):
 
-```csharp
+```csharp fixture=dynamic-fields
 var value = product.DynamicFields.GetString("nonexistent");
 // value is null, no exception thrown
 ```
 
 Use `TryGet` methods for explicit handling:
 
-```csharp
+```csharp fixture=dynamic-fields
 if (!product.DynamicFields.TryGetString("nonexistent", out var value))
 {
     // Field doesn't exist
@@ -1252,7 +1257,7 @@ public partial class Product
 // Usage
 public class ProductService
 {
-    private readonly ProductTable _table;
+    private readonly ProductsTable _table;
 
     public async Task CreateProductAsync(
         string tenantId, 

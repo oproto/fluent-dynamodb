@@ -57,6 +57,157 @@ Entries may be categorized as:
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-11-29]
+
+### API Correction: Dynamic Fields and Format Specifiers Examples (batch 12)
+
+**Category:** API Correction
+
+**Summary:** `docs/core-features/DynamicFields.md` and `docs/reference/FormatSpecifiers.md` examples now compile against the current library and source generator (57 of 68 failing examples fixed). Eleven DynamicFields.md examples that call `ChangesOnly()` inside a `Set(x => new XUpdateModel { ... })` lambda stay unchanged because they do not compile today (library issue #235). FormatSpecifiers.md is fully cleared.
+
+---
+
+### File: docs/core-features/DynamicFields.md (Reading, Manual Expression Strings, Condition Expressions, Complete Example)
+
+**Before:**
+```csharp
+var product = await table.Products.GetAsync(productId);
+
+await table.Products.Update(pk, sk)
+    .Set("#salePrice = :salePrice, #saleEnds = :saleEnds")
+    .WithAttribute("#salePrice", "sale_price")
+    .WithAttribute("#saleEnds", "sale_ends")
+    .WithValue(":salePrice", new AttributeValue { N = "24.99" })
+    .WithValue(":saleEnds", new AttributeValue { S = DateTime.UtcNow.AddDays(7).ToString("O") })
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .Remove("#tempNote")
+    .WithAttribute("#tempNote", "temporary_note")
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .SetDynamicField("sale_price", 19.99m)
+    .Where(x => x.DynamicFields.Exists("original_price"))
+    .UpdateAsync();
+
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+private readonly ProductTable _table;
+```
+
+**After:**
+```csharp
+var product = await table.Products.GetAsync(Product.Keys.Pk(productId), "META");
+
+await table.Products.Update(pk, sk)
+    .Set("SET #salePrice = :salePrice, #saleEnds = :saleEnds")
+    .WithAttribute("#salePrice", "sale_price")
+    .WithAttribute("#saleEnds", "sale_ends")
+    .WithValue(":salePrice", 24.99m)
+    .WithValue(":saleEnds", DateTime.UtcNow.AddDays(7).ToString("O"))
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .Set("REMOVE #tempNote")
+    .WithAttribute("#tempNote", "temporary_note")
+    .UpdateAsync();
+
+var salePrice = new DynamicFieldCollection();
+salePrice.SetDecimal("sale_price", 19.99m);
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel { DynamicFields = salePrice })
+    .Where(x => x.DynamicFields.Exists("original_price"))
+    .UpdateAsync();
+
+var options = new FluentDynamoDbOptions().WithLogger(new MicrosoftExtensionsLoggingAdapter(logger));
+private readonly ProductsTable _table;
+```
+
+**Reason:** The example entity has a partition key and a sort key, so `GetAsync` takes both (CS7036). Update builders have no `Remove(...)` method and no `SetDynamicField(...)` method (CS1929); `Set(string)` takes a full update expression with its `SET`/`REMOVE` keyword, and `WithValue` has `string` and `decimal` overloads but none for `AttributeValue`. `x.DynamicFields.SetDynamicField(...)` exists only inside an expression tree and the generated update model has no property to assign it to, so the example sets the field through a `DynamicFieldCollection` instead. `WithLogger` takes an `IDynamoDbLogger` (CS1503). The generated table class for `[DynamoDbTable("products")]` is `ProductsTable`.
+
+---
+
+### File: docs/core-features/DynamicFields.md ("Creating Changes Without Loading", "Updating Dynamic Fields")
+
+**Before:**
+```csharp
+var changes = new DynamicFieldCollection();
+changes.SetDecimal("sale_price", 24.99m);
+changes.Remove("temporary_note");
+```
+
+**After:**
+```csharp
+var changes = new DynamicFieldCollection();
+changes.SetDecimal("sale_price", 24.99m);
+```
+A note after the example explains that a new collection only sets fields and that a removal needs a loaded entity or a manual `REMOVE` expression.
+
+**Reason:** `DynamicFieldCollection.Remove` records a removal only while change tracking is on and only for a field that exists (`DynamicFieldCollection.cs` lines 238-247). A new collection does not track changes, so `Remove("temporary_note")` did nothing and the update never contained a `REMOVE` clause.
+
+---
+
+### File: docs/reference/FormatSpecifiers.md (all examples)
+
+**Before:**
+```csharp
+var users = await table.Query
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Where($"{UserFields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+
+await table.Put
+    .WithItem(new Order { OrderId = "order123", SequenceNumber = 42 })
+    .Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", 42) // "0000000042"
+    .PutAsync();
+
+.Where($"{UserFields.IsActive} = {{0}}", true) // Stored as "true"
+```
+
+**After:**
+```csharp
+var users = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+
+var sequenceKey = sequenceNumber.ToString("D10"); // "0000000042"
+await table.Orders.Update(customerId, orderId)
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceKey)
+    .UpdateAsync();
+
+.WithFilter($"{User.Fields.IsActive} = {{0}}", true) // Sent as a DynamoDB BOOL
+```
+
+**Reason:** `table.Query`, `table.Update` and `table.Put` are methods, there is no `WithKey(field, key)` on a query, `Put` has no update expression, and no top-level `UserFields`/`UserKeys` classes are generated (the generated names are `User.Fields.X` and `User.Keys.Pk(...)`). Attributes that are not keys cannot be in a key condition, so the format-string examples filter with `WithFilter`. The pages for DateOnly and TimeOnly now show a complete entity (properties alone are not C#) followed by lambda and format-string queries.
+
+---
+
+### File: docs/reference/FormatSpecifiers.md (outputs, numeric values, error messages, `Format` property)
+
+**Before:**
+```text
+d (DateTime 2024-01-15)  "1/15/2024"        D  "Monday, January 15, 2024"    t  "10:30 AM"
+P (0.1234)               "12.34%"           C (123.45)  "$123.45"
+Padded integers for sorting: {0:D10} on an int, "0000000042"
+To include literal braces, escape them by doubling.
+FormatException: Invalid format specifier 'xyz' for parameter at index 0. 'xyz' is not a valid format string for DateTime.
+3. Type Safety: Format is validated at compile time
+```
+
+**After:**
+```text
+d (DateTime 2024-01-15)  "01/15/2024"       D  "Monday, 15 January 2024"     t  "10:30"
+P (0.1234)               "12.34 %"          C (123.45)  "¤123.45"
+Numeric values are sent as DynamoDB Numbers; format a string yourself for padding, separators or symbols.
+The library has no escape for literal braces; pass such text as an argument value.
+FormatException: Input string was not in a correct format. (for {0:Q} on a DateTime)
+3. Early Failure: an invalid format string throws a FormatException when the expression is translated
+```
+
+**Reason:** `AttributeValueInternal.FormatValue` and `ExpressionTranslator.ApplyFormat` format with `CultureInfo.InvariantCulture`, so outputs are the invariant-culture strings (verified by running .NET 8 `ToString` for each specifier). The same method sends every numeric value as `AttributeValue.N`, so a formatted number containing `%`, `¤`, `,` or letters is not a valid DynamoDB number, and DynamoDB trims leading zeros from a number. `FormatStringProcessor` treats every `{...}` as a placeholder and has no escape (it throws for `{literal}`). `xyz` is a valid `DateTime` custom format, and the message for an invalid specifier comes from .NET. `Format` on an attribute is applied in `ExpressionTranslator.CaptureValue` at translation time; the source generator does not validate it.
+
+---
+
 ## [2026-11-28]
 
 ### API Correction: Per-Operation Consistent Read Override
