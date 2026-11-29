@@ -1288,6 +1288,75 @@ await attachmentsTable.Put(attachment).PutAsync();
 ```
 **Reason:** A `[Computed]` property cannot name itself as a source (DYNDB034); the source properties are `[Extracted]` properties and placeholders are `{PropertyName}`. `[BlobReference]` is deprecated (DYNDB104) in favour of `[BlobStorage]` with `BlobData<T>` and a provider registered on `FluentDynamoDbOptions`. Discriminator examples declare a partition key (DYNDB001), the three discriminator forms are separate entities, and the nested-map and TTL examples are complete entities. The single-valued `[RelatedEntity]` property (`CustomerPreferences? Preferences`) was removed from the Related Entities example because the generator currently reports DYNDB009 for it (recorded as a library candidate, not a documentation claim).
 ---
+### API Correction: Troubleshooting, Error Handling and API Reference Examples (batch 10, part 2)
+**Category:** API Correction
+**Summary:** The examples in `docs/reference/Troubleshooting.md`, `docs/reference/ErrorHandling.md` and `docs/reference/ApiReference.md` now compile against the current library. Deliberately wrong examples that cannot compile (a non-`partial` entity, an assignment inside a lambda) are flagged `skip` in their own block, so the corrected code next to them is still compiled.
+---
+### File: docs/reference/Troubleshooting.md (diagnostic codes and generated files)
+**Before:**
+```text
+error DYNAMO001: Entity class 'User' must be marked as partial to allow source generation
+error DYNAMO002: Entity 'User' must have exactly one property marked with [PartitionKey]
+error DYNAMO003: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
+error CS0103: The name 'UserFields' does not exist in the current context
+- `User.Fields.g.cs`, `User.Keys.g.cs`, `User.Mapper.g.cs`
+```
+**After:**
+```text
+error DYNDB010: Entity class 'User' must be declared as 'partial' to support source generation
+error DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]
+error DYNDB002: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
+error CS0117: 'User' does not contain a definition for 'Keys'
+- `User.g.cs`, `UserUpdateModel.g.cs`, `UserUpdateExpressions.g.cs`, `UsersTable.g.cs`
+```
+**Reason:** The generator reports DYNDB001, DYNDB002 and DYNDB010 (DiagnosticDescriptors.cs); there are no DYNAMO00x codes. Generated file names come from the `AddSource` calls in `DynamoDbSourceGenerator.cs`; `Fields` and `Keys` are nested classes of the entity, so a missing generator shows up as CS0117 on `User.Keys`, not as a missing `UserFields` type.
+---
+### File: docs/reference/Troubleshooting.md, docs/reference/ErrorHandling.md (builder calls)
+**Before:**
+```csharp
+await table.Query.Where<User>(x => x.PartitionKey == userId).WithFilter<User>(x => x.Status == "active").ToListAsync<User>();
+await table.Put().WithItem(user).WithCondition($"attribute_not_exists({UserFields.UserId})").PutAsync();
+var response = await table.Get().WithKey(UserFields.UserId, UserKeys.Pk("user123")).GetItemAsync<User>();
+.WithAttributeName("#status", UserFields.Status)
+.WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+```
+**After:**
+```csharp
+await table.Users.Query().Where(x => x.PartitionKey == userId).WithFilter(x => x.Status == "active").ToListAsync();
+await usersTable.Put(user).Where(x => x.UserId.AttributeNotExists()).PutAsync();
+var found = await usersTable.Get("user123").GetItemAsync();
+.WithAttribute("#status", "status")
+.ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)  // read the value from ToDynamoDbResponseAsync()
+```
+**Reason:** `table.Query` is a generic method, `Where<TEntity>()`/`WithFilter<TEntity>()` do not exist, `WithCondition()` and `WithItem()` do not exist on the builders (conditions use `Where()`), `GetItemAsync()` returns the entity (not a response with `.Item`), and `UserFields`/`UserKeys` are never generated at top level. `WithAttributeName` is `WithAttribute`, and the consumed capacity of a put is read from `ToDynamoDbResponseAsync()`.
+---
+### File: docs/reference/ErrorHandling.md (exception types)
+**Before:**
+```csharp
+catch (ValidationException ex)
+catch (ValidationException ex) when (ex.Message.Contains("Item size"))
+```
+**After:**
+```csharp
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
+```
+**Reason:** The AWS SDK for .NET has no `ValidationException` type for DynamoDB; the service returns it as an `AmazonDynamoDBException` whose `ErrorCode` is `ValidationException`. The FluentResults example now uses the library's `PutAsyncResult()`/`UpdateAsyncResult()` instead of hand-written `try`/`catch` wrappers and a `Bind` chain; `DynamoDbTableBase` (removed in v1.0) in the repository examples is the generated `UsersTable`.
+---
+### File: docs/reference/ApiReference.md (generated accessor methods)
+**Before:**
+```text
+When you define an entity with `[DynamoDbEntity]` ... public class MyTable : DynamoDbTableBase
+| `table.Entity.Get()` | ... | `table.Entity.Update()` | ... | `table.Entity.Delete()` | ... | `table.Entity.QueryAsync(pk)` |
+var user = await table.Users.Get().WithKey(x => x.TenantId, tenantId).WithKey(x => x.UserId, userId).GetItemAsync();
+```
+**After:**
+```text
+When you define an entity with `[DynamoDbTable]` ... public partial class MyTable : IDynamoDbTable
+| `table.Entity.Get(pk)` | `table.Entity.Update(pk)` | `table.Entity.Delete(pk)` | `table.Entity.ConditionCheck(pk)` |
+var order = await table.Orders.Get(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId)).UsingConsistentRead().GetItemAsync();
+```
+**Reason:** The accessor generator (`TableGenerator.GenerateAccessorOperationMethods`) emits `Get`, `Update`, `Delete` and `ConditionCheck` only with key arguments, `Put()` and `Put(entity)`, three `Query` overloads and `Scan` for `[Scannable]` entities. There is no `QueryAsync(pk)` accessor method. `[DynamoDbEntity]` is for nested map types; table entities use `[DynamoDbTable]`.
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference

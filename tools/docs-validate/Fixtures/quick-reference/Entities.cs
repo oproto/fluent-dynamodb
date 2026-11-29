@@ -22,11 +22,17 @@ public partial class User
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("middleName")]
+    public string? MiddleName { get; set; }
+
     [DynamoDbAttribute("tempData")]
     public string? TempData { get; set; }
 
     [DynamoDbAttribute("loginCount")]
     public int LoginCount { get; set; }
+
+    [DynamoDbAttribute("version")]
+    public int Version { get; set; }
 
     [DynamoDbAttribute("viewCount")]
     public int ViewCount { get; set; }
