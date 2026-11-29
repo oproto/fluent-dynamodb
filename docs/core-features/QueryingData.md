@@ -650,22 +650,28 @@ public partial class Order
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
-    
+
     // GSI partition key
-    [GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
+    [GsiPartitionKey("StatusIndex")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     // GSI sort key
-    [GlobalSecondaryIndex("StatusIndex", IsSortKey = true)]
+    [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
 }
 
-// Query all pending orders
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
+var ordersTable = new OrdersTable(client, "orders");
+
+// Query all pending orders (lambda)
+var pending = await ordersTable.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .ToListAsync();
+
+// Format string
+var samePending = await ordersTable.StatusIndex
+    .Query<Order>("status = {0}", "pending")
     .ToListAsync();
 ```
 

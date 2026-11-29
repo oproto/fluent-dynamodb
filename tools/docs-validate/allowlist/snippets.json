@@ -354,23 +354,18 @@
     },
     {
       "key": "docs/CodeExamples.md|06c09a3c965a",
-      "line": 848,
+      "line": 853,
       "detail": "CS1729: 'DynamoDbEntityAttribute' does not contain a constructor that takes 1 arguments"
     },
     {
       "key": "docs/CodeExamples.md|06e694f28ed6",
-      "line": 348,
+      "line": 353,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/CodeExamples.md|35b109171ea2",
-      "line": 665,
+      "line": 670,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/CodeExamples.md|5103bf83712e",
-      "line": 333,
-      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
     },
     {
       "key": "docs/CodeExamples.md|5d2420c06201",
@@ -384,22 +379,22 @@
     },
     {
       "key": "docs/CodeExamples.md|97dd4723a3d4",
-      "line": 613,
+      "line": 618,
       "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
     },
     {
       "key": "docs/CodeExamples.md|9c00e42393a4",
-      "line": 482,
+      "line": 487,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/CodeExamples.md|ca2c0c3363b1",
-      "line": 1030,
+      "line": 1035,
       "detail": "DYNDB001: Entity 'OrdersTable' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/CodeExamples.md|fe92e9ec7d74",
-      "line": 918,
+      "line": 923,
       "detail": "CS1729: 'DynamoDbEntityAttribute' does not contain a constructor that takes 1 arguments"
     },
     {
@@ -2909,67 +2904,67 @@
     },
     {
       "key": "docs/core-features/BasicOperations.md|050a7c7e716c",
-      "line": 411,
+      "line": 422,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/BasicOperations.md|0e74cae24f77",
-      "line": 940,
+      "line": 951,
       "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'ViewCount'"
     },
     {
       "key": "docs/core-features/BasicOperations.md|0f3814a7b6e1",
-      "line": 639,
+      "line": 650,
       "detail": "CS1061: 'User' does not contain a definition for 'Item' and no accessible extension method 'Item' accepting a first argument of type 'User' could be found (are you missing a using directive or an asse..."
     },
     {
       "key": "docs/core-features/BasicOperations.md|1da08f0be7fc",
-      "line": 1308,
+      "line": 1319,
       "detail": "CS1061: 'BatchGetResponse' does not contain a definition for 'Responses' and no accessible extension method 'Responses' accepting a first argument of type 'BatchGetResponse' could be found (are you mi..."
     },
     {
       "key": "docs/core-features/BasicOperations.md|2421e5fefc7b",
-      "line": 1493,
+      "line": 1504,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/BasicOperations.md|2caf55e5e860",
-      "line": 1199,
+      "line": 1210,
       "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
     },
     {
       "key": "docs/core-features/BasicOperations.md|310832c96672",
-      "line": 1065,
+      "line": 1076,
       "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
     },
     {
       "key": "docs/core-features/BasicOperations.md|340d4d3bc1d7",
-      "line": 297,
+      "line": 308,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/BasicOperations.md|3dd4380bffb9",
-      "line": 814,
+      "line": 825,
       "detail": "CS1929: 'UpdateExpressionProperty<List<string>>' does not contain a definition for 'Add' and the best extension method overload 'UpdateExpressionPropertyExtensions.Add<string>(UpdateExpressionProperty..."
     },
     {
       "key": "docs/core-features/BasicOperations.md|4962ee3d942d",
-      "line": 1150,
+      "line": 1161,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/BasicOperations.md|518b7f66389e",
-      "line": 1377,
+      "line": 1388,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/BasicOperations.md|51b7ad08bc7d",
-      "line": 1370,
+      "line": 1381,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": "docs/core-features/BasicOperations.md|5e767479f9b7",
-      "line": 784,
+      "line": 795,
       "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
     },
     {
@@ -2984,37 +2979,32 @@
     },
     {
       "key": "docs/core-features/BasicOperations.md|6ebadac18c41",
-      "line": 489,
+      "line": 500,
       "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
     },
     {
       "key": "docs/core-features/BasicOperations.md|74235a5e7dec",
-      "line": 1344,
+      "line": 1355,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
-      "key": "docs/core-features/BasicOperations.md|8185dda8e345",
-      "line": 201,
-      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
-    },
-    {
       "key": "docs/core-features/BasicOperations.md|8c835eed50ca",
-      "line": 600,
+      "line": 611,
       "detail": "CS1061: 'User' does not contain a definition for 'Item' and no accessible extension method 'Item' accepting a first argument of type 'User' could be found (are you missing a using directive or an asse..."
     },
     {
       "key": "docs/core-features/BasicOperations.md|9de4b48cac30",
-      "line": 1034,
+      "line": 1045,
       "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
     },
     {
       "key": "docs/core-features/BasicOperations.md|9e53d8816ba4",
-      "line": 1409,
+      "line": 1420,
       "detail": "CS0246: The type or namespace name 'ValidationException' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/BasicOperations.md|a5649cf4e617",
-      "line": 1445,
+      "line": 1456,
       "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
     },
     {
@@ -3024,7 +3014,7 @@
     },
     {
       "key": "docs/core-features/BasicOperations.md|cf71d89a444c",
-      "line": 1353,
+      "line": 1364,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
@@ -3034,17 +3024,17 @@
     },
     {
       "key": "docs/core-features/BasicOperations.md|d8162ff91392",
-      "line": 859,
+      "line": 870,
       "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'Credits'"
     },
     {
       "key": "docs/core-features/BasicOperations.md|e1d2de39fd56",
-      "line": 900,
+      "line": 911,
       "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'CachedValue'"
     },
     {
       "key": "docs/core-features/BasicOperations.md|e43b2ae20240",
-      "line": 922,
+      "line": 933,
       "detail": "CS1929: 'UpdateExpressionProperty<List<string>>' does not contain a definition for 'Delete' and the best extension method overload 'UpdateExpressionPropertyExtensions.Delete<string>(UpdateExpressionPr..."
     },
     {
@@ -5544,7 +5534,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|15d6516e1d4b",
-      "line": 930,
+      "line": 936,
       "detail": "CS0136: A local or parameter named 'items' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter"
     },
     {
@@ -5559,7 +5549,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|28724638bdde",
-      "line": 952,
+      "line": 958,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
@@ -5579,7 +5569,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|46aef4e8a9ae",
-      "line": 852,
+      "line": 858,
       "detail": "CS0103: The name 'scannableTable' does not exist in the current context"
     },
     {
@@ -5589,7 +5579,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|589dc1653453",
-      "line": 879,
+      "line": 885,
       "detail": "CS0103: The name 'CustomerId' does not exist in the current context"
     },
     {
@@ -5599,7 +5589,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|6bebd6b57129",
-      "line": 756,
+      "line": 762,
       "detail": "CS0103: The name 'scannableTable' does not exist in the current context"
     },
     {
@@ -5609,7 +5599,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|7a35f378f985",
-      "line": 709,
+      "line": 715,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
@@ -5664,7 +5654,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|afed04f5b672",
-      "line": 1041,
+      "line": 1047,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
@@ -5674,42 +5664,42 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|b6ed2f1e1018",
-      "line": 688,
+      "line": 694,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/core-features/QueryingData.md|bb2f12bbe2af",
-      "line": 817,
+      "line": 823,
       "detail": "CS0103: The name 'scannableTable' does not exist in the current context"
     },
     {
       "key": "docs/core-features/QueryingData.md|bc36e5511146",
-      "line": 676,
+      "line": 682,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/core-features/QueryingData.md|c074770873e6",
-      "line": 905,
+      "line": 911,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/QueryingData.md|c8c84c54935d",
-      "line": 976,
+      "line": 982,
       "detail": "CS0103: The name 'OrderFields' does not exist in the current context"
     },
     {
       "key": "docs/core-features/QueryingData.md|cce72c94ef95",
-      "line": 895,
+      "line": 901,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/QueryingData.md|cf3b752032a9",
-      "line": 918,
+      "line": 924,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/core-features/QueryingData.md|da083f55f7c5",
-      "line": 771,
+      "line": 777,
       "detail": "CS0103: The name 'scannableTable' does not exist in the current context"
     },
     {
@@ -5719,7 +5709,7 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|e2bc9e117f64",
-      "line": 943,
+      "line": 949,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
@@ -5729,13 +5719,8 @@
     },
     {
       "key": "docs/core-features/QueryingData.md|e9276de3d428",
-      "line": 740,
+      "line": 746,
       "detail": "CS0246: The type or namespace name 'ScannableDynamoDbTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/QueryingData.md|ef05c7303f8d",
-      "line": 655,
-      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
     },
     {
       "key": "docs/core-features/QueryingData.md|f2224d57d823",
@@ -6871,11 +6856,6 @@
       "key": "docs/examples/ProjectionModelsExamples.md|811347f4a783",
       "line": 372,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'CategoryIndex' and no accessible extension method 'CategoryIndex' accepting a first argument of type 'DocsTable' could be found (are you missing ..."
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|8250f0ca53a3",
-      "line": 784,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|9025228e3c9c",

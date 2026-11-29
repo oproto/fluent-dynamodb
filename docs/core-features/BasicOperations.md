@@ -188,7 +188,7 @@ await table.Delete<User>()
 
 ### GSI Key Builders
 
-Key builders are also generated for Global Secondary Indexes:
+Key builders are also generated for Global Secondary Indexes whose key is built from other properties with `[Computed]` (a bare GSI key has no builder, because there is nothing to format):
 
 ```csharp
 [DynamoDbTable("orders")]
@@ -197,20 +197,31 @@ public partial class Order
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
-    
-    [GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
-    [DynamoDbAttribute("status")]
+
+    // GSI partition key built from Status: "STATUS#pending"
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("gsi1pk")]
+    [Computed("STATUS#{Status}")]
+    public string StatusKey { get; set; } = string.Empty;
+
+    [Extracted("StatusKey", 0)]
     public string Status { get; set; } = string.Empty;
-    
-    [GlobalSecondaryIndex("StatusIndex", IsSortKey = true)]
+
+    [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
 }
 
-// Query GSI with generated key builders
-var orders = await table.Query<Order>()
-    .UsingIndex(Order.Indexes.StatusIndex)
-    .Where($"{Order.Fields.Status} = {{0}}", Order.Keys.StatusIndex.Pk("pending"))
+var ordersTable = new OrdersTable(client, "orders");
+
+// Lambda: query the GSI with the generated GSI key builder
+var orders = await ordersTable.StatusIndex
+    .Query<Order>(x => x.StatusKey == Order.Keys.StatusIndex.Pk("pending"))
+    .ToListAsync();
+
+// Format string
+var sameOrders = await ordersTable.StatusIndex
+    .Query<Order>("gsi1pk = {0}", Order.Keys.StatusIndex.Pk("pending"))
     .ToListAsync();
 ```
 

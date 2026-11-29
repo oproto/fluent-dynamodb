@@ -259,6 +259,90 @@ var orders = await table.Orders.Query()
 
 ---
 
+### File: docs/core-features/BasicOperations.md, docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+[GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
+[DynamoDbAttribute("status")]
+public string Status { get; set; } = string.Empty;
+
+var orders = await table.Query<Order>()
+    .UsingIndex(Order.Indexes.StatusIndex)
+    .Where($"{Order.Fields.Status} = {{0}}", Order.Keys.StatusIndex.Pk("pending"))
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+[GsiPartitionKey("StatusIndex")]
+[DynamoDbAttribute("status")]
+public string Status { get; set; } = string.Empty;
+
+var ordersTable = new OrdersTable(client, "orders");
+var orders = await ordersTable.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
+```
+
+**Reason:** `[GlobalSecondaryIndex]` was removed. Generated indexes are properties on the table class (`ordersTable.StatusIndex`), not `UsingIndex(Order.Indexes.X)`; `Order.Indexes` does not exist. The index property is a non-generic `DynamoDbIndex`, so the entity type is given to `Query<Order>(...)`. The BasicOperations "GSI Key Builders" section now shows a GSI key built with `[Computed("STATUS#{Status}")]` and `Order.Keys.StatusIndex.Pk("pending")`: GSI key builders are generated only for computed or prefixed GSI keys, not for a bare GSI key.
+
+---
+
+### File: docs/CodeExamples.md
+
+**Before:**
+```csharp
+[Computed(nameof(TenantId), nameof(ResourceType))]
+public string Pk { get; set; } = string.Empty;
+
+[GlobalSecondaryIndex("ResourceTypeIndex", IsPartitionKey = true)]
+[DynamoDbAttribute("resource_type_gsi")]
+public string ResourceTypeGsi { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+[Computed("TenantId", "ResourceType", Separator = "#")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public string TenantId { get; set; } = string.Empty;
+
+[GsiPartitionKey("ResourceTypeIndex")]
+[DynamoDbAttribute("resource_type_gsi")]
+public string ResourceTypeGsi { get; set; } = string.Empty;
+```
+
+**Reason:** The multi-tenant `TenantResource` entity now compiles. Source properties of a computed key are marked `[Extracted]`, and `[GlobalSecondaryIndex]` was replaced by `[GsiPartitionKey]`/`[GsiSortKey]`.
+
+---
+
+### File: docs/examples/ProjectionModelsExamples.md
+
+**Before:**
+```csharp
+[GlobalSecondaryIndex("DateIndex")]
+public string DateIndexPk { get; set; } = string.Empty;
+
+var transactions = await _table.DateIndex.Query
+    .Where("date BETWEEN {0:yyyy-MM-dd} AND {1:yyyy-MM-dd}", startDate, endDate)
+    .ToListAsync<TransactionAnalytics>();
+```
+
+**After:**
+```csharp
+[GsiPartitionKey("DateIndex")]
+[DynamoDbAttribute("date")]
+public string Date { get; set; } = string.Empty;
+
+var transactions = await _table.DateIndex
+    .Query<Transaction>(x => x.Date == dayKey)
+    .ToListAsync<Transaction, TransactionAnalytics>();
+```
+
+**Reason:** Example 17 (Analytics Dashboard). A GSI partition key only supports an equality condition, so the range query was replaced by one query per day. Projection results are read with `ToListAsync<TEntity, TProjection>()`.
+
+---
+
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference

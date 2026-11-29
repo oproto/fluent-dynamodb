@@ -301,21 +301,26 @@ Demonstrates tenant isolation with composite keys and STS integration.
 [DynamoDbTable("saas_data")]
 public partial class TenantResource
 {
-    // Source properties for key computation
-    public string TenantId { get; set; } = string.Empty;
-    public string ResourceType { get; set; } = string.Empty;
-    public string ResourceId { get; set; } = string.Empty;
-
-    // Computed composite keys
+    // Computed composite keys: Pk = "{TenantId}#{ResourceType}", Sk = "{ResourceId}".
+    // The source properties are filled from the key when an item is read.
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    [Computed(nameof(TenantId), nameof(ResourceType))]
+    [Computed("TenantId", "ResourceType", Separator = "#")]
     public string Pk { get; set; } = string.Empty;
 
     [SortKey]
     [DynamoDbAttribute("sk")]
-    [Computed(nameof(ResourceId))]
+    [Computed("ResourceId", Separator = "#")]
     public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public string TenantId { get; set; } = string.Empty;
+
+    [Extracted("Pk", 1)]
+    public string ResourceType { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string ResourceId { get; set; } = string.Empty;
 
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
@@ -330,11 +335,11 @@ public partial class TenantResource
     public DateTime UpdatedAt { get; set; }
 
     // GSI for resource type queries across tenants (admin only)
-    [GlobalSecondaryIndex("ResourceTypeIndex", IsPartitionKey = true)]
+    [GsiPartitionKey("ResourceTypeIndex")]
     [DynamoDbAttribute("resource_type_gsi")]
     public string ResourceTypeGsi { get; set; } = string.Empty;
 
-    [GlobalSecondaryIndex("ResourceTypeIndex", IsSortKey = true)]
+    [GsiSortKey("ResourceTypeIndex")]
     [DynamoDbAttribute("created_at_gsi")]
     public DateTime CreatedAtGsi { get; set; }
 }

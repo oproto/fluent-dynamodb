@@ -8,23 +8,13 @@
       "detail": "global-secondary-index-attribute"
     },
     {
-      "key": "docs/CodeExamples.md|global-secondary-index-attribute|147209afd668",
-      "line": 337,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
       "key": "docs/CodeExamples.md|global-secondary-index-attribute|57a6f9f4b1b7",
       "line": 63,
       "detail": "global-secondary-index-attribute"
     },
     {
-      "key": "docs/CodeExamples.md|global-secondary-index-attribute|86b8ec8f1d5f",
-      "line": 333,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
       "key": "docs/CodeExamples.md|global-secondary-index-attribute|b6bc2cddc342",
-      "line": 613,
+      "line": 618,
       "detail": "global-secondary-index-attribute"
     },
     {
@@ -34,23 +24,13 @@
     },
     {
       "key": "docs/CodeExamples.md|global-secondary-index-attribute|f83d67ef53a7",
-      "line": 618,
+      "line": 623,
       "detail": "global-secondary-index-attribute"
     },
     {
       "key": "docs/advanced-topics/TableGenerationCustomization.md|get-builder-execute-async|f6a3a6c79e7e",
-      "line": 1156,
+      "line": 1145,
       "detail": "get-builder-execute-async"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|global-secondary-index-attribute|6009b6fe2aee",
-      "line": 205,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|global-secondary-index-attribute|89e66581d426",
-      "line": 201,
-      "detail": "global-secondary-index-attribute"
     },
     {
       "key": "docs/core-features/ProjectionModels.md|global-secondary-index-attribute|27f3c2bbbf13",
@@ -60,16 +40,6 @@
     {
       "key": "docs/core-features/ProjectionModels.md|global-secondary-index-attribute|5c31786e8edf",
       "line": 166,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
-      "key": "docs/core-features/QueryingData.md|global-secondary-index-attribute|6009b6fe2aee",
-      "line": 660,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
-      "key": "docs/core-features/QueryingData.md|global-secondary-index-attribute|89e66581d426",
-      "line": 655,
       "detail": "global-secondary-index-attribute"
     },
     {
@@ -90,11 +60,6 @@
     {
       "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|8f647744f27e",
       "line": 690,
-      "detail": "global-secondary-index-attribute"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|global-secondary-index-attribute|9a23ea2a8bf6",
-      "line": 786,
       "detail": "global-secondary-index-attribute"
     },
     {
