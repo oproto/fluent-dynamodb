@@ -8,9 +8,9 @@ Oproto.FluentDynamoDb provides comprehensive logging support that can be configu
 
 Logging is controlled through the `FluentDynamoDbOptions.WithLogger()` method. When no logger is configured, the library uses `NoOpLogger.Instance` by default, which provides zero-overhead logging.
 
-```csharp
+```csharp fixture=logging
 // Default behavior - no logging, uses NoOpLogger.Instance
-var table = new ProductsTable(client, "products");
+var defaultTable = new ProductsTable(client, "products");
 
 // With logging enabled
 var options = new FluentDynamoDbOptions()
@@ -20,7 +20,7 @@ var table = new ProductsTable(client, "products", options);
 
 The `NoOpLogger.IsEnabled()` method always returns `false`, causing all logging calls to be skipped:
 
-```csharp
+```csharp fixture=logging
 // Internal implementation pattern
 if (logger.IsEnabled(LogLevel.Debug))
 {
@@ -38,9 +38,9 @@ This means:
 
 ### Disable Logging (Default)
 
-```csharp
+```csharp fixture=logging
 // Option 1: Don't pass options (uses NoOpLogger by default)
-var table = new ProductsTable(client, "products");
+var defaultTable = new ProductsTable(client, "products");
 
 // Option 2: Explicitly use NoOpLogger
 var options = new FluentDynamoDbOptions()
@@ -50,9 +50,11 @@ var table = new ProductsTable(client, "products", options);
 
 ### Enable Logging with Microsoft.Extensions.Logging
 
-```csharp
+```csharp fixture=logging
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
 
@@ -64,7 +66,7 @@ var table = new ProductsTable(client, "products", options);
 
 ### Environment-Based Configuration
 
-```csharp
+```csharp fixture=logging
 var options = new FluentDynamoDbOptions();
 
 // Only enable logging in development
@@ -132,7 +134,22 @@ builder.Services.AddLogging(logging =>
 
 Ensure your application works correctly with both logging enabled and disabled:
 
-```csharp
+```csharp fixture=logging
+using Xunit;
+
+// Test double that ignores every message
+public class TestLogger : IDynamoDbLogger
+{
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void LogTrace(int eventId, string message, params object[] args) { }
+    public void LogDebug(int eventId, string message, params object[] args) { }
+    public void LogInformation(int eventId, string message, params object[] args) { }
+    public void LogWarning(int eventId, string message, params object[] args) { }
+    public void LogError(int eventId, string message, params object[] args) { }
+    public void LogError(int eventId, Exception exception, string message, params object[] args) { }
+    public void LogCritical(int eventId, Exception exception, string message, params object[] args) { }
+}
+
 [Fact]
 public async Task Operation_WorksWithLogging()
 {

@@ -709,6 +709,9 @@ The client is determined in this order (highest to lowest precedence):
 
 **STS Credentials (Scoped IAM):**
 ```csharp
+using Amazon.SecurityToken;
+using Amazon.SecurityToken.Model;
+
 // Assume role for cross-account access
 var stsClient = new AmazonSecurityTokenServiceClient();
 var assumeRoleResponse = await stsClient.AssumeRoleAsync(new AssumeRoleRequest

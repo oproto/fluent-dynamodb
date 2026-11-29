@@ -16,7 +16,7 @@ public sealed class HarnessBuilder
 {
     static readonly string[] ExcludedReferencePrefixes =
     {
-        "Microsoft.CodeAnalysis", "docs-validate", "Oproto.FluentDynamoDb.SourceGenerator", "xunit", "testhost", "Microsoft.TestPlatform",
+        "Microsoft.CodeAnalysis", "docs-validate", "Oproto.FluentDynamoDb.SourceGenerator", "xunit.runner", "xunit.abstractions", "xunit.execution", "testhost", "Microsoft.TestPlatform",
         "Microsoft.VisualStudio", "NSubstitute", "Castle.Core", "AwesomeAssertions", "coverlet", "Microsoft.Testing", "Newtonsoft.Json.Bson",
     };
 

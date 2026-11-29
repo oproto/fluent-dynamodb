@@ -32,6 +32,7 @@ public interface IFieldEncryptor
 ```csharp
 using Amazon.KeyManagementService;
 using Amazon.KeyManagementService.Model;
+using Oproto.FluentDynamoDb.Providers.Encryption;
 
 public class KmsFieldEncryptor : IFieldEncryptor
 {
@@ -57,7 +58,7 @@ public class KmsFieldEncryptor : IFieldEncryptor
             EncryptionContext = new Dictionary<string, string>
             {
                 ["field"] = fieldName,
-                ["entity"] = context.EntityType
+                ["context"] = context.ContextId ?? "default"
             }
         };
 
@@ -77,7 +78,7 @@ public class KmsFieldEncryptor : IFieldEncryptor
             EncryptionContext = new Dictionary<string, string>
             {
                 ["field"] = fieldName,
-                ["entity"] = context.EntityType
+                ["context"] = context.ContextId ?? "default"
             }
         };
 
@@ -89,18 +90,19 @@ public class KmsFieldEncryptor : IFieldEncryptor
 
 #### Option 2: AWS Encryption SDK (Recommended for Advanced Scenarios)
 
-The `Oproto.FluentDynamoDb.Encryption.Kms` package provides a ready-to-use implementation:
+The `Oproto.FluentDynamoDb.Encryption.Kms` package provides a ready-to-use implementation. It takes a key resolver (which picks the KMS key for each field) and `AwsEncryptionSdkOptions`:
 
 ```csharp
 using Oproto.FluentDynamoDb.Encryption.Kms;
 
+var keyId = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012";
+
 var encryptor = new AwsEncryptionSdkFieldEncryptor(
+    new DefaultKmsKeyResolver(keyId),
     new AwsEncryptionSdkOptions
     {
-        KmsKeyId = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012",
-        EnableCaching = true,
-        CacheCapacity = 100,
-        MaxCacheAge = TimeSpan.FromMinutes(5)
+        DefaultKeyId = keyId,
+        EnableCaching = true
     });
 ```
 
@@ -154,19 +156,20 @@ public class AesFieldEncryptor : IFieldEncryptor
 
 ### Configuring the Encryptor
 
-```csharp
+```csharp fixture=encryption-guide
 // Create the encryptor
 var encryptor = new KmsFieldEncryptor(kmsClient, kmsKeyId);
 
-// Configure in DynamoDbOperationContext
-var context = new DynamoDbOperationContext
-{
-    FieldEncryptor = encryptor,
-    EncryptionContextId = "my-app-v1"
-};
+// Configure it on FluentDynamoDbOptions
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(encryptor);
+
+// Optional: the encryption context id of the current async flow.
+// DynamoDbOperationContext is a static class; this value reaches your encryptor as FieldEncryptionContext.ContextId
+DynamoDbOperationContext.EncryptionContextId = "my-app-v1";
 
 // Pass to table instance
-var table = new UserTable(dynamoDbClient, context);
+var table = new UsersTable(client, "users", options);
 ```
 
 ## Marking Properties for Encryption
@@ -232,15 +235,14 @@ Encryption in update expressions uses a **deferred encryption** approach:
 
 ### Example Flow
 
-```csharp
+```csharp fixture=encryption-guide
 // 1. Define update expression with encrypted property
-await table.Update
-    .WithKey("user_id", userId)
+await table.Users.Update(userId)
     .Set(x => new UserUpdateModel 
     { 
         SocialSecurityNumber = newSsn  // Marked for encryption
     })
-    .ExecuteAsync();
+    .UpdateAsync();
 
 // 2. Translator marks parameter for encryption
 // ExpressionContext.ParameterMetadata contains:
@@ -262,34 +264,31 @@ await table.Update
 
 Encryption works in all update expression operations:
 
-```csharp
+```csharp fixture=encryption-guide
 // Simple SET
-await table.Update
-    .WithKey("pk", id)
-    .Set(x => new UpdateModel { EncryptedField = "new value" })
-    .ExecuteAsync();
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel { SocialSecurityNumber = "new value" })
+    .UpdateAsync();
 
 // Conditional update
-await table.Update
-    .WithKey("pk", id)
-    .Set(x => new UpdateModel { EncryptedField = "new value" })
-    .WithCondition("attribute_exists(pk)")
-    .ExecuteAsync();
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel { SocialSecurityNumber = "new value" })
+    .Where(x => x.UserId.AttributeExists())
+    .UpdateAsync();
 
 // Multiple encrypted fields
-await table.Update
-    .WithKey("pk", id)
-    .Set(x => new UpdateModel 
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel 
     { 
-        EncryptedField1 = "value1",
-        EncryptedField2 = "value2"
+        SocialSecurityNumber = "value1",
+        CreditCardNumber = "value2"
     })
-    .ExecuteAsync();
+    .UpdateAsync();
 
 // Transaction updates using static entry point
 await DynamoDbTransactions.Write
-    .Add(table.Entities.Update(id)
-        .Set(x => new UpdateModel { EncryptedField = "new value" }))
+    .Add(table.Users.Update(userId)
+        .Set(x => new UserUpdateModel { SocialSecurityNumber = "new value" }))
     .ExecuteAsync();
 ```
 
@@ -303,23 +302,24 @@ Encryption adds latency to DynamoDB operations:
 |-------------------|-----------------|-------|
 | AWS KMS (no cache) | 10-50ms per field | Network call to KMS |
 | AWS KMS (with cache) | 1-5ms per field | Cache hit avoids KMS call |
-| AWS Encryption SDK | 1-5ms per field | Built-in caching |
+| AWS Encryption SDK | 1-5ms per field | Keyring caching only (no data key caching) |
 | Local AES | <1ms per field | No network calls |
 
 ### Best Practices for Performance
 
 #### 1. Enable KMS Caching
 
-```csharp
+```csharp fixture=encryption-guide
 var encryptor = new AwsEncryptionSdkFieldEncryptor(
+    new DefaultKmsKeyResolver(kmsKeyId),
     new AwsEncryptionSdkOptions
     {
-        KmsKeyId = kmsKeyId,
-        EnableCaching = true,           // Enable caching
-        CacheCapacity = 100,            // Cache up to 100 data keys
-        MaxCacheAge = TimeSpan.FromMinutes(5)  // Refresh every 5 minutes
+        DefaultKeyId = kmsKeyId,
+        EnableCaching = true            // Cache keyrings between calls
     });
 ```
+
+`EnableCaching` caches keyrings to avoid recreating them for every field. The AWS Encryption SDK for .NET does not provide data key caching, so there is no cache capacity or maximum age option. For data key caching, use the AWS KMS Hierarchical keyring.
 
 #### 2. Minimize Encrypted Fields
 
@@ -343,26 +343,26 @@ public class User
 
 Encryption overhead is per-field, so batching operations doesn't reduce encryption cost:
 
-```csharp
+```csharp fixture=encryption-guide
 // Each encrypted field is encrypted separately
-await table.Update
-    .WithKey("pk", id)
-    .Set(x => new UpdateModel 
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel 
     { 
-        Field1 = "value1",  // 1 encryption call
-        Field2 = "value2",  // 1 encryption call
-        Field3 = "value3"   // 1 encryption call
+        SocialSecurityNumber = "value1",  // 1 encryption call
+        CreditCardNumber = "value2",      // 1 encryption call
+        PassportNumber = "value3"         // 1 encryption call
     })
-    .ExecuteAsync();
+    .UpdateAsync();
 ```
 
 #### 4. Use Envelope Encryption
 
 For large encrypted values, consider envelope encryption (encrypting data with a data key, then encrypting the data key with KMS):
 
-```csharp
+```csharp fixture=encryption-guide
 // AWS Encryption SDK handles this automatically
-var encryptor = new AwsEncryptionSdkFieldEncryptor(options);
+var options = new AwsEncryptionSdkOptions { DefaultKeyId = kmsKeyId };
+var encryptor = new AwsEncryptionSdkFieldEncryptor(new DefaultKmsKeyResolver(kmsKeyId), options);
 ```
 
 ### Benchmarks
@@ -380,12 +380,12 @@ TransactWriteItems (2 updates)     | 25ms               | 31ms               | 2
 
 ### 1. Use AWS KMS for Production
 
-```csharp
+```csharp fixture=encryption-guide
 // ✅ Recommended for production
 var encryptor = new KmsFieldEncryptor(kmsClient, kmsKeyId);
 
 // ❌ Not recommended for production (no key rotation, no audit trail)
-var encryptor = new AesFieldEncryptor(key, iv);
+var localEncryptor = new AesFieldEncryptor(key, iv);
 ```
 
 ### 2. Enable KMS Key Rotation
@@ -400,6 +400,13 @@ aws kms enable-key-rotation --key-id $KEY_ID
 Encryption context provides additional authenticated data (AAD):
 
 ```csharp
+using Amazon.KeyManagementService;
+using Amazon.KeyManagementService.Model;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+private readonly IAmazonKeyManagementService _kmsClient;
+private readonly string _keyId;
+
 public async Task<byte[]> EncryptAsync(
     byte[] plaintext, 
     string fieldName, 
@@ -412,14 +419,15 @@ public async Task<byte[]> EncryptAsync(
         Plaintext = new MemoryStream(plaintext),
         EncryptionContext = new Dictionary<string, string>
         {
-            ["field"] = fieldName,           // Field name
-            ["entity"] = context.EntityType, // Entity type
-            ["app"] = "my-app",              // Application identifier
-            ["version"] = "v1"               // Schema version
+            ["field"] = fieldName,                    // Field name
+            ["context"] = context.ContextId ?? "",    // Runtime context id (for example the tenant)
+            ["app"] = "my-app",                       // Application identifier
+            ["version"] = "v1"                        // Schema version
         }
     };
     
-    // ...
+    var response = await _kmsClient.EncryptAsync(request, cancellationToken);
+    return response.CiphertextBlob.ToArray();
 }
 ```
 
@@ -454,10 +462,20 @@ public async Task<byte[]> EncryptAsync(
 ### 5. Monitor Encryption Operations
 
 ```csharp
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
 public class MonitoredFieldEncryptor : IFieldEncryptor
 {
     private readonly IFieldEncryptor _inner;
     private readonly ILogger _logger;
+
+    public MonitoredFieldEncryptor(IFieldEncryptor inner, ILogger logger)
+    {
+        _inner = inner;
+        _logger = logger;
+    }
 
     public async Task<byte[]> EncryptAsync(
         byte[] plaintext, 
@@ -482,24 +500,43 @@ public class MonitoredFieldEncryptor : IFieldEncryptor
         }
     }
     
-    // Similar for DecryptAsync
+    public async Task<byte[]> DecryptAsync(
+        byte[] ciphertext, 
+        string fieldName, 
+        FieldEncryptionContext context, 
+        CancellationToken cancellationToken = default)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var result = await _inner.DecryptAsync(ciphertext, fieldName, context, cancellationToken);
+            _logger.LogInformation(
+                "Decrypted field {FieldName} in {ElapsedMs}ms", 
+                fieldName, 
+                sw.ElapsedMilliseconds);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to decrypt field {FieldName}", fieldName);
+            throw;
+        }
+    }
 }
 ```
 
 ## Troubleshooting Encryption Errors
 
-### Error: "Field encryption is required but no IFieldEncryptor is configured"
+### Error: "Property 'SocialSecurityNumber' has [Encrypted] attribute but no IFieldEncryptor is configured"
 
 **Cause**: Property marked with `[Encrypted]` but no encryptor configured
 
-**Solution**: Configure IFieldEncryptor in DynamoDbOperationContext
-```csharp
-var context = new DynamoDbOperationContext
-{
-    FieldEncryptor = new KmsFieldEncryptor(kmsClient, kmsKeyId)
-};
+**Solution**: Configure an `IFieldEncryptor` with `FluentDynamoDbOptions.WithEncryption()`
+```csharp fixture=encryption-guide
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(new KmsFieldEncryptor(kmsClient, kmsKeyId));
 
-var table = new UserTable(dynamoDbClient, context);
+var table = new UsersTable(client, "users", options);
 ```
 
 ### Error: "KMS key not found" or "Access denied"
@@ -516,7 +553,7 @@ var table = new UserTable(dynamoDbClient, context);
 aws kms encrypt \
   --key-id $KEY_ID \
   --plaintext "test" \
-  --encryption-context field=test,entity=User
+  --encryption-context field=test,context=my-app-v1
 ```
 
 ### Error: "Failed to decrypt: Invalid ciphertext"
@@ -538,6 +575,8 @@ aws kms encrypt \
 3. Check network connectivity to KMS endpoints
 
 ```csharp
+using Amazon.KeyManagementService;
+
 var kmsClient = new AmazonKeyManagementServiceClient(new AmazonKeyManagementServiceConfig
 {
     Timeout = TimeSpan.FromSeconds(30),
@@ -562,14 +601,13 @@ public class User
 ```
 
 **Step 2: Migrate existing data**
-```csharp
+```csharp fixture=encryption-guide
 // Scan all items and re-encrypt
-var users = await table.Scan().ToListAsync();
+var users = await table.Users.Scan().ToListAsync();
 foreach (var user in users)
 {
     // Update will encrypt the value
-    await table.Update()
-        .WithKey("user_id", user.UserId)
+    await table.Users.Update(user.UserId)
         .Set(x => new UserUpdateModel 
         { 
             SocialSecurityNumber = user.SocialSecurityNumber
@@ -590,25 +628,24 @@ public class User
     [DynamoDbAttribute("ssn_encrypted")]
     public bool SsnEncrypted { get; set; }
 }
+```
 
+```csharp fixture=encryption-guide
 // Custom read logic during migration
 public async Task<User> GetUserAsync(string userId)
 {
-    var user = await table.GetItem
-        .WithKey("user_id", userId)
-        .ExecuteAsync();
+    var user = await table.Users.Get(userId).GetItemAsync();
     
     // If not encrypted yet, encrypt and update
     if (!user.SsnEncrypted)
     {
-        await table.Update
-            .WithKey("user_id", userId)
+        await table.Users.Update(userId)
             .Set(x => new UserUpdateModel 
             { 
                 SocialSecurityNumber = user.SocialSecurityNumber,
                 SsnEncrypted = true
             })
-            .ExecuteAsync();
+            .UpdateAsync();
     }
     
     return user;

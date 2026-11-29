@@ -701,7 +701,21 @@ public class ProductService
 
 ### Unit Tests
 
-```csharp
+```csharp fixture=advanced-types-migration
+using Xunit;
+
+// Applies the Phase 3 migration to one product in memory
+static void MigrateProduct(Product product)
+{
+    if (string.IsNullOrEmpty(product.TagsString))
+    {
+        return;
+    }
+    product.Tags = new HashSet<string>(
+        product.TagsString.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim()));
+}
+
 [Fact]
 public void Migration_ConvertsStringToSet_Correctly()
 {
@@ -716,10 +730,10 @@ public void Migration_ConvertsStringToSet_Correctly()
     MigrateProduct(product);
     
     // Assert
-    product.Tags.Should().HaveCount(3);
-    product.Tags.Should().Contain("tag1");
-    product.Tags.Should().Contain("tag2");
-    product.Tags.Should().Contain("tag3");
+    Assert.Equal(3, product.Tags!.Count);
+    Assert.Contains("tag1", product.Tags);
+    Assert.Contains("tag2", product.Tags);
+    Assert.Contains("tag3", product.Tags);
 }
 
 [Fact]
@@ -736,13 +750,27 @@ public void Migration_HandlesEmptyString_Correctly()
     MigrateProduct(product);
     
     // Assert
-    product.Tags.Should().BeNullOrEmpty();
+    Assert.True(product.Tags is null or { Count: 0 });
 }
 ```
 
 ### Integration Tests
 
-```csharp
+```csharp fixture=advanced-types-migration
+using Xunit;
+
+// Applies the Phase 3 migration to one product in memory
+static void MigrateProduct(Product product)
+{
+    if (string.IsNullOrEmpty(product.TagsString))
+    {
+        return;
+    }
+    product.Tags = new HashSet<string>(
+        product.TagsString.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim()));
+}
+
 [Fact]
 public async Task Migration_RoundTrip_PreservesData()
 {
@@ -765,8 +793,8 @@ public async Task Migration_RoundTrip_PreservesData()
     // Assert - Verify new format
     var migrated = await _table.Products.GetAsync("test-1");
     
-    migrated!.Tags.Should().HaveCount(2);
-    migrated.Tags.Should().Contain("tag1");
+    Assert.Equal(2, migrated!.Tags!.Count);
+    Assert.Contains("tag1", migrated.Tags);
 }
 ```
 

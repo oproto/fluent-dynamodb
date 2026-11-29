@@ -22,15 +22,6 @@ Common logging issues and their solutions, plus guidance on using logs to debug 
 - No log output in console/file/sink
 - Application runs normally
 
-**Diagnosis:**
-
-```csharp
-// Check if logger is enabled
-var logger = loggerFactory.CreateLogger<ProductsTable>().ToDynamoDbLogger();
-Console.WriteLine($"Debug enabled: {logger.IsEnabled(LogLevel.Debug)}");
-Console.WriteLine($"Info enabled: {logger.IsEnabled(LogLevel.Information)}");
-```
-
 **Solutions:**
 
 1. **Check minimum log level:**
@@ -65,9 +56,9 @@ Log.Logger = new LoggerConfiguration()
 
 4. **Verify logger is configured in options:**
 
-```csharp
+```csharp fixture=logging
 // Wrong - logger not configured
-var table = new ProductsTable(client, "products");
+var tableWithoutLogger = new ProductsTable(client, "products");
 
 // Correct - use FluentDynamoDbOptions
 var options = new FluentDynamoDbOptions()
@@ -94,7 +85,7 @@ Console.WriteLine($"Logger type: {options.Logger?.GetType().Name ?? "NoOpLogger"
 
 Ensure the logger is configured in `FluentDynamoDbOptions`:
 
-```csharp
+```csharp fixture=logging
 // Configure logger explicitly
 var options = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<ProductsTable>());
@@ -166,7 +157,7 @@ builder.Services.AddLogging(logging =>
 
 5. **Use NoOpLogger for specific tables:**
 
-```csharp
+```csharp fixture=logging
 // Disable logging for high-volume tables
 var options = new FluentDynamoDbOptions()
     .WithLogger(NoOpLogger.Instance);
@@ -198,7 +189,13 @@ public class TestLogger : IDynamoDbLogger
         Console.WriteLine($"LogDebug called: {eventId}");
     }
     
-    // Implement other methods...
+    // The remaining methods only need to exist for this diagnosis
+    public void LogTrace(int eventId, string message, params object[] args) { }
+    public void LogInformation(int eventId, string message, params object[] args) { }
+    public void LogWarning(int eventId, string message, params object[] args) { }
+    public void LogError(int eventId, string message, params object[] args) { }
+    public void LogError(int eventId, Exception exception, string message, params object[] args) { }
+    public void LogCritical(int eventId, Exception exception, string message, params object[] args) { }
 }
 ```
 
@@ -227,17 +224,20 @@ public class CustomLogger : IDynamoDbLogger
 ```csharp
 // Wrong - always returns false
 public bool IsEnabled(LogLevel logLevel) => false;
+```
 
+```csharp
 // Correct
 public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Debug;
 ```
 
-3. **Verify logger is passed to operations:**
+3. **Verify the options with the logger are passed to the mapping methods:**
 
-```csharp
-// Generated methods need logger parameter
-var item = Product.ToDynamoDb(entity, logger); // Pass logger
-var product = Product.FromDynamoDb<Product>(item, logger); // Pass logger
+```csharp fixture=logging
+// Generated mapping methods take the options, which carry the logger
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+var item = Product.ToDynamoDb(entity, options); // Pass options
+var product = Product.FromDynamoDb<Product>(item, options); // Pass options
 ```
 
 ## Using Logs to Debug AOT Issues
@@ -259,10 +259,12 @@ builder.Services.AddLogging(logging =>
 
 2. **Run the operation that fails:**
 
-```csharp
+```csharp fixture=logging
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+
 try
 {
-    var product = Product.FromDynamoDb<Product>(item, logger);
+    var product = Product.FromDynamoDb<Product>(item, options);
 }
 catch (Exception ex)
 {
@@ -321,14 +323,30 @@ Exception: System.Text.Json.JsonException: The JSON value could not be converted
 
 **Solution:** Use System.Text.Json with source generation:
 
-```csharp
-[JsonBlob(JsonSerializerType.SystemTextJson)]
-[DynamoDbAttribute("data")]
-public MyData Data { get; set; }
+```csharp fixture=logging
+using System.Text.Json.Serialization;
 
-// Add JsonSerializerContext
-[JsonSerializable(typeof(MyData))]
-public partial class MyJsonContext : JsonSerializerContext { }
+public class MyData
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("documents")]
+public partial class Document
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [JsonBlob]
+    [DynamoDbAttribute("data")]
+    public MyData Data { get; set; } = new();
+}
+
+// Add a JsonSerializerContext: declare a partial class MyJsonContext : JsonSerializerContext
+// with [JsonSerializable(typeof(MyData))] and pass MyJsonContext.Default to WithSystemTextJson
+static FluentDynamoDbOptions CreateAotOptions(JsonSerializerContext context) =>
+    new FluentDynamoDbOptions().WithSystemTextJson(context);
 ```
 
 ## Debugging Mapping Issues
@@ -343,8 +361,10 @@ public partial class MyJsonContext : JsonSerializerContext { }
 
 1. **Enable Debug logging:**
 
-```csharp
-logging.SetMinimumLevel(LogLevel.Debug);
+```csharp fixture=logging
+using Microsoft.Extensions.Logging;
+
+logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 ```
 
 2. **Check logs:**
@@ -364,7 +384,7 @@ logging.SetMinimumLevel(LogLevel.Debug);
 
 **Solutions:**
 
-```csharp
+```csharp fixture=logging
 // Check if attribute exists in item
 if (item.ContainsKey("tags"))
 {
@@ -378,7 +398,7 @@ else
 // Check attribute type
 if (item.TryGetValue("tags", out var value))
 {
-    Console.WriteLine($"Type: {value.SS != null ? "SS" : "Unknown"}");
+    Console.WriteLine($"Type: {(value.SS != null ? "SS" : "Unknown")}");
 }
 ```
 
@@ -490,15 +510,17 @@ public HashSet<string> Tags { get; set; }
 
 2. **Check parameter values:**
 
-```csharp
+```csharp fixture=logging
+using Microsoft.Extensions.Logging;
+
 // Enable Trace logging to see parameter values
-logging.SetMinimumLevel(LogLevel.Trace);
+logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Trace);
 ```
 
 3. **Verify data exists:**
 
-```csharp
-// Use AWS Console or CLI to verify data
+```bash
+# Use AWS Console or CLI to verify data
 aws dynamodb query --table-name products --key-condition-expression "pk = :pk" --expression-attribute-values '{":pk":{"S":"product-123"}}'
 ```
 
@@ -584,12 +606,12 @@ logging.AddFilter((category, level, eventId) =>
 
 3. **Use batch operations:**
 
-```csharp
+```csharp fixture=logging
 // More efficient than individual operations using static entry point
 var batch = DynamoDbBatch.Get;
 foreach (var key in keys)
 {
-    batch.Add(table.Entities.Get(key));
+    batch.Add(table.Products.Get(key));
 }
 await batch.ExecuteAsync();
 ```
