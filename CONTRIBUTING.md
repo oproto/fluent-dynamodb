@@ -273,6 +273,21 @@ Add your changes to the `[Unreleased]` section under the appropriate category:
 
 To skip changelog validation (for trivial changes), add the `skip-changelog` label to your PR.
 
+### Documentation validation
+
+If your change touches `docs/**`, `README.md`, `.kiro/steering/**`, or the public API or generator output that the documentation shows, run this before opening the PR (about 40 seconds):
+
+```bash
+dotnet run --project tools/docs-validate -c Release -- all
+```
+
+- It compiles the C# snippets in the documentation, checks for removed API patterns and checks internal links.
+- Known failures are recorded in `tools/docs-validate/allowlist/*.json`. Do not edit these files by hand and do not add keys to them.
+- Use `skip` on a fence only for deliberately wrong examples, abridged generated listings and pseudo-code. Fix every other failing snippet.
+- If a snippet fails because of a library bug, file an issue and mention it in the PR instead of rewriting the snippet.
+
+See [tools/docs-validate/README.md](tools/docs-validate/README.md) for the tool and [.kiro/steering/documentation.md](.kiro/steering/documentation.md) for the documentation rules.
+
 
 ## Coding Standards
 
