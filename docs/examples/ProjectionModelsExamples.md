@@ -23,16 +23,35 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class Product
 {
     [PartitionKey]
+    [DynamoDbAttribute("id")]
     public string Id { get; set; } = string.Empty;
-    
+
+    [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("description")]
     public string Description { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price")]
     public decimal Price { get; set; }
+
+    [DynamoDbAttribute("stock_quantity")]
     public int StockQuantity { get; set; }
+
+    [GsiPartitionKey("CategoryIndex")]
+    [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("tags")]
     public List<string> Tags { get; set; } = new();
+
+    [DynamoDbAttribute("specifications")]
     public Dictionary<string, string> Specifications { get; set; } = new();
+
+    [DynamoDbAttribute("created_date")]
     public DateTime CreatedDate { get; set; }
+
+    [DynamoDbAttribute("updated_date")]
     public DateTime UpdatedDate { get; set; }
 }
 
@@ -47,10 +66,9 @@ public partial class ProductListItem
 }
 
 // Usage
-var products = await table.Query
-    .Where("category = {0}", "Electronics")
-    .ToListAsync<ProductListItem>();
-// Fetches only: Id, Name, Price, StockQuantity
+var products = await table.CategoryIndex.Query<Product>(x => x.Category == "Electronics")
+    .ToListAsync<Product, ProductListItem>();
+// Fetches only: id, name, price, stock_quantity
 ```
 
 
@@ -109,13 +127,25 @@ var searchResults = await table.Query
 public partial class Order
 {
     [PartitionKey]
+    [DynamoDbAttribute("id")]
     public string Id { get; set; } = string.Empty;
-    
+
+    [DynamoDbAttribute("total_amount")]
     public decimal TotalAmount { get; set; }
+
+    [DynamoDbAttribute("discount_amount")]
     public decimal? DiscountAmount { get; set; }
+
+    [DynamoDbAttribute("order_date")]
     public DateTime OrderDate { get; set; }
+
+    [DynamoDbAttribute("shipped_date")]
     public DateTime? ShippedDate { get; set; }
+
+    [DynamoDbAttribute("delivered_date")]
     public DateTime? DeliveredDate { get; set; }
+
+    [DynamoDbAttribute("tracking_number")]
     public string? TrackingNumber { get; set; }
 }
 
@@ -130,9 +160,8 @@ public partial class OrderSummary
 }
 
 // Usage
-var orders = await table.Query
-    .Where("customer_id = {0}", customerId)
-    .ToListAsync<OrderSummary>();
+var orders = await table.Orders.Query(x => x.Id == orderId)
+    .ToListAsync<Order, OrderSummary>();
 ```
 
 ### Example 4: Projection with Custom Attribute Names
@@ -271,12 +300,30 @@ var customerOrders = await table.CustomerIndex.Query
 ### Example 7: Non-Generic Index with Manual Projection
 
 ```csharp
-public class ProductsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Products")]
+public partial class Product
 {
-    public ProductsTable(IAmazonDynamoDB client) : base(client, "Products")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("stock_quantity")]
+    public int StockQuantity { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public string Category { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
+public partial class ProductsTable
+{
     // Manual projection configuration
     public DynamoDbIndex CategoryIndex => new DynamoDbIndex(
         this,
@@ -285,8 +332,7 @@ public class ProductsTable : DynamoDbTableBase
 }
 
 // Usage
-var response = await table.CategoryIndex.Query
-    .Where("category = {0}", "Electronics")
+var products = await table.CategoryIndex.Query<Product>(x => x.Category == "Electronics")
     .ToListAsync();
 // Fetches only: id, name, price, stock_quantity
 ```
@@ -294,14 +340,41 @@ var response = await table.CategoryIndex.Query
 ### Example 8: Generic Index with Type Safety
 
 ```csharp
-public class ProductsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Products")]
+public partial class Product
 {
-    public ProductsTable(IAmazonDynamoDB client) : base(client, "Products")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("stock_quantity")]
+    public int StockQuantity { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public string Category { get; set; } = string.Empty;
+}
+
+[DynamoDbProjection(typeof(Product))]
+public partial class ProductListItem
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public int StockQuantity { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class ProductsTable
+{
     // Generic index with type-safe projection
-    public DynamoDbIndex<ProductListItem> CategoryIndex => 
+    public DynamoDbIndex<ProductListItem> CategoryIndex =>
         new DynamoDbIndex<ProductListItem>(
             this,
             "CategoryIndex",
@@ -309,14 +382,12 @@ public class ProductsTable : DynamoDbTableBase
 }
 
 // Usage with default type
-var products = await table.CategoryIndex.Query<ProductListItem>()
-    .Where("category = {0}", "Electronics")
+var products = await table.CategoryIndex.Query("category = {0}", "Electronics")
     .ToListAsync();
 // Returns List<ProductListItem>
 
 // Usage with type override
-var fullProducts = await table.CategoryIndex.Query<Product>()
-    .Where("category = {0}", "Electronics")
+var fullProducts = await table.CategoryIndex.Query<Product>(x => x.Category == "Electronics")
     .ToListAsync();
 // Returns List<Product>
 ```
@@ -324,12 +395,27 @@ var fullProducts = await table.CategoryIndex.Query<Product>()
 ### Example 9: Multiple Index Properties for Different Use Cases
 
 ```csharp
-public class TransactionsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the indexes below are declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
 {
-    public TransactionsTable(IAmazonDynamoDB client) : base(client, "Transactions")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
     // Minimal projection for list views
     public DynamoDbIndex StatusIndexMinimal => new DynamoDbIndex(
         this, "StatusIndex", "id, status");
@@ -344,18 +430,17 @@ public class TransactionsTable : DynamoDbTableBase
 }
 
 // Usage - choose appropriate index for each scenario
-var listItems = await table.StatusIndexMinimal.Query
-    .Where("status = {0}", "ACTIVE")
+var listItems = await table.StatusIndexMinimal.Query<Transaction>(x => x.Status == "ACTIVE")
     .Take(100)
     .ToListAsync();
 
-var standardItems = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
+var standardItems = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .Take(10)
     .ToListAsync();
 
-var fullItems = await table.StatusIndexFull.Query
-    .Where("status = {0} AND id = {1}", "ACTIVE", "TXN123")
+// Key condition on the index key, filter on the other attributes
+var fullItems = await table.StatusIndexFull.Query<Transaction>(x => x.Status == "ACTIVE")
+    .WithFilter(x => x.Id == "TXN123")
     .ToListAsync();
 ```
 
@@ -363,74 +448,126 @@ var fullItems = await table.StatusIndexFull.Query
 
 ### Example 10: Runtime Type Selection
 
-```csharp
-public async Task<List<T>> QueryProducts<T>(
-    string category,
-    bool includeDetails)
-    where T : class, new()
+```csharp fixture=projection-models
+public class ProductQueries
 {
-    var query = table.CategoryIndex.Query
-        .Where("category = {0}", category);
+    private readonly ProductsTable _table;
 
-    if (includeDetails)
+    public ProductQueries(ProductsTable table)
     {
-        return await query.ToListAsync<Product>();
+        _table = table;
     }
-    else
+
+    public async Task<IReadOnlyList<object>> QueryProducts(
+        string category,
+        bool includeDetails)
     {
-        return await query.ToListAsync<ProductListItem>();
+        var query = _table.CategoryIndex.Query<Product>(x => x.Category == category);
+
+        if (includeDetails)
+        {
+            return await query.ToListAsync();
+        }
+        else
+        {
+            return await query.ToListAsync<Product, ProductListItem>();
+        }
     }
 }
 
 // Usage
-var minimalProducts = await QueryProducts<ProductListItem>("Electronics", false);
-var fullProducts = await QueryProducts<Product>("Electronics", true);
+var queries = new ProductQueries(productsTable);
+var minimalProducts = await queries.QueryProducts("Electronics", false);
+var fullProducts = await queries.QueryProducts("Electronics", true);
 ```
 
 ### Example 11: Conditional Projection Override
 
-```csharp
-public async Task<QueryResponse> QueryTransactions(
-    string status,
-    bool includeMetadata)
+```csharp fixture=projection-models
+public class TransactionQueries
 {
-    var query = table.StatusIndex.Query
-        .Where("status = {0}", status);
+    private readonly TransactionsTable _table;
 
-    // Conditionally override projection
-    if (includeMetadata)
+    public TransactionQueries(TransactionsTable table)
     {
-        query = query.WithProjection("id, amount, status, created_date, metadata");
+        _table = table;
     }
-    // Otherwise, use index default projection
 
-    return await query.ToListAsync();
+    public async Task<List<Transaction>> QueryTransactions(
+        string status,
+        bool includeMetadata)
+    {
+        var query = _table.StatusIndex.Query<Transaction>(x => x.Status == status);
+
+        // Conditionally override projection
+        if (includeMetadata)
+        {
+            query = query.WithProjection("id, amount, status, created_date, metadata");
+        }
+        // Otherwise, use index default projection
+
+        return await query.ToListAsync();
+    }
 }
 ```
 
 ### Example 12: Type Override with Generic Index
 
 ```csharp
-// Index configured with default type
-public DynamoDbIndex<TransactionSummary> StatusIndex => 
-    new DynamoDbIndex<TransactionSummary>(
-        this, "StatusIndex", "id, amount, status");
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class MinimalTransaction
+{
+    public string Id { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    // Index configured with default type
+    public DynamoDbIndex<TransactionSummary> StatusIndex =>
+        new DynamoDbIndex<TransactionSummary>(
+            this, "StatusIndex", "id, amount, status");
+}
 
 // Query with default type
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
+var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<TransactionSummary>
 
 // Override to use different projection
-var minimal = await table.StatusIndex.Query<MinimalTransaction>()
-    .Where("status = {0}", "ACTIVE")
+var minimal = await table.StatusIndex.Query<MinimalTransaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<MinimalTransaction>
 
 // Override to use full entity (ignores projection)
-var full = await table.StatusIndex.Query<Transaction>()
-    .Where("status = {0}", "ACTIVE")
+var full = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<Transaction>
 ```

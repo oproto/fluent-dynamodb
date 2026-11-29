@@ -34,12 +34,22 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class Transaction
 {
     [PartitionKey]
+    [DynamoDbAttribute("id")]
     public string Id { get; set; } = string.Empty;
-    
+
+    [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
     public DateTime CreatedDate { get; set; }
+
+    [DynamoDbAttribute("description")]
     public string Description { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("metadata")]
     public Dictionary<string, string> Metadata { get; set; } = new();
 }
 
@@ -55,11 +65,10 @@ public partial class TransactionSummary
 
 ### 2. Query with Automatic Projection
 
-```csharp
+```csharp fixture=projection-models
 // Projection is automatically applied based on the result type
-var summaries = await table.Query
-    .Where("pk = {0}", userId)
-    .ToListAsync<TransactionSummary>();
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
 
 // Only fetches: id, amount, status (not description or metadata)
 // Reduces data transfer and read capacity consumption
@@ -72,8 +81,20 @@ var summaries = await table.Query
 Use the `[DynamoDbProjection]` attribute to define a projection model:
 
 ```csharp
-[DynamoDbProjection(typeof(SourceEntity))]
-public partial class ProjectionModel
+[DynamoDbTable("Products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+}
+
+// Name the source entity in typeof(...)
+[DynamoDbProjection(typeof(Product))]
+public partial class ProductSummary
 {
     // Include only the properties you need
     public string Id { get; set; } = string.Empty;
@@ -121,6 +142,20 @@ public partial class ProductSummary
 Nullable properties are supported and handled correctly:
 
 ```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("discount_amount")]
+    public decimal? DiscountAmount { get; set; }
+
+    [DynamoDbAttribute("shipped_date")]
+    public DateTime? ShippedDate { get; set; }
+}
+
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
@@ -134,7 +169,7 @@ public partial class OrderSummary
 
 The source generator validates projection models at compile-time:
 
-```csharp
+```csharp skip
 [DynamoDbProjection(typeof(Transaction))]
 public partial class InvalidProjection
 {
@@ -176,7 +211,7 @@ public partial class Transaction
 
 The source generator creates type-safe index properties on your table class:
 
-```csharp
+```csharp skip
 // Generated code
 public partial class TransactionsTable
 {
@@ -191,15 +226,13 @@ public partial class TransactionsTable
 
 ### Using GSI with Projection
 
-```csharp
+```csharp fixture=projection-models
 // Projection is automatically applied
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
+var summaries = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE")
     .ToListAsync();
 
 // Type override is also supported
-var transactions = await table.StatusIndex.Query<Transaction>()
-    .Where("status = {0}", "ACTIVE")
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 ```
 
@@ -219,17 +252,32 @@ var invalid = await table.StatusIndex.Query
 
 ## Manual Configuration
 
-For users not using source generation or needing runtime control:
+To control the projection expression yourself, declare the index in a `partial` class of the generated table class:
 
 ### Non-Generic Index with Manual Projection
 
 ```csharp
-public class TransactionsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
 {
-    public TransactionsTable(IAmazonDynamoDB client) : base(client, "Transactions")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
     // Manual projection configuration
     public DynamoDbIndex StatusIndex => new DynamoDbIndex(
         this,
@@ -238,23 +286,45 @@ public class TransactionsTable : DynamoDbTableBase
 }
 
 // Usage
-var response = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ExecuteAsync();
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync();
 // Fetches only: id, amount, status, created_date
 ```
 
 ### Generic Index with Type Safety
 
 ```csharp
-public class TransactionsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
 {
-    public TransactionsTable(IAmazonDynamoDB client) : base(client, "Transactions")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
     // Generic index with type-safe projection
-    public DynamoDbIndex<TransactionSummary> StatusIndex => 
+    public DynamoDbIndex<TransactionSummary> StatusIndex =>
         new DynamoDbIndex<TransactionSummary>(
             this,
             "StatusIndex",
@@ -262,14 +332,12 @@ public class TransactionsTable : DynamoDbTableBase
 }
 
 // Usage with default type
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
+var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<TransactionSummary>
 
 // Usage with type override
-var transactions = await table.StatusIndex.Query<Transaction>()
-    .Where("status = {0}", "ACTIVE")
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<Transaction>
 ```
@@ -279,12 +347,27 @@ var transactions = await table.StatusIndex.Query<Transaction>()
 Provide different projection levels for different use cases:
 
 ```csharp
-public class TransactionsTable : DynamoDbTableBase
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
 {
-    public TransactionsTable(IAmazonDynamoDB client) : base(client, "Transactions")
-    {
-    }
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
     // Minimal projection for list views
     public DynamoDbIndex StatusIndexMinimal => new DynamoDbIndex(
         this, "StatusIndex", "id, status");
@@ -299,10 +382,9 @@ public class TransactionsTable : DynamoDbTableBase
 }
 
 // Use appropriate index for each scenario
-var listItems = await table.StatusIndexMinimal.Query
-    .Where("status = {0}", "ACTIVE")
+var listItems = await table.StatusIndexMinimal.Query<Transaction>(x => x.Status == "ACTIVE")
     .Take(100)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ## Type Override Patterns
@@ -312,48 +394,79 @@ var listItems = await table.StatusIndexMinimal.Query
 Generic indexes support type overrides in queries:
 
 ```csharp
-// Index configured with default type
-public DynamoDbIndex<TransactionSummary> StatusIndex => 
-    new DynamoDbIndex<TransactionSummary>(
-        this, "StatusIndex", "id, amount, status");
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class MinimalTransaction
+{
+    public string Id { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    // Index configured with default type
+    public DynamoDbIndex<TransactionSummary> StatusIndex =>
+        new DynamoDbIndex<TransactionSummary>(
+            this, "StatusIndex", "id, amount, status");
+}
 
 // Query with default type
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
+var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<TransactionSummary>
 
 // Override to use different projection
-var minimal = await table.StatusIndex.Query<MinimalTransaction>()
-    .Where("status = {0}", "ACTIVE")
+var minimal = await table.StatusIndex.Query<MinimalTransaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<MinimalTransaction>
 
 // Override to use full entity (no projection)
-var full = await table.StatusIndex.Query<Transaction>()
-    .Where("status = {0}", "ACTIVE")
+var full = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 // Returns List<Transaction>
 ```
 
 ### ToListAsync Type Override
 
-You can also override the type using `ToListAsync()`:
+You can also override the type using `ToListAsync<TEntity, TProjection>()`:
 
-```csharp
-// Using index's default projection
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync();
+```csharp fixture=projection-models
+// Query the full entity and map the result to a projection model
+var summaries = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync<Transaction, TransactionSummary>();
 
 // Override to different projection
-var minimal = await table.StatusIndex.Query<MinimalTransaction>()
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync();
+var minimal = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync<Transaction, MinimalTransaction>();
 
 // Override to full entity
-var full = await table.StatusIndex.Query<Transaction>()
-    .Where("status = {0}", "ACTIVE")
+var full = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .ToListAsync();
 ```
 
@@ -361,22 +474,20 @@ var full = await table.StatusIndex.Query<Transaction>()
 
 Select projection type at runtime based on conditions:
 
-```csharp
-public async Task<List<T>> QueryTransactions<T>(
+```csharp fixture=projection-models
+public async Task<IReadOnlyList<object>> QueryTransactions(
     string status,
     bool includeDetails)
-    where T : class, new()
 {
-    var query = table.StatusIndex.Query
-        .Where("status = {0}", status);
+    var query = table.StatusIndex.Query<Transaction>(x => x.Status == status);
 
     if (includeDetails)
     {
-        return await query.ToListAsync<Transaction>();
+        return await query.ToListAsync();
     }
     else
     {
-        return await query.ToListAsync<TransactionSummary>();
+        return await query.ToListAsync<Transaction, TransactionSummary>();
     }
 }
 ```
@@ -487,54 +598,126 @@ Projections follow a clear precedence order (highest to lowest):
 ### Rule 1: Manual Projection Has Highest Precedence
 
 ```csharp
-// Index has projection configured
-public DynamoDbIndex StatusIndex => new DynamoDbIndex(
-    this, "StatusIndex", "id, amount, status");
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    // Index has projection configured
+    public DynamoDbIndex StatusIndex => new DynamoDbIndex(
+        this, "StatusIndex", "id, amount, status");
+}
 
 // Manual projection overrides index projection
-var response = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .WithProjection("id")  // ← Takes precedence
-    .ExecuteAsync();
+    .ToListAsync();
 // Fetches only: id
 ```
 
 ### Rule 2: Index Projection Auto-Applied
 
 ```csharp
-// Index projection is automatically applied
-var response = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ExecuteAsync();
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    // Index projection is automatically applied
+    public DynamoDbIndex StatusIndex => new DynamoDbIndex(
+        this, "StatusIndex", "id, amount, status");
+}
+
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync();
 // Fetches: id, amount, status (from index projection)
 ```
 
 ### Rule 3: Generated Projection Based on Type
 
 ```csharp
-// No index projection configured
-public DynamoDbIndex StatusIndex => new DynamoDbIndex(this, "StatusIndex");
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    // No index projection configured
+    public DynamoDbIndex StatusIndex => new DynamoDbIndex(this, "StatusIndex");
+}
 
 // Projection is applied based on result type
-var summaries = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync<TransactionSummary>();
+var summaries = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync<Transaction, TransactionSummary>();
 // Fetches: id, amount, status (from TransactionSummary projection)
 
 // Full entity type = no projection
-var transactions = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync<Transaction>();
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync();
 // Fetches: All fields
 ```
 
 ### Rule 4: No Projection (Default)
 
-```csharp
+```csharp fixture=projection-models
 // No projection configured anywhere
-var response = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ExecuteAsync();
+var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync();
 // Fetches: All fields
 ```
 
@@ -545,6 +728,22 @@ var response = await table.StatusIndex.Query
 Fetch minimal data for list views to optimize performance:
 
 ```csharp
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [GsiSortKey("StatusIndex")]
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
 [DynamoDbProjection(typeof(Transaction))]
 public partial class TransactionListItem
 {
@@ -554,20 +753,17 @@ public partial class TransactionListItem
 }
 
 // List view query
-var listItems = await table.Query
-    .Where("pk = {0}", userId)
-    .ToListAsync<TransactionListItem>();
+var listItems = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync<Transaction, TransactionListItem>();
 ```
 
 ### 2. Use Full Entities for Detail Views
 
 Fetch complete data when displaying details:
 
-```csharp
+```csharp fixture=projection-models
 // Detail view query
-var transaction = await table.Query
-    .Where("pk = {0} AND sk = {1}", userId, transactionId)
-    .ToListAsync<Transaction>();
+var transaction = await table.Transactions.GetAsync(transactionId);
 ```
 
 ### 3. Define Multiple Projection Levels
@@ -575,6 +771,26 @@ var transaction = await table.Query
 Create different projections for different use cases:
 
 ```csharp
+[DynamoDbTable("Products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("description")]
+    public string Description { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("image_url")]
+    public string ImageUrl { get; set; } = string.Empty;
+}
+
 // Minimal for lists
 [DynamoDbProjection(typeof(Product))]
 public partial class ProductListItem
@@ -604,10 +820,32 @@ public partial class ProductCard
 Set sensible defaults at the index level:
 
 ```csharp
-public DynamoDbIndex StatusIndex => new DynamoDbIndex(
-    this,
-    "StatusIndex",
-    "id, amount, status, created_date");  // Consistent default
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+// Extend the generated table class with a partial class
+public partial class TransactionsTable
+{
+    public DynamoDbIndex StatusIndex => new DynamoDbIndex(
+        this,
+        "StatusIndex",
+        "id, amount, status, created_date");  // Consistent default
+}
 ```
 
 ### 5. Document Projection Decisions
@@ -615,6 +853,26 @@ public DynamoDbIndex StatusIndex => new DynamoDbIndex(
 Make it clear why certain fields are included or excluded:
 
 ```csharp
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("description")]
+    public string Description { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("metadata")]
+    public Dictionary<string, string> Metadata { get; set; } = new();
+}
+
 /// <summary>
 /// Minimal projection for transaction list views.
 /// Excludes description and metadata to reduce data transfer.
@@ -633,6 +891,21 @@ public partial class TransactionSummary
 ### Example 1: Basic Projection Model
 
 ```csharp
+// Define the source entity
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("total_amount")]
+    public decimal TotalAmount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
+
 // Define projection
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
@@ -643,9 +916,8 @@ public partial class OrderSummary
 }
 
 // Query with projection
-var summaries = await table.Query
-    .Where("pk = {0}", customerId)
-    .ToListAsync<OrderSummary>();
+var summaries = await table.Orders.Query(x => x.Id == orderId)
+    .ToListAsync<Order, OrderSummary>();
 ```
 
 ### Example 2: GSI with Projection Enforcement
@@ -672,30 +944,57 @@ var summaries = await table.StatusIndex.Query
 ### Example 3: Manual Configuration
 
 ```csharp
+// Entity without a GSI declaration: the index below is declared by hand
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created_date")]
+    public DateTime CreatedDate { get; set; }
+}
+
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+// Extend the generated table class with a partial class
 // Configure index manually
-public DynamoDbIndex<TransactionSummary> StatusIndex => 
-    new DynamoDbIndex<TransactionSummary>(
-        this,
-        "StatusIndex",
-        "id, amount, status");
+public partial class TransactionsTable
+{
+    public DynamoDbIndex<TransactionSummary> StatusIndex =>
+        new DynamoDbIndex<TransactionSummary>(
+            this,
+            "StatusIndex",
+            "id, amount, status");
+}
 
 // Query with default type
-var summaries = await table.StatusIndex.Query<TransactionSummary>()
-    .Where("status = {0}", "ACTIVE")
+var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
     .ToListAsync();
 ```
 
 ### Example 4: Type Override
 
-```csharp
+```csharp fixture=projection-models
 // Override projection type at query time
-var minimal = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync<MinimalTransaction>();
+var minimal = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync<Transaction, MinimalTransaction>();
 
-var full = await table.StatusIndex.Query
-    .Where("status = {0}", "ACTIVE")
-    .ToListAsync<Transaction>();
+var full = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .ToListAsync();
 ```
 
 ### Example 5: Multi-Entity with Discriminators

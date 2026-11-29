@@ -58,6 +58,13 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Removed or Renamed: projection query pattern
+**Category:** API Correction
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`
+- Projection models are read through the entity accessor or an index method, not through the table: `table.Query.Where(...).ToListAsync<TProjection>()` and `table.StatusIndex.Query.Where(...)` (a property) do not exist. Use `table.Transactions.Query(x => ...).ToListAsync<Transaction, TransactionSummary>()` and `table.StatusIndex.Query<Transaction>(x => ...).ToListAsync<Transaction, TransactionSummary>()`. `ToListAsync<TProjection>()` is only valid on a builder whose entity type is the projection (`Query<TransactionSummary>(...)`).
+- A hand-written index with a manual projection expression is declared in a `partial` class of the generated table class (`new DynamoDbIndex(this, "StatusIndex", "id, amount, status")` or `DynamoDbIndex<TProjection>`), not in a `DynamoDbTableBase` subclass.
+- A projection and its source entity must be in the same project (FDDB060 otherwise), and the key property of a source entity needs `[DynamoDbAttribute]` (DYNDB007).
+---
 
 ### Corrected Behavior: `[GenerateAccessors]` shape and generated accessor operations
 

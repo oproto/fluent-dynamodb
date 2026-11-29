@@ -1748,163 +1748,38 @@
       "detail": "CS0246: The type or namespace name 'AuditEntry' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/core-features/ProjectionModels.md|09a811ed6d4e",
-      "line": 316,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|14d350f14542",
-      "line": 638,
-      "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocsHarness.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
-    },
-    {
       "key": "docs/core-features/ProjectionModels.md|16e655ee53b1",
-      "line": 706,
+      "line": 1005,
       "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocsHarness.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
     },
     {
       "key": "docs/core-features/ProjectionModels.md|19159a405cf4",
-      "line": 465,
+      "line": 576,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|1f1fc8d1d1e7",
-      "line": 250,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|26054d3f35b8",
-      "line": 227,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|29ba086f48eb",
-      "line": 516,
-      "detail": "CS1503: Argument 1: cannot convert from 'DocSnippets.__Members' to 'Oproto.FluentDynamoDb.Storage.IDynamoDbTable'"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|2aa72c3c37bd",
-      "line": 676,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|2ac8a44e3383",
-      "line": 138,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|3f8a8643af9f",
-      "line": 506,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|4cf0de1be875",
-      "line": 370,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/core-features/ProjectionModels.md|5e9b0b1a9df1",
-      "line": 392,
+      "line": 503,
       "detail": "FDDB001: Table 'MultiEntity' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
-      "key": "docs/core-features/ProjectionModels.md|70a666e4109d",
-      "line": 535,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|77b15c7f373c",
-      "line": 580,
-      "detail": "FDDB060: Projection 'ProductListItem' references source entity 'DocsHarness.Product' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [Dyn..."
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|7dc48823eaaa",
-      "line": 37,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|881516d3b068",
-      "line": 548,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|90335165906d",
-      "line": 692,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
       "key": "docs/core-features/ProjectionModels.md|96cbebf48964",
-      "line": 160,
+      "line": 195,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|9bc3168c48b7",
-      "line": 568,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|9d64141562f4",
-      "line": 492,
-      "detail": "CS1503: Argument 1: cannot convert from 'DocSnippets.__Members' to 'Oproto.FluentDynamoDb.Storage.IDynamoDbTable'"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|a454eb56fccc",
-      "line": 282,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|b38fabf26a2b",
-      "line": 622,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/ProjectionModels.md|b9fc8fd2f6bb",
-      "line": 659,
+      "line": 931,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
       "key": "docs/core-features/ProjectionModels.md|bb9dcb2e141a",
-      "line": 448,
+      "line": 559,
       "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
-      "key": "docs/core-features/ProjectionModels.md|bf653f9e5cf1",
-      "line": 196,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|bfdf6a4adefb",
-      "line": 75,
-      "detail": "CS0246: The type or namespace name 'SourceEntity' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|c6412ecfc577",
-      "line": 608,
-      "detail": "CS1503: Argument 1: cannot convert from 'DocSnippets.__Members' to 'Oproto.FluentDynamoDb.Storage.IDynamoDbTable'"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|c7572634a76f",
-      "line": 125,
-      "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocsHarness.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|d357ae15fb57",
-      "line": 184,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|d6ad337b8f42",
-      "line": 60,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|deb2aa4831ec",
-      "line": 345,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/core-features/ProjectionModels.md|fe74012e41b7",
-      "line": 212,
+      "line": 245,
       "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
@@ -2888,78 +2763,38 @@
       "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/examples/ProjectionModelsExamples.md|0833d65bb988",
-      "line": 274,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/examples/ProjectionModelsExamples.md|0e3e319a4945",
-      "line": 445,
+      "line": 582,
       "detail": "FDDB001: Table 'MultiEntity' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
-      "key": "docs/examples/ProjectionModelsExamples.md|2ffc51a7850e",
-      "line": 327,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|4437db7889c7",
-      "line": 415,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|4549deb91420",
-      "line": 112,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
       "key": "docs/examples/ProjectionModelsExamples.md|5be667443643",
-      "line": 62,
+      "line": 80,
       "detail": "FDDB060: Projection 'ProductMinimal' references source entity 'DocsHarness.Product' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [Dyna..."
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|79b504ff0296",
-      "line": 178,
+      "line": 207,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
-      "key": "docs/examples/ProjectionModelsExamples.md|811347f4a783",
-      "line": 372,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'CategoryIndex' and no accessible extension method 'CategoryIndex' accepting a first argument of type 'DocsTable' could be found (are you missing ..."
-    },
-    {
       "key": "docs/examples/ProjectionModelsExamples.md|9025228e3c9c",
-      "line": 506,
+      "line": 643,
       "detail": "FDDB001: Table 'Catalog' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|9b37efeb7dec",
-      "line": 688,
+      "line": 825,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|b648150afc41",
-      "line": 297,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|cda1efcbb063",
-      "line": 572,
+      "line": 709,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|d652208296a5",
-      "line": 397,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|e0b0e4d7703b",
-      "line": 225,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|e86d01fa4a52",
-      "line": 26,
+      "line": 254,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
