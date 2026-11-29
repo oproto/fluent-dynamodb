@@ -586,7 +586,7 @@ What the code relies on, checked against `Microsoft.Extensions.Caching.Memory` 8
 - The cache does not dispose values. An entry that expired, was removed, was replaced by a new value for the same key, was invalidated by an expiration token, was removed by `Compact`, or was not stored because of `SizeLimit` raises the post-eviction callback (`Expired`, `Removed`, `Replaced`, `TokenExpired` and `Capacity`), and the client is left undisposed. Disposing the cache also leaves its values undisposed. The callback in the example is therefore the only place the clients are disposed.
 - When `SizeLimit` is set, every entry must set `Size`; otherwise `Set` throws an `InvalidOperationException`.
 - When the cache is full, a new entry is rejected. It is not stored, and its callback runs with `EvictionReason.Capacity`. The caller still receives the client it just created, which is why the callback disposes after a delay instead of immediately.
-- An expired entry is removed when it is next read or by the cache's periodic scan, so the callback and the disposal come after the expiration time, not at it.
+- An expired entry is evicted when it is read or when another cache operation triggers the expiration scan, which runs at most once per `ExpirationScanFrequency` (one minute by default). No timer runs the scan, so a cache that nobody touches evicts nothing, and the callback and the disposal can come well after the expiration time.
 - `GetOrCreateAsync` does not serialize the factory. Five concurrent callers for the same missing key each ran it, so concurrent first requests for one tenant each call `AssumeRole`, and the later result replaces the earlier entry.
 
 Trade-offs to weigh before using it:

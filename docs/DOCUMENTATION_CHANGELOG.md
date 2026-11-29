@@ -54,32 +54,55 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+
 ### Removed or Renamed: geospatial query pattern
+
 **Category:** API Correction
+
 **Affected pages:** `docs/advanced-topics/Geospatial.md`
+
 - `storeTable.Query.Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5)).ExecuteAsync()` is now `table.Stores.Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5)).ToListAsync()`. The same applies to `WithinDistanceMeters`, `WithinDistanceMiles` and `WithinBoundingBox`.
 - A GeoHash proximity query is a key condition: the partition key is matched exactly and the `GeoLocation` property is the sort key (or the sort key of a GSI). The entity examples now declare a `Region` partition key and the location as `[SortKey]`.
 - `SpatialQueryAsync` takes `locationSelector`, `spatialIndexType`, `precision`, `center`, `radiusKilometers` and a `queryBuilder`: `table.SpatialQueryAsync<Store>(locationSelector: s => s.Location, spatialIndexType: SpatialIndexType.S2, precision: 16, center: center, radiusKilometers: 5, queryBuilder: ...)`. The old `spatialAttributeName:` parameter is gone, and `TEntity` is given explicitly.
 - A GeoHash string is decoded with `GeoHashExtensions.FromGeoHash("9q8yy9r")` (namespace `Oproto.FluentDynamoDb.Geospatial.GeoHash`), not `GeoLocation.FromGeoHash`.
 - A custom geospatial provider implements `IGeospatialProvider` (bounding box creation, GeoHash range, S2 and H3 cell coverings, coordinate extraction) and is registered with `AddGeospatial(provider)`.
+
+---
+
 ### Corrected Behavior: raw SDK requests, PartiQL response metadata and DynamicTable expressions
+
 **Category:** API Correction
+
 **Affected pages:** `docs/advanced-topics/DirectSdkRequests.md`, `docs/advanced-topics/PartiQL.md`, `docs/advanced-topics/DynamicTable.md`
+
 - Pre-built SDK requests are passed to the table, not to an entity accessor: `table.Get<User>(request)`, `table.Query<Order>(request)`, `table.Scan<User>(request)`, `table.Put<User>(request)`, `table.Update<User>(request)`, `table.Delete<User>(request)` return builders, and `table.GetAsync<User>(request)`, `QueryAsync<T>` and `ScanAsync<T>` execute directly. `WithRequest(...)` on an operation without a key is `table.Get<User>().WithRequest(request)` (likewise `Update<T>()` and `Delete<T>()`); `table.Users.Get()` takes the key. `Scan` is generated only for `[Scannable]` entities.
 - Response metadata of a PartiQL statement is read from the builder: `builder.ResponseMetadata`, `builder.ConsumedCapacity` and `builder.NextToken`. `PartiQLRequestBuilder` has no `Response` property.
 - Lambda expressions on `DynamicEntity` cover `==`, `!=`, the numeric comparisons, `DynamicFields.Exists(...)` and `DynamicFields.NotExists(...)`. `begins_with` and `contains` are written as format strings (`Where("pk = {0} AND begins_with(sk, {1})", ...)`, `WithFilter("contains(#name, {0})", ...).WithAttribute("#name", "name")`); the documented `x.DynamicFields["sk"].BeginsWith(...)` and `.Contains(...)` have no counterpart on `DynamicFieldValue`.
 - Field names of a `DynamicFieldCollection` are `FieldNames` (not `Keys`). The `DynamicFields["name"]` indexer works only inside expression trees; copy a field with `SetRaw(name, GetRaw(name))`. A scan has no `ToAsyncEnumerable()`; page with `Take(n)`, `StartAt(lastKey)` and `scan.Response?.LastEvaluatedKey`.
+
+---
+
 ### Corrected Behavior: source property `Format` on computed keys
+
 **Category:** Example Fix
+
 **Affected pages:** `docs/core-features/ComputedFieldFormatSpecifiers.md`
+
 - A source property that supplies the fallback `Format` for a computed key placeholder (`[DynamoDbAttribute("date", Format = "yyyy-MM-dd")]`) is a standalone attribute-mapped property. It must not also be `[Extracted]`: the generator reports FDDB124 for a property that has both. The page showed the combination. The other source property (`Category`) can stay `[Extracted]`.
+
+---
+
 ### Corrected Behavior: STS client reuse and caching
+
 **Category:** Pattern Update
+
 **Affected pages:** `docs/advanced-topics/ScopedSecurity.md`
+
 - Caching the STS-assumed `AmazonDynamoDBClient` for every tenant was presented as the way to avoid repeated `AssumeRole` calls, with unconditional benefits. The page now recommends reusing the client within a request first (a scoped service that assumes the role once per request and disposes the client), treats a cross-request cache as optional and worthwhile only when the same tenants make repeated calls, and points to `AssumeRoleAWSCredentials` for long-lived clients.
 - A cross-request cache must be bounded (`SizeLimit` with `Size` on every entry), expire entries before the credentials expire, and dispose evicted clients itself. `Microsoft.Extensions.Caching.Memory` 8.0.1 never disposes cached values on expiration, removal, replacement, compaction or when the cache is disposed, and a new entry is rejected when the cache is full. `GetOrCreateAsync` does not serialize concurrent factory calls.
 - Clients with the same configuration share one HTTP client by default (`CacheHttpClient` is `true` in `AWSSDK.Core` 4.1.1.2), so cached clients do not each add a connection pool.
 - `AssumeRoleAWSCredentials` starts a background refresh once the credentials are within `PreemptExpiryTime` (15 minutes by default) of expiring and keeps using the current credentials until the new ones arrive.
+
 ---
 
 ### Corrected Behavior: field encryption types and configuration
