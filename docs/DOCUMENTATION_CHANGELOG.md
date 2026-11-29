@@ -718,6 +718,113 @@ public List<OrderItem> Items { get; set; }                // OrderItem is [Dynam
 
 ---
 
+### API Correction: Querying Data and Key Input Mode Examples (batch 6)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/QueryingData.md` and `docs/core-features/KeyInputMode.md` now compile against the current library and source generator.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+await table.Query
+    .Where<User>(x => x.UserId == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
+
+var response = await table.Query
+    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+    .ToListAsync();
+foreach (var item in response.Items)
+{
+    var order = OrderMapper.FromAttributeMap(item);
+}
+```
+
+**After:**
+```csharp
+var orders = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.TotalAmount >= 100m)
+    .ToListAsync();
+
+var byFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .ToListAsync();   // List<Order>, already mapped
+```
+
+**Reason:** `table.Query` is a generic method, not a property, so `table.Query.Where<T>(...)` does not compile. The query entry point is the entity accessor (`table.Orders.Query(...)`) or a single-entity table's `Query(...)`, which take the key condition directly and return a builder whose `ToListAsync()` returns mapped entities. `UserFields`, `OrderFields`, `UserKeys`, `OrderKeys` and `OrderMapper` are not generated types; use `Order.Keys.Pk(...)`/`Order.Keys.Sk(...)`, literal attribute names in format strings and the mapped list.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+.Where<Order>(x => x.CustomerId == customerId && x.OrderId > "ORDER#2024-01-01")
+.Where($"... {OrderFields.OrderDate} > {{1:o}}", ...)
+```
+
+**After:**
+```csharp
+.Query(x => x.CustomerId == customerId && x.OrderId.CompareTo("ORDER#2024-01-01") > 0)
+.Query("pk = {0} AND sk > {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+```
+
+**Reason:** C# has no `<`/`>` operators on strings, so range conditions in lambdas use `CompareTo(...)` (or `Between(...)`). In format strings the DynamoDB attribute names are written literally, and a reserved word such as `status` is aliased with `#status` plus `WithAttribute("#status", "status")`.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+var scannableTable = new ScannableDynamoDbTable(client, "users");
+var response = await scannableTable.Scan.ToListAsync();
+var lastKey = ...; // hand-written JSON page token (EncodePageToken/DecodePageToken)
+.UsingIndex(OrderIndexes.StatusIndex)
+.Where($"{OrderFields.Status} = {{0}}", "pending")
+```
+
+**After:**
+```csharp
+var logs = await logsTable.Scan().ToListAsync();           // entity marked [Scannable]
+.Query(...).Paginate(new PaginationRequest(pageSize, pageToken ?? string.Empty))
+query.Response?.GetEncodedPaginationToken()
+table.Gsi1.Query<Product>(x => x.CategoryId == "electronics" && x.CategorySort.StartsWith("PRICE#"))
+```
+
+**Reason:** `ScannableDynamoDbTable` does not exist; Scan is generated for entities marked `[Scannable]`. The library already encodes and decodes pagination tokens (`Paginate`, `GetEncodedPaginationToken`), so the hand-written JSON helpers were removed. Index queries go through the generated index property (`table.StatusIndex`, `table.Gsi1`) with `Query<TEntity>(...)`; `UsingIndex(OrderIndexes.X)` and `OrderIndexes` do not exist. Projection expressions take DynamoDB attribute names (`"pk, sk, totalAmount"`), and the computed-key sample uses named placeholders (`[Computed("CUSTOMER#{CustomerId}")]`) with `[Extracted]` source properties.
+
+---
+
+### File: docs/core-features/KeyInputMode.md
+
+**Before:**
+```csharp
+var table = new OrdersTable(client, "orders", options);
+var order = await table.Orders.Get("12345").GetItemAsync();   // entity has a partition key and a sort key
+
+var order = await table.Orders.Get("ORDER#12345").GetItemAsync();   // second `var order` in the same block
+```
+```csharp
+public GetItemRequestBuilder<Order> Get(string pK, string sK, KeyInputMode mode = KeyInputMode.Default)
+```
+
+**After:**
+```csharp
+var fromRaw = await table.Orders.Get("12345", "001").GetItemAsync();
+var prefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+var item = await mixedTable.Get("123", "sort-value", KeyInputMode.Value).GetItemAsync();
+```
+The sample `Order` sort key prefix is now `LINE` throughout (it was `META` in the entity definition and `LINE` in the per-call section).
+
+**Reason:** An entity with a partition key and a sort key needs both key values in `Get`, so every example passes both and the comments show both resulting key values. Examples that declared the same local twice use distinct names. The signature listing is marked as an abridged listing of generated code with the real parameter names (`pk`, `sk`). The page now compiles against a `key-input-mode` validation fixture holding the three sample entities (`Order`, `SimpleEntity`, `MixedEntity`).
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
