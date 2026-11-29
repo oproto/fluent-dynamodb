@@ -159,7 +159,7 @@ In addition to the repository `CHANGELOG.md`, a separate **Documentation Changel
 
 **When to Update**: Add an entry when a documentation change is one of these:
 - A method, attribute, type or pattern was removed or renamed: give the old and new form once and list the affected pages
-- A documented behavior was wrong and is now corrected: state the correct behavior
+- A documented behavior was wrong and is now corrected: state the correct behavior. This includes an XML documentation comment in source code that was changed to correct a behavior or contract
 - Functionality is newly documented: describe it and point to the page that covers it
 
 **When NOT to Update**: Do not add an entry for:
@@ -167,7 +167,7 @@ In addition to the repository `CHANGELOG.md`, a separate **Documentation Changel
 - Making examples self-contained (declaring entities, adding usings, renaming locals)
 - Adding `skip` fences, harness fixtures or allowlist changes
 - Link or anchor fixes
-- Prose polish
+- Prose polish, including wording-only changes to XML documentation comments
 - Per-snippet changes that do not change a concept
 
 **Entry Format**: Group entries per concept, not per file or per snippet. Each entry MUST include:

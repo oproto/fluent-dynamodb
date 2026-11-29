@@ -7,9 +7,11 @@ This changelog tracks corrections and updates to the Oproto.FluentDynamoDb docum
 This file is maintained **separately from the repository `CHANGELOG.md`** to facilitate synchronization with derived documentation maintained by other teams (e.g., website documentation at [fluentdynamodb.dev](https://fluentdynamodb.dev)).
 
 The repository `CHANGELOG.md` tracks code changes, new features, and bug fixes. This file specifically tracks:
-- Documentation corrections (fixing incorrect API references, outdated patterns)
-- Documentation improvements (clarifications, additional examples)
-- Documentation restructuring (file moves, reorganization)
+- Methods, attributes, types and patterns that were removed or renamed in the documentation
+- Documented behavior that was wrong and is now corrected (including XML documentation comments that corrected a behavior or contract)
+- Functionality that is documented for the first time
+
+It does not record every example that was edited.
 
 ## How to Use This Changelog
 
@@ -39,7 +41,7 @@ Each entry follows this structure:
 
 ### Categories
 
-Entries may be categorized as:
+Entries may carry an optional `**Category:**` line (older entries use it; the structure above does not require it):
 - **API Correction**: Fixing incorrect method names or signatures
 - **Pattern Update**: Updating code patterns to match current best practices
 - **Clarification**: Adding notes or explanations for clarity
