@@ -853,174 +853,39 @@
       "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|01c5aded3bd1",
-      "line": 862,
-      "detail": "CS0117: 'Order' does not contain a definition for 'OrderDate'"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|089ec11f5f7f",
-      "line": 709,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assemb..."
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|0dad53d1d737",
-      "line": 776,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assemb..."
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|202626005bb3",
-      "line": 556,
-      "detail": "CS0103: The name 'OrderFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|20693b8a36cd",
-      "line": 536,
-      "detail": "CS0246: The type or namespace name 'AuditEntry' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|27a6c62d98ce",
-      "line": 408,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Lines'"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|3293f4f7f35c",
-      "line": 156,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|34d985e979dc",
-      "line": 1046,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|3b41fc4591f7",
-      "line": 661,
-      "detail": "CS0103: The name 'orderHeader' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|3ba65c7c4ee7",
-      "line": 451,
-      "detail": "CS0103: The name 'sortKey' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|43b21963ff72",
-      "line": 1156,
-      "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|45dab46fe174",
-      "line": 292,
+      "line": 291,
       "detail": "DYNDB034: Computed property 'TransactionId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|46d1c1228667",
-      "line": 622,
-      "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|4f8143fa46a2",
-      "line": 1122,
-      "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|57e6c9caf203",
-      "line": 71,
-      "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|5d9d08a8ccf7",
-      "line": 518,
+      "line": 541,
       "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|5fe052b8d909",
-      "line": 739,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|60e58f06a0e9",
-      "line": 805,
+      "line": 844,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|60f770f32a80",
-      "line": 333,
-      "detail": "DYNDB034: Computed property 'TransactionId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|656ac76c1e15",
-      "line": 568,
-      "detail": "CS0103: The name 'OrderFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|74c08d7b6156",
-      "line": 383,
-      "detail": "CS0246: The type or namespace name 'AuditEntry' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|9fecc6c8b578",
-      "line": 475,
+      "line": 498,
       "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|a46f2372c65e",
-      "line": 1104,
-      "detail": "CS1040: Preprocessor directives must appear as the first non-whitespace character on a line"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|a610c255f307",
-      "line": 590,
-      "detail": "CS1040: Preprocessor directives must appear as the first non-whitespace character on a line"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|b256adaa1c44",
-      "line": 689,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assemb..."
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|b65994c9177a",
-      "line": 753,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assemb..."
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|b74911093c92",
-      "line": 368,
+      "line": 385,
       "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|b82df9faef6c",
-      "line": 111,
-      "detail": "CS0117: 'Order' does not contain a definition for 'OrderDate'"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|c46953b4dde6",
-      "line": 1142,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Items' and no accessible extension method 'Items' accepting a first argument of type 'Order' could be found (are you missing a using directive or an ..."
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|e02dd6500342",
-      "line": 984,
-      "detail": "DYNDB034: Computed property 'TenantId' cannot reference itself as a source property"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|e0a2ad4acfd4",
-      "line": 954,
+      "line": 1004,
       "detail": "CS0103: The name 'CustomerFields' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|e6d40dabbb65",
-      "line": 894,
+      "line": 944,
       "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|fc0386d5874d",
-      "line": 1085,
-      "detail": "CS1001: Identifier expected"
-    },
-    {
-      "key": "docs/advanced-topics/CompositeEntities.md|ff8c38d5122f",
-      "line": 612,
-      "detail": "CS0103: The name 'OrderFields' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/ComputedFieldFormatNormalization.md|829f576e755c",
@@ -1328,139 +1193,9 @@
       "detail": "CS0246: The type or namespace name 'Store' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|05b18f928ac4",
-      "line": 854,
-      "detail": "CS0103: The name 'sevenDaysAgo' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1020ddfb9089",
-      "line": 343,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Total' and no accessible extension method 'Total' accepting a first argument of type 'Order' could be found (are you missing a using directive or an ..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1608b19691a0",
-      "line": 441,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1a6f0d22ae61",
-      "line": 783,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'CategoryStatusIndex' and no accessible extension method 'CategoryStatusIndex' accepting a first argument of type 'DocsTable' could be found (are ..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|23a49be317c2",
-      "line": 482,
-      "detail": "CS0308: The non-generic type 'IReadOnlyEntity' cannot be used with type arguments"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|35d6bc6bb4a1",
-      "line": 157,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|364a154d58d3",
-      "line": 715,
-      "detail": "DYNDB034: Computed property 'UserId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|3742d264037c",
-      "line": 862,
-      "detail": "CS1061: 'DynamoDbIndex' does not contain a definition for 'Scan' and no accessible extension method 'Scan' accepting a first argument of type 'DynamoDbIndex' could be found (are you missing a using di..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|37b79acfa475",
-      "line": 742,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|3db527c9ba7e",
-      "line": 913,
-      "detail": "CS0103: The name 'BatchGetFullItems' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|4c06c631d967",
-      "line": 468,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|4d5416b103f1",
-      "line": 269,
-      "detail": "CS0103: The name 'OrderKeys' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|5969f941ac99",
-      "line": 553,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|5bebb9aba90b",
-      "line": 692,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'PremiumIndex' and no accessible extension method 'PremiumIndex' accepting a first argument of type 'DocsTable' could be found (are you missing a ..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|71d6f36dcad8",
-      "line": 390,
-      "detail": "CS1061: 'QueryRequestBuilder<Order>' does not contain a definition for 'WithExclusiveStartKey' and no accessible extension method 'WithExclusiveStartKey' accepting a first argument of type 'QueryReque..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|7de3c44beff7",
-      "line": 930,
-      "detail": "CS0103: The name 'Status' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|8c7191d1eae9",
-      "line": 882,
-      "detail": "CS0103: The name 'CustomerId' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|996077008112",
-      "line": 320,
-      "detail": "CS0103: The name 'EventKeys' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|aa09ca5ec9b9",
-      "line": 817,
-      "detail": "CS0119: 'DocsTable.Put<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|b4f9a8feb664",
-      "line": 368,
-      "detail": "CS1061: 'Order' does not contain a definition for 'Total' and no accessible extension method 'Total' accepting a first argument of type 'Order' could be found (are you missing a using directive or an ..."
-    },
-    {
       "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|b6d7125df514",
-      "line": 509,
+      "line": 498,
       "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|c65b49eafaba",
-      "line": 656,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'TenantIndex' and no accessible extension method 'TenantIndex' accepting a first argument of type 'DocsTable' could be found (are you missing a us..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|c6716ea364d9",
-      "line": 622,
-      "detail": "CS0311: The type 'System.Threading.Tasks.Task' cannot be used as type parameter 'TEntity' in the generic type or method 'DynamoDbIndex.Query<TEntity>()'. There is no implicit reference conversion from..."
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|c94cffe47244",
-      "line": 642,
-      "detail": "DYNDB034: Computed property 'TenantId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|cc6eaabfa662",
-      "line": 597,
-      "detail": "CS0117: [Task.g.cs] 'Task' does not contain a definition for 'FromResult'"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|d1ed9c10091d",
-      "line": 237,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.GetAsync(string, string, KeyInputMode, CancellationToken)'"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|fd62af90ac2a",
-      "line": 942,
-      "detail": "CS1061: 'QueryRequestBuilder<Order>' does not contain a definition for 'WithReturnConsumedCapacity' and no accessible extension method 'WithReturnConsumedCapacity' accepting a first argument of type '..."
     },
     {
       "key": "docs/advanced-topics/InternalArchitecture.md|1029c46a6e2b",

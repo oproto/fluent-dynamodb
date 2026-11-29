@@ -59,6 +59,147 @@ Entries may be categorized as:
 
 ## [2026-11-29]
 
+### API Correction: Composite Entities and Global Secondary Indexes Examples (batch 14)
+
+**Category:** API Correction
+
+**Summary:** `docs/advanced-topics/CompositeEntities.md` (34 failing examples) and `docs/advanced-topics/GlobalSecondaryIndexes.md` (27) now compile against the current library and source generator; 53 of 61 are fixed. Seven CompositeEntities.md examples stay unchanged because they declare a single-valued `[RelatedEntity]` property, which the generator rejects with DYNDB009. One GlobalSecondaryIndexes.md example (querying the generated keys-only projection) stays unchanged because `ToListAsync()` does not accept the generated record.
+
+---
+
+### File: docs/advanced-topics/CompositeEntities.md (entity definitions)
+
+**Before:**
+```csharp
+[PartitionKey]
+[Computed(nameof(OrderId), Format = "ORDER#{0}")]
+[DynamoDbAttribute("pk")]
+public string OrderId { get; set; } = string.Empty;
+
+[RelatedEntity("audit#*")]
+public List<AuditEntry>? AuditEntries { get; set; }
+
+public class AuditEntry { /* plain class */ }
+```
+
+**After:**
+```csharp
+[PartitionKey(Prefix = "ORDER")]
+[DynamoDbAttribute("pk")]
+public string OrderId { get; set; } = string.Empty;
+
+[RelatedEntity("audit#*")]
+public List<AuditEntry>? AuditEntries { get; set; }
+
+[DynamoDbTable("transactions")]
+public partial class AuditEntry { /* keys + attributes */ }
+```
+
+**Reason:** A `[Computed]` property cannot name itself as its source (DYNDB033/DYNDB034). A single-source `Format = "X#{0}"` is a `Prefix`. For two or more components the key uses `[Computed("TENANT#{TenantId}#TXN#{TransactionId}")]` with `[Extracted("Pk", n)]` source properties. A related entity must be a `[DynamoDbTable]` entity on the same table: the generated mapper calls its `FromDynamoDb`, so a plain class fails with CS0117. Fragments that list related collections (`List<AuditEntry>?`, `List<OrderItem>?`, `List<Address>?`, `List<OrderLine>?`) now compile against the new `composite-entities` fixture. The two named-placeholder alternatives were two properties called `Lines` in one block (CS0102) and are now two blocks.
+
+---
+
+### File: docs/advanced-topics/CompositeEntities.md (storing, querying and pagination examples)
+
+**Before:**
+```csharp
+await table.Put
+    .WithItem(new Dictionary<string, AttributeValue> { [OrderFields.OrderId] = new AttributeValue { S = OrderKeys.Pk(order.OrderId) } })
+    .PutAsync();
+
+var response = await table.Query<Order>()
+    .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
+    .ToListAsync();
+var order = response.Items.First();   // "all related entities populated"
+
+query = query.WithExclusiveStartKey(lastEvaluatedKey);
+var order = AssembleOrderFromItems(allItems);
+```
+
+**After:**
+```csharp
+await table.Put<Order>()
+    .WithItem(new Dictionary<string, AttributeValue> { [Order.Fields.OrderId] = new AttributeValue { S = Order.Keys.Pk(order.OrderId) } })
+    .PutAsync();
+
+var order = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
+    .ToCompositeEntityAsync<Order>();
+
+query = query.StartAt(lastEvaluatedKey);
+var order = Order.FromDynamoDb<Order>(allItems);
+```
+
+**Reason:** `OrderFields`/`OrderKeys` are not generated: the constants are `Order.Fields.X` and the key builders `Order.Keys.Pk(...)`. `table.Put`, `table.Query` and `table.Get` are generic methods, not properties (CS0119). `WithExclusiveStartKey` does not exist, use `StartAt`. `ToListAsync()` maps only the items that match one entity type and does not assemble `[RelatedEntity]` collections; `ToCompositeEntityAsync<T>()` does. Raw items (header and line items together) come from `ToDynamoDbResponseAsync()`, and `Entity.FromDynamoDb<Entity>(items)` assembles them. Helpers that were never defined (`StoreOrderAsync`, `GetOrderAsync`, `StoreTransactionAsync`, `AddAuditEntryAsync`, `GetTransactionAsync`, `AssembleOrderFromItems`, `LoadAllLineItemsWithPagination`) are replaced by the accessor calls they stand for. Key properties are stored as written, so the examples set them with `Order.Keys.Pk(...)`. In section 1 the `OrderItem.Price` property is now `UnitPrice`, as in the Real-World Examples. Key listings written as `PK: ORDER#123 SK: ITEM#001` moved from `csharp` fences to plain fences.
+
+---
+
+### File: docs/advanced-topics/GlobalSecondaryIndexes.md (key and field listings)
+
+**Before:**
+```csharp
+// Generated: OrderFields.g.cs
+public static class OrderFields { public const string OrderId = "pk"; ... }
+
+// Generated: OrderKeys.g.cs
+public static class OrderKeys { public static class StatusIndex { public static string Pk(string status) => status; } }
+var statusKey = OrderKeys.StatusIndex.Pk("pending");
+
+var gsiKey = EventKeys.TenantTypeIndex.Pk("tenant123", "LOGIN");
+```
+
+**After:**
+```csharp
+// Generated: nested in the Order class
+public partial class Order { public static partial class Fields { ... public static partial class StatusIndex { public const string PartitionKey = "status"; public const string SortKey = "createdAt"; } } }
+
+// A plain GSI key has no builder: pass the value directly
+.Where(x => x.Status == "pending" && x.CreatedAt > sevenDaysAgo)
+
+var gsiKey = Event.Keys.TenantTypeIndex.Pk("tenant123", "LOGIN");
+```
+
+**Reason:** The generator emits `Order.Fields` and `Order.Keys` as nested classes. `Keys.<Index>.Pk()`/`Sk()` exist only for keys with a prefix, a constant value or a `[Computed]` format, so the plain `StatusIndex` example has none and the page now says so. The same `Entity.Keys.<Index>.Pk(...)` form replaces `ProductKeys`, `DocumentKeys`, `RelationshipKeys` and `OrderKeys` in the pattern examples.
+
+---
+
+### File: docs/advanced-topics/GlobalSecondaryIndexes.md (index queries and options)
+
+**Before:**
+```csharp
+[GsiPartitionKey("CategoryIndex", ProjectionType = ProjectionType.KeysOnly)]
+
+var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
+
+query = query.WithExclusiveStartKey(lastEvaluatedKey);
+
+var response = await table.StatusIndex.Scan<Order>().WithFilter(x => x.Total > 100.00m).ToListAsync();
+
+.WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL).ToResponseAsync();
+
+public partial class Task { }
+```
+
+**After:**
+```csharp
+[GsiPartitionKey("CategoryIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
+
+var orders = await table.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
+
+query = query.StartAt(lastEvaluatedKey);
+
+var scannedOrders = await table.Orders.Scan().UsingIndex("StatusIndex").WithFilter(x => x.Total > 100.00m).ToListAsync();
+
+var query = table.StatusIndex.Query<Order>().Where(...).ReturnTotalConsumedCapacity();
+// after ToListAsync(): query.Response?.ConsumedCapacity
+
+public partial class WorkItem { }
+```
+
+**Reason:** `ProjectionType` is ambiguous with `Amazon.DynamoDBv2.ProjectionType` (CS0104). The generator emits a plain `DynamoDbIndex` for single-entity tables too, so the entity type is a type argument of `Query<TEntity>()`; the section "Automatic Entity Projections for Single-Entity Tables" and the projection table now say so. `WithExclusiveStartKey`, `DynamoDbIndex.Scan<T>()`, `WithReturnConsumedCapacity` and `ToResponseAsync` do not exist; the equivalents are `StartAt`, `Scan().UsingIndex(name)` on a `[Scannable]` entity, `ReturnTotalConsumedCapacity()` with `query.Response?.ConsumedCapacity`. An entity named `Task` clashes with `System.Threading.Tasks.Task` (CS0117/CS0311), so the Status-Based Queries entity is `WorkItem`. A `[Computed]` GSI key no longer names itself as source: the tenant, follower and user ids are plain source properties and the key has its own property (`TenantKey`, `Pk`, `Sk`). The keys-only projection listing now shows `IReadOnlyEntity` (the generator emits no generic form), GSI keys first, and is marked `skip` as an abridged generated listing. Composite-key `Get(pk)` calls, `table.Put.WithItem(...)` (now `table.Products.PutAsync(product)`), the undefined `BatchGetFullItems` helper and the members-only fragments (now complete entities or the new `global-secondary-indexes` fixture) were corrected the same way.
+
+---
+
 ### API Correction: Multi-Entity Tables and Discriminators Examples (batch 13)
 
 **Category:** API Correction

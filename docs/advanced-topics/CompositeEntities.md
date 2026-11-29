@@ -64,9 +64,8 @@ using Oproto.FluentDynamoDb.Attributes;
 [DynamoDbTable("orders")]
 public partial class Order
 {
-    // Partition key - groups all related items
-    [PartitionKey]
-    [Computed(nameof(OrderId), Format = "ORDER#{0}")]
+    // Partition key - groups all related items ("ORDER#" prefix)
+    [PartitionKey(Prefix = "ORDER")]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
     
@@ -85,7 +84,7 @@ public partial class Order
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = "pending";
     
-    // Collection stored as separate items
+    // Collection stored as separate items (not mapped to an attribute)
     public List<OrderItem> Items { get; set; } = new();
 }
 
@@ -94,8 +93,8 @@ public class OrderItem
     public string ProductId { get; set; } = string.Empty;
     public string ProductName { get; set; } = string.Empty;
     public int Quantity { get; set; }
-    public decimal Price { get; set; }
-    public decimal Subtotal => Quantity * Price;
+    public decimal UnitPrice { get; set; }
+    public decimal Subtotal => Quantity * UnitPrice;
 }
 ```
 
@@ -103,7 +102,7 @@ public class OrderItem
 
 When storing an order with items, each item becomes a separate DynamoDB item:
 
-```csharp
+```csharp fixture=composite-entities
 var order = new Order
 {
     OrderId = "order123",
@@ -112,35 +111,35 @@ var order = new Order
     Status = "pending",
     Items = new List<OrderItem>
     {
-        new() { ProductId = "prod1", ProductName = "Widget", Quantity = 2, Price = 10.00m },
-        new() { ProductId = "prod2", ProductName = "Gadget", Quantity = 1, Price = 25.00m }
+        new() { ProductId = "prod1", ProductName = "Widget", Quantity = 2, UnitPrice = 10.00m },
+        new() { ProductId = "prod2", ProductName = "Gadget", Quantity = 1, UnitPrice = 25.00m }
     }
 };
 
 // Store order header
-await table.Put
+await table.Put<Order>()
     .WithItem(new Dictionary<string, AttributeValue>
     {
-        [OrderFields.OrderId] = new AttributeValue { S = OrderKeys.Pk(order.OrderId) },
-        [OrderFields.SortKey] = new AttributeValue { S = "METADATA" },
-        [OrderFields.CustomerId] = new AttributeValue { S = order.CustomerId },
-        [OrderFields.OrderDate] = new AttributeValue { S = order.OrderDate.ToString("o") },
-        [OrderFields.Status] = new AttributeValue { S = order.Status }
+        [Order.Fields.OrderId] = new AttributeValue { S = Order.Keys.Pk(order.OrderId) },
+        [Order.Fields.SortKey] = new AttributeValue { S = "METADATA" },
+        [Order.Fields.CustomerId] = new AttributeValue { S = order.CustomerId },
+        [Order.Fields.OrderDate] = new AttributeValue { S = order.OrderDate.ToString("o") },
+        [Order.Fields.Status] = new AttributeValue { S = order.Status }
     })
     .PutAsync();
 
 // Store each item separately
 foreach (var (item, index) in order.Items.Select((item, i) => (item, i)))
 {
-    await table.Put
+    await table.Put<Order>()
         .WithItem(new Dictionary<string, AttributeValue>
         {
-            [OrderFields.OrderId] = new AttributeValue { S = OrderKeys.Pk(order.OrderId) },
-            [OrderFields.SortKey] = new AttributeValue { S = $"ITEM#{index:D3}" },
+            [Order.Fields.OrderId] = new AttributeValue { S = Order.Keys.Pk(order.OrderId) },
+            [Order.Fields.SortKey] = new AttributeValue { S = $"ITEM#{index:D3}" },
             ["productId"] = new AttributeValue { S = item.ProductId },
             ["productName"] = new AttributeValue { S = item.ProductName },
             ["quantity"] = new AttributeValue { N = item.Quantity.ToString() },
-            ["price"] = new AttributeValue { N = item.Price.ToString() }
+            ["price"] = new AttributeValue { N = item.UnitPrice.ToString() }
         })
         .PutAsync();
 }
@@ -151,24 +150,24 @@ foreach (var (item, index) in order.Items.Select((item, i) => (item, i)))
 
 Query all items for an order using the partition key:
 
-```csharp
-// Query all items for the order
-var response = await table.Query
-    .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
-    .ToListAsync();
+```csharp fixture=composite-entities
+// Query all items for the order (raw items, so the header and the line items come back together)
+var response = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
+    .ToDynamoDbResponseAsync();
 
 // Group items by sort key pattern
 var orderHeader = response.Items
-    .FirstOrDefault(item => item[OrderFields.SortKey].S == "METADATA");
+    .FirstOrDefault(item => item[Order.Fields.SortKey].S == "METADATA");
 
 var orderItems = response.Items
-    .Where(item => item[OrderFields.SortKey].S.StartsWith("ITEM#"))
+    .Where(item => item[Order.Fields.SortKey].S.StartsWith("ITEM#"))
     .Select(item => new OrderItem
     {
         ProductId = item["productId"].S,
         ProductName = item["productName"].S,
         Quantity = int.Parse(item["quantity"].N),
-        Price = decimal.Parse(item["price"].N)
+        UnitPrice = decimal.Parse(item["price"].N)
     })
     .ToList();
 
@@ -324,11 +323,10 @@ public class TransactionSummary
 Use `[RelatedEntity]` with wildcard patterns for one-to-many relationships:
 
 ```csharp
-[DynamoDbTable("transactions")]
+[DynamoDbTable("transactions", IsDefault = true)]
 public partial class TransactionWithAudit
 {
-    [PartitionKey]
-    [Computed(nameof(TransactionId), Format = "TXN#{0}")]
+    [PartitionKey(Prefix = "TXN")]
     [DynamoDbAttribute("pk")]
     public string TransactionId { get; set; } = string.Empty;
     
@@ -344,14 +342,33 @@ public partial class TransactionWithAudit
     public List<AuditEntry>? AuditEntries { get; set; }
 }
 
-public class AuditEntry
+// A related entity is an entity of the same table, with its own keys
+[DynamoDbTable("transactions")]
+public partial class AuditEntry
 {
+    [PartitionKey(Prefix = "TXN")]
+    [DynamoDbAttribute("pk")]
+    public string TransactionId { get; set; } = string.Empty;
+    
+    [SortKey(Prefix = "audit")]
+    [DynamoDbAttribute("sk")]
+    public string AuditId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("action")]
     public string Action { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("timestamp")]
     public DateTime Timestamp { get; set; }
+    
+    [DynamoDbAttribute("userId")]
     public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("details")]
     public string Details { get; set; } = string.Empty;
 }
 ```
+
+The related type must be a `[DynamoDbTable]` entity on the same table as the parent. The generated mapper calls the related type's `FromDynamoDb`, so a plain class (without the attribute) does not compile.
 
 
 ## Sort Key Pattern Matching
@@ -376,7 +393,7 @@ public UserProfile? Profile { get; set; }
 
 Match multiple items using wildcards:
 
-```csharp
+```csharp fixture=composite-entities
 // Matches all items with SK starting with "audit#"
 // Examples: "audit#001", "audit#002", "audit#abc"
 [RelatedEntity("audit#*")]
@@ -397,12 +414,16 @@ public List<Address>? Addresses { get; set; }
 
 You can use `{PropertyName}` tokens in sort key patterns to reference entity properties by name. Named placeholders are resolved at compile time and make patterns self-documenting:
 
-```csharp
+```csharp fixture=composite-entities
 // Named placeholder — references the OrderId property by name
 // Matches items like "INV-001#LINE#001", "INV-001#LINE#002"
 [RelatedEntity("{OrderId}#LINE#*")]
 public List<OrderLine>? Lines { get; set; }
+```
 
+The equivalent wildcard-only pattern:
+
+```csharp fixture=composite-entities
 // Equivalent wildcard-only pattern
 [RelatedEntity("*#LINE#*")]
 public List<OrderLine>? Lines { get; set; }
@@ -448,6 +469,8 @@ The source generator emits AOT-safe pattern matching code at compile time. Wildc
 For example, `[RelatedEntity("INVOICE#*#LINE#*")]` generates:
 
 ```csharp
+var sortKey = "INVOICE#INV-001#LINE#1";
+
 var _seg = sortKey.Split('#');
 if (_seg.Length == 4 && _seg[0] == "INVOICE" && _seg[2] == "LINE")
 {
@@ -530,7 +553,7 @@ public UserProfile? Profile { get; set; }
 
 Use a `List<T>` for one-to-many relationships:
 
-```csharp
+```csharp fixture=composite-entities
 // Collection related entity - expects 0 or more matching items
 [RelatedEntity("audit#*")]
 public List<AuditEntry>? AuditEntries { get; set; }
@@ -550,29 +573,26 @@ public List<OrderItem>? Items { get; set; }
 ### Query Efficiency
 
 **✅ Efficient: Single Query for Composite Entity**
-```csharp
-// One query retrieves all related items
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
-    .ToListAsync();
+```csharp fixture=composite-entities
+// One query retrieves all related items and assembles them into the order
+var order = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
+    .ToCompositeEntityAsync<Order>();
 
 // All related entities populated automatically
-var order = response.Items.First();
-Console.WriteLine($"Order has {order.Items?.Count ?? 0} items");
+Console.WriteLine($"Order has {order?.Items?.Count ?? 0} items");
 ```
 
 **❌ Inefficient: Multiple Queries**
-```csharp
+```csharp fixture=composite-entities
 // Avoid: Multiple round trips to DynamoDB
-var orderHeader = await table.Get<Order>()
-    .WithKey(OrderFields.OrderId, OrderKeys.Pk("order123"))
-    .WithKey(OrderFields.SortKey, "METADATA")
+var orderHeader = await table.Orders
+    .Get(Order.Keys.Pk("order123"), "METADATA")
     .GetItemAsync();
 
 // Separate query for each item type
-var items = await table.Query
-    .Where($"{OrderFields.OrderId} = {{0}} AND begins_with({OrderFields.SortKey}, {{1}})", 
-           OrderKeys.Pk("order123"), "ITEM#")
+var items = await table.OrderItems
+    .Query(x => x.OrderId == OrderItem.Keys.Pk("order123") && x.SortKey.StartsWith("ITEM#"))
     .ToListAsync();
 ```
 
@@ -585,7 +605,7 @@ DynamoDB has a 400KB item size limit. For composite entities:
 2. **Use pagination for large collections** - If you have hundreds of line items, consider pagination
 3. **Monitor item sizes** - Use CloudWatch metrics to track item sizes
 
-```csharp
+```
 // Good: Each item is small
 PK: ORDER#123    SK: METADATA     → 5KB order header
 PK: ORDER#123    SK: ITEM#001     → 1KB line item
@@ -603,34 +623,34 @@ Querying composite entities consumes read capacity based on:
 - Consistency level (eventually consistent vs strongly consistent)
 
 **Example:**
-```csharp
+```csharp fixture=composite-entities
 // Query returns 10 items totaling 40KB
 // Eventually consistent: 5 RCUs (40KB / 8KB, rounded up)
 // Strongly consistent: 10 RCUs (40KB / 4KB, rounded up)
 
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
+var order = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
     .UsingConsistentRead()  // Optional: Use strongly consistent reads
-    .ToListAsync();
+    .ToCompositeEntityAsync<Order>();
 ```
 
 ### Pagination for Large Collections
 
 For entities with many related items, use pagination:
 
-```csharp
+```csharp fixture=composite-entities
 var allItems = new List<OrderItem>();
 Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
 
 do
 {
-    var query = table.Query
-        .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
+    var query = table.OrderItems
+        .Query(x => x.OrderId == OrderItem.Keys.Pk("order123"))
         .Take(100);  // Limit items per page
     
     if (lastEvaluatedKey != null)
     {
-        query = query.WithExclusiveStartKey(lastEvaluatedKey);
+        query = query.StartAt(lastEvaluatedKey);
     }
     
     var items = await query.ToListAsync();
@@ -652,18 +672,28 @@ do
 
 Use batch operations for efficient writes:
 
-```csharp
+```csharp fixture=composite-entities
+var order = new Order
+{
+    OrderId = "order123",
+    Items = new List<OrderItem>
+    {
+        new() { OrderId = "order123", SortKey = "001", ProductId = "prod1" },
+        new() { OrderId = "order123", SortKey = "002", ProductId = "prod2" }
+    }
+};
+
 // Batch write for composite entity using static entry point
 var batchBuilder = DynamoDbBatch.Write
     .WithClient(client);
 
 // Add order header
-batchBuilder.Add(table.Orders.Put(orderHeader));
+batchBuilder.Add(table.Orders.Put(order));
 
 // Add all line items in batch
 foreach (var item in order.Items)
 {
-    batchBuilder.Add(table.OrderLines.Put(item));
+    batchBuilder.Add(table.OrderItems.Put(item));
 }
 
 // Execute batch (up to 25 items per batch)
@@ -683,10 +713,10 @@ The `ToCompositeEntityAsync()` and `ToCompositeEntityListAsync()` methods execut
 
 **Example of the limitation:**
 
-```csharp
+```csharp fixture=composite-entities
 // This works well for small composite entities
-var order = await table.Orders.Query()
-    .Where(x => x.Pk == OrderKeys.Pk("order123"))
+var order = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
     .ToCompositeEntityAsync<Order>();
 
 // ⚠️ WARNING: If the order has thousands of line items that exceed 1MB,
@@ -699,32 +729,32 @@ For composite entities that may exceed the 1MB response limit, consider these al
 
 **1. Manual Pagination with Assembly**
 
-```csharp
+```csharp fixture=composite-entities
 var allItems = new List<Dictionary<string, AttributeValue>>();
 Dictionary<string, AttributeValue>? lastKey = null;
 
 do
 {
-    var query = table.Orders.Query()
-        .Where(x => x.Pk == OrderKeys.Pk("order123"))
+    var query = table.Orders
+        .Query(x => x.OrderId == Order.Keys.Pk("order123"))
         .Take(100);
     
     if (lastKey != null)
     {
-        query = query.WithExclusiveStartKey(lastKey);
+        query = query.StartAt(lastKey);
     }
     
-    // Use ToListAsync for individual items
-    var items = await query.ToListAsync();
-    allItems.AddRange(items);
+    // Use the raw response to collect the items of every type
+    var response = await query.ToDynamoDbResponseAsync();
+    allItems.AddRange(response.Items);
     
     // Check for more pages
-    lastKey = query.Response?.LastEvaluatedKey;
+    lastKey = response.LastEvaluatedKey is { Count: > 0 } ? response.LastEvaluatedKey : null;
     
 } while (lastKey != null);
 
 // Manually assemble the composite entity from all pages
-var order = AssembleOrderFromItems(allItems);
+var order = Order.FromDynamoDb<Order>(allItems);
 ```
 
 **2. Design Smaller Composite Entities**
@@ -734,28 +764,35 @@ Instead of storing thousands of related items, consider:
 - Using separate queries for large collections
 - Implementing lazy loading for related entities
 
-```csharp
+```csharp fixture=composite-entities
 // Instead of loading all line items with the order
-var order = await table.Orders.Get(orderId).GetItemAsync();
+var order = await table.Orders.Get(Order.Keys.Pk(orderId), "METADATA").GetItemAsync();
 
-// Load line items separately with pagination
-var lineItems = await LoadAllLineItemsWithPagination(orderId);
-order.Items = lineItems;
+// Load line items separately, one page at a time (see "Pagination for Large Collections")
+var lineItems = await table.OrderItems
+    .Query(x => x.OrderId == OrderItem.Keys.Pk(orderId))
+    .Take(100)
+    .ToListAsync();
+order!.Items = lineItems;
 ```
 
 **3. Use ToListAsync for Individual Items**
 
 If you need to process items individually rather than as a composite entity:
 
-```csharp
-// Get all items as a flat list (supports pagination via builder.Response.LastEvaluatedKey)
-var items = await table.Orders.Query()
-    .Where(x => x.Pk == OrderKeys.Pk("order123"))
+```csharp fixture=composite-entities
+// ToListAsync maps one entity type per query (supports pagination via builder.Response.LastEvaluatedKey)
+var headers = await table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"))
+    .ToListAsync();
+
+var lineItems = await table.OrderItems
+    .Query(x => x.OrderId == OrderItem.Keys.Pk("order123"))
     .ToListAsync();
 
 // Process items individually
-var orderHeader = items.FirstOrDefault(i => i.Sk == "METADATA");
-var lineItems = items.Where(i => i.Sk.StartsWith("ITEM#")).ToList();
+var orderHeader = headers.FirstOrDefault(i => i.SortKey == "METADATA");
+var expensiveItems = lineItems.Where(i => i.Subtotal > 100m).ToList();
 ```
 
 ### When ToCompositeEntityAsync Works Well
@@ -771,9 +808,11 @@ var lineItems = items.Where(i => i.Sk.StartsWith("ITEM#")).ToList();
 
 Check `builder.Response.LastEvaluatedKey` after calling `ToCompositeEntityAsync()` to detect if pagination occurred:
 
-```csharp
-var query = table.Orders.Query()
-    .Where(x => x.Pk == OrderKeys.Pk("order123"));
+```csharp fixture=composite-entities
+using Microsoft.Extensions.Logging;
+
+var query = table.Orders
+    .Query(x => x.OrderId == Order.Keys.Pk("order123"));
 
 var order = await query.ToCompositeEntityAsync<Order>();
 
@@ -853,11 +892,11 @@ public class PaymentInfo
 
 **Usage:**
 
-```csharp
+```csharp fixture=composite-entities
 // Create order with items
 var order = new Order
 {
-    OrderId = Guid.NewGuid().ToString(),
+    OrderId = Order.Keys.Pk(Guid.NewGuid().ToString()),
     CustomerId = "customer123",
     OrderDate = DateTime.UtcNow,
     Status = "pending",
@@ -872,12 +911,23 @@ var order = new Order
 order.Total = order.Items.Sum(i => i.Subtotal);
 
 // Store order (header + items)
-await StoreOrderAsync(table, order);
+await table.Orders.PutAsync(order);
+
+for (var i = 0; i < order.Items.Count; i++)
+{
+    var item = order.Items[i];
+    item.OrderId = order.OrderId;
+    item.SortKey = OrderItem.Keys.Sk($"{i + 1:D3}");
+    await table.OrderItems.PutAsync(item);
+}
 
 // Retrieve complete order
-var retrievedOrder = await GetOrderAsync(table, order.OrderId);
-Console.WriteLine($"Order {retrievedOrder.OrderId} has {retrievedOrder.Items?.Count} items");
-Console.WriteLine($"Total: ${retrievedOrder.Total}");
+var retrievedOrder = await table.Orders
+    .Query(x => x.OrderId == order.OrderId)
+    .ToCompositeEntityAsync<Order>();
+
+Console.WriteLine($"Order {retrievedOrder?.OrderId} has {retrievedOrder?.Items?.Count} items");
+Console.WriteLine($"Total: ${retrievedOrder?.Total}");
 ```
 
 ### Example 2: Customer with Addresses and Preferences
@@ -975,14 +1025,18 @@ if (defaultAddress != null)
 Financial transaction with multiple related collections:
 
 ```csharp
-[DynamoDbTable("transactions")]
+[DynamoDbTable("transactions", IsDefault = true)]
 public partial class Transaction
 {
     [PartitionKey]
-    [Computed(nameof(TenantId), nameof(TransactionId), Format = "TENANT#{0}#TXN#{1}")]
+    [Computed("TENANT#{TenantId}#TXN#{TransactionId}")]
     [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    
+    [Extracted("Pk", 0)]
     public string TenantId { get; set; } = string.Empty;
     
+    [Extracted("Pk", 1)]
     public string TransactionId { get; set; } = string.Empty;
     
     [SortKey]
@@ -1010,21 +1064,55 @@ public partial class Transaction
     public List<AuditEntry>? AuditTrail { get; set; }
 }
 
-public class LedgerEntry
+// Related entities are entities of the same table; they share the transaction's partition key
+[DynamoDbTable("transactions")]
+public partial class LedgerEntry
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    
+    [SortKey(Prefix = "LEDGER")]
+    [DynamoDbAttribute("sk")]
     public string LedgerId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("accountId")]
     public string AccountId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("debitAmount")]
     public decimal DebitAmount { get; set; }
+    
+    [DynamoDbAttribute("creditAmount")]
     public decimal CreditAmount { get; set; }
+    
+    [DynamoDbAttribute("description")]
     public string Description { get; set; } = string.Empty;
 }
 
-public class AuditEntry
+[DynamoDbTable("transactions")]
+public partial class AuditEntry
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    
+    [SortKey(Prefix = "AUDIT")]
+    [DynamoDbAttribute("sk")]
+    public string AuditId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("action")]
     public string Action { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("timestamp")]
     public DateTime Timestamp { get; set; }
+    
+    [DynamoDbAttribute("userId")]
     public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("details")]
     public string Details { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("changes")]
     public Dictionary<string, string> Changes { get; set; } = new();
 }
 ```
@@ -1041,7 +1129,7 @@ PK: TENANT#abc#TXN#123    SK: AUDIT#003      → Audit entry 3
 
 **Usage:**
 
-```csharp
+```csharp fixture=composite-entities
 // Create transaction with ledger entries
 var transaction = new Transaction
 {
@@ -1058,12 +1146,22 @@ var transaction = new Transaction
     }
 };
 
-// Store transaction
-await StoreTransactionAsync(table, transaction);
+// Store transaction: the summary item, then one item per ledger entry
+var pk = Transaction.Keys.Pk(transaction.TenantId, transaction.TransactionId);
+await transactionTable.Transactions.PutAsync(transaction);
+
+foreach (var ledgerEntry in transaction.LedgerEntries)
+{
+    ledgerEntry.Pk = pk;
+    ledgerEntry.LedgerId = LedgerEntry.Keys.Sk(ledgerEntry.LedgerId);
+    await transactionTable.LedgerEntries.PutAsync(ledgerEntry);
+}
 
 // Add audit entry
-await AddAuditEntryAsync(table, transaction.TenantId, transaction.TransactionId, new AuditEntry
+await transactionTable.AuditEntries.PutAsync(new AuditEntry
 {
+    Pk = pk,
+    AuditId = AuditEntry.Keys.Sk("001"),
     Action = "CREATED",
     Timestamp = DateTime.UtcNow,
     UserId = "user456",
@@ -1071,16 +1169,19 @@ await AddAuditEntryAsync(table, transaction.TenantId, transaction.TransactionId,
 });
 
 // Retrieve complete transaction with audit trail
-var fullTransaction = await GetTransactionAsync(table, transaction.TenantId, transaction.TransactionId);
-Console.WriteLine($"Transaction has {fullTransaction.LedgerEntries?.Count} ledger entries");
-Console.WriteLine($"Audit trail has {fullTransaction.AuditTrail?.Count} entries");
+var fullTransaction = await transactionTable.Transactions
+    .Query(x => x.Pk == pk)
+    .ToCompositeEntityAsync<Transaction>();
+
+Console.WriteLine($"Transaction has {fullTransaction?.LedgerEntries?.Count} ledger entries");
+Console.WriteLine($"Audit trail has {fullTransaction?.AuditTrail?.Count} entries");
 ```
 
 ## Best Practices
 
 ### 1. Use Consistent Sort Key Prefixes
 
-```csharp
+```
 // ✅ Good - consistent prefix pattern
 METADATA          → Main entity
 ITEM#001          → Collection items
@@ -1099,7 +1200,7 @@ audit001          → No separator
 
 ### 2. Order Sort Keys for Efficient Queries
 
-```csharp
+```
 // ✅ Good - sortable format with zero-padding
 ITEM#001
 ITEM#002
@@ -1116,7 +1217,7 @@ ITEM#100
 
 ### 3. Keep Related Entity Types Separate
 
-```csharp
+```csharp fixture=composite-entities
 // ✅ Good - clear separation
 [RelatedEntity("ITEM#*")]
 public List<OrderItem>? Items { get; set; }
@@ -1131,17 +1232,17 @@ public List<object>? AllRelated { get; set; }
 
 ### 4. Use Transactions for Consistency
 
-```csharp
+```csharp fixture=composite-entities
 // ✅ Good - atomic write of composite entity
 var txnBuilder = DynamoDbTransactions.Write;
 
 // Add order header
-txnBuilder = txnBuilder.Add(table.Put(/* order header */));
+txnBuilder = txnBuilder.Add(table.Orders.Put(order));
 
 // Add all items in same transaction
-foreach (var item in order.Items)
+foreach (var item in order.Items!)
 {
-    txnBuilder = txnBuilder.Add(table.Put(/* item */));
+    txnBuilder = txnBuilder.Add(table.OrderItems.Put(item));
 }
 
 await txnBuilder.ExecuteAsync();
@@ -1151,20 +1252,20 @@ await txnBuilder.ExecuteAsync();
 
 DynamoDB queries return up to 1MB of data. For large composite entities:
 
-```csharp
+```csharp fixture=composite-entities
 // ✅ Good - paginate large collections
 var allItems = new List<OrderItem>();
 Dictionary<string, AttributeValue>? lastKey = null;
 
 do
 {
-    var query = table.Query
-        .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
+    var query = table.OrderItems
+        .Query(x => x.OrderId == OrderItem.Keys.Pk("order123"))
         .Take(100);
     
     if (lastKey != null)
     {
-        query = query.WithExclusiveStartKey(lastKey);
+        query = query.StartAt(lastKey);
     }
     
     var items = await query.ToListAsync();
