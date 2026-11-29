@@ -155,44 +155,41 @@ The `CHANGELOG.md` file MUST be updated as part of every pull request that inclu
 
 In addition to the repository `CHANGELOG.md`, a separate **Documentation Changelog** is maintained at `docs/DOCUMENTATION_CHANGELOG.md`. This file is distinct from the repository changelog and serves a specific purpose:
 
-**Purpose**: The documentation changelog tracks corrections and updates to documentation content, enabling teams maintaining derived documentation (e.g., website at fluentdynamodb.dev) to synchronize their content.
+**Purpose**: The documentation changelog records concept-level changes, enabling teams maintaining derived documentation (e.g., website at fluentdynamodb.dev) to synchronize their content. Derived documentation uses its own sample entities and page layout, so entries describe what changed, not the exact wording or code of each example in this repository.
 
-**When to Update**: The documentation changelog MUST be updated when:
-- Correcting incorrect API method names or signatures in documentation
-- Fixing outdated code patterns or examples
-- Correcting return value access patterns
-- Updating XML documentation comments in source code
-- Any change that affects how users should write code based on documentation
+**When to Update**: Add an entry when a documentation change is one of these:
+- A method, attribute, type or pattern was removed or renamed: give the old and new form once and list the affected pages
+- A documented behavior was wrong and is now corrected: state the correct behavior
+- Functionality is newly documented: describe it and point to the page that covers it
 
-**Entry Format**: Each entry MUST include:
-1. **Date**: The date of the correction (YYYY-MM-DD format)
-2. **File Path**: The path to the file that was corrected
-3. **Before Pattern**: The incorrect code or text that was changed
-4. **After Pattern**: The corrected code or text
-5. **Reason**: Brief explanation of why the change was necessary
+**When NOT to Update**: Do not add an entry for:
+- Sample entity renames or other changes to example data
+- Making examples self-contained (declaring entities, adding usings, renaming locals)
+- Adding `skip` fences, harness fixtures or allowlist changes
+- Link or anchor fixes
+- Prose polish
+- Per-snippet changes that do not change a concept
+
+**Entry Format**: Group entries per concept, not per file or per snippet. Each entry MUST include:
+1. **Date**: The date of the change (YYYY-MM-DD format) as the `## [date]` heading
+2. **Concept**: A heading naming the concept (for example "Removed or Renamed: ..." or "Corrected Behavior: ...")
+3. **Affected pages**: The pages where the concept appears
+4. **Change**: One bullet per change. Show a compact old and new pattern only where a method or pattern changed
 
 **Example Entry**:
 ````markdown skip
 ## [2024-12-01]
 
-### File: docs/core-features/BasicOperations.md
+### Removed or Renamed: `ExecuteAsync()` on Get builders
 
-**Before:**
-```csharp
-var response = await table.Users.Get(userId).ExecuteAsync();
-```
+**Affected pages:** `docs/core-features/BasicOperations.md`, `docs/QUICK_REFERENCE.md`
 
-**After:**
-```csharp
-var user = await table.Users.Get(userId).GetItemAsync();
-```
-
-**Reason:** ExecuteAsync() does not exist on GetItemRequestBuilder. The correct method is GetItemAsync().
+- `Get(...).ExecuteAsync()` is now `Get(...).GetItemAsync()`, which returns the entity or `null`. `ExecuteAsync()` does not exist on `GetItemRequestBuilder`.
 ````
 
 **Important Distinction**: 
 - `CHANGELOG.md` (repository root): Tracks code changes, features, bug fixes
-- `docs/DOCUMENTATION_CHANGELOG.md`: Tracks documentation corrections only
+- `docs/DOCUMENTATION_CHANGELOG.md`: Tracks concept-level documentation changes for derived documentation
 
 ### Documentation Review Checkpoints
 - Before each release, review documentation accuracy
