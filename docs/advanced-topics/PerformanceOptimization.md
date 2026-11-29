@@ -23,13 +23,13 @@ This guide covers performance optimization strategies for Oproto.FluentDynamoDb 
 The source generator eliminates reflection overhead by generating mapping code at compile time:
 
 ```csharp
-// Traditional approach (reflection-based)
-// Slow: Uses reflection to discover properties and convert values
-var item = ReflectionMapper.ToAttributeMap(user);
+// Traditional approach (reflection-based, illustrative)
+// Slow: Uses reflection to discover properties and convert values at runtime
+// var item = ReflectionMapper.ToAttributeMap(user);
 
 // Source generator approach (compile-time)
 // Fast: Direct property access, no reflection
-var item = UserMapper.ToAttributeMap(user);
+var item = User.ToDynamoDb(user);
 ```
 
 **Performance Impact:**
@@ -43,8 +43,8 @@ var item = UserMapper.ToAttributeMap(user);
 
 Generated code pre-allocates collections with exact capacity:
 
-```csharp
-// Generated code (optimized)
+```csharp skip
+// Generated code (optimized, abridged)
 public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity)
 {
     // Pre-allocated with exact capacity - no resizing needed
@@ -56,7 +56,11 @@ public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity)
     
     return item;
 }
+```
 
+A hand-written mapping starts with an empty dictionary and grows as items are added:
+
+```csharp
 // Manual approach (slower)
 var item = new Dictionary<string, AttributeValue>();  // Starts with capacity 0
 item["pk"] = new AttributeValue { S = user.UserId };  // May resize
@@ -73,7 +77,7 @@ item["email"] = new AttributeValue { S = user.Email };  // May resize again
 
 Generated methods use aggressive inlining for hot paths:
 
-```csharp
+```csharp skip
 [MethodImpl(MethodImplOptions.AggressiveInlining)]
 public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity)
 {
@@ -92,14 +96,12 @@ public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity)
 Type errors caught at compile time, not runtime:
 
 ```csharp
-// Compile-time error (caught during build)
-await table.Get<User>()
-    .WithKey(UserFields.UserId, 123)  // Error: Expected string, got int
-    .GetItemAsync();
+// Compile-time error (caught during build): the key parameter is a string
+// await table.Users.Get(123).GetItemAsync();  // Error: cannot convert int to string
 
-// Runtime error (discovered during execution)
+// Runtime error (discovered during execution): attribute names are plain strings
 await table.Get<User>()
-    .WithKey("userId", 123)  // Compiles, fails at runtime
+    .WithKey("userId", User.Keys.Pk("user123"))  // Compiles, fails at runtime: the key attribute is "pk"
     .GetItemAsync();
 ```
 
@@ -115,8 +117,8 @@ await table.Get<User>()
 **✅ Efficient: Specific partition key**
 ```csharp
 // Reads from single partition
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // Consumed capacity: ~5 RCUs for 40KB of data
@@ -125,9 +127,9 @@ var response = await table.Query<Order>()
 **❌ Inefficient: Scan entire table**
 ```csharp
 // Reads entire table
-// Note: Requires [Scannable] attribute on table class
-var response = await table.Scan()
-    .WithFilter($"{OrderFields.CustomerId} = {{0}}", "customer123")
+// Note: Requires [Scannable] attribute on at least one entity of the table
+var orders = await table.Scan<Order>()
+    .WithFilter(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // Consumed capacity: 500+ RCUs for 4MB table
@@ -143,12 +145,11 @@ var response = await table.Scan()
 **✅ Efficient: Sort key range**
 ```csharp
 // Query with sort key condition
+// (CreatedAt is the sort key of the lsi1 local secondary index)
 var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
 
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.CreatedAt} > {{1:o}}", 
-           OrderKeys.Pk("customer123"), 
-           sevenDaysAgo)
+var orders = await table.Lsi1
+    .Query<Order>(x => x.CustomerId == Order.Keys.Pk("customer123") && x.CreatedAt > sevenDaysAgo)
     .ToListAsync();
 
 // Returns only recent orders
@@ -157,9 +158,11 @@ var response = await table.Query<Order>()
 **❌ Inefficient: Filter expression only**
 ```csharp
 // Query all orders, filter in application
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"{OrderFields.CreatedAt} > {{0:o}}", sevenDaysAgo)
+var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
+
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .WithFilter(x => x.CreatedAt > sevenDaysAgo)
     .ToListAsync();
 
 // Reads all orders, filters after (consumes more RCUs)
@@ -175,9 +178,8 @@ var response = await table.Query<Order>()
 **✅ Efficient: Query GSI**
 ```csharp
 // Query by status using GSI
-var response = await table.Query<Order>()
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.StatusIndex.Status} = {{0}}", "pending")
+var orders = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
     .ToListAsync();
 
 // Efficient: Uses index
@@ -186,9 +188,9 @@ var response = await table.Query<Order>()
 **❌ Inefficient: Scan with filter**
 ```csharp
 // Scan entire table
-// Note: Requires [Scannable] attribute on table class
-var response = await table.Scan()
-    .WithFilter($"{OrderFields.Status} = {{0}}", "pending")
+// Note: Requires [Scannable] attribute on at least one entity of the table
+var orders = await table.Scan<Order>()
+    .WithFilter(x => x.Status == "pending")
     .ToListAsync();
 
 // Inefficient: Reads entire table
@@ -207,9 +209,11 @@ var response = await table.Scan()
 **✅ Efficient: Projection expression**
 ```csharp
 // Request only needed attributes
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithProjection($"{OrderFields.OrderId}, {OrderFields.Total}, {OrderFields.Status}")
+// ("status" is a DynamoDB reserved word, so it goes through a #status placeholder)
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .WithProjection("sk, totalAmount, #status")
+    .WithAttribute("#status", "status")
     .ToListAsync();
 
 // Reads: 10KB (3 attributes)
@@ -219,8 +223,8 @@ var response = await table.Query
 **❌ Inefficient: Fetch all attributes**
 ```csharp
 // Fetch entire items
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // Reads: 40KB (all attributes)
@@ -237,16 +241,18 @@ var response = await table.Query<Order>()
 
 ```csharp
 // Efficient: Get only IDs and names for dropdown
-var response = await table.Query
-    .Where($"{ProductFields.Category} = {{0}}", "electronics")
-    .WithProjection($"{ProductFields.ProductId}, {ProductFields.Name}")
+// ("name" is a DynamoDB reserved word, so it goes through a #name placeholder)
+var products = await table.Gsi1
+    .Query<Product>(x => x.CategoryId == "electronics")
+    .WithProjection("pk, #name")
+    .WithAttribute("#name", "name")
     .ToListAsync();
 
 // Process lightweight results
-var dropdown = response.Items.Select(item => new
+var dropdown = products.Select(product => new
 {
-    Id = item[ProductFields.ProductId].S,
-    Name = item[ProductFields.Name].S
+    Id = product.ProductId,
+    Name = product.Name
 }).ToList();
 ```
 
@@ -257,11 +263,12 @@ var dropdown = response.Items.Select(item => new
 **✅ Efficient: Batch get**
 ```csharp
 // Single request for multiple items
+var userIds = new List<string> { "user-1", "user-2", "user-3" };
 var builder = DynamoDbBatch.Get;
 
-foreach (var userId in userIds)
+foreach (var id in userIds)
 {
-    builder = builder.Add(table.Get(userId));
+    builder = builder.Add(table.Users.Get(User.Keys.Pk(id)));
 }
 
 var response = await builder.ExecuteAsync();
@@ -273,15 +280,17 @@ var response = await builder.ExecuteAsync();
 **❌ Inefficient: Individual gets**
 ```csharp
 // Multiple sequential requests
+var userIds = new List<string> { "user-1", "user-2", "user-3" };
 var users = new List<User>();
 
-foreach (var userId in userIds)
+foreach (var id in userIds)
 {
-    var response = await table.Get<User>()
-        .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-        .GetItemAsync();
-    
-    users.Add(response.Item);
+    var found = await table.Users.GetAsync(User.Keys.Pk(id));
+
+    if (found != null)
+    {
+        users.Add(found);
+    }
 }
 
 // 100 requests for 100 items
@@ -298,11 +307,12 @@ foreach (var userId in userIds)
 **✅ Efficient: Batch write**
 ```csharp
 // Single request for multiple writes
+var orders = new List<Order> { order };  // Up to 25 orders per batch
 var builder = DynamoDbBatch.Write;
 
-foreach (var order in orders)
+foreach (var item in orders)
 {
-    builder = builder.Add(table.Put(order));
+    builder = builder.Add(table.Orders.Put(item));
 }
 
 await builder.ExecuteAsync();
@@ -313,11 +323,11 @@ await builder.ExecuteAsync();
 **❌ Inefficient: Individual puts**
 ```csharp
 // Multiple sequential requests
-foreach (var order in orders)
+var orders = new List<Order> { order };
+
+foreach (var item in orders)
 {
-    await table.Put
-        .WithItem(order)
-        .PutAsync();
+    await table.Orders.Put(item).PutAsync();
 }
 
 // 25 requests for 25 items
@@ -334,15 +344,17 @@ For large datasets, parallelize batch operations:
 
 ```csharp
 // Efficient: Parallel batch operations
+var userIds = Enumerable.Range(1, 1000).Select(i => $"user-{i}").ToList();
+
 var batches = userIds
     .Chunk(100)  // DynamoDB batch limit
     .Select(async batch =>
     {
         var builder = DynamoDbBatch.Get;
         
-        foreach (var userId in batch)
+        foreach (var id in batch)
         {
-            builder = builder.Add(table.Get(userId));
+            builder = builder.Add(table.Users.Get(User.Keys.Pk(id)));
         }
         
         return await builder.ExecuteAsync();
@@ -365,13 +377,13 @@ Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
 
 do
 {
-    var query = table.Query
-        .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+    var query = table.Orders
+        .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
         .Take(100);  // Page size
     
     if (lastEvaluatedKey != null)
     {
-        query = query.WithExclusiveStartKey(lastEvaluatedKey);
+        query = query.StartAt(lastEvaluatedKey);
     }
     
     var orders = await query.ToListAsync();
@@ -386,8 +398,8 @@ do
 **❌ Inefficient: Fetch all at once**
 ```csharp
 // No pagination - may hit 1MB limit
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // May require multiple round trips internally
@@ -400,14 +412,14 @@ Choose page size based on item size and use case:
 
 ```csharp
 // Small items (1KB each): Larger page size
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var smallItems = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .Take(1000)  // 1MB / 1KB = 1000 items
     .ToListAsync();
 
 // Large items (100KB each): Smaller page size
-var response = await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var largeItems = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .Take(10)  // 1MB / 100KB = 10 items
     .ToListAsync();
 ```
@@ -420,32 +432,27 @@ var response = await table.Query<Order>()
 ### Cursor-Based Pagination for APIs
 
 ```csharp
-[HttpGet]
-public async Task<ActionResult<PagedResult<Order>>> GetOrders(
+public record PagedResult<T>(List<T> Items, string? NextCursor, bool HasMore);
+
+public async Task<PagedResult<Order>> GetOrdersAsync(
     string customerId,
     string? cursor = null,
     int pageSize = 50)
 {
-    var query = table.Query
-        .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk(customerId))
-        .Take(pageSize);
-    
-    if (!string.IsNullOrEmpty(cursor))
-    {
-        query = query.WithExclusiveStartKey(DecodePageToken(cursor));
-    }
+    // The cursor is the encoded pagination token returned with the previous page
+    var query = table.Orders
+        .Query(x => x.CustomerId == Order.Keys.Pk(customerId))
+        .Paginate(new PaginationRequest(pageSize, cursor ?? string.Empty));
     
     var orders = await query.ToListAsync();
     
     // Access pagination metadata via builder.Response
-    var lastKey = query.Response?.LastEvaluatedKey;
+    var hasMore = query.Response?.HasMorePages ?? false;
     
-    return Ok(new PagedResult<Order>
-    {
-        Items = orders,
-        NextCursor = lastKey != null ? EncodePageToken(lastKey) : null,
-        HasMore = query.Response?.HasMorePages ?? false
-    });
+    return new PagedResult<Order>(
+        orders,
+        hasMore ? query.Response?.GetEncodedPaginationToken() : null,
+        hasMore);
 }
 ```
 
@@ -456,9 +463,7 @@ public async Task<ActionResult<PagedResult<Order>>> GetOrders(
 
 ```csharp
 // Eventually consistent (default)
-var response = await table.Get<User>()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync();
+var user = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
 
 // Cost: 0.5 RCU per 4KB
 // Latency: ~5-10ms
@@ -475,8 +480,7 @@ var response = await table.Get<User>()
 
 ```csharp
 // Strongly consistent
-var response = await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var user = await table.Users.Get(User.Keys.Pk("user123"))
     .UsingConsistentRead()
     .GetItemAsync();
 
@@ -513,9 +517,9 @@ var response = await table.Get
 
 ```csharp
 // Enable capacity tracking
-var query = table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+var query = table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
 
 var orders = await query.ToListAsync();
 
@@ -538,9 +542,9 @@ if (capacity?.GlobalSecondaryIndexes != null)
 
 ```csharp
 // Track capacity per operation
-var query = table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.INDEXES);
+var query = table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .ReturnConsumedCapacity(ReturnConsumedCapacity.INDEXES);
 
 var orders = await query.ToListAsync();
 
@@ -555,10 +559,26 @@ Console.WriteLine($"Global Secondary Indexes: {capacity?.GlobalSecondaryIndexes?
 ### Capacity Monitoring Service
 
 ```csharp
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+
+// Your application's metrics abstraction
+public interface IMetrics
+{
+    void Gauge(string name, double value, string[] tags);
+    void Timer(string name, long milliseconds, string[] tags);
+}
+
 public class CapacityMonitoringService
 {
     private readonly ILogger<CapacityMonitoringService> _logger;
     private readonly IMetrics _metrics;
+    
+    public CapacityMonitoringService(ILogger<CapacityMonitoringService> logger, IMetrics metrics)
+    {
+        _logger = logger;
+        _metrics = metrics;
+    }
     
     public async Task<List<T>> QueryWithMonitoringAsync<T>(
         QueryRequestBuilder<T> query,
@@ -566,7 +586,7 @@ public class CapacityMonitoringService
     {
         var stopwatch = Stopwatch.StartNew();
         
-        query = query.WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+        query = query.ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
         var items = await query.ToListAsync();
         
         stopwatch.Stop();
@@ -662,9 +682,21 @@ var eventId = $"{Guid.NewGuid()}-{shardId}";
 ### Solution 3: Use Write Sharding
 
 ```csharp
+// Same Event as above, but with a plain partition key that the service sets
+[DynamoDbTable("events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;  // e.g. "EVENT#2024-12-01"
+}
+
 public class ShardedWriteService
 {
     private const int ShardCount = 10;
+    private readonly EventsTable table;
+    
+    public ShardedWriteService(EventsTable table) => this.table = table;
     
     public async Task WriteEventAsync(Event evt)
     {
@@ -672,9 +704,7 @@ public class ShardedWriteService
         var shardId = Random.Shared.Next(0, ShardCount);
         evt.PartitionKey = $"{evt.PartitionKey}#{shardId}";
         
-        await table.Put
-            .WithItem(evt)
-            .PutAsync();
+        await table.Events.Put(evt).PutAsync();
     }
     
     public async Task<List<Event>> ReadAllEventsAsync(string basePartitionKey)
@@ -686,10 +716,9 @@ public class ShardedWriteService
             .Select(async shardId =>
             {
                 var pk = $"{basePartitionKey}#{shardId}";
-                var response = await table.Query<Event>()
-                    .Where($"{EventFields.PartitionKey} = {{0}}", pk)
+                return await table.Events
+                    .Query(x => x.PartitionKey == pk)
                     .ToListAsync();
-                return response.Items;
             });
         
         var results = await Task.WhenAll(queries);
@@ -705,10 +734,26 @@ public class ShardedWriteService
 ### Application-Level Caching
 
 ```csharp
+using Microsoft.Extensions.Caching.Memory;
+
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
+
 public class CachedUserService
 {
     private readonly IMemoryCache _cache;
-    private readonly DynamoDbTableBase _table;
+    private readonly UsersTable _table;
+    
+    public CachedUserService(IMemoryCache cache, UsersTable table)
+    {
+        _cache = cache;
+        _table = table;
+    }
     
     public async Task<User?> GetUserAsync(string userId)
     {
@@ -721,17 +766,15 @@ public class CachedUserService
         }
         
         // Query DynamoDB
-        var response = await _table.Get<User>()
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .GetItemAsync();
+        var user = await _table.Users.GetAsync(User.Keys.Pk(userId));
         
         // Cache result
-        if (response.Item != null)
+        if (user != null)
         {
-            _cache.Set(cacheKey, response.Item, TimeSpan.FromMinutes(5));
+            _cache.Set(cacheKey, user, TimeSpan.FromMinutes(5));
         }
         
-        return response.Item;
+        return user;
     }
 }
 ```
@@ -784,27 +827,31 @@ public partial class User
 
 ```csharp
 // ✅ Query with partition key
-await table.Query<Order>()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // ❌ Avoid scans (requires [Scannable] attribute)
-await table.Scan().ToListAsync();
+await table.Scan<Order>().ToListAsync();
 ```
 
 ### 3. Use Batch Operations
 
 ```csharp
+var id1 = "user-1";
+var id2 = "user-2";
+var ids = new[] { id1, id2 };
+
 // ✅ Batch get for multiple items
 var response = await DynamoDbBatch.Get
-    .Add(table.Get(id1))
-    .Add(table.Get(id2))
+    .Add(table.Users.Get(User.Keys.Pk(id1)))
+    .Add(table.Users.Get(User.Keys.Pk(id2)))
     .ExecuteAsync();
 
 // ❌ Avoid individual gets in loop
 foreach (var id in ids)
 {
-    await table.Get<User>().WithKey(...).GetItemAsync();
+    await table.Users.GetAsync(User.Keys.Pk(id));
 }
 ```
 
@@ -812,9 +859,9 @@ foreach (var id in ids)
 
 ```csharp
 // ✅ Request specific attributes
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithProjection($"{OrderFields.OrderId}, {OrderFields.Total}")
+await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .WithProjection("sk, totalAmount")
     .ToListAsync();
 ```
 
@@ -822,50 +869,64 @@ await table.Query
 
 ```csharp
 // ✅ Eventually consistent (default)
-await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync<User>();
+await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
 
 // Only use strongly consistent when necessary
-await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await table.Users.Get(User.Keys.Pk("user123"))
     .UsingConsistentRead()
-    .GetItemAsync<User>();
+    .GetItemAsync();
 ```
 
 ### 6. Monitor Capacity Usage
 
 ```csharp
 // ✅ Track consumed capacity
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
-    .ToListAsync();
+var query = table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
 
-Console.WriteLine($"Consumed: {response.ConsumedCapacity?.CapacityUnits} RCUs");
+var orders = await query.ToListAsync();
+
+Console.WriteLine($"Consumed: {query.Response?.ConsumedCapacity?.CapacityUnits} RCUs");
 ```
 
 ### 7. Avoid Hot Partitions
 
 ```csharp
-// ✅ Distribute across partitions
-[PartitionKey]
-[Computed(nameof(Timestamp), Format = "EVENT#{0:yyyy-MM-dd}")]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("events")]
+public partial class Event
+{
+    public DateTime Timestamp { get; set; }
+
+    // ✅ Distribute across partitions
+    [PartitionKey]
+    [Computed(nameof(Timestamp), Format = "EVENT#{0:yyyy-MM-dd}")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
 ```
 
 ### 8. Implement Caching
 
 ```csharp
-// ✅ Cache frequently accessed data
-if (_cache.TryGetValue(cacheKey, out var cachedValue))
-{
-    return cachedValue;
-}
+using Microsoft.Extensions.Caching.Memory;
 
-var response = await table.Get<User>().WithKey(...).GetItemAsync();
-_cache.Set(cacheKey, response.Item, TimeSpan.FromMinutes(5));
+private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
+
+public async Task<User?> GetUserAsync(string userId)
+{
+    var cacheKey = $"user:{userId}";
+
+    // ✅ Cache frequently accessed data
+    if (_cache.TryGetValue<User>(cacheKey, out var cachedValue))
+    {
+        return cachedValue;
+    }
+
+    var user = await table.Users.GetAsync(User.Keys.Pk(userId));
+    _cache.Set(cacheKey, user, TimeSpan.FromMinutes(5));
+    return user;
+}
 ```
 
 ## Next Steps

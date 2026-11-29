@@ -58,6 +58,163 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### API Correction: Performance Optimization, Configuration and Computed Key Overloads Examples (batch 17)
+
+**Category:** API Correction
+
+**Summary:** `docs/advanced-topics/PerformanceOptimization.md` (36 of 38 failing examples fixed), `docs/core-features/Configuration.md` (18 of 20 fixed) and `docs/core-features/ComputedKeyOverloads.md` (all 6 fixed) now compile against the current library and source generator. New `configuration` and `computed-key-overloads` fixtures in `tools/docs-validate`.
+
+---
+
+### File: docs/advanced-topics/PerformanceOptimization.md (queries, scans, indexes, projections)
+
+**Before:**
+```csharp
+var response = await table.Query<Order>()
+    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+    .ToListAsync();
+var response = await table.Scan().WithFilter($"{OrderFields.CustomerId} = {{0}}", "customer123").ToListAsync();
+var response = await table.Query<Order>().UsingIndex(OrderIndexes.StatusIndex)
+    .Where($"{OrderFields.StatusIndex.Status} = {{0}}", "pending").ToListAsync();
+var response = await table.Query
+    .Where($"{ProductFields.Category} = {{0}}", "electronics")
+    .WithProjection($"{ProductFields.ProductId}, {ProductFields.Name}").ToListAsync();
+var dropdown = response.Items.Select(item => new { Id = item[ProductFields.ProductId].S }).ToList();
+```
+
+**After:**
+```csharp
+var orders = await table.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
+    .ToListAsync();
+var orders = await table.Scan<Order>().WithFilter(x => x.CustomerId == Order.Keys.Pk("customer123")).ToListAsync();
+var orders = await table.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
+var products = await table.Gsi1.Query<Product>(x => x.CategoryId == "electronics")
+    .WithProjection("pk, #name").WithAttribute("#name", "name").ToListAsync();
+var dropdown = products.Select(product => new { Id = product.ProductId, Name = product.Name }).ToList();
+```
+
+**Reason:** `OrderFields`, `OrderKeys`, `OrderIndexes` and `ProductFields` classes are not generated (use `Order.Keys.Pk(...)` and lambdas). `table.Query<T>()`, `Get<T>()` and `Put<T>()` are generic methods, so entity code goes through the entity accessor (`table.Orders`); `table.Query`, `table.Get` and `table.Put` without type arguments do not exist. Indexes are generated properties (`table.StatusIndex`, `table.Gsi1`, `table.Lsi1`) queried with `Query<T>(...)`. `ToListAsync()` returns the entities, not a response with `.Items`. `status` and `name` are DynamoDB reserved words, so projections use `#name` placeholders with `WithAttribute`. The sort key range example now goes through the `lsi1` local secondary index because `CreatedAt` is its sort key. Scans need `[Scannable]` on at least one entity of the table, not on the table class.
+
+---
+
+### File: docs/advanced-topics/PerformanceOptimization.md (batches, pagination, consistent reads, capacity)
+
+**Before:**
+```csharp
+var builder = DynamoDbBatch.Get;
+foreach (var userId in userIds) { builder = builder.Add(table.Get(userId)); }
+var response = await table.Get<User>().WithKey(UserFields.UserId, UserKeys.Pk(userId)).GetItemAsync();
+users.Add(response.Item);
+await table.Put.WithItem(order).PutAsync();
+query = query.WithExclusiveStartKey(lastEvaluatedKey);
+.WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+[HttpGet]
+public async Task<ActionResult<PagedResult<Order>>> GetOrders(string customerId, string? cursor = null, int pageSize = 50)
+```
+
+**After:**
+```csharp
+foreach (var id in userIds) { builder = builder.Add(table.Users.Get(User.Keys.Pk(id))); }
+var found = await table.Users.GetAsync(User.Keys.Pk(id));
+await table.Orders.Put(item).PutAsync();
+query = query.StartAt(lastEvaluatedKey);
+.ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+public async Task<PagedResult<Order>> GetOrdersAsync(string customerId, string? cursor = null, int pageSize = 50)
+{
+    var query = table.Orders.Query(x => x.CustomerId == Order.Keys.Pk(customerId))
+        .Paginate(new PaginationRequest(pageSize, cursor ?? string.Empty));
+    // ... query.Response?.GetEncodedPaginationToken()
+}
+```
+
+**Reason:** `WithExclusiveStartKey` is `StartAt`, `WithReturnConsumedCapacity` is `ReturnConsumedCapacity`, and `GetAsync`/`GetItemAsync` return the entity (no `.Item`). The cursor example used ASP.NET types and undefined `EncodePageToken`/`DecodePageToken` helpers; it now uses the library's `Paginate(new PaginationRequest(...))` and `GetEncodedPaginationToken()` and returns a `PagedResult<T>` record declared in the example, so it no longer depends on ASP.NET. Local variables `userIds`, `orders` and the other names the examples used were never declared; each example now declares them.
+
+---
+
+### File: docs/advanced-topics/PerformanceOptimization.md (generated-code listings, hot partitions, caching)
+
+**Before:**
+```csharp
+var item = ReflectionMapper.ToAttributeMap(user);
+var item = UserMapper.ToAttributeMap(user);
+await table.Get<User>().WithKey(UserFields.UserId, 123).GetItemAsync();  // "compile-time error"
+await table.Put.WithItem(evt).PutAsync();
+var response = await table.Query<Event>().Where($"{EventFields.PartitionKey} = {{0}}", pk).ToListAsync();
+private readonly DynamoDbTableBase _table;
+```
+
+**After:**
+```csharp
+// var item = ReflectionMapper.ToAttributeMap(user);   (illustrative, commented out)
+var item = User.ToDynamoDb(user);
+// await table.Users.Get(123).GetItemAsync();  // Error: cannot convert int to string
+await table.Events.Put(evt).PutAsync();
+return await table.Events.Query(x => x.PartitionKey == pk).ToListAsync();
+private readonly UsersTable _table;
+```
+
+**Reason:** `ReflectionMapper` and `UserMapper` do not exist; the generated mapper is the static `User.ToDynamoDb(user)`. The generated `ToDynamoDb<TSelf>` listings are abridged signatures and are marked `skip`; the hand-written comparison is its own compiled block. `DynamoDbTableBase` was removed in v1.0; the caching and write-sharding services take the generated table class (`UsersTable`, `EventsTable`). The write-sharding example uses a plain `[PartitionKey]` string, because the service assigns the shard suffix to it and a `[Computed]` key would be rebuilt from its source properties on write.
+
+---
+
+### File: docs/core-features/Configuration.md
+
+**Before:**
+```csharp
+var table = new UsersTable(client, "users");
+var table = new UsersTable(client, "users", options);     // second declaration in the same block
+public class UsersTable : DynamoDbTableBase
+{
+    public UsersTable(IAmazonDynamoDB client, string tableName) : base(client, tableName) { }
+}
+var logger = loggerFactory.CreateLogger<UsersTable>();   // no using Microsoft.Extensions.Logging
+public class MyCustomLogger : IDynamoDbLogger { /* IsEnabled, LogTrace, LogDebug */ // ... other methods }
+var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver, encryptorOptions);   // keyResolver not declared
+```
+
+**After:**
+```csharp
+var table = new UsersTable(client, "users");
+var tableWithOptions = new UsersTable(client, "users", options);
+public partial class UsersTable : IDynamoDbTable   // generated, constructor signatures only (skip)
+{
+    public UsersTable(IAmazonDynamoDB client, string tableName);
+    public UsersTable(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options);
+}
+using Microsoft.Extensions.Logging;
+// MyCustomLogger implements all eight IDynamoDbLogger members (LogInformation, LogWarning, both LogError, LogCritical added)
+var keyResolver = new DefaultKmsKeyResolver("arn:aws:kms:us-east-1:123456789012:key/my-key");
+```
+
+**Reason:** Table classes are generated (`<TableName>Table : IDynamoDbTable`), they do not derive from `DynamoDbTableBase` (removed in v1.0). `CreateLogger<T>()` is an extension in `Microsoft.Extensions.Logging`. `IDynamoDbLogger` has eight members and a class that implements it must declare all of them. The examples use the `configuration` fixture for the generated table classes. The two xunit examples in "Test Isolation" stay on the allowlist because the harness has no xunit reference.
+
+---
+
+### File: docs/core-features/ComputedKeyOverloads.md
+
+**Before:**
+```csharp
+await table.Events.Delete(2024, 12, 25, "EVT#party").Where(x => x.Status == "cancelled").DeleteAsync();   // Event had no Status/Title
+public GetItemRequestBuilder<Metric> Get(string tenantId, int year, int month)   // compiled as C#
+var entry = await table.TimeSeriesEntries.Get("sensor-42", "us-west", 2024, 12, 25).GetItemAsync();   // accessor is TimeSeriesEntrys
+var result = await table.Events.GetAsyncResult(2024, 12, 25, "EVT#party");   // entity without [UseFluentResults]
+```
+
+**After:**
+```csharp
+// Event declares Status and Title (computed-key-overloads fixture); the single-entity EventsTable has the table-level overloads
+[DynamoDbTable("timeseries")]
+[GenerateEntityProperty(Name = "TimeSeriesEntries")]
+public partial class TimeSeriesEntry { ... }
+[DynamoDbTable("events")]
+[UseFluentResults]
+public partial class Event { ... }
+```
+
+**Reason:** The accessor name is the class name plus `s` unless `[GenerateEntityProperty(Name = ...)]` renames it. The `Result` variants are only generated for entities with `[UseFluentResults]` (and need `using Oproto.FluentDynamoDb.FluentResults;`). Table-level typed overloads exist only on single-entity tables. The generated `Get(string tenantId, int year, int month)` signature listing is marked `skip`.
+
+---
 ### API Correction: Advanced Types and Advanced Types Migration Examples (batch 16)
 
 **Category:** API Correction
