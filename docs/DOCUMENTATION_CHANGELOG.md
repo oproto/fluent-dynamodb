@@ -360,7 +360,7 @@ public partial class Event { ... }
 
 **Category:** API Correction
 
-**Summary:** `docs/advanced-topics/AdvancedTypes.md` (25 of 30 failing examples fixed) and `docs/reference/AdvancedTypesMigration.md` (all 20 fixed; two xunit examples are marked `skip`) now compile against the current library and source generator. New `advanced-types` and `advanced-types-migration` fixtures in `tools/docs-validate`.
+**Summary:** `docs/advanced-topics/AdvancedTypes.md` (25 of 30 failing examples fixed) and `docs/reference/AdvancedTypesMigration.md` (18 of 20 fixed; the two xunit examples in "Testing Your Migration" are left unchanged and stay on the allowlist because the harness has no xunit reference) now compile against the current library and source generator. New `advanced-types` and `advanced-types-migration` fixtures in `tools/docs-validate`.
 
 ---
 
@@ -520,7 +520,7 @@ await table.Documents.PutAsync(document);
 .Set(x => new DocumentUpdateModel { ContentOld = x.ContentOld.Remove() })
 ```
 
-**Reason:** A code block cannot declare the same type or member twice, so before/after pairs are separate blocks, and migration methods sit in a class. The old and the new property cannot share one attribute name, so the migration scenarios keep the old value under its own property (`CategoriesOld`, `MetadataJson`, `ContentOld`) and store the new one under a new attribute name, as Phase 1 already does for `tags_set`. `[BlobReference]` is ignored by the source generator (only `[BlobStorage]` with `BlobData<T>` is processed, as `AdvancedTypes.md` already says), so "Moving Large Data to S3" now uses `[BlobStorage]` and `PutAsync`. The example needs the interfaces and variables it uses (`IFeatureFlags`, `IProduct`, the table fields) in the block, and unit and integration test examples that need xunit and FluentAssertions are marked `skip` with a note.
+**Reason:** A code block cannot declare the same type or member twice, so before/after pairs are separate blocks, and migration methods sit in a class. The old and the new property cannot share one attribute name, so the migration scenarios keep the old value under its own property (`CategoriesOld`, `MetadataJson`, `ContentOld`) and store the new one under a new attribute name, as Phase 1 already does for `tags_set`. `[BlobReference]` is ignored by the source generator (only `[BlobStorage]` with `BlobData<T>` is processed, as `AdvancedTypes.md` already says), so "Moving Large Data to S3" now uses `[BlobStorage]` and `PutAsync`. The example needs the interfaces and variables it uses (`IFeatureFlags`, `IProduct`, the table fields) in the block, and the unit and integration test examples that need xunit and FluentAssertions are left unchanged and stay on the allowlist.
 
 ---
 ### API Correction: Expression Formatting and Manual Patterns Examples (batch 15)
@@ -864,7 +864,7 @@ public partial class WorkItem { }
 
 **Category:** API Correction
 
-**Summary:** `docs/advanced-topics/MultiEntityTables.md` (40 failing examples) and `docs/advanced-topics/Discriminators.md` (33) now compile against the current library and source generator; 70 of 73 are fixed. Three Discriminators.md examples that use `DiscriminatorMismatchException` stay unchanged because the name is ambiguous between `Oproto.FluentDynamoDb.Mapping` and `Oproto.FluentDynamoDb.Streams.Exceptions` in the docs harness.
+**Summary:** `docs/advanced-topics/MultiEntityTables.md` (40 failing examples) and `docs/advanced-topics/Discriminators.md` (33) now compile against the current library and source generator; 69 of 73 are fixed. Three Discriminators.md examples that use `DiscriminatorMismatchException` stay unchanged because the name is ambiguous between `Oproto.FluentDynamoDb.Mapping` and `Oproto.FluentDynamoDb.Streams.Exceptions` in the docs harness. The xunit test example in "Test Discriminator Patterns" also stays unchanged because the harness has no xunit reference.
 
 ---
 
@@ -1010,7 +1010,7 @@ var users = await table.Users
     .ToListAsync();
 ```
 
-**Reason:** No top-level `UserFields` class is generated (use `User.Fields`), the queries use the entity accessor with a lambda key condition (preferred style), and the projection method is `WithProjection` (there is no `WithProjectionExpression`). The test example (`[Fact]`) is a `csharp skip` block because the docs harness has no xunit reference.
+**Reason:** No top-level `UserFields` class is generated (use `User.Fields`), the queries use the entity accessor with a lambda key condition (preferred style), and the projection method is `WithProjection` (there is no `WithProjectionExpression`). The xunit test example in "Test Discriminator Patterns" is left unchanged and stays on the allowlist because the docs harness has no xunit reference.
 
 ---
 

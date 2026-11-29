@@ -949,8 +949,7 @@ catch (DiscriminatorMismatchException ex)
 
 ### 5. Test Discriminator Patterns
 
-```csharp skip
-// Not compiled by the docs checks: the harness has no xunit reference.
+```csharp
 [Fact]
 public async Task Query_WithDiscriminator_ReturnsOnlyMatchingEntities()
 {
@@ -959,8 +958,8 @@ public async Task Query_WithDiscriminator_ReturnsOnlyMatchingEntities()
     await table.Orders.PutAsync(new Order { TenantId = "TENANT#abc", SortKey = "ORDER#order1" });
     
     // Act - query for users only
-    var users = await table.Users
-        .Query(x => x.TenantId == "TENANT#abc")
+    var users = await table.Query<User>()
+        .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
         .ToListAsync();
     
     // Assert - only users returned

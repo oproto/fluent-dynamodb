@@ -669,7 +669,7 @@
     },
     {
       "key": "docs/advanced-topics/Discriminators.md|338cb6b4f1b5",
-      "line": 1461,
+      "line": 1460,
       "detail": "CS7014: Attributes are not valid in this context."
     },
     {
@@ -681,6 +681,11 @@
       "key": "docs/advanced-topics/Discriminators.md|5d993192da65",
       "line": 938,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/Discriminators.md|964f78cc4616",
+      "line": 953,
+      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/DynamicTable.md|0457983d3f15",
@@ -3216,6 +3221,16 @@
       "key": "docs/reference/AdoptionGuide.md|f74aaf7d9bbd",
       "line": 239,
       "detail": "CS0119: 'DocsTable.Get<TEntity>()' is a method, which is not valid in the given context"
+    },
+    {
+      "key": "docs/reference/AdvancedTypesMigration.md|3d5d1de2f412",
+      "line": 746,
+      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/reference/AdvancedTypesMigration.md|b98c5eb0d727",
+      "line": 705,
+      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/reference/AdvancedTypesQuickReference.md|075bae0442a0",

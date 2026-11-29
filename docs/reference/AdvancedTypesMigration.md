@@ -701,8 +701,7 @@ public class ProductService
 
 ### Unit Tests
 
-```csharp skip fixture=advanced-types-migration
-// Not compiled by the docs checks: the harness has no xunit or FluentAssertions reference.
+```csharp
 [Fact]
 public void Migration_ConvertsStringToSet_Correctly()
 {
@@ -743,8 +742,7 @@ public void Migration_HandlesEmptyString_Correctly()
 
 ### Integration Tests
 
-```csharp skip fixture=advanced-types-migration
-// Not compiled by the docs checks: the harness has no xunit or FluentAssertions reference.
+```csharp
 [Fact]
 public async Task Migration_RoundTrip_PreservesData()
 {
