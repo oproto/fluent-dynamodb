@@ -436,55 +436,173 @@ public class InefficientService
 }
 ```
 
-### Credential Caching
+### Reusing STS Clients
 
-Cache STS-assumed role clients to avoid repeated AssumeRole calls:
+`AssumeRole` is a network call to STS, and the client built from its credentials is valid until those credentials expire. Calling `AssumeRole` for every DynamoDB operation repeats that call and its latency. There are three ways to avoid it, from the simplest to the most involved.
 
-```csharp
+#### Reuse the Client Within a Request
+
+A scoped service assumes the role once per request and hands the same client to every `.WithClient(client)` call in that request. Reuse is guaranteed here: the client lives exactly as long as the request, nothing can evict it while it is in use, and nothing is held between requests.
+
+```csharp fixture=scoped-security
+using Amazon.DynamoDBv2;
+using Amazon.SecurityToken;
+using Amazon.SecurityToken.Model;
+
+// Registration: services.AddScoped<ScopedTenantClient>();
+public sealed class ScopedTenantClient : IDisposable
+{
+    private readonly IAmazonSecurityTokenService _stsClient;
+    private Task<AmazonDynamoDBClient>? _client;
+    private string? _tenantId;
+
+    public ScopedTenantClient(IAmazonSecurityTokenService stsClient) => _stsClient = stsClient;
+
+    public Task<AmazonDynamoDBClient> GetClientAsync(string tenantId)
+    {
+        // A request works for one tenant; never hand one tenant's client to another
+        if (_tenantId != null && _tenantId != tenantId)
+            throw new InvalidOperationException("A request can only use one tenant's credentials.");
+
+        _tenantId = tenantId;
+        return _client ??= AssumeRoleAsync(tenantId);
+    }
+
+    private async Task<AmazonDynamoDBClient> AssumeRoleAsync(string tenantId)
+    {
+        var response = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
+        {
+            RoleArn = $"arn:aws:iam::123456789012:role/TenantRole-{tenantId}",
+            RoleSessionName = $"tenant-{tenantId}",
+            DurationSeconds = 3600
+        });
+
+        return new AmazonDynamoDBClient(
+            response.Credentials.AccessKeyId,
+            response.Credentials.SecretAccessKey,
+            response.Credentials.SessionToken);
+    }
+
+    public void Dispose()
+    {
+        if (_client is { IsCompletedSuccessfully: true })
+            _client.Result.Dispose();
+    }
+}
+
+public class UserActivationService
+{
+    private readonly UsersTable _table;
+    private readonly ScopedTenantClient _tenantClient;
+
+    public UserActivationService(UsersTable table, ScopedTenantClient tenantClient)
+    {
+        _table = table;
+        _tenantClient = tenantClient;
+    }
+
+    public async Task ActivateAsync(string tenantId, string userId)
+    {
+        // The first call assumes the role; every later call in this request reuses the client
+        var client = await _tenantClient.GetClientAsync(tenantId);
+
+        var user = await _table.Users.Get(userId)
+            .WithClient(client)
+            .GetItemAsync();
+        if (user == null)
+            return;
+
+        user.Status = "active";
+        user.UpdatedAt = DateTime.UtcNow;
+        await _table.Users.Put(user)
+            .WithClient(client)
+            .PutAsync();
+    }
+}
+```
+
+The dependency injection container disposes a scoped service when the request ends, which disposes the client. A request that makes a single DynamoDB call gains nothing from this service, because it still assumes the role once.
+
+#### Cache Clients Across Requests (Optional)
+
+Keeping a client for the next request only helps when the same tenant is likely to call again before the credentials expire. In a web application where most requests come from different tenants, nearly every lookup is a miss, and the cache holds clients that nobody reuses. Measure the hit rate before adding it.
+
+If the same tenants do make repeated calls, bound the cache and dispose what it evicts:
+
+```csharp fixture=scoped-security
 using Amazon.DynamoDBv2;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
 using Microsoft.Extensions.Caching.Memory;
 
-public class CachedScopedClientService
+// Registration: services.AddSingleton<TenantClientCache>();
+public sealed class TenantClientCache : IDisposable
 {
-    private readonly IMemoryCache _cache;
+    // SizeLimit counts the Size of each entry, and every entry below has Size = 1: at most 100 cached clients
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 100 });
     private readonly IAmazonSecurityTokenService _stsClient;
-    
-    public async Task<IAmazonDynamoDB> GetCachedClientAsync(string tenantId)
+
+    public TenantClientCache(IAmazonSecurityTokenService stsClient) => _stsClient = stsClient;
+
+    public async Task<IAmazonDynamoDB> GetClientAsync(string tenantId)
     {
-        var cacheKey = $"client-{tenantId}";
-        
-        return await _cache.GetOrCreateAsync(cacheKey, async entry =>
+        var client = await _cache.GetOrCreateAsync(tenantId, async entry =>
         {
-            var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
+            var response = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
             {
                 RoleArn = $"arn:aws:iam::123456789012:role/TenantRole-{tenantId}",
                 RoleSessionName = $"tenant-{tenantId}",
                 DurationSeconds = 3600
             });
-            
-            // Set cache expiration (5 minutes before credentials expire)
-            entry.AbsoluteExpiration = assumeRoleResponse.Credentials.Expiration!.Value.AddMinutes(-5);
-            
-            var credentials = assumeRoleResponse.Credentials;
+
+            entry.Size = 1;
+            // Expire the entry before the credentials do, so a cached client never holds expired credentials
+            entry.AbsoluteExpiration = response.Credentials.Expiration!.Value.AddMinutes(-5);
+            entry.RegisterPostEvictionCallback(DisposeLater);
+
             return new AmazonDynamoDBClient(
-                credentials.AccessKeyId,
-                credentials.SecretAccessKey,
-                credentials.SessionToken);
+                response.Credentials.AccessKeyId,
+                response.Credentials.SecretAccessKey,
+                response.Credentials.SessionToken);
         });
+
+        return client!;
     }
+
+    // The cache never disposes the clients it holds, so the eviction callback does.
+    // The delay lets requests that already fetched the client finish; keep it longer than your longest request.
+    private static void DisposeLater(object key, object? value, EvictionReason reason, object? state)
+    {
+        if (value is IDisposable client)
+            _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
+    }
+
+    public void Dispose() => _cache.Dispose();
 }
 ```
 
-**Benefits:**
-- Reduces STS API calls (cost savings)
-- Faster response times (no AssumeRole latency)
-- Better throughput (fewer external dependencies)
+What the code relies on, checked against `Microsoft.Extensions.Caching.Memory` 8.0.1:
+
+- The cache does not dispose values. An entry that expired, was removed, was replaced by a new value for the same key, was invalidated by an expiration token, was removed by `Compact`, or was not stored because of `SizeLimit` raises the post-eviction callback (`Expired`, `Removed`, `Replaced`, `TokenExpired` and `Capacity`), and the client is left undisposed. Disposing the cache also leaves its values undisposed. The callback in the example is therefore the only place the clients are disposed.
+- When `SizeLimit` is set, every entry must set `Size`; otherwise `Set` throws an `InvalidOperationException`.
+- When the cache is full, a new entry is rejected. It is not stored, and its callback runs with `EvictionReason.Capacity`. The caller still receives the client it just created, which is why the callback disposes after a delay instead of immediately.
+- An expired entry is removed when it is next read or by the cache's periodic scan, so the callback and the disposal come after the expiration time, not at it.
+- `GetOrCreateAsync` does not serialize the factory. Five concurrent callers for the same missing key each ran it, so concurrent first requests for one tenant each call `AssumeRole`, and the later result replaces the earlier entry.
+
+Trade-offs to weigh before using it:
+
+- Every miss costs an `AssumeRole` call and its latency. Misses happen for the first request of each tenant, after the entry expires (5 minutes before the credentials do), while the cache is full, and for concurrent first requests of one tenant.
+- A cached client stays in memory until it is evicted. An idle `AmazonDynamoDBClient` measured about 9 KB of managed memory with `AWSSDK.DynamoDBv2` 4.0.18.5 (1000 clients, no requests made), so the cost grows with the number of cached tenants but is small per tenant.
+- Clients with the same configuration share one HTTP client by default (`ClientConfig.CacheHttpClient` is `true`). With `AWSSDK.Core` 4.1.1.2, two clients with different credentials and the same configuration sent their requests over one connection, and disposing one client did not affect the other. With `CacheHttpClient = false`, each request in the same test opened a new connection. Cached clients therefore do not add a connection pool per tenant under the default configuration.
+- A request that fetched the client shortly before eviction can still be using it. The delayed disposal in the example narrows this window; it does not remove it for requests longer than the delay.
+
+#### Let the Credentials Refresh Themselves
+
+If you keep a client for a long time, for example one client per role created at startup, `AssumeRoleAWSCredentials` removes the expiry bookkeeping above. It requests new credentials itself, as described in [Automatic Credential Refresh](#automatic-credential-refresh), and is the simpler choice whenever the number of roles is small and fixed. The per-request service remains the better fit for roles chosen per tenant at request time.
 
 ### Automatic Credential Refresh
 
-AWS SDK automatically refreshes credentials before expiration:
+`AssumeRoleAWSCredentials` calls `AssumeRole` itself and renews its temporary credentials. When the credentials are within the preempt window of expiring (`PreemptExpiryTime`, 15 minutes by default), the next request that asks for credentials starts a refresh in the background and keeps signing with the current credentials until the new ones arrive. This was checked with `AWSSDK.Core` 4.1.1.2, where `AssumeRoleAWSCredentials` derives from `RefreshingAWSCredentials`:
 
 ```csharp
 using Amazon.DynamoDBv2;
@@ -495,7 +613,7 @@ var credentials = new AssumeRoleAWSCredentials(
     "arn:aws:iam::123456789012:role/MyRole",
     "session-name");
 
-// Client automatically refreshes credentials when needed
+// The credentials object renews itself, so the client does not need to be recreated
 var client = new AmazonDynamoDBClient(credentials);
 ```
 
@@ -656,7 +774,7 @@ if (DateTime.UtcNow > credentialExpiration.AddMinutes(-5))
 
 **Cause:** Creating new clients too frequently
 
-**Solution:** Implement caching (see Performance Considerations above)
+**Solution:** Assume the role once per request and reuse the client for every call in that request, as in [Reuse the Client Within a Request](#reuse-the-client-within-a-request). For clients that live longer than a request, use `AssumeRoleAWSCredentials` ([Automatic Credential Refresh](#automatic-credential-refresh)). Cache clients across requests only when the same tenants make repeated calls ([Cache Clients Across Requests](#cache-clients-across-requests-optional)).
 
 ## Next Steps
 

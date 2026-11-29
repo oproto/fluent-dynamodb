@@ -54,6 +54,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Corrected Behavior: STS client reuse and caching
+**Category:** Pattern Update
+**Affected pages:** `docs/advanced-topics/ScopedSecurity.md`
+- Caching the STS-assumed `AmazonDynamoDBClient` for every tenant was presented as the way to avoid repeated `AssumeRole` calls, with unconditional benefits. The page now recommends reusing the client within a request first (a scoped service that assumes the role once per request and disposes the client), treats a cross-request cache as optional and worthwhile only when the same tenants make repeated calls, and points to `AssumeRoleAWSCredentials` for long-lived clients.
+- A cross-request cache must be bounded (`SizeLimit` with `Size` on every entry), expire entries before the credentials expire, and dispose evicted clients itself. `Microsoft.Extensions.Caching.Memory` 8.0.1 never disposes cached values on expiration, removal, replacement, compaction or when the cache is disposed, and a new entry is rejected when the cache is full. `GetOrCreateAsync` does not serialize concurrent factory calls.
+- Clients with the same configuration share one HTTP client by default (`CacheHttpClient` is `true` in `AWSSDK.Core` 4.1.1.2), so cached clients do not each add a connection pool.
+- `AssumeRoleAWSCredentials` starts a background refresh once the credentials are within `PreemptExpiryTime` (15 minutes by default) of expiring and keeps using the current credentials until the new ones arrive.
+---
 
 ### Corrected Behavior: field encryption types and configuration
 
