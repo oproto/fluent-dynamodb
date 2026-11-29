@@ -262,7 +262,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Overview: [First Entity](getting-started/FirstEntity.md#generated-code-overview)
 - Fields: [First Entity](getting-started/FirstEntity.md#1-fields-class-type-safe-field-names)
 - Keys: [First Entity](getting-started/FirstEntity.md#2-keys-class-key-builder-methods)
-- Mapper: [First Entity](getting-started/FirstEntity.md#3-mapper-class-serializationdeserialization)
+- Mapper methods: [First Entity](getting-started/FirstEntity.md#3-mapper-methods-serializationdeserialization)
 - Customization: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md)
 - All categories: [Internal Architecture](advanced-topics/InternalArchitecture.md#generated-code-categories)
 - Discovery: [Internal Architecture](advanced-topics/InternalArchitecture.md#discovering-generated-code)
@@ -333,7 +333,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Manual parameters: [Manual Patterns](advanced-topics/ManualPatterns.md#manual-parameter-binding)
 
 **Mapper**
-- Generated mapper: [First Entity](getting-started/FirstEntity.md#3-mapper-class-serializationdeserialization)
+- Generated mapper: [First Entity](getting-started/FirstEntity.md#3-mapper-methods-serializationdeserialization)
 
 
 

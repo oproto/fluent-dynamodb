@@ -238,49 +238,19 @@
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
-      "key": "README.md|16d34bb36678",
-      "line": 307,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Sk'"
-    },
-    {
-      "key": "README.md|27e0b32a9f8b",
-      "line": 259,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
-    },
-    {
-      "key": "README.md|532231e5741c",
-      "line": 178,
-      "detail": "CS0117: 'OrderUpdateModel' does not contain a definition for 'ShippedAt'"
-    },
-    {
       "key": "README.md|71924e269fc2",
       "line": 110,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "README.md|82a15b164da7",
-      "line": 332,
+      "line": 356,
       "detail": "CS0844: Cannot use local variable 'user' before it is declared. The declaration of the local variable hides the field 'PreludeBase.user'."
     },
     {
-      "key": "README.md|b72e495dc121",
-      "line": 221,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "README.md|dcf2a0508d15",
-      "line": 232,
-      "detail": "CS0103: The name 'startDate' does not exist in the current context"
-    },
-    {
       "key": "README.md|df804a9df95a",
-      "line": 286,
+      "line": 289,
       "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
-      "key": "README.md|fa10346688f9",
-      "line": 250,
-      "detail": "CS1503: Argument 1: cannot convert from 'int' to 'string'"
     },
     {
       "key": "docs/BREAKING_CHANGES_v1.0.md|06da5fe767a0",
@@ -681,11 +651,6 @@
       "key": "docs/QUICK_REFERENCE.md|f338b454bf3b",
       "line": 328,
       "detail": "CS0411: The type arguments for method 'DocsTable.Get<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/README.md|852b91ef1055",
-      "line": 178,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/SourceGeneratorGuide.md|0a7e3864bf7c",
@@ -6891,176 +6856,6 @@
       "key": "docs/examples/ProjectionModelsExamples.md|e86d01fa4a52",
       "line": 26,
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|0932aefc3ffa",
-      "line": 270,
-      "detail": "CS0161: 'UserMapper.ToAttributeMap(User)': not all code paths return a value"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|0cb5563ee88e",
-      "line": 587,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Tags'"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|413576f72717",
-      "line": 433,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'int'"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|4f96d4539c9e",
-      "line": 33,
-      "detail": "CS0260: Missing partial modifier on declaration of type 'User'; another partial declaration of this type exists"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|ba68493d3d4c",
-      "line": 400,
-      "detail": "DYNDB034: Computed property 'ProductId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|cbae09d51d68",
-      "line": 528,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|d2ba8c9ffd52",
-      "line": 487,
-      "detail": "DYNDB034: Computed property 'UserId' cannot reference itself as a source property"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|d52a8c7bc11a",
-      "line": 63,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|dadbdb57045d",
-      "line": 604,
-      "detail": "CS7014: Attributes are not valid in this context."
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|e1e7504cf18a",
-      "line": 286,
-      "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
-    },
-    {
-      "key": "docs/getting-started/FirstEntity.md|ffaacf9380d6",
-      "line": 85,
-      "detail": "CS7014: Attributes are not valid in this context."
-    },
-    {
-      "key": "docs/getting-started/Installation.md|15fb98d41d9d",
-      "line": 346,
-      "detail": "CS0103: The name 'TestEntity' does not exist in the current context"
-    },
-    {
-      "key": "docs/getting-started/Installation.md|18f78a2634a1",
-      "line": 411,
-      "detail": "CS0246: The type or namespace name 'TestItemsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/Installation.md|31e532064641",
-      "line": 135,
-      "detail": "CS0246: The type or namespace name 'DocumentsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/Installation.md|77ff8ee2fb5e",
-      "line": 158,
-      "detail": "CS0246: The type or namespace name 'SecretsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/Installation.md|c7e3fa6db7a8",
-      "line": 107,
-      "detail": "CS0246: The type or namespace name 'LocationsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/Installation.md|eaa3728cf81f",
-      "line": 167,
-      "detail": "CS0246: The type or namespace name 'MyTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|1050330229ab",
-      "line": 338,
-      "detail": "CS0308: The non-generic method 'ILoggerFactory.CreateLogger(string)' cannot be used with type arguments"
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|186bdcef644e",
-      "line": 198,
-      "detail": "CS1061: 'List<User>' does not contain a definition for 'Items' and no accessible extension method 'Items' accepting a first argument of type 'List<User>' could be found (are you missing a using direct..."
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|36f421bcdb88",
-      "line": 119,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|751120566fd6",
-      "line": 306,
-      "detail": "CS1061: 'User' does not contain a definition for 'IsSuccess' and no accessible extension method 'IsSuccess' accepting a first argument of type 'User' could be found (are you missing a using directive ..."
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|935ec2230509",
-      "line": 131,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/QuickStart.md|d319b3ec2455",
-      "line": 178,
-      "detail": "CS1061: 'User' does not contain a definition for 'IsSuccess' and no accessible extension method 'IsSuccess' accepting a first argument of type 'User' could be found (are you missing a using directive ..."
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|10e0908a2f74",
-      "line": 230,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|23f33a81e0dd",
-      "line": 364,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|38e49dcd52bf",
-      "line": 105,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|91e69a227693",
-      "line": 465,
-      "detail": "CS0246: The type or namespace name 'BlogUsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|a0d77b805bb8",
-      "line": 545,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|ac9236171a79",
-      "line": 122,
-      "detail": "CS0103: The name 'usersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|bfb0b1ff5e1e",
-      "line": 180,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|c4bd29833db3",
-      "line": 326,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|c86cb786295e",
-      "line": 346,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|e2e94f755593",
-      "line": 300,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/getting-started/SingleEntityTables.md|e6b056f6bcbc",
-      "line": 76,
-      "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": "docs/reference/AdoptionGuide.md|15ec431d42c8",

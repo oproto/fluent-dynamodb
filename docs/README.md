@@ -175,7 +175,9 @@ The source generator eliminates boilerplate by automatically creating:
 ### Expression Formatting
 Write concise, readable expressions using string.Format-style syntax:
 ```csharp
-.Where($"{UserFields.Status} = {0} AND {UserFields.CreatedAt} > {1:o}", "active", DateTime.UtcNow.AddDays(-30))
+var recentActive = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}", "active", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
 ```
 
 ### Advanced Entity Patterns

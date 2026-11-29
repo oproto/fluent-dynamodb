@@ -422,6 +422,202 @@ var transactions = await _table.DateIndex
 
 ---
 
+### API Correction: Getting Started and README Examples (batch 4)
+
+**Category:** API Correction
+**Summary:** The README, `docs/README.md` and every page under `docs/getting-started/` now compile against the current library and source generator. The main patterns are listed below.
+
+---
+
+### File: docs/getting-started/FirstEntity.md, docs/getting-started/QuickStart.md, docs/getting-started/Installation.md
+
+**Before:**
+```csharp
+// Generated: UserMapper.g.cs
+public static class UserMapper
+{
+    public static Dictionary<string, AttributeValue> ToAttributeMap(User entity) { ... }
+    public static User FromAttributeMap(Dictionary<string, AttributeValue> attributes) { ... }
+}
+
+var attributeMap = UserMapper.ToAttributeMap(user);
+var user = UserMapper.FromAttributeMap(attributeMap);
+```
+
+**After:**
+```csharp
+var attributeMap = User.ToDynamoDb(user);
+var restored = User.FromDynamoDb<User>(attributeMap);
+```
+
+**Reason:** The generator does not create a `{Entity}Mapper` class. The mapping methods are static members of the entity itself (`IDynamoDbEntity.ToDynamoDb<TSelf>` and `IReadOnlyEntity.FromDynamoDb<TSelf>`). Troubleshooting text that told readers to look for `UserFields`, `UserKeys` or `UserMapper` now names `User.Fields`, `User.Keys` and `User.ToDynamoDb`. The top-level `{Entity}Fields` class is not emitted (`FieldsGenerator.GenerateFieldsClass` has no caller); use the nested `User.Fields`.
+
+---
+
+### File: docs/getting-started/FirstEntity.md
+
+**Before:**
+```csharp
+[PartitionKey]
+[Computed("PRODUCT#{ProductId}")]
+[DynamoDbAttribute("pk")]
+public string ProductId { get; set; } = string.Empty;
+
+[PartitionKey]
+[Extracted("Date", "yyyy-MM-dd")]
+[DynamoDbAttribute("pk")]
+public string DateKey { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+[PartitionKey]
+[DynamoDbAttribute("pk")]
+[Computed("PRODUCT#{ProductId}")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public string ProductId { get; set; } = string.Empty;
+
+[PartitionKey]
+[DynamoDbAttribute("pk")]
+[Computed("{Date:yyyy-MM-dd}")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public DateTime Date { get; set; }
+```
+
+**Reason:** A computed key property cannot be its own source property (DYNDB034). The computed value lives on the key property and the source properties are marked `[Extracted]` with the key property name and the segment index. `[Extracted]` does not take a format string. The generated builders are `Product.Keys.Pk("abc123")` and `Product.Keys.Sk(5)`, not `ProductKeys.Pk(...)`. The "Complete Example" now uses `[PartitionKey(Prefix = "USER")]` and a constant sort key (`public string Sk => "PROFILE";`) instead of a self-referencing `[Computed]`. The `[PartitionKey]` attribute was added to the first property-mapping example (DYNDB001).
+
+---
+
+### File: docs/getting-started/FirstEntity.md, docs/getting-started/QuickStart.md, docs/getting-started/SingleEntityTables.md, README.md
+
+**Before:**
+```csharp
+await table.Put<User>().WithItem(user).PutAsync();
+
+var response = await table.Get<User>()
+    .WithKey(User.Fields.UserId, "user123")
+    .GetItemAsync();
+if (response.IsSuccess)
+{
+    Console.WriteLine(response.Item.Name);
+}
+
+var queryResponse = await table.Query<User>()
+    .Where($"{User.Fields.UserId} = {{0}}", "user123")
+    .ToListAsync();
+foreach (var u in queryResponse.Items) { ... }
+
+var products = await productsTable.Query<Product>()
+    .UsingIndex("CategoryIndex")
+    .Where($"{Product.Fields.Category} = {{0}}", "Electronics")
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+await table.Users.PutAsync(user);
+
+var found = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();   // User? (null when missing)
+if (found != null)
+{
+    Console.WriteLine(found.Name);
+}
+
+var users = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123")).ToListAsync();   // List<User>
+foreach (var u in users) { ... }
+
+var products = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "Electronics")
+    .ToListAsync();
+```
+
+**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `IsSuccess`/`Item`. `ToListAsync()` returns `List<T>`, not an object with `Items`. The pages now show the lambda style first, then the format-string alternative, and query a GSI through the generated index property instead of `UsingIndex("...")`. The `Update` examples use `Set(x => new UserUpdateModel { ... })`. `SingleEntityTables.md` also gave the GSI partition key and sort key of the blog and product examples distinct attribute names (two properties mapped to the same attribute `name`/`authorId`).
+
+---
+
+### File: README.md
+
+**Before:**
+```csharp
+await table.Users.Query(x => x.TenantId == tenantId && x.CreatedAt.Between(startDate, endDate))
+    .WithFilter(x => x.Status == "active" && x.Email.Contains("@company.com"))
+    .ToListAsync();
+
+var order = new Order { Pk = orderId, Sk = lineId };
+
+var evt = await table.Events.GetAsync(2024, 12, 25);
+
+[SortKey(Prefix = "ORDER")] public string Sk { get; set; }  // Order entity
+[SortKey(Prefix = "LINE")]  public string Sk { get; set; }  // OrderLine entity
+```
+
+**After:**
+```csharp
+var startDate = DateTime.UtcNow.AddDays(-30);
+var endDate = DateTime.UtcNow;
+
+await table.Orders.Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("2024"))
+    .WithFilter(x => x.CreatedAt.Between(startDate, endDate) && x.Category.Contains("books"))
+    .ToListAsync();
+
+var newOrder = new Order { CustomerId = "12345", OrderId = "abc" };
+
+var evt = await table.Events.GetAsync(2024, 12, 25, "keynote");
+
+[DynamoDbTable("orders", IsDefault = true)]
+public partial class Order { [SortKey(Prefix = "ORDER")] ... }
+[DynamoDbTable("orders")]
+public partial class OrderLine { [SortKey(Prefix = "LINE")] ... }
+```
+
+**Reason:** Key conditions may only use the partition and sort key, so the date range moved into a filter. `Order` has `CustomerId`/`OrderId` key properties, not `Pk`/`Sk`. A typed computed-key accessor takes the sort key as well when the entity has a sort key. The discriminator example declared two `Sk` properties in one class. The README transaction example used an `Accounts` accessor and `AccountUpdateModel` that no sample entity defines. The "Update with condition" example no longer sets a `ShippedAt` property that `Order` does not have.
+
+---
+
+### File: docs/README.md
+
+**Before:**
+```csharp
+.Where($"{UserFields.Status} = {0} AND {UserFields.CreatedAt} > {1:o}", "active", DateTime.UtcNow.AddDays(-30))
+```
+
+**After:**
+```csharp
+var recentActive = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}", "active", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+```
+
+**Reason:** In an interpolated string `{0}` is an interpolation hole, so placeholders must be written `{{0}}`. The field-name class is the nested `User.Fields` (see above). The example was also a bare method-call fragment.
+
+---
+
+### File: docs/getting-started/Installation.md
+
+**Before:**
+```csharp
+[DynamoDbTable("test-table")]
+public partial class TestItem { [PartitionKey] ... }
+var table = new TestItemsTable(client, "test-table");
+var key = TestItem.Keys.Pk("test123");
+```
+
+**After:**
+```csharp
+[DynamoDbTable("test-items")]
+public partial class TestItem { [PartitionKey(Prefix = "TEST")] ... }
+var table = new TestItemsTable(client, "test-items");
+var key = TestItem.Keys.Pk("test123");
+```
+
+**Reason:** The generated table class is named after the table name, PascalCased per hyphen/underscore part, plus `Table`: `"test-table"` gives `TestTableTable`, `"test-items"` gives `TestItemsTable`. `Keys.Pk()` is generated only when the key has a prefix or `[Computed]`. The geospatial, blob storage and encryption examples now declare an entity so that the generated `LocationsTable`, `DocumentsTable` and `SecretsTable` exist. The logging adapter call is `loggerFactory.ToDynamoDbLogger<UsersTable>()`; `CreateLogger<T>().ToDynamoDbLogger()` on an `ILoggerFactory` does not compile.
+
+---
+
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
