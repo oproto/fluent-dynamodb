@@ -438,8 +438,19 @@ public partial class User
         public static string Pk(string userId) => $"USER#{userId}";
     }
 }
+```
 
-// Usage
+Using the generated builder (the entity declaration repeats the prefixed key from the example above so this block compiles on its own):
+
+```csharp
+[DynamoDbTable("entities")]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
+
 var key = User.Keys.Pk("user123"); // Returns "USER#user123"
 ```
 
@@ -520,10 +531,25 @@ public partial class OrderItem
         public static string Sk(string itemId) => $"ITEM#{itemId}";
     }
 }
+```
 
-// Usage
-var partitionKey = OrderItem.Keys.Pk("order123");
-var sortKey = OrderItem.Keys.Sk("item456");
+Using the generated builders (the entity declaration repeats the prefixed keys from the example above so this block compiles on its own):
+
+```csharp
+[DynamoDbTable("entities")]
+public partial class OrderItem
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ITEM")]
+    [DynamoDbAttribute("sk")]
+    public string ItemId { get; set; } = string.Empty;
+}
+
+var partitionKey = OrderItem.Keys.Pk("order123"); // Returns "ORDER#order123"
+var sortKey = OrderItem.Keys.Sk("item456");       // Returns "ITEM#item456"
 ```
 
 

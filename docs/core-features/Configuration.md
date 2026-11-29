@@ -342,7 +342,24 @@ The order of method calls doesn't matter - each method returns a new instance wi
 
 Each table instance has its own configuration, which provides excellent test isolation:
 
-```csharp
+```csharp fixture=configuration
+using Xunit;
+
+// Test double that records every message instead of writing it anywhere
+public class MockDynamoDbLogger : IDynamoDbLogger
+{
+    public List<string> LoggedMessages { get; } = new();
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void LogTrace(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogDebug(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogInformation(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogWarning(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogError(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogError(int eventId, Exception exception, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogCritical(int eventId, Exception exception, string message, params object[] args) => LoggedMessages.Add(message);
+}
+
 [Fact]
 public async Task Test_WithMockLogger()
 {
@@ -371,11 +388,14 @@ public async Task Test_WithoutLogging()
 
 Because configuration is instance-based rather than static, tests can run in parallel without interference:
 
-```csharp
+```csharp fixture=configuration
+using Xunit;
+
 // These tests can run in parallel safely
 [Fact]
 public async Task Test1()
 {
+    var logger1 = loggerFactory.ToDynamoDbLogger<UsersTable>();
     var options = new FluentDynamoDbOptions().WithLogger(logger1);
     var table = new UsersTable(client, "table1", options);
     // ...
@@ -384,6 +404,7 @@ public async Task Test1()
 [Fact]
 public async Task Test2()
 {
+    var logger2 = loggerFactory.ToDynamoDbLogger<UsersTable>();
     var options = new FluentDynamoDbOptions().WithLogger(logger2);
     var table = new UsersTable(client, "table2", options);
     // ...
