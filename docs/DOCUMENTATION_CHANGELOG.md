@@ -1357,6 +1357,224 @@ var order = await table.Orders.Get(Order.Keys.Pk(customerId), Order.Keys.Sk(orde
 ```
 **Reason:** The accessor generator (`TableGenerator.GenerateAccessorOperationMethods`) emits `Get`, `Update`, `Delete` and `ConditionCheck` only with key arguments, `Put()` and `Put(entity)`, three `Query` overloads and `Scan` for `[Scannable]` entities. There is no `QueryAsync(pk)` accessor method. `[DynamoDbEntity]` is for nested map types; table entities use `[DynamoDbTable]`.
 ---
+### API Correction: Maps and Lists and FluentResults Examples (batch 11)
+
+**Category:** API Correction
+**Summary:** `docs/core-features/MapsAndLists.md` and `docs/core-features/FluentResults.md` examples now compile against the current library and source generator (65 of 67 failing examples fixed). Two examples in MapsAndLists.md (nested list operations, nested counter) stay on the validation allowlist because the generated update expression types do not expose nested members.
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Set Operations", "Troubleshooting", "Common Patterns")
+
+**Before:**
+```csharp
+await table.Products.Update(productId)
+    .Add(x => x.Categories, "electronics")
+    .UpdateAsync();
+
+await table.Products.Update(productId)
+    .Delete(x => x.Categories, new[] { "clearance", "discontinued" })
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("electronics") })
+    .UpdateAsync();
+
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Delete("clearance", "discontinued") })
+    .UpdateAsync();
+```
+
+**Reason:** The update builders have no `Add(x => x.Set, value)` or `Delete(x => x.Set, value)` methods (CS1929). Set `ADD`/`DELETE` operations are the `Add<T>(params T[])` and `Delete<T>(params T[])` extension methods on `UpdateExpressionProperty<HashSet<T>>`, used inside a `Set(x => new XUpdateModel { ... })` lambda, as in ExpressionBasedUpdates.md. The Set Operations Reference table was updated to match.
+
+---
+
+### File: docs/core-features/MapsAndLists.md (entity definitions and usage examples)
+
+**Before:**
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    // ...
+}
+
+var customers = await table.Customers
+    .Query(x => x.TenantId == tenantId)
+    .WithFilter(x => x.ShippingAddress.City == "Seattle")
+    .ToListAsync();
+
+await table.Orders.Update(orderId)
+    .Set(x => new OrderUpdateModel { Status = "confirmed" })
+    .UpdateAsync();
+
+// Product.LineItems without [DynamoDbMap]
+[DynamoDbAttribute("lineItems")]
+public List<LineItem> LineItems { get; set; } = new();
+```
+
+**After:**
+```csharp
+[DynamoDbTable("Orders")]
+[Scannable]  // Scan() is only generated for entities marked [Scannable]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+    // ...
+}
+
+var customers = await table.Customers
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.ShippingAddress.City == "Seattle")
+    .ToListAsync();
+
+await table.Orders.Update(customerId, orderId)
+    .Set(x => new OrderUpdateModel { Status = "confirmed" })
+    .UpdateAsync();
+
+// Product.LineItems with [DynamoDbMap]
+[DynamoDbMap]
+[DynamoDbAttribute("lineItems")]
+public List<LineItem> LineItems { get; set; } = new();
+```
+
+**Reason:** The examples queried non-key properties (`TenantId`, `Category`) as key conditions and called `Update(orderId)` on an entity that has a sort key. The entities now declare the key properties and the extra properties (`Status`, `Version`, `Stats`) the examples use, and the page gains an "Entities Used in the Query Examples" block for `Item` and `Setting`. A `List<NestedEntity>` property without `[DynamoDbMap]` fails inside the generated code (CS1503).
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Dynamic Index Support", "Entity Parameter Restriction", "Troubleshooting")
+
+**Before:**
+```csharp
+int index = GetIndexToUpdate();
+.WithFilter(x => x.Tags[x.PrimaryIndex] == "featured")   // ❌ and ✅ examples mixed in one block, unbound fragments
+.Set(x => x.Tags.SetAt(index, "updated"))                  // fragment without the Update(...) call
+```
+
+**After:**
+```csharp
+// Helpers are declared in the example; the method-call index uses a static method, because an
+// expression tree cannot call a local function (CS8110).
+static class IndexHelper { public static int GetTargetIndex() => 1; }
+
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(IndexHelper.GetTargetIndex(), "updated"))
+    .UpdateAsync();
+```
+The ❌ examples are separate `csharp skip` blocks. Each ✅ example is a complete statement.
+
+**Reason:** Fragments such as `.Set(...)` on a line of their own do not parse. A method-call list index must be a real method, not a local function.
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Nested List Operations", "Pattern: Atomic Counter in Nested Object")
+
+**Before:**
+```text
+(no note: the sections presented x.Metadata.Keywords.Append(...) and x.Stats.ViewCount + 1 as working)
+```
+
+**After:**
+```text
+> ⚠️ Does not compile with the current generated types. The generated ProductUpdateExpressions.Metadata property is an UpdateExpressionProperty<Metadata>, which exposes no Keywords member ...
+(workaround block: assign the complete nested list through MetadataUpdateModel)
+```
+
+**Reason:** `UpdateExpressionsGenerator` emits `UpdateExpressionProperty<{propertyType}>` for every property, so nested members of a map are not reachable in a `Set` lambda (CS1061), although `UpdateExpressionPropertyExtensions` and `UpdateExpressionTranslator` document `x.Metadata.Keywords.Append(...)`. The two blocks stay on the validation allowlist as a library candidate.
+
+---
+
+### File: docs/core-features/FluentResults.md
+
+**Before:**
+```csharp
+// Query Operations
+var result = await table.Users.Query()
+    .Where(x => x.TenantId == tenantId && x.CreatedAt > startDate)
+    .ToListAsyncResult();
+
+// Batch Get
+var users = response.Responses["Users"];
+
+// Transaction Get
+var userItem = response.Responses[0].Item;
+
+// Transaction Write
+.Add(table.Audit.ConditionCheck(auditId)
+
+// Geospatial
+.Take(pagination.PageSize ?? 100));
+var result = await table.gsi1.SpatialQueryAsyncResult<Store>(...);
+```
+
+**After:**
+```csharp
+// Query Operations (tenant GSI)
+var queryResult = await table.TenantIndex.Query<User>()
+    .Where(x => x.TenantId == tenantId && x.CreatedAt > startDate)
+    .ToListAsyncResult();
+
+// Batch Get
+var users = response.GetItems<User>(0, 1, 2);
+
+// Transaction Get
+var userItem = response.GetItem<User>(0);
+
+// Transaction Write
+.Add(table.Audits.ConditionCheck(auditId)
+
+// Geospatial
+.Take(pagination.PageSize));
+var indexResult = await table.LocationIndex.SpatialQueryAsyncResult<Store>(...);
+```
+
+**Reason:** `BatchGetResponse` and `TransactionGetResponse` have `GetItem<T>(int)`/`GetItems<T>(params int[])`, not a `Responses` property (CS1061). `IPaginationRequest.PageSize` is a non-nullable `int` (CS0019). Index properties are PascalCase (`TenantIndex`, not `gsi1`), and the accessor for an entity named `Audit` is `Audits`. A query on a non-key property such as `TenantId` needs a GSI. Repeated `var result` declarations in one block (CS0128) were renamed (`consistentResult`, `projectionResult`, `conditionalResult`, ...).
+
+---
+
+### File: docs/core-features/FluentResults.md ("UseFluentResults Attribute", "Migration Guide", "Best Practices")
+
+**Before:**
+```csharp
+[DynamoDbTable("Users")]
+[UseFluentResults]
+public partial class User { ... }
+
+[DynamoDbTable("Users")]
+[UseFluentResults(HideGeneratedAsyncMethods = false)]
+public partial class User { ... }
+```
+
+**After:**
+```csharp
+[DynamoDbTable("Users")]
+[UseFluentResults]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    // ... other properties
+}
+```
+Each variant is its own block with a partition key, so it is a valid entity. The logging examples start with `using Microsoft.Extensions.Logging;` (`LogError` and `LogWarning` are extension methods in that namespace).
+
+**Reason:** `{ ... }` is not valid C#, and two declarations of `User` in one block collide. The `Microsoft.Extensions.Logging` extension methods need their namespace imported.
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
