@@ -59,6 +59,19 @@ Entries may be categorized as:
 
 ## [2026-11-29]
 
+### Corrected Behavior: `[GenerateAccessors]` shape and generated accessor operations
+
+**Category:** API Correction
+
+**Affected pages:** `docs/diagnostics/FDDB/FDDB003.md`, `docs/advanced-topics/TableGenerationCustomization.md`
+
+- `[GenerateAccessors]` has no positional constructor argument and no `Name` property. Its settings are the named properties `Operations`, `Generate` and `Modifier` (`[GenerateAccessors(Operations = TableOperation.Get, Modifier = AccessModifier.Internal)]`). The FDDB003 page showed `[GenerateAccessors(TableOperation.Get, Name = "FetchOrder")]`, which does not compile.
+- `Operations = TableOperation.All` already covers every operation, so adding a second `[GenerateAccessors]` for one of them (for example `All` plus `Query`) is FDDB003. List the operations of each modifier once.
+- The `Scan` operation is generated only for entities marked `[Scannable]`.
+- An entity with `[GenerateEntityProperty(Generate = false)]` has no accessor. Build its requests on the table's client, for example `new PutItemRequestBuilder<T>(DynamoDbClient, Options).ForTable(Name).WithItem(item).PutAsync()`; the `...Metadata.Instance` classes are not part of the API.
+
+---
+
 ### Removed or Renamed: table classes and the pre-1.0 table API
 
 **Category:** API Correction
