@@ -658,8 +658,8 @@ public partial class User
 }
 
 // Generated index properties (abridged, on the generated UsersTable)
-public DynamoDbIndex EmailIndex { get; }
-public DynamoDbIndex StatusIndex { get; }
+public DynamoDbIndex<User> EmailIndex { get; }
+public DynamoDbIndex<User> StatusIndex { get; }
 ```
 
 ### See Also

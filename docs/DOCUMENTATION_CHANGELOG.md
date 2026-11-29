@@ -829,7 +829,6 @@ var gsiKey = Event.Keys.TenantTypeIndex.Pk("tenant123", "LOGIN");
 ```csharp
 [GsiPartitionKey("CategoryIndex", ProjectionType = ProjectionType.KeysOnly)]
 
-var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
 
 query = query.WithExclusiveStartKey(lastEvaluatedKey);
 
@@ -844,7 +843,6 @@ public partial class Task { }
 ```csharp
 [GsiPartitionKey("CategoryIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
 
-var orders = await table.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
 
 query = query.StartAt(lastEvaluatedKey);
 
@@ -856,7 +854,7 @@ var query = table.StatusIndex.Query<Order>().Where(...).ReturnTotalConsumedCapac
 public partial class WorkItem { }
 ```
 
-**Reason:** `ProjectionType` is ambiguous with `Amazon.DynamoDBv2.ProjectionType` (CS0104). The generator emits a plain `DynamoDbIndex` for single-entity tables too, so the entity type is a type argument of `Query<TEntity>()`; the section "Automatic Entity Projections for Single-Entity Tables" and the projection table now say so. `WithExclusiveStartKey`, `DynamoDbIndex.Scan<T>()`, `WithReturnConsumedCapacity` and `ToResponseAsync` do not exist; the equivalents are `StartAt`, `Scan().UsingIndex(name)` on a `[Scannable]` entity, `ReturnTotalConsumedCapacity()` with `query.Response?.ConsumedCapacity`. An entity named `Task` clashes with `System.Threading.Tasks.Task` (CS0117/CS0311), so the Status-Based Queries entity is `WorkItem`. A `[Computed]` GSI key no longer names itself as source: the tenant, follower and user ids are plain source properties and the key has its own property (`TenantKey`, `Pk`, `Sk`). The keys-only projection listing now shows `IReadOnlyEntity` (the generator emits no generic form), GSI keys first, and is marked `skip` as an abridged generated listing. Composite-key `Get(pk)` calls, `table.Put.WithItem(...)` (now `table.Products.PutAsync(product)`), the undefined `BatchGetFullItems` helper and the members-only fragments (now complete entities or the new `global-secondary-indexes` fixture) were corrected the same way.
+**Reason:** `ProjectionType` is ambiguous with `Amazon.DynamoDBv2.ProjectionType` (CS0104). The section "Automatic Entity Projections for Single-Entity Tables" and the projection table keep describing the documented single-entity behavior (`DynamoDbIndex<TEntity>` with non-generic `Query()`); the generator does not emit it yet (issue #238), so that example stays on the allowlist. `WithExclusiveStartKey`, `DynamoDbIndex.Scan<T>()`, `WithReturnConsumedCapacity` and `ToResponseAsync` do not exist; the equivalents are `StartAt`, `Scan().UsingIndex(name)` on a `[Scannable]` entity, `ReturnTotalConsumedCapacity()` with `query.Response?.ConsumedCapacity`. An entity named `Task` clashes with `System.Threading.Tasks.Task` (CS0117/CS0311), so the Status-Based Queries entity is `WorkItem`. A `[Computed]` GSI key no longer names itself as source: the tenant, follower and user ids are plain source properties and the key has its own property (`TenantKey`, `Pk`, `Sk`). The keys-only projection listing now shows `IReadOnlyEntity` (the generator emits no generic form), GSI keys first, and is marked `skip` as an abridged generated listing. Composite-key `Get(pk)` calls, `table.Put.WithItem(...)` (now `table.Products.PutAsync(product)`), the undefined `BatchGetFullItems` helper and the members-only fragments (now complete entities or the new `global-secondary-indexes` fixture) were corrected the same way.
 
 ---
 
@@ -1846,7 +1844,7 @@ public partial class User { [PartitionKey] [DynamoDbAttribute("pk")] public stri
 [DynamoDbAttribute("items")]
 public List<OrderItem> Items { get; set; }                // OrderItem is [DynamoDbEntity]
 ```
-**Reason:** The generator emits nested `Keys`, `Fields` and a `DynamoDbIndex` property per index on the generated table class (`UsersTable.EmailIndex`); there are no `UserKeys`, `UserFields` or `UserIndexes` classes, and `Keys.Pk()` exists only for prefixed or computed keys. Every entity needs a `[PartitionKey]` (DYNDB001), so the stub entities now declare one. `[Queryable]` was removed (see CHANGELOG, v0.9 deprecation); the "Queryable Attributes" section is now "Query Capabilities" and the matching best practice was dropped. Named `[Computed]` placeholders resolve against mapped or `[Extracted]` properties (FDDB092), and the index of `[Extracted]` on a computed key is the placeholder index. A nested list of entities needs `[DynamoDbMap]` and a `[DynamoDbEntity]` element type. A constant sort key is a read-only property (`{ get; } = "METADATA"`), not `[Computed(Format = "METADATA")]`. Fragments that put attributes outside a class or declared two properties named `Sk` are now complete entities.
+**Reason:** The generator emits nested `Keys`, `Fields` and an index property per index on the generated table class (`UsersTable.EmailIndex`, `DynamoDbIndex<User>` for a single-entity table); there are no `UserKeys`, `UserFields` or `UserIndexes` classes, and `Keys.Pk()` exists only for prefixed or computed keys. Every entity needs a `[PartitionKey]` (DYNDB001), so the stub entities now declare one. `[Queryable]` was removed (see CHANGELOG, v0.9 deprecation); the "Queryable Attributes" section is now "Query Capabilities" and the matching best practice was dropped. Named `[Computed]` placeholders resolve against mapped or `[Extracted]` properties (FDDB092), and the index of `[Extracted]` on a computed key is the placeholder index. A nested list of entities needs `[DynamoDbMap]` and a `[DynamoDbEntity]` element type. A constant sort key is a read-only property (`{ get; } = "METADATA"`), not `[Computed(Format = "METADATA")]`. Fragments that put attributes outside a class or declared two properties named `Sk` are now complete entities.
 ---
 ### File: docs/INDEX.md
 **Before:** `[Entity Definition](core-features/EntityDefinition.md#queryable-attributes)`
