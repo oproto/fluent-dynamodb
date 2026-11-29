@@ -368,51 +368,6 @@
       "detail": "CS0103: The name 'cf' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|3f1936060cd1",
-      "line": 78,
-      "detail": "CS0128: A local variable or function named 'orders' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|64f191808988",
-      "line": 366,
-      "detail": "CS0103: The name '_tableName' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|8714d6c9979c",
-      "line": 190,
-      "detail": "CS0103: The name 'sdkRequest' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|a4ddb307bf27",
-      "line": 179,
-      "detail": "CS1061: 'DocsTable.UserAccessor' does not contain a definition for 'Scan' and no accessible extension method 'Scan' accepting a first argument of type 'DocsTable.UserAccessor' could be found (are you ..."
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|af0357e78748",
-      "line": 202,
-      "detail": "CS0103: The name 'sdkRequest' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|bf36ae779074",
-      "line": 156,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'pk' of 'DocsTable.UserAccessor.Delete(string, KeyInputMode)'"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|cc5a981246e9",
-      "line": 396,
-      "detail": "CS0103: The name '_tableName' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|d5a0cfc1f64a",
-      "line": 130,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'pk' of 'DocsTable.UserAccessor.Update(string, KeyCondition, KeyInputMode)'"
-    },
-    {
-      "key": "docs/advanced-topics/DirectSdkRequests.md|e4d3021d983b",
-      "line": 49,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'pk' of 'DocsTable.UserAccessor.Get(string, KeyInputMode)'"
-    },
-    {
       "key": "docs/advanced-topics/Discriminators.md|338cb6b4f1b5",
       "line": 1462,
       "detail": "CS7014: Attributes are not valid in this context."
@@ -426,51 +381,6 @@
       "key": "docs/advanced-topics/Discriminators.md|5d993192da65",
       "line": 938,
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|0457983d3f15",
-      "line": 47,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|196e4907913b",
-      "line": 105,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Scan<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|2ff2cc2c2abb",
-      "line": 85,
-      "detail": "CS1061: 'User' does not contain a definition for 'DynamicFields' and no accessible extension method 'DynamicFields' accepting a first argument of type 'User' could be found (are you missing a using di..."
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|5dafa670b052",
-      "line": 117,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|63de02172722",
-      "line": 306,
-      "detail": "CS0103: The name 'sourceClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|8db17481c951",
-      "line": 134,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'System.Threading.CancellationToken'"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|9db781a7460e",
-      "line": 35,
-      "detail": "CS0128: A local variable or function named 'table' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|abef3f9fc6ad",
-      "line": 294,
-      "detail": "CS1061: 'DynamicFieldCollection' does not contain a definition for 'Keys' and no accessible extension method 'Keys' accepting a first argument of type 'DynamicFieldCollection' could be found (are you ..."
-    },
-    {
-      "key": "docs/advanced-topics/DynamicTable.md|dfb3bdcb7449",
-      "line": 259,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|1237012ef385",
@@ -666,91 +576,6 @@
       "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|b6d7125df514",
       "line": 498,
       "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|1029c46a6e2b",
-      "line": 349,
-      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'pk' of 'DocsTable.UserAccessor.Get(string, KeyInputMode)'"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|4b2ca6f42e4d",
-      "line": 312,
-      "detail": "CS0128: A local variable or function named 'users' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|5d49ff6f82db",
-      "line": 384,
-      "detail": "DYNDB007: Property 'TenantId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|6fd1015955bb",
-      "line": 610,
-      "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|73c016c47823",
-      "line": 406,
-      "detail": "CS1955: Non-invocable member 'Get' cannot be used like a method."
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|7a9cca742e6d",
-      "line": 288,
-      "detail": "CS0246: The type or namespace name 'Expression<>' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|807e046a219a",
-      "line": 360,
-      "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyInputMode'"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|9010722b0dd0",
-      "line": 178,
-      "detail": "CS0501: 'DynamoDbTableBase.Query<TEntity>()' must declare a body because it is not marked abstract, extern, or partial"
-    },
-    {
-      "key": "docs/advanced-topics/InternalArchitecture.md|a830573f6e92",
-      "line": 270,
-      "detail": "CS0452: The type 'TEntity' must be a reference type in order to use it as parameter 'TEntity' in the generic type or method 'QueryRequestBuilder<TEntity>'"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|03c0f29f4b22",
-      "line": 263,
-      "detail": "CS0246: The type or namespace name 'OrderNote' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|2a0a815c7120",
-      "line": 119,
-      "detail": "CS0128: A local variable or function named 'users' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|5dbb9d6855b1",
-      "line": 203,
-      "detail": "CS0246: The type or namespace name 'AuditLog' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|9863cad02472",
-      "line": 341,
-      "detail": "CS0128: A local variable or function named 'users' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|b23d021e852d",
-      "line": 141,
-      "detail": "CS0246: The type or namespace name 'ResponseMetadata' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|bdad96067549",
-      "line": 180,
-      "detail": "CS0128: A local variable or function named 'user' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|d07eee2ddaf9",
-      "line": 218,
-      "detail": "CS0128: A local variable or function named 'response' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/PartiQL.md|ddb7e957f518",
-      "line": 350,
-      "detail": "CS0246: The type or namespace name 'Item' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/PerformanceOptimization.md|6edf400ddd45",
@@ -1816,46 +1641,6 @@
       "key": "docs/examples/AdvancedTypesExamples.md|9d66faa31cbe",
       "line": 135,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|20ee8529f0fd",
-      "line": 399,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|49de4113b1ad",
-      "line": 664,
-      "detail": "CS0246: The type or namespace name 'SessionsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|638819d7c6d7",
-      "line": 301,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|7f7e2d694485",
-      "line": 37,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|81e2e7d253c2",
-      "line": 197,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|ccb8b25ef767",
-      "line": 481,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|dc8ec84154c7",
-      "line": 120,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/EntitySpecificBuildersExamples.md|e32a6e032b21",
-      "line": 563,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/examples/ProjectionModelsExamples.md|0e3e319a4945",

@@ -38,7 +38,7 @@ Oproto.FluentDynamoDb uses a layered architecture combining compile-time source 
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                         Runtime Library Layer                                │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────────┐  │
-│  │ Request Builders│  │ExpressionTranslator│ │  DynamoDbTableBase        │  │
+│  │ Request Builders│  │ExpressionTranslator│ │  IDynamoDbTable           │  │
 │  │ QueryRequest    │  │ Lambda → DynamoDB │  │  Base operations          │  │
 │  │ UpdateRequest   │  │ AOT-safe          │  │  Client management        │  │
 │  └─────────────────┘  └─────────────────┘  └─────────────────────────────┘  │
@@ -156,35 +156,37 @@ Supported operators and functions:
 
 **AOT Compatibility**: The translator analyzes expression trees without runtime code generation. `Expression.Compile()` is only used for evaluating captured values (closures), not for entity property access.
 
-### DynamoDbTableBase
+### Generated Table Classes
 
-`DynamoDbTableBase` is the abstract base class for all generated table classes. It provides:
+Each generated table class (for example `UsersTable`) implements `IDynamoDbTable` and contains the shared table members itself. These are:
 
 - DynamoDB client management
 - Base operation methods (`Query<T>()`, `Get<T>()`, `Put<T>()`, etc.)
 - Configuration options (logging, encryption, geospatial)
 - Index property infrastructure
 
-```csharp
-public abstract class DynamoDbTableBase : IDynamoDbTable
+```csharp skip
+// Abridged generated code: the members every generated table class contains
+public partial class UsersTable : IDynamoDbTable
 {
-    public IAmazonDynamoDB DynamoDbClient { get; }
-    public string Name { get; }
-    protected FluentDynamoDbOptions Options { get; }
-    protected IDynamoDbLogger Logger { get; }
-    protected IFieldEncryptor? FieldEncryptor { get; }
+    public IAmazonDynamoDB DynamoDbClient { get; private init; }
+    public string Name { get; private init; }
+    protected FluentDynamoDbOptions Options { get; private init; }
+    protected IDynamoDbLogger Logger { get; private init; }
+    protected IFieldEncryptor? FieldEncryptor { get; private init; }
 
     // Base operation methods
-    public QueryRequestBuilder<TEntity> Query<TEntity>() where TEntity : class;
-    public GetItemRequestBuilder<TEntity> Get<TEntity>() where TEntity : class;
-    public PutItemRequestBuilder<TEntity> Put<TEntity>() where TEntity : class;
-    public UpdateItemRequestBuilder<TEntity> Update<TEntity>() where TEntity : class;
-    public DeleteItemRequestBuilder<TEntity> Delete<TEntity>() where TEntity : class;
-    public ScanRequestBuilder<TEntity> Scan<TEntity>() where TEntity : class;
+    public QueryRequestBuilder<TEntity> Query<TEntity>() where TEntity : class, IReadOnlyEntity => ...;
+    public virtual GetItemRequestBuilder<TEntity> Get<TEntity>() where TEntity : class, IReadOnlyEntity => ...;
+    public PutItemRequestBuilder<TEntity> Put<TEntity>() where TEntity : class, IDynamoDbEntity => ...;
+    public virtual UpdateItemRequestBuilder<TEntity> Update<TEntity>() where TEntity : class, IDynamoDbEntity => ...;
+    public virtual DeleteItemRequestBuilder<TEntity> Delete<TEntity>() where TEntity : class, IDynamoDbEntity => ...;
+    public ScanRequestBuilder<TEntity> Scan<TEntity>() where TEntity : class, IReadOnlyEntity => ...; // only when an entity is [Scannable]
 }
 ```
 
-Generated table classes extend this base and add:
+Each generated table class also adds:
+
 - Entity-specific accessor properties (`table.Users`, `table.Orders`)
 - Type-specific operation overloads
 - Index properties for GSI access
@@ -263,14 +265,15 @@ The source generator analyzes generic extension methods and creates type-specifi
 
 When you define a generic extension method in the library:
 
-```csharp
-// Generic extension method (defined in library)
-public static class QueryExtensions
+```csharp skip
+// Abridged listing of a generic extension method defined in the library
+public static class WithConditionExpressionExtensions
 {
     public static QueryRequestBuilder<TEntity> Where<TEntity>(
         this QueryRequestBuilder<TEntity> builder,
-        Expression<Func<TEntity, bool>> predicate) 
-        where TEntity : IDynamoDbEntity
+        Expression<Func<TEntity, bool>> expression,
+        EntityMetadata? metadata = null)
+        where TEntity : class, IReadOnlyEntity
     {
         // Translation logic
     }
@@ -279,15 +282,15 @@ public static class QueryExtensions
 
 The source generator creates a type-specific version for each entity:
 
-```csharp
-// Generated type-specific version (no generic parameters needed)
+```csharp skip
+// Illustrative type-specific version (no generic parameters needed)
 public static class UserQueryExtensions
 {
     public static QueryRequestBuilder<User> Where(
         this QueryRequestBuilder<User> builder,
         Expression<Func<User, bool>> predicate)
     {
-        return QueryExtensions.Where<User>(builder, predicate);
+        return WithConditionExpressionExtensions.Where<User>(builder, predicate);
     }
 }
 ```
@@ -301,9 +304,9 @@ public static class UserQueryExtensions
 
 ### Example: Generic vs Type-Specific
 
-```csharp
+```csharp fixture=internal-architecture
 // Without type-specific extensions (verbose)
-var users = await table.Query<User>()
+var verboseUsers = await table.Query<User>()
     .Where<User>(x => x.TenantId == tenantId)
     .WithFilter<User>(x => x.Status == "active")
     .ToListAsync();
@@ -344,18 +347,16 @@ The source generator creates shorthand async methods that bypass the builder cha
 ### Builder Chain vs Direct Methods
 
 **Builder chain approach** (full control):
-```csharp
+```csharp fixture=internal-architecture
 // Full builder chain - maximum flexibility
-var user = await table.Users.Get()
-    .WithKey("tenantId", tenantId)
-    .WithKey("userId", userId)
-    .WithProjection("name", "email", "status")
+var user = await table.Users.Get(tenantId, userId)
+    .WithProjection("name, email, status")
     .UsingConsistentRead(true)
     .GetItemAsync();
 ```
 
 **Direct async method** (simple cases):
-```csharp
+```csharp fixture=internal-architecture
 // Express-route - single call for simple operations
 var user = await table.Users.GetAsync(tenantId, userId);
 ```
@@ -366,11 +367,11 @@ The source generator creates these direct methods based on your entity's key str
 
 | Method | Builder Equivalent | Use Case |
 |--------|-------------------|----------|
-| `GetAsync(pk)` | `Get().WithKey(pk).GetItemAsync()` | Single-key retrieval |
-| `GetAsync(pk, sk)` | `Get().WithKey(pk).WithKey(sk).GetItemAsync()` | Composite-key retrieval |
-| `PutAsync(entity)` | `Put().WithItem(entity).PutAsync()` | Simple item creation |
-| `DeleteAsync(pk)` | `Delete().WithKey(pk).DeleteAsync()` | Single-key deletion |
-| `DeleteAsync(pk, sk)` | `Delete().WithKey(pk).WithKey(sk).DeleteAsync()` | Composite-key deletion |
+| `GetAsync(pk)` | `Get(pk).GetItemAsync()` | Single-key retrieval |
+| `GetAsync(pk, sk)` | `Get(pk, sk).GetItemAsync()` | Composite-key retrieval |
+| `PutAsync(entity)` | `Put(entity).PutAsync()` | Simple item creation |
+| `DeleteAsync(pk)` | `Delete(pk).DeleteAsync()` | Single-key deletion |
+| `DeleteAsync(pk, sk)` | `Delete(pk, sk).DeleteAsync()` | Composite-key deletion |
 
 ### Example: Entity Accessor Direct Methods
 
@@ -381,20 +382,25 @@ For an entity with composite keys:
 public partial class User
 {
     [PartitionKey]
-    public string TenantId { get; set; }
-    
+    [DynamoDbAttribute("tenantId")]
+    public string TenantId { get; set; } = string.Empty;
+
     [SortKey]
-    public string UserId { get; set; }
-    
-    public string Name { get; set; }
-    public string Email { get; set; }
+    [DynamoDbAttribute("userId")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
 }
 ```
 
 The generator creates these direct methods on the entity accessor:
 
-```csharp
-// Generated in UsersTable.UserAccessor class
+```csharp skip
+// Abridged generated code in the UsersTable.UserAccessor class
 public class UserAccessor
 {
     // Direct GetAsync with composite key
@@ -452,7 +458,7 @@ The source generator produces several categories of code for each entity. Unders
 | **Entity Mappers** | `{Entity}.Mapper.g.cs` | `ToDynamoDb()`, `FromDynamoDb()`, `GetPartitionKey()`, `MatchesEntity()`, `GetEntityMetadata()` |
 | **Field Constants** | Nested `{Entity}.Fields` class | Compile-time constants for DynamoDB attribute names |
 | **Key Builders** | Nested `{Entity}.Keys` class | Type-safe key construction methods |
-| **Table Classes** | `{Table}Table.g.cs` | Table class extending `DynamoDbTableBase` with entity accessors |
+| **Table Classes** | `{Table}Table.g.cs` | Table class implementing `IDynamoDbTable` with entity accessors |
 | **Entity Accessors** | Nested `{Entity}Accessor` class | Entity-specific operation methods (`Query()`, `Get()`, `Put()`, etc.) |
 | **Extension Methods** | `{Entity}Extensions.g.cs` | Type-specific versions of generic extension methods |
 | **Direct Methods** | Within accessor classes | Express-route async methods (`GetAsync()`, `PutAsync()`, etc.) |
@@ -588,14 +594,15 @@ public partial class User
 
 #### Table Class with Entity Accessor
 
-```csharp
-public partial class UsersTable : DynamoDbTableBase
+```csharp skip
+// Abridged generated code
+public partial class UsersTable : IDynamoDbTable
 {
     public UserAccessor Users { get; }
     
-    public UsersTable(IAmazonDynamoDB client, string tableName)
-        : base(client, tableName)
+    public UsersTable(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options = null)
     {
+        // Assigns DynamoDbClient, Name, Options, Logger and FieldEncryptor
         Users = new UserAccessor(this);
     }
     

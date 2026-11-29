@@ -28,7 +28,7 @@ This guide provides comprehensive examples of using entity-specific update build
 
 ### User Management Service
 
-```csharp
+```csharp fixture=entity-specific-builders
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Storage;
 
@@ -72,11 +72,9 @@ public class UserManagementService
     // Get user with projection (builder pattern)
     public async Task<User?> GetUserSummaryAsync(string userId)
     {
-        var response = await _table.Users.Get(userId)
+        return await _table.Users.Get(userId)
             .WithProjection($"{User.Fields.UserId}, {User.Fields.Username}, {User.Fields.Email}")
             .GetItemAsync();
-        
-        return response.Item;
     }
 
     // Update user status with convenience method
@@ -114,7 +112,7 @@ public class UserManagementService
 
 ### Profile Update Service
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class ProfileUpdateService
 {
     private readonly UsersTable _table;
@@ -191,7 +189,7 @@ public class ProfileUpdateService
 
 ### Conditional Update Service
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class ConditionalUpdateService
 {
     private readonly UsersTable _table;
@@ -295,7 +293,7 @@ public class ConditionalUpdateService
 
 ### Version-Based Concurrency Control
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class OptimisticLockingService
 {
     private readonly UsersTable _table;
@@ -383,7 +381,7 @@ public class OptimisticLockingService
             .ToDynamoDbResponseAsync();
 
         return response.Attributes != null 
-            ? UserMapper.FromAttributeMap(response.Attributes) 
+            ? User.FromDynamoDb<User>(response.Attributes) 
             : null;
     }
 }
@@ -393,7 +391,7 @@ public class OptimisticLockingService
 
 ### Advanced Update Patterns
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class AdvancedUpdateService
 {
     private readonly UsersTable _table;
@@ -465,7 +463,7 @@ public class AdvancedUpdateService
             .ToDynamoDbResponseAsync();
 
         return response.Attributes != null 
-            ? UserMapper.FromAttributeMap(response.Attributes) 
+            ? User.FromDynamoDb<User>(response.Attributes) 
             : null;
     }
 }
@@ -475,7 +473,7 @@ public class AdvancedUpdateService
 
 ### Working with Raw Attributes
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class RawDictionaryService
 {
     private readonly UsersTable _table;
@@ -557,7 +555,7 @@ public class RawDictionaryService
 
 ### E-Commerce Order Service
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class OrderService
 {
     private readonly OrdersTable _table;
@@ -658,7 +656,7 @@ public class OrderService
 
 ### User Session Management
 
-```csharp
+```csharp fixture=entity-specific-builders
 public class SessionService
 {
     private readonly SessionsTable _table;
