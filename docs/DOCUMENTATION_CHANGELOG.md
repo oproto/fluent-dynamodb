@@ -59,6 +59,191 @@ Entries may be categorized as:
 
 ## [2026-11-29]
 
+### API Correction: Multi-Entity Tables and Discriminators Examples (batch 13)
+
+**Category:** API Correction
+
+**Summary:** `docs/advanced-topics/MultiEntityTables.md` (40 failing examples) and `docs/advanced-topics/Discriminators.md` (33) now compile against the current library and source generator; 70 of 73 are fixed. Three Discriminators.md examples that use `DiscriminatorMismatchException` stay unchanged because the name is ambiguous between `Oproto.FluentDynamoDb.Mapping` and `Oproto.FluentDynamoDb.Streams.Exceptions` in the docs harness.
+
+---
+
+### File: docs/advanced-topics/MultiEntityTables.md (entity definitions)
+
+**Before:**
+```csharp
+[SortKey]
+[DynamoDbAttribute("sk")]
+[Computed("ORDER#{OrderId}")]
+public string OrderId { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+[SortKey]
+[DynamoDbAttribute("sk")]
+[Computed("ORDER#{OrderId}")]
+public string Sk { get; set; } = string.Empty;
+
+[Extracted("Sk", 0)]
+public string OrderId { get; set; } = string.Empty;
+```
+
+**Reason:** A computed key cannot be its own source property (DYNDB034/DYNDB033). The sort key is a separate `Sk` property and `OrderId`/`LineNumber` are `[Extracted]` from it. The same applies to `OrderLine`, `Payment` and `Shipment`. The page's `Order` and `Payment` also declare the same `StatusIndex` GSI on the `status`/`createdAt` attributes instead of a second property with the same attribute name. Entities shown as `// ...` stubs now have a `[PartitionKey]` property (DYNDB001).
+
+---
+
+### File: docs/advanced-topics/MultiEntityTables.md (operations on entity accessors)
+
+**Before:**
+```csharp
+var orderResponse = await ecommerceTable.Orders.Get()
+    .WithKey(OrderFields.CustomerId, "customer123")
+    .WithKey(OrderFields.OrderId, "ORDER#order456")
+    .GetItemAsync();
+
+var linesResponse = await ecommerceTable.OrderLines.Query()
+    .Where($"{OrderLineFields.CustomerId} = :pk AND begins_with({OrderLineFields.OrderId}, :sk)",
+           new { pk = "customer123", sk = "ORDER#order456#LINE#" })
+    .ToListAsync();
+foreach (var line in linesResponse.Items) { ... }
+
+var pendingOrders = await ecommerceTable.Query<Order>()
+    .UsingIndex("StatusIndex")
+    .Where($"{Order.Fields.StatusIndexPk} = {{0}}", "pending")
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+var fetchedOrder = await ecommerceTable.Orders
+    .Get("customer123", Order.Keys.Sk("order456"))
+    .GetItemAsync();
+
+var lines = await ecommerceTable.OrderLines
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456#LINE#"))
+    .ToListAsync();
+foreach (var line in lines) { ... }
+
+var pendingOrders = await ecommerceTable.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .ToListAsync();
+```
+
+**Reason:** There are no top-level `OrderFields`/`OrderLineFields` classes, the accessor's `Get()` needs the key values, and `ToListAsync()` returns `List<T>` (not a response with `.Items`). Key conditions use the lambda form first, and the GSI query goes through the generated index property (`table.StatusIndex.Query<Order>(...)`) as in the API reference. Transaction and batch examples use `Order.Keys.Sk(...)`/`OrderLine.Keys.Sk(orderId, lineNumber)` for sort keys and `Update(...).Set(x => new OrderUpdateModel { ... })` instead of `.Set(x => new { ... })`, which does not compile.
+
+---
+
+### File: docs/advanced-topics/MultiEntityTables.md (one query for related items)
+
+**Before:**
+```csharp
+// Results include Order, OrderLines, Payment, and Shipment (if exists)
+var allOrderItems = await ecommerceTable.Query()
+    .Where($"{OrderFields.CustomerId} = :pk AND begins_with({OrderFields.OrderId}, :sk)", ...)
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+// One request reads all of it, but ToListAsync() on the Order query maps
+// only the items that match Order
+var orderItems = await ecommerceTable
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456"))
+    .ToListAsync();
+```
+
+**Reason:** `ToListAsync()` keeps only the items for which the entity's generated `MatchesEntity` is true (`EntityExecuteAsyncExtensions`), so an `Order` query does not return `OrderLine` or `Payment` objects. The page now says so and points to Composite Entities for mapping related items onto a parent.
+
+---
+
+### File: docs/advanced-topics/MultiEntityTables.md (generated code listings, accessor customization)
+
+**Before:**
+```csharp
+public partial class EcommerceTable : DynamoDbTableBase { ... new GetItemRequestBuilder<Order>(_table.Client, _table.TableName, OrderMetadata.Instance) ... }
+
+[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Internal)]
+[GenerateAccessors(Operations = TableOperation.Query, Modifier = AccessModifier.Public)]
+```
+
+**After:**
+```csharp
+// Generated (abridged, signatures only)
+public partial class EcommerceTable : IDynamoDbTable { ... }
+
+[GenerateAccessors(
+    Operations = TableOperation.Get | TableOperation.Scan | TableOperation.Put | TableOperation.Delete | TableOperation.Update,
+    Modifier = AccessModifier.Internal)]
+[GenerateAccessors(Operations = TableOperation.Query, Modifier = AccessModifier.Public)]
+```
+
+**Reason:** `DynamoDbTableBase` and `*Metadata.Instance` no longer exist; the generated table implements `IDynamoDbTable`. An operation can be configured by only one `[GenerateAccessors]` attribute (FDDB003), and `TableOperation.All` already includes `Query`. The listings are `csharp skip` blocks.
+
+---
+
+### File: docs/advanced-topics/MultiEntityTables.md (usage next to its entities, migration)
+
+**Before:** Separate "Usage" blocks (`ecommerceTable.Lines`, `table.GetOrderLinesAsync(...)`) that depended on entities declared in the previous block, and a migration script that used `OrdersTable`, `OrderLinesTable` and `EcommerceTable` together with `Scan().ToListAsync()` results read as `.Items`.
+
+**After:** The usage is part of the block that declares the entities. The migration script declares `LegacyOrder`/`LegacyOrderLine` for the old tables (`[Scannable]`), reads them with `Scan().ToListAsync()` (a `List<T>`) and writes `Order`/`OrderLine` to the `ecommerce` table. The "Before"/"After" blocks of the migration steps and of the FDDB053 example are separate blocks; the deliberate FDDB001, FDDB002 and FDDB053 errors are `csharp skip` blocks.
+
+**Reason:** A block compiled alone could not see types from other blocks, and two classes named `Order` for different tables cannot coexist in one compilation.
+
+---
+
+### File: docs/advanced-topics/Discriminators.md (queries)
+
+**Before:**
+```csharp
+var users = await table.Query<User>()
+    .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
+    .WithProjectionExpression($"{UserFields.Name}, {UserFields.Email}")
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+var users = await table.Users
+    .Query(x => x.TenantId == "TENANT#abc")
+    .WithProjection($"{User.Fields.Name}, {User.Fields.Email}")
+    .ToListAsync();
+```
+
+**Reason:** No top-level `UserFields` class is generated (use `User.Fields`), the queries use the entity accessor with a lambda key condition (preferred style), and the projection method is `WithProjection` (there is no `WithProjectionExpression`). The test example (`[Fact]`) is a `csharp skip` block because the docs harness has no xunit reference.
+
+---
+
+### File: docs/advanced-topics/Discriminators.md (FDDB100 fix)
+
+**Before:**
+```csharp
+// ✅ Fix: Align the format with the prefix
+[PartitionKey(Prefix = "ORDER")]
+[Computed("CustomerId", "OrderId", Format = "ORDER#{0}#{1}")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+// ✅ Fix: Remove the Prefix and put it in the format
+[PartitionKey]
+[Computed("CustomerId", "OrderId", Format = "ORDER#{0}#{1}")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**Reason:** A `Prefix` on a `[Computed]` key is always reported as error FDDB125 (computed keys ignore the key attribute prefix), even when the format starts with the prefix. A note was added to the FDDB100 section.
+
+---
+
+### File: docs/advanced-topics/Discriminators.md (entity declarations, JSON listings)
+
+**Before:** Several entities of one table without `IsDefault = true` (FDDB001) or without a `[PartitionKey]` (DYNDB001), `public partial class User { }` stubs and attribute-only fragments, "before"/"after" and "wrong"/"right" variants of the same class in one block, and several JSON objects in one `json` fence.
+
+**After:** Exactly one entity per multi-entity table has `IsDefault = true`, every entity has a `[PartitionKey]`, variants of the same class are separate blocks, the abridged `{ ... }` classes of the DISC004/DISC006/"no discriminator" examples are `csharp skip` blocks, and each `json` fence is one array of items.
+
+**Reason:** The examples did not compile (FDDB001, DYNDB001, CS0579, CS0102, CS7014, CS8635, JSON001).
+
+
 ### API Correction: Dynamic Fields and Format Specifiers Examples (batch 12)
 
 **Category:** API Correction
