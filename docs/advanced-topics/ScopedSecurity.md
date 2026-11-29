@@ -20,9 +20,9 @@ The `.WithClient()` method enables per-request client customization, supporting 
 
 The `.WithClient()` method is available on all request builders and allows you to swap the DynamoDB client while preserving all other configuration:
 
-```csharp
+```csharp fixture=scoped-security
 // Query with scoped client
-var users = await table.Users.Query(x => x.TenantId == tenantId)
+var users = await table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
     .WithClient(scopedClient)
     .ToListAsync();
 ```
@@ -39,14 +39,17 @@ Use AWS Security Token Service (STS) to assume roles with tenant-specific permis
 
 ### Basic STS Integration
 
-```csharp
+```csharp fixture=scoped-security
+using Amazon.SecurityToken;
+using Amazon.SecurityToken.Model;
+
 public class TenantScopedService
 {
-    private readonly UserTable _table;
+    private readonly UsersTable _table;
     private readonly IAmazonSecurityTokenService _stsClient;
     
     public TenantScopedService(
-        UserTable table,
+        UsersTable table,
         IAmazonSecurityTokenService stsClient)
     {
         _table = table;
@@ -88,6 +91,9 @@ public class TenantScopedService
 ### Service Interface
 
 ```csharp
+using System.Security.Claims;
+using Amazon.DynamoDBv2;
+
 public interface ITenantScopedDynamoDbService
 {
     Task<IAmazonDynamoDB> GetTenantClientAsync(string tenantId, ClaimsPrincipal user);
@@ -96,13 +102,14 @@ public interface ITenantScopedDynamoDbService
 
 ### Service Implementation with Caching
 
-```csharp
+```csharp fixture=scoped-security
 using Amazon.DynamoDBv2;
-using Amazon.SecurityTokenService;
-using Amazon.SecurityTokenService.Model;
+using Amazon.SecurityToken;
+using Amazon.SecurityToken.Model;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
-
+using Tag = Amazon.SecurityToken.Model.Tag;
 public class TenantScopedDynamoDbService : ITenantScopedDynamoDbService
 {
     private readonly IAmazonSecurityTokenService _stsClient;
@@ -157,7 +164,7 @@ public class TenantScopedDynamoDbService : ITenantScopedDynamoDbService
             credentials.SessionToken);
         
         // Cache until credentials expire (with 5 minute buffer)
-        var expirationTime = credentials.Expiration.AddMinutes(-5);
+        var expirationTime = credentials.Expiration!.Value.AddMinutes(-5);
         _cache.Set(cacheKey, scopedClient, expirationTime);
         
         _logger.LogInformation("Created scoped client for tenant {TenantId}, expires at {Expiration}", 
@@ -170,14 +177,16 @@ public class TenantScopedDynamoDbService : ITenantScopedDynamoDbService
 
 ### Repository Using Scoped Client
 
-```csharp
+```csharp fixture=scoped-security
+using System.Security.Claims;
+
 public class UserRepository
 {
-    private readonly UserTable _table;
+    private readonly UsersTable _table;
     private readonly ITenantScopedDynamoDbService _scopedService;
     
     public UserRepository(
-        UserTable table,
+        UsersTable table,
         ITenantScopedDynamoDbService scopedService)
     {
         _table = table;
@@ -200,7 +209,7 @@ public class UserRepository
     {
         var scopedClient = await _scopedService.GetTenantClientAsync(tenantId, user);
         
-        return await _table.StatusIndex.Query(x => x.Status == status)
+        return await _table.StatusIndex.Query<User>(x => x.Status == status)
             .WithClient(scopedClient)
             .ToListAsync();
     }
@@ -260,8 +269,12 @@ public class UsersController : ControllerBase
 
 ### Dependency Injection Setup
 
-```csharp
+```csharp fixture=scoped-security
 // Program.cs
+using Amazon.DynamoDBv2;
+using Amazon.SecurityToken;
+using Microsoft.Extensions.DependencyInjection;
+
 services.AddSingleton<IAmazonSecurityTokenService, AmazonSecurityTokenServiceClient>();
 services.AddMemoryCache();
 services.AddScoped<ITenantScopedDynamoDbService, TenantScopedDynamoDbService>();
@@ -271,7 +284,7 @@ services.AddSingleton<IAmazonDynamoDB, AmazonDynamoDBClient>();
 services.AddSingleton(sp => 
 {
     var client = sp.GetRequiredService<IAmazonDynamoDB>();
-    return new UserTable(client, "users");
+    return new UsersTable(client, "users");
 });
 
 services.AddScoped<UserRepository>();
@@ -281,7 +294,7 @@ services.AddScoped<UserRepository>();
 
 ### Get Operations
 
-```csharp
+```csharp fixture=scoped-security
 // Single item get
 var user = await table.Users.Get("user123")
     .WithClient(scopedClient)
@@ -296,7 +309,7 @@ var batchResponse = await DynamoDbBatch.Get
 
 ### Put Operations
 
-```csharp
+```csharp fixture=scoped-security
 var user = new User
 {
     UserId = "user123",
@@ -318,27 +331,27 @@ await table.Users.Put(user)
 
 ### Query Operations
 
-```csharp
+```csharp fixture=scoped-security
 // Basic query with lambda
-var users = await table.Users.Query(x => x.TenantId == "tenant123")
+var users = await table.TenantIndex.Query<User>(x => x.TenantId == "tenant123")
     .WithClient(scopedClient)
     .ToListAsync();
 
 // Query with filter
-var activeUsers = await table.Users.Query(x => x.TenantId == "tenant123")
+var activeUsers = await table.TenantIndex.Query<User>(x => x.TenantId == "tenant123")
     .WithFilter(x => x.Status == "active")
     .WithClient(scopedClient)
     .ToListAsync();
 
 // GSI query
-var usersByEmail = await table.EmailIndex.Query(x => x.Email == "john@example.com")
+var usersByEmail = await table.EmailIndex.Query<User>(x => x.Email == "john@example.com")
     .WithClient(scopedClient)
     .ToListAsync();
 ```
 
 ### Update Operations
 
-```csharp
+```csharp fixture=scoped-security
 // Update with lambda expression
 await table.Users.Update("user123")
     .Set(x => new UserUpdateModel { Name = "Jane Doe", UpdatedAt = DateTime.UtcNow })
@@ -355,7 +368,7 @@ await table.Users.Update("user123")
 
 ### Delete Operations
 
-```csharp
+```csharp fixture=scoped-security
 // Simple delete
 await table.Users.Delete("user123")
     .WithClient(scopedClient)
@@ -370,7 +383,7 @@ await table.Users.Delete("user123")
 
 ### Transaction Operations
 
-```csharp
+```csharp fixture=scoped-security
 // Write transaction with scoped client
 await DynamoDbTransactions.Write
     .Add(table.Users.Put(user1))
@@ -384,13 +397,13 @@ await DynamoDbTransactions.Write
 ### Client Reuse
 
 **✅ Good: Reuse clients**
-```csharp
+```csharp fixture=scoped-security
 public class OptimizedService
 {
-    private readonly UserTable _table;
+    private readonly UsersTable _table;
     private readonly IAmazonDynamoDB _scopedClient;
     
-    public OptimizedService(UserTable table, IAmazonDynamoDB scopedClient)
+    public OptimizedService(UsersTable table, IAmazonDynamoDB scopedClient)
     {
         _table = table;
         _scopedClient = scopedClient;
@@ -406,10 +419,10 @@ public class OptimizedService
 ```
 
 **❌ Avoid: Creating clients per request**
-```csharp
+```csharp fixture=scoped-security
 public class InefficientService
 {
-    private readonly UserTable _table;
+    private readonly UsersTable _table;
     
     public async Task<User?> GetUserAsync(string userId)
     {
@@ -428,6 +441,11 @@ public class InefficientService
 Cache STS-assumed role clients to avoid repeated AssumeRole calls:
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.SecurityToken;
+using Amazon.SecurityToken.Model;
+using Microsoft.Extensions.Caching.Memory;
+
 public class CachedScopedClientService
 {
     private readonly IMemoryCache _cache;
@@ -447,7 +465,7 @@ public class CachedScopedClientService
             });
             
             // Set cache expiration (5 minutes before credentials expire)
-            entry.AbsoluteExpiration = assumeRoleResponse.Credentials.Expiration.AddMinutes(-5);
+            entry.AbsoluteExpiration = assumeRoleResponse.Credentials.Expiration!.Value.AddMinutes(-5);
             
             var credentials = assumeRoleResponse.Credentials;
             return new AmazonDynamoDBClient(
@@ -469,6 +487,9 @@ public class CachedScopedClientService
 AWS SDK automatically refreshes credentials before expiration:
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.Runtime;
+
 var credentials = new AssumeRoleAWSCredentials(
     new BasicAWSCredentials("accessKey", "secretKey"),
     "arn:aws:iam::123456789012:role/MyRole",
@@ -514,7 +535,10 @@ Grant only necessary permissions to assumed roles:
 
 Use session tags to track operations:
 
-```csharp
+```csharp fixture=scoped-security
+using Amazon.SecurityToken.Model;
+using Tag = Amazon.SecurityToken.Model.Tag;
+
 var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
 {
     RoleArn = roleArn,
@@ -532,7 +556,9 @@ var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
 
 Use external IDs to prevent confused deputy problem:
 
-```csharp
+```csharp fixture=scoped-security
+using Amazon.SecurityToken.Model;
+
 var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
 {
     RoleArn = "arn:aws:iam::987654321098:role/CrossAccountRole",
@@ -546,7 +572,9 @@ var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
 
 Use minimum necessary duration:
 
-```csharp
+```csharp fixture=scoped-security
+using Amazon.SecurityToken.Model;
+
 // Minimum: 900 seconds (15 minutes)
 // Maximum: 43200 seconds (12 hours)
 // Recommended: 3600 seconds (1 hour)
@@ -563,19 +591,19 @@ var assumeRoleResponse = await _stsClient.AssumeRoleAsync(new AssumeRoleRequest
 Always validate user has access to tenant before assuming role:
 
 ```csharp
-public async Task<IAmazonDynamoDB> GetTenantClientAsync(string tenantId, ClaimsPrincipal user)
+using System.Security.Claims;
+
+public static void ValidateTenantAccess(string tenantId, ClaimsPrincipal user)
 {
-    // Validate user has access to tenant
     var userTenants = user.FindAll("tenant").Select(c => c.Value).ToList();
     if (!userTenants.Contains(tenantId))
     {
         throw new UnauthorizedAccessException($"User does not have access to tenant {tenantId}");
     }
-    
-    // Proceed with AssumeRole
-    // ...
 }
 ```
+
+Call it at the start of `GetTenantClientAsync`, before `AssumeRoleAsync`.
 
 ## Troubleshooting
 
@@ -606,14 +634,21 @@ public async Task<IAmazonDynamoDB> GetTenantClientAsync(string tenantId, ClaimsP
 
 **Solution:** Refresh credentials or use longer duration:
 
-```csharp
+```csharp fixture=scoped-security
+using Amazon.SecurityToken.Model;
+
 // Option 1: Use longer duration
-DurationSeconds = 7200  // 2 hours
+var longerRequest = new AssumeRoleRequest
+{
+    RoleArn = roleArn,
+    RoleSessionName = sessionName,
+    DurationSeconds = 7200  // 2 hours
+};
 
 // Option 2: Refresh credentials mid-operation
 if (DateTime.UtcNow > credentialExpiration.AddMinutes(-5))
 {
-    scopedClient = await RefreshClientAsync(tenantId);
+    scopedClient = await _scopedService.GetTenantClientAsync(tenantId, currentUser);
 }
 ```
 

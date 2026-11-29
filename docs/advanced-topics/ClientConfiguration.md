@@ -20,8 +20,10 @@ This guide covers how to configure DynamoDB clients for different environments a
 
 Client configuration is typically applied when creating your table instance. The configuration determines how your application connects to DynamoDB and handles network operations.
 
-```csharp
+```csharp fixture=client-configuration
 // Create a configured client
+using Amazon;
+
 var config = new AmazonDynamoDBConfig
 {
     RegionEndpoint = RegionEndpoint.USEast1,
@@ -29,7 +31,7 @@ var config = new AmazonDynamoDBConfig
 };
 
 var client = new AmazonDynamoDBClient(config);
-var table = new MyTable(client);
+var table = new UsersTable(client, "users");
 ```
 
 ## Development Environments
@@ -60,9 +62,9 @@ docker run -p 8000:8000 amazon/dynamodb-local
 ```
 
 **Usage with Table:**
-```csharp
-var localClient = CreateLocalClient();
-var table = new MyTable(localClient);
+```csharp fixture=client-configuration
+var localClient = new LocalDevelopmentSetup().CreateLocalClient();
+var table = new UsersTable(localClient, "users");
 
 // All operations now target DynamoDB Local
 var user = await table.Users.Get(userId).GetItemAsync();
@@ -73,6 +75,8 @@ var user = await table.Users.Get(userId).GetItemAsync();
 LocalStack provides a fully functional local AWS cloud stack for development.
 
 ```csharp
+using Amazon.Runtime;
+
 public class LocalStackSetup
 {
     public IAmazonDynamoDB CreateLocalStackClient()
@@ -161,33 +165,37 @@ public class DynamoDbClientFactory
 
 ### Timeout Configuration
 
-Configure timeouts for different operation types:
+Configure the request and connection timeouts:
 
 ```csharp
 var config = new AmazonDynamoDBConfig
 {
     // Overall request timeout
     Timeout = TimeSpan.FromSeconds(30),
-    
-    // Read/write timeout for data transfer
-    ReadWriteTimeout = TimeSpan.FromSeconds(300)
+    // Time allowed to establish the connection
+    ConnectTimeout = TimeSpan.FromSeconds(10)
 };
 
 var client = new AmazonDynamoDBClient(config);
 ```
 
 **Recommended Settings:**
-| Scenario | Timeout | ReadWriteTimeout |
-|----------|---------|------------------|
-| Standard operations | 30s | 300s |
-| Batch operations | 60s | 300s |
-| Large scans | 120s | 600s |
+
+| Scenario | Timeout |
+|----------|---------|
+| Standard operations | 30s |
+| Batch operations | 60s |
+| Large scans | 120s |
+
+`AmazonDynamoDBConfig` has no separate read/write timeout: `Timeout` covers the whole request.
 
 ### Retry Configuration
 
 Configure retry behavior for transient failures:
 
 ```csharp
+using Amazon.Runtime;
+
 var config = new AmazonDynamoDBConfig
 {
     // Maximum retry attempts
@@ -216,10 +224,10 @@ DynamoDB clients use HTTP connection pooling automatically:
 var config = new AmazonDynamoDBConfig
 {
     // Maximum connections per server
-    MaxConnectionsPerServer = 50,  // Default: 50
+    MaxConnectionsPerServer = 50,  // Default: not set (unlimited)
     
     // Connection timeout
-    ConnectionTimeout = TimeSpan.FromSeconds(10)
+    ConnectTimeout = TimeSpan.FromSeconds(10)
 };
 
 var client = new AmazonDynamoDBClient(config);
@@ -237,6 +245,9 @@ var client = new AmazonDynamoDBClient(config);
 Route requests to specific regions based on configuration:
 
 ```csharp
+using Amazon;
+using Amazon.Runtime;
+
 public class MultiRegionClientFactory
 {
     private readonly Dictionary<string, IAmazonDynamoDB> _regionalClients;
@@ -275,7 +286,7 @@ public class MultiRegionClientFactory
 
 ### Region-Based Table Access
 
-```csharp
+```csharp fixture=client-configuration
 public class RegionalProductService
 {
     private readonly MultiRegionClientFactory _clientFactory;
@@ -288,18 +299,20 @@ public class RegionalProductService
     public async Task<Product?> GetProductAsync(string productId, string region)
     {
         var client = _clientFactory.GetClient(region);
-        var table = new ProductTable(client);
-        
-        var response = await table.Products.Get(productId).GetItemAsync();
-        return response.Item;
+        var table = new ProductsTable(client, "products");
+        return await table.Products.Get(productId).GetItemAsync();
     }
 }
 ```
 
 ### Dependency Injection Setup
 
-```csharp
+```csharp fixture=client-configuration
 // Program.cs
+using Amazon;
+using Amazon.DynamoDBv2;
+using Microsoft.Extensions.DependencyInjection;
+
 services.AddSingleton<MultiRegionClientFactory>();
 
 // Or register individual regional clients
@@ -323,10 +336,11 @@ services.AddKeyedSingleton<IAmazonDynamoDB>("eu-west-1", (sp, key) =>
 Configure proxy settings for corporate environments:
 
 ```csharp
+using Amazon;
+
 var config = new AmazonDynamoDBConfig
 {
     RegionEndpoint = RegionEndpoint.USEast1,
-    
     // Proxy settings
     ProxyHost = "proxy.example.com",
     ProxyPort = 8080
@@ -338,14 +352,15 @@ var client = new AmazonDynamoDBClient(config);
 ### Authenticated Proxy
 
 ```csharp
+using System.Net;
+using Amazon;
+
 var config = new AmazonDynamoDBConfig
 {
     RegionEndpoint = RegionEndpoint.USEast1,
-    
     // Proxy settings
     ProxyHost = "proxy.example.com",
     ProxyPort = 8080,
-    
     // Proxy credentials
     ProxyCredentials = new NetworkCredential("username", "password")
 };
@@ -355,20 +370,35 @@ var client = new AmazonDynamoDBClient(config);
 
 ### Proxy Bypass
 
-Configure hosts that should bypass the proxy:
+`AmazonDynamoDBConfig` has no proxy bypass setting. To bypass the proxy for local addresses, create the `HttpClient` yourself with an `HttpClientFactory` and configure a `WebProxy`:
 
 ```csharp
+using System.Net;
+using Amazon;
+using Amazon.Runtime;
+
 var config = new AmazonDynamoDBConfig
 {
     RegionEndpoint = RegionEndpoint.USEast1,
-    ProxyHost = "proxy.example.com",
-    ProxyPort = 8080,
-    
-    // Bypass proxy for local addresses
-    ProxyBypassOnLocal = true
+    HttpClientFactory = new ProxyBypassHttpClientFactory()
 };
-
 var client = new AmazonDynamoDBClient(config);
+
+public class ProxyBypassHttpClientFactory : HttpClientFactory
+{
+    public override HttpClient CreateHttpClient(IClientConfig clientConfig)
+    {
+        var handler = new HttpClientHandler
+        {
+            Proxy = new WebProxy("proxy.example.com", 8080)
+            {
+                // Bypass proxy for local addresses
+                BypassProxyOnLocal = true
+            }
+        };
+        return new HttpClient(handler);
+    }
+}
 ```
 
 ## Complete Configuration Example
@@ -429,7 +459,10 @@ services.AddSingleton<MyTable>();
 
 ### Factory Pattern
 
-```csharp
+```csharp fixture=client-configuration
+using Amazon.DynamoDBv2;
+using Microsoft.Extensions.DependencyInjection;
+
 services.AddSingleton<DynamoDbClientFactory>();
 services.AddSingleton<IAmazonDynamoDB>(sp =>
 {
@@ -449,7 +482,7 @@ services.AddSingleton<IAmazonDynamoDB>(sp =>
 var config = new AmazonDynamoDBConfig
 {
     Timeout = TimeSpan.FromSeconds(60),
-    ConnectionTimeout = TimeSpan.FromSeconds(30)
+    ConnectTimeout = TimeSpan.FromSeconds(30)
 };
 ```
 
@@ -459,6 +492,8 @@ var config = new AmazonDynamoDBConfig
 
 **Solution:** Verify the endpoint URL and network connectivity:
 ```csharp
+var config = new AmazonDynamoDBConfig();
+
 // For DynamoDB Local
 config.ServiceURL = "http://localhost:8000";
 
@@ -472,6 +507,10 @@ config.ServiceURL = "http://localhost:4566";
 
 **Solution:** Verify proxy settings and credentials:
 ```csharp
+using System.Net;
+
+var config = new AmazonDynamoDBConfig();
+
 config.ProxyCredentials = new NetworkCredential(
     Environment.GetEnvironmentVariable("PROXY_USER"),
     Environment.GetEnvironmentVariable("PROXY_PASSWORD"));

@@ -58,6 +58,12 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Corrected Behavior: client configuration properties and STS namespaces
+**Category:** API Correction
+**Affected pages:** `docs/advanced-topics/ClientConfiguration.md`, `docs/advanced-topics/ScopedSecurity.md`
+- `AmazonDynamoDBConfig` (AWSSDK v4) has no `ReadWriteTimeout`, `ConnectionTimeout` or `ProxyBypassOnLocal`. `Timeout` is the overall request timeout, `ConnectTimeout` replaces `ConnectionTimeout`, and a proxy bypass needs your own `HttpClient` through `HttpClientFactory` with `WebProxy.BypassProxyOnLocal`. `MaxConnectionsPerServer` is unset by default (it is not 50).
+- The AWS STS types live in `Amazon.SecurityToken` and `Amazon.SecurityToken.Model`, not `Amazon.SecurityTokenService`. `Credentials.Expiration` is a `DateTime?`.
+---
 ### Corrected Behavior: logger, `[JsonBlob]` and table constructors on the logging pages
 **Category:** API Correction
 **Affected pages:** `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LoggingConfiguration.md`

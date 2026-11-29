@@ -473,99 +473,19 @@
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/advanced-topics/ClientConfiguration.md|018c16825d82",
-      "line": 303,
-      "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|05ff4c4eeca4",
-      "line": 328,
-      "detail": "CS0103: The name 'RegionEndpoint' does not exist in the current context"
-    },
-    {
       "key": "docs/advanced-topics/ClientConfiguration.md|0d8c0995dc31",
-      "line": 106,
+      "line": 110,
       "detail": "CS0246: The type or namespace name 'IConfiguration' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|208e0ae854b9",
-      "line": 222,
-      "detail": "CS0117: 'AmazonDynamoDBConfig' does not contain a definition for 'ConnectionTimeout'"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|25748189e8eb",
-      "line": 197,
-      "detail": "CS0103: The name 'RequestRetryMode' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|29eada47d94b",
-      "line": 64,
-      "detail": "CS0103: The name 'CreateLocalClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|2af4a4b48d0b",
-      "line": 281,
-      "detail": "CS0246: The type or namespace name 'MultiRegionClientFactory' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/ClientConfiguration.md|40632e0a1b4f",
-      "line": 421,
+      "line": 451,
       "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|4dd2c59498c2",
-      "line": 87,
-      "detail": "CS0246: The type or namespace name 'BasicAWSCredentials' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|67e8f21ee06b",
-      "line": 27,
-      "detail": "CS0103: The name 'RegionEndpoint' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|8bd2822149e4",
-      "line": 173,
-      "detail": "CS0117: 'AmazonDynamoDBConfig' does not contain a definition for 'ReadWriteTimeout'"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|9227ca8c12cc",
-      "line": 452,
-      "detail": "CS0117: 'AmazonDynamoDBConfig' does not contain a definition for 'ConnectionTimeout'"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|9d084bd02f8e",
-      "line": 363,
-      "detail": "CS0103: The name 'RegionEndpoint' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|b48c7749f5c7",
-      "line": 248,
-      "detail": "CS0103: The name 'RegionEndpoint' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|be1d8df6b3a3",
-      "line": 463,
-      "detail": "CS0103: The name 'config' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|f10db4e6b7ef",
-      "line": 343,
-      "detail": "CS0103: The name 'RegionEndpoint' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/ClientConfiguration.md|f6bdd58c660e",
-      "line": 379,
+      "line": 409,
       "detail": "CS0246: The type or namespace name 'IConfiguration' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|f9384dcc64ac",
-      "line": 475,
-      "detail": "CS0103: The name 'config' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ClientConfiguration.md|fe0efd536b59",
-      "line": 433,
-      "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|45dab46fe174",
@@ -1078,114 +998,9 @@
       "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
     },
     {
-      "key": "docs/advanced-topics/ScopedSecurity.md|0cd47fc15dee",
-      "line": 176,
-      "detail": "CS0246: The type or namespace name 'UserTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|0d02233a164e",
-      "line": 611,
-      "detail": "CS1002: ; expected"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|18bd4df10a62",
-      "line": 265,
-      "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|2d5a3e67b0df",
-      "line": 361,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|36c5e2e6114d",
-      "line": 45,
-      "detail": "CS0246: The type or namespace name 'UserTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|377c799d13b7",
-      "line": 553,
-      "detail": "CS0103: The name '_stsClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|491bcc2f2983",
-      "line": 518,
-      "detail": "CS0103: The name '_stsClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|4a4881ef1450",
-      "line": 345,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|4dba88b8b6cc",
-      "line": 536,
-      "detail": "CS0103: The name '_stsClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|5880c64eafe5",
-      "line": 324,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|63b7bac860aa",
-      "line": 309,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|664ac5a1ebfe",
-      "line": 287,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|83abdd33d3c7",
-      "line": 379,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|840eff7703f1",
-      "line": 93,
-      "detail": "CS0246: The type or namespace name 'ClaimsPrincipal' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|8b24d9b77dab",
-      "line": 566,
-      "detail": "CS0161: '__Members.GetTenantClientAsync(string, ClaimsPrincipal)': not all code paths return a value"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|9a119d5ea644",
-      "line": 472,
-      "detail": "CS0246: The type or namespace name 'AssumeRoleAWSCredentials' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|a2e733befb88",
-      "line": 412,
-      "detail": "CS0246: The type or namespace name 'UserTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/ScopedSecurity.md|c70f277dd6fc",
-      "line": 223,
+      "line": 232,
       "detail": "CS0246: The type or namespace name 'ApiControllerAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|d5be8839861b",
-      "line": 26,
-      "detail": "CS0103: The name 'scopedClient' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|de43d9e538e9",
-      "line": 433,
-      "detail": "CS0246: The type or namespace name 'IMemoryCache' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|e7d822736960",
-      "line": 390,
-      "detail": "CS0246: The type or namespace name 'UserTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/ScopedSecurity.md|f5bf452a8645",
-      "line": 101,
-      "detail": "CS0234: The type or namespace name 'SecurityTokenService' does not exist in the namespace 'Amazon' (are you missing an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/TableCreation.md|09aadf869a92",
