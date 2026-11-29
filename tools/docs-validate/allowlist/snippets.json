@@ -353,11 +353,6 @@
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
-      "key": "docs/QUICK_REFERENCE.md|7a2bb3fbd8df",
-      "line": 1099,
-      "detail": "CS0234: The type or namespace name 'SecurityToken' does not exist in the namespace 'Amazon' (are you missing an assembly reference?)"
-    },
-    {
       "key": "docs/SourceGeneratorGuide.md|f8efee09e619",
       "line": 410,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."

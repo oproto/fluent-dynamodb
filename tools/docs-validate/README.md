@@ -16,6 +16,8 @@ Scan set for every check: `docs/**/*.md`, `README.md` and `.kiro/steering/*.md`.
 | `all` | The three checks above, one after the other, with a combined summary and exit code. | |
 | `harness --check` | Builds every fixture with the source generator and lists the generated accessors. | |
 
+The tool also references xunit and AWSSDK.SecurityToken so test and STS examples compile. `using Xunit;` and `using Amazon.SecurityToken;` are not lenient usings, so a page must show them.
+
 ### snippets
 
 `docs/DOCUMENTATION_CHANGELOG.md` is not compiled (same exemption as in `banned`). Its Before/After entries quote wrong code and code fragments on purpose, and the repository's documentation rules require a new entry for every correction.
