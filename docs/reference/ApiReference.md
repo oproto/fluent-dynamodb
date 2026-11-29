@@ -197,7 +197,7 @@ Access via `DynamoDbBatch.Write`
 
 **Limits:** BatchGet supports up to 100 items, BatchWrite supports up to 25 items.
 
-**Detailed docs:** [BatchOperations.md](../advanced-topics/BatchOperations.md)
+**Detailed docs:** [BatchOperations.md](../core-features/BatchOperations.md)
 
 ---
 
@@ -248,21 +248,21 @@ Access via `DynamoDbTransactions.Get`
 
 **Limits:** Transactions support up to 100 operations.
 
-**Detailed docs:** [Transactions.md](../advanced-topics/Transactions.md)
+**Detailed docs:** [Transactions.md](../core-features/Transactions.md)
 
 ---
 
 ## Generated Entity Accessor Methods
 
-When you define an entity with `[DynamoDbEntity]` attribute, the source generator creates type-specific accessor properties on your table class. These provide a cleaner API without generic type parameters.
+When you define an entity with the `[DynamoDbTable]` attribute, the source generator creates type-specific accessor properties on your table class. These provide a cleaner API without generic type parameters.
 
 ### Entity Accessor Pattern
 
 For an entity `User` on a table `MyTable`, the source generator creates:
 
-```csharp
-// Generated accessor property
-public class MyTable : DynamoDbTableBase
+```csharp skip
+// Generated accessor property (abridged)
+public partial class MyTable : IDynamoDbTable
 {
     // ⚡ Source-generated entity accessor
     public UserAccessor Users { get; }
@@ -274,30 +274,30 @@ public class MyTable : DynamoDbTableBase
 | Method | Type | Description |
 |--------|------|-------------|
 | `table.Entity.Query()` | ⚡ | Create query builder for entity type |
-| `table.Entity.Get()` | ⚡ | Create get builder for entity type |
+| `table.Entity.Query(keyCondition)` | ⚡ | Create query builder with a lambda key condition (also `Query("format", args)`) |
 | `table.Entity.Get(pk)` | ⚡ | Create get builder with partition key |
 | `table.Entity.Get(pk, sk)` | ⚡ | Create get builder with composite key |
 | `table.Entity.Put()` | ⚡ | Create put builder for entity type |
-| `table.Entity.Update()` | ⚡ | Create update builder for entity type |
+| `table.Entity.Put(entity)` | ⚡ | Create put builder with the item |
 | `table.Entity.Update(pk)` | ⚡ | Create update builder with partition key |
 | `table.Entity.Update(pk, sk)` | ⚡ | Create update builder with composite key |
-| `table.Entity.Delete()` | ⚡ | Create delete builder for entity type |
 | `table.Entity.Delete(pk)` | ⚡ | Create delete builder with partition key |
 | `table.Entity.Delete(pk, sk)` | ⚡ | Create delete builder with composite key |
-| `table.Entity.Scan()` | ⚡ | Create scan builder for entity type |
-| `table.Entity.ConditionCheck()` | ⚡ | Create condition check builder |
+| `table.Entity.Scan()` | ⚡ | Create scan builder for entity type (entity needs `[Scannable]`) |
+| `table.Entity.ConditionCheck(pk)` | ⚡ | Create condition check builder with partition key |
+| `table.Entity.ConditionCheck(pk, sk)` | ⚡ | Create condition check builder with composite key |
 
 ### Example Usage
 
 ```csharp
 // Using generated entity accessor (preferred)
 var users = await table.Users.Query()
-    .Where(x => x.TenantId == tenantId)
+    .Where(x => x.UserId == userId)
     .ToListAsync();
 
 // Equivalent generic approach
-var users = await table.Query<User>()
-    .Where(x => x.TenantId == tenantId)
+var sameUsers = await table.Query<User>()
+    .Where(x => x.UserId == userId)
     .ToListAsync();
 ```
 
@@ -324,19 +324,17 @@ The source generator creates shorthand methods that bypass builder chains for si
 | `table.Entity.GetAsync(pk, sk)` | ⚡ | Get item by composite key |
 | `table.Entity.DeleteAsync(pk)` | ⚡ | Delete item by partition key |
 | `table.Entity.DeleteAsync(pk, sk)` | ⚡ | Delete item by composite key |
-| `table.Entity.QueryAsync(pk)` | ⚡ | Query all items for partition key |
 
 ### Comparison: Builder Chain vs Direct Method
 
 ```csharp
 // Builder chain approach
-var user = await table.Users.Get()
-    .WithKey(x => x.TenantId, tenantId)
-    .WithKey(x => x.UserId, userId)
+var order = await table.Orders.Get(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId))
+    .UsingConsistentRead()
     .GetItemAsync();
 
 // Direct async method (generated shorthand)
-var user = await table.Users.GetAsync(tenantId, userId);
+var sameOrder = await table.Orders.GetAsync(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId));
 ```
 
 Both approaches are valid. Use builder chains when you need additional configuration (projections, consistent reads, etc.). Use direct methods for simple operations.
@@ -550,8 +548,8 @@ if (capacity?.GlobalSecondaryIndexes != null)
 
 **Checking Scan Statistics:**
 ```csharp
-var scan = table.Users.Scan()
-    .WithFilter(x => x.Status == "active")
+var scan = table.Logs.Scan()
+    .WithFilter(x => x.Level == "ERROR")
     .ReturnTotalConsumedCapacity();
 
 var users = await scan.ToListAsync();

@@ -78,9 +78,9 @@ public partial class User
 - `[DynamoDbAttribute]` maps properties to DynamoDB attribute names
 
 The source generator creates:
-- `User.Fields` (or `UserFields`) - Type-safe field name constants
-- `User.Keys` (or `UserKeys`) - Key builder methods for formatted keys
-- `UserMapper` - Serialization/deserialization logic
+- `User.Fields` - Type-safe field name constants
+- `User.Keys` - Key builder methods for formatted keys
+- `User.ToDynamoDb(...)` and `User.FromDynamoDb<User>(...)` - Serialization/deserialization logic (added to your class, together with the `IDynamoDbEntity` interface)
 
 ### Key Builders
 
@@ -106,7 +106,7 @@ This ensures consistent key formatting across your application. See [Entity Defi
 
 ### Setup DynamoDB Client
 
-```csharp
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Storage;
@@ -128,17 +128,16 @@ var tableWithOptions = new UsersTable(client, "users", options);
 For multi-entity tables, the source generator creates entity-specific accessor properties:
 
 ```csharp
-var ordersTable = new OrdersTable(client, "orders");
+// "table" is the generated table class that holds both entities (for example OrdersTable)
 
 // Entity accessors eliminate generic type parameters
-var order = await ordersTable.Orders.GetAsync("order123");
-var lines = await ordersTable.OrderLines.Query()
-    .Where(x => x.OrderId == "order123")
+var existingOrder = await table.Orders.GetAsync(customerId, orderId);
+var lines = await table.OrderLines.Query(x => x.CustomerId == customerId)
     .ToListAsync();
 
 // Express-route methods for simple operations
-await ordersTable.Orders.PutAsync(newOrder);
-await ordersTable.Orders.DeleteAsync("order123");
+await table.Orders.PutAsync(order);
+await table.Orders.DeleteAsync(customerId, orderId);
 ```
 
 > **Note**: This guide uses source-generated table classes. The table name is passed to the constructor, allowing you to use different table names per environment (e.g., "users-dev", "users-prod"). For advanced configuration options like logging, encryption, and geospatial support, see the [Configuration Guide](../core-features/Configuration.md).
@@ -169,16 +168,13 @@ Console.WriteLine("User created successfully!");
 
 ### Get (Retrieve Item)
 
-```csharp
-// Get item by partition key using generated key builder
-var response = await table.Get<User>()
-    .WithKey(User.Fields.UserId, "user123")
-    .GetItemAsync();
+```csharp fixture=getting-started
+// Get item by partition key (returns null when the item does not exist)
+var found = await table.Users.Get("user123").GetItemAsync();
 
-if (response.IsSuccess)
+if (found != null)
 {
-    var user = response.Item;
-    Console.WriteLine($"Found user: {user.Name} ({user.Email})");
+    Console.WriteLine($"Found user: {found.Name} ({found.Email})");
 }
 else
 {
@@ -188,16 +184,21 @@ else
 
 ### Query (Find Items)
 
-```csharp
-// Query items with filter using expression formatting
-var queryResponse = await table.Query<User>()
+```csharp fixture=getting-started
+// Query items with a lambda key condition and filter (preferred)
+var activeUsers = await table.Users.Query(x => x.UserId == "user123")
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
+
+// Same query with expression formatting
+var activeUsersAlt = await table.Query<User>()
     .Where($"{User.Fields.UserId} = {{0}}", "user123")
     .WithFilter($"{User.Fields.Status} = {{0}}", "active")
     .ToListAsync();
 
-foreach (var user in queryResponse.Items)
+foreach (var activeUser in activeUsers)
 {
-    Console.WriteLine($"Active user: {user.Name}");
+    Console.WriteLine($"Active user: {activeUser.Name}");
 }
 ```
 
@@ -298,29 +299,25 @@ class Program
         
         await table.Users.PutAsync(user);
         
-        // Retrieve user
-        var getResponse = await table.Get<User>()
-            .WithKey(User.Fields.UserId, "user123")
-            .GetItemAsync();
-        
-        if (getResponse.IsSuccess)
+        // Retrieve user (null when the item does not exist)
+        var found = await table.Users.GetAsync("user123");
+
+        if (found != null)
         {
-            Console.WriteLine($"User: {getResponse.Item.Name}");
+            Console.WriteLine($"User: {found.Name}");
         }
-        
+
         // Update user
-        await table.Update<User>()
-            .WithKey(User.Fields.UserId, "user123")
-            .Set($"SET {User.Fields.Name} = {{0}}", "Jane Doe")
+        await table.Users.Update("user123")
+            .Set(x => new UserUpdateModel { Name = "Jane Doe" })
             .UpdateAsync();
-        
+
         // Query active users
-        var queryResponse = await table.Query<User>()
-            .Where($"{User.Fields.UserId} = {{0}}", "user123")
-            .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+        var activeUsers = await table.Users.Query(x => x.UserId == "user123")
+            .WithFilter(x => x.Status == "active")
             .ToListAsync();
-        
-        Console.WriteLine($"Found {queryResponse.Items.Count} active users");
+
+        Console.WriteLine($"Found {activeUsers.Count} active users");
     }
 }
 ```
@@ -329,13 +326,13 @@ class Program
 
 For advanced scenarios, use `FluentDynamoDbOptions` to configure optional features:
 
-```csharp
+```csharp fixture=getting-started
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
 
 // With logging
 var options = new FluentDynamoDbOptions()
-    .WithLogger(loggerFactory.CreateLogger<UsersTable>().ToDynamoDbLogger());
+    .WithLogger(loggerFactory.ToDynamoDbLogger<UsersTable>());
 
 var table = new UsersTable(client, "users", options);
 ```
@@ -362,7 +359,7 @@ Now that you've completed the quick start, explore these topics:
 
 ### Source Generator Not Working
 
-If the generated code (UserFields, UserKeys, UserMapper) is not available:
+If the generated code (`User.Fields`, `User.Keys`, `User.ToDynamoDb`) is not available:
 
 1. Ensure your class is marked as `partial`
 2. Rebuild the project (`dotnet build`)

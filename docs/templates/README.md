@@ -89,7 +89,7 @@ Link to related topics to help users discover relevant information.
 
 Here's how a complete documentation file looks with all templates applied:
 
-```markdown
+````markdown
 ---
 title: "Basic Operations"
 category: "core-features"
@@ -173,7 +173,7 @@ if (user != null)
 - [Expression Formatting](ExpressionFormatting.md) - Master format specifiers
 - [Batch Operations](BatchOperations.md) - Perform multiple operations efficiently
 - [Error Handling](../reference/ErrorHandling.md) - Handle exceptions gracefully
-```
+````
 
 ## Validation Checklist
 

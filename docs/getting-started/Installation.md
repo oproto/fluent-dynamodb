@@ -100,6 +100,16 @@ Configure geospatial support using `AddGeospatial()`:
 
 ```csharp
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+
+// The generator creates LocationsTable from the table name "locations"
+[DynamoDbTable("locations")]
+public partial class Location
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string LocationId { get; set; } = string.Empty;
+}
 
 var options = new FluentDynamoDbOptions()
     .AddGeospatial();
@@ -124,7 +134,17 @@ Configure blob storage using `WithBlobStorage()`:
 ```csharp
 using Amazon.S3;
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
+
+// The generator creates DocumentsTable from the table name "documents"
+[DynamoDbTable("documents")]
+public partial class Document
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string DocumentId { get; set; } = string.Empty;
+}
 
 var s3Client = new AmazonS3Client();
 var blobProvider = new S3BlobProvider(s3Client, "my-bucket");
@@ -147,7 +167,17 @@ Configure encryption using `WithEncryption()`:
 
 ```csharp
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Encryption.Kms;
+
+// The generator creates SecretsTable from the table name "secrets"
+[DynamoDbTable("secrets")]
+public partial class Secret
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string SecretId { get; set; } = string.Empty;
+}
 
 var keyResolver = new DefaultKmsKeyResolver("arn:aws:kms:us-east-1:123456789012:key/my-key");
 var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
@@ -162,14 +192,23 @@ var table = new SecretsTable(client, "secrets", options);
 
 You can chain configuration methods to enable multiple features:
 
-```csharp
+```csharp fixture=getting-started
+using Amazon.S3;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Encryption.Kms;
+using Oproto.FluentDynamoDb.Logging.Extensions;
+
+var blobProvider = new S3BlobProvider(new AmazonS3Client(), "my-bucket");
+var encryptor = new AwsEncryptionSdkFieldEncryptor(
+    new DefaultKmsKeyResolver("arn:aws:kms:us-east-1:123456789012:key/my-key"));
+
 var options = new FluentDynamoDbOptions()
-    .WithLogger(loggerFactory.ToDynamoDbLogger<MyTable>())
+    .WithLogger(loggerFactory.ToDynamoDbLogger<UsersTable>())
     .AddGeospatial()
     .WithBlobStorage(blobProvider)
     .WithEncryption(encryptor);
 
-var table = new MyTable(client, "my-table", options);
+var table = new UsersTable(client, "users", options);
 ```
 
 ### Package Manager Console (Visual Studio)
@@ -320,7 +359,7 @@ using Oproto.FluentDynamoDb.Attributes;
 [DynamoDbTable("test")]
 public partial class TestEntity
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "TEST")]
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
 }
@@ -337,11 +376,22 @@ dotnet build
 The source generator should create nested classes within your entity:
 - `TestEntity.Fields` class with field constants
 - `TestEntity.Keys` class with key builder methods
-- `TestEntityMapper` class with serialization logic
+- `TestEntity.ToDynamoDb(...)` and `TestEntity.FromDynamoDb<TestEntity>(...)` methods with the serialization logic
 
 You can verify by using IntelliSense:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
+// The entity from Step 1
+[DynamoDbTable("test")]
+public partial class TestEntity
+{
+    [PartitionKey(Prefix = "TEST")]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+
 // These should be available after build
 var fieldName = TestEntity.Fields.Id;  // Should autocomplete
 var key = TestEntity.Keys.Pk("test");  // Should autocomplete
@@ -391,10 +441,10 @@ using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Storage;
 
-[DynamoDbTable("test-table")]
+[DynamoDbTable("test-items")]
 public partial class TestItem
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "TEST")]
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
     
@@ -408,7 +458,7 @@ class Program
     {
         // Create client
         var client = new AmazonDynamoDBClient();
-        var table = new TestItemsTable(client, "test-table");
+        var table = new TestItemsTable(client, "test-items");
         
         // Test generated code
         Console.WriteLine($"Field name: {TestItem.Fields.Id}");

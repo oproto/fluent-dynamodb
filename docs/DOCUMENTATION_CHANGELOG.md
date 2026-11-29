@@ -57,6 +57,157 @@ Entries may be categorized as:
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-11-29]
+
+### API Correction: Dynamic Fields and Format Specifiers Examples (batch 12)
+
+**Category:** API Correction
+
+**Summary:** `docs/core-features/DynamicFields.md` and `docs/reference/FormatSpecifiers.md` examples now compile against the current library and source generator (57 of 68 failing examples fixed). Eleven DynamicFields.md examples that call `ChangesOnly()` inside a `Set(x => new XUpdateModel { ... })` lambda stay unchanged because they do not compile today (library issue #235). FormatSpecifiers.md is fully cleared.
+
+---
+
+### File: docs/core-features/DynamicFields.md (Reading, Manual Expression Strings, Condition Expressions, Complete Example)
+
+**Before:**
+```csharp
+var product = await table.Products.GetAsync(productId);
+
+await table.Products.Update(pk, sk)
+    .Set("#salePrice = :salePrice, #saleEnds = :saleEnds")
+    .WithAttribute("#salePrice", "sale_price")
+    .WithAttribute("#saleEnds", "sale_ends")
+    .WithValue(":salePrice", new AttributeValue { N = "24.99" })
+    .WithValue(":saleEnds", new AttributeValue { S = DateTime.UtcNow.AddDays(7).ToString("O") })
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .Remove("#tempNote")
+    .WithAttribute("#tempNote", "temporary_note")
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .SetDynamicField("sale_price", 19.99m)
+    .Where(x => x.DynamicFields.Exists("original_price"))
+    .UpdateAsync();
+
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+private readonly ProductTable _table;
+```
+
+**After:**
+```csharp
+var product = await table.Products.GetAsync(Product.Keys.Pk(productId), "META");
+
+await table.Products.Update(pk, sk)
+    .Set("SET #salePrice = :salePrice, #saleEnds = :saleEnds")
+    .WithAttribute("#salePrice", "sale_price")
+    .WithAttribute("#saleEnds", "sale_ends")
+    .WithValue(":salePrice", 24.99m)
+    .WithValue(":saleEnds", DateTime.UtcNow.AddDays(7).ToString("O"))
+    .UpdateAsync();
+
+await table.Products.Update(pk, sk)
+    .Set("REMOVE #tempNote")
+    .WithAttribute("#tempNote", "temporary_note")
+    .UpdateAsync();
+
+var salePrice = new DynamicFieldCollection();
+salePrice.SetDecimal("sale_price", 19.99m);
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel { DynamicFields = salePrice })
+    .Where(x => x.DynamicFields.Exists("original_price"))
+    .UpdateAsync();
+
+var options = new FluentDynamoDbOptions().WithLogger(new MicrosoftExtensionsLoggingAdapter(logger));
+private readonly ProductsTable _table;
+```
+
+**Reason:** The example entity has a partition key and a sort key, so `GetAsync` takes both (CS7036). Update builders have no `Remove(...)` method and no `SetDynamicField(...)` method (CS1929); `Set(string)` takes a full update expression with its `SET`/`REMOVE` keyword, and `WithValue` has `string` and `decimal` overloads but none for `AttributeValue`. `x.DynamicFields.SetDynamicField(...)` exists only inside an expression tree and the generated update model has no property to assign it to, so the example sets the field through a `DynamicFieldCollection` instead. `WithLogger` takes an `IDynamoDbLogger` (CS1503). The generated table class for `[DynamoDbTable("products")]` is `ProductsTable`.
+
+---
+
+### File: docs/core-features/DynamicFields.md ("Creating Changes Without Loading", "Updating Dynamic Fields")
+
+**Before:**
+```csharp
+var changes = new DynamicFieldCollection();
+changes.SetDecimal("sale_price", 24.99m);
+changes.Remove("temporary_note");
+```
+
+**After:**
+```csharp
+var changes = new DynamicFieldCollection();
+changes.SetDecimal("sale_price", 24.99m);
+```
+A note after the example explains that a new collection only sets fields and that a removal needs a loaded entity or a manual `REMOVE` expression.
+
+**Reason:** `DynamicFieldCollection.Remove` records a removal only while change tracking is on and only for a field that exists (`DynamicFieldCollection.cs` lines 238-247). A new collection does not track changes, so `Remove("temporary_note")` did nothing and the update never contained a `REMOVE` clause.
+
+---
+
+### File: docs/reference/FormatSpecifiers.md (all examples)
+
+**Before:**
+```csharp
+var users = await table.Query
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Where($"{UserFields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+
+await table.Put
+    .WithItem(new Order { OrderId = "order123", SequenceNumber = 42 })
+    .Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", 42) // "0000000042"
+    .PutAsync();
+
+.Where($"{UserFields.IsActive} = {{0}}", true) // Stored as "true"
+```
+
+**After:**
+```csharp
+var users = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+
+var sequenceKey = sequenceNumber.ToString("D10"); // "0000000042"
+await table.Orders.Update(customerId, orderId)
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceKey)
+    .UpdateAsync();
+
+.WithFilter($"{User.Fields.IsActive} = {{0}}", true) // Sent as a DynamoDB BOOL
+```
+
+**Reason:** `table.Query`, `table.Update` and `table.Put` are methods, there is no `WithKey(field, key)` on a query, `Put` has no update expression, and no top-level `UserFields`/`UserKeys` classes are generated (the generated names are `User.Fields.X` and `User.Keys.Pk(...)`). Attributes that are not keys cannot be in a key condition, so the format-string examples filter with `WithFilter`. The pages for DateOnly and TimeOnly now show a complete entity (properties alone are not C#) followed by lambda and format-string queries.
+
+---
+
+### File: docs/reference/FormatSpecifiers.md (outputs, numeric values, error messages, `Format` property)
+
+**Before:**
+```text
+d (DateTime 2024-01-15)  "1/15/2024"        D  "Monday, January 15, 2024"    t  "10:30 AM"
+P (0.1234)               "12.34%"           C (123.45)  "$123.45"
+Padded integers for sorting: {0:D10} on an int, "0000000042"
+To include literal braces, escape them by doubling.
+FormatException: Invalid format specifier 'xyz' for parameter at index 0. 'xyz' is not a valid format string for DateTime.
+3. Type Safety: Format is validated at compile time
+```
+
+**After:**
+```text
+d (DateTime 2024-01-15)  "01/15/2024"       D  "Monday, 15 January 2024"     t  "10:30"
+P (0.1234)               "12.34 %"          C (123.45)  "¤123.45"
+Numeric values are sent as DynamoDB Numbers; format a string yourself for padding, separators or symbols.
+The library has no escape for literal braces; pass such text as an argument value.
+FormatException: Input string was not in a correct format. (for {0:Q} on a DateTime)
+3. Early Failure: an invalid format string throws a FormatException when the expression is translated
+```
+
+**Reason:** `AttributeValueInternal.FormatValue` and `ExpressionTranslator.ApplyFormat` format with `CultureInfo.InvariantCulture`, so outputs are the invariant-culture strings (verified by running .NET 8 `ToString` for each specifier). The same method sends every numeric value as `AttributeValue.N`, so a formatted number containing `%`, `¤`, `,` or letters is not a valid DynamoDB number, and DynamoDB trims leading zeros from a number. `FormatStringProcessor` treats every `{...}` as a placeholder and has no escape (it throws for `{literal}`). `xyz` is a valid `DateTime` custom format, and the message for an invalid specifier comes from .NET. `Format` on an attribute is applied in `ExpressionTranslator.CaptureValue` at translation time; the source generator does not validate it.
+
+---
+
 ## [2026-11-28]
 
 ### API Correction: Per-Operation Consistent Read Override
@@ -125,6 +276,1456 @@ var users = await table.Users.Query()
 
 ---
 
+### API Correction: Removed Key, Index and Builder Patterns in Core Guides (batch 1)
+
+**Category:** API Correction
+
+**Summary:** Examples in the developer guide, source generator guide, computed key overloads page, logging page and table generation page used patterns that no longer exist. Each was replaced with the current API and checked with `tools/docs-validate`.
+
+---
+
+### File: docs/core-features/ComputedKeyOverloads.md
+
+**Before:**
+
+```csharp
+var pk = Event.Keys.BuildPk(2024, 12, 25);
+
+[PartitionKey(Prefix = "ORD")]
+[Computed(nameof(Region), nameof(OrderNumber), Separator = "#")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**After:**
+
+```csharp
+var pk = Event.Keys.Pk(2024, 12, 25);
+
+[PartitionKey]
+[Computed("ORD#{Region}#{OrderNumber}")]
+public string Pk { get; set; } = string.Empty;
+```
+
+**Reason:** `Keys.BuildPk`/`Keys.BuildSk` were removed in favor of `Keys.Pk(...)`/`Keys.Sk(...)`. A `Prefix` on a computed key is rejected with FDDB125; the prefix belongs in the `[Computed]` format. The prose that said `BuildPk` applies the prefix was rewritten.
+
+---
+
+### File: docs/SourceGeneratorGuide.md
+
+**Before:**
+
+```csharp
+[GlobalSecondaryIndex("status-index", Name = "StatusIndex", IsPartitionKey = true)]
+[GlobalSecondaryIndex("status-index", IsSortKey = true)]
+```
+
+**After:**
+
+```csharp
+[GsiPartitionKey("status-index", Name = "StatusIndex")]
+[GsiSortKey("status-index")]
+```
+
+**Reason:** `[GlobalSecondaryIndex]` and `[LocalSecondaryIndex]` were removed. The "Custom Index Property Names" section now shows `Name` on `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]`.
+
+---
+
+### File: docs/SourceGeneratorGuide.md, docs/DeveloperGuide.md, docs/advanced-topics/InternalArchitecture.md
+
+**Before:**
+
+```csharp
+public partial class User : IDynamoDbEntity
+{
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity) where TSelf : IDynamoDbEntity
+    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item) where TSelf : IDynamoDbEntity
+}
+```
+
+**After:**
+
+```csharp
+// Abridged generated code: the generator adds ": IDynamoDbEntity" to your partial class
+public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity, FluentDynamoDbOptions? options = null)
+public static TSelf FromDynamoDb<TSelf>(IList<Dictionary<string, AttributeValue>> items, FluentDynamoDbOptions? options = null)
+```
+
+**Reason:** The listings show generated code, not code users write. They now say so, and the signatures match `IDynamoDbEntity` (`FluentDynamoDbOptions`, list of items). Users must not add `: IDynamoDbEntity` themselves.
+
+---
+
+### File: docs/core-features/LoggingConfiguration.md, docs/advanced-topics/TableGenerationCustomization.md
+
+**Before:**
+
+```csharp
+await table.Get<Product>().WithKey("pk", "product-123").ExecuteAsync();
+var item = await table.ReadOnlyEntities.Get().WithKey(ReadOnlyEntityFields.Id, "id123").ExecuteAsync();
+var items = await table.ReadOnlyEntities.Query().Where($"{ReadOnlyEntityFields.Id} = :pk", new { pk = "id123" }).ExecuteAsync();
+```
+
+**After:**
+
+```csharp
+await table.Get<Product>().WithKey("pk", "product-123").GetItemAsync();
+var item = await table.ReadOnlyEntities.Get("id123").GetItemAsync();
+var items = await table.ReadOnlyEntities.Query(x => x.Id == "id123").ToListAsync();
+```
+
+**Reason:** `GetItemRequestBuilder` has `GetItemAsync()`, not `ExecuteAsync()`; queries end in `ToListAsync()`. The table generation page also names the accessor with `[GenerateEntityProperty(Name = "ReadOnlyEntities")]`, because the generated property is the class name plus `s` by default (`ReadOnlyEntitys`), and its entities now declare a partition key. The "Generated code" listing for the `ReadOnlyEntity` accessor now shows the real signatures (`Get(string pk, KeyInputMode mode = KeyInputMode.Default)`, `Query()` and the lambda `Query(...)` overload) instead of the removed parameterless `Get()`, and is marked as an abridged, signatures-only listing.
+
+---
+
+### File: .kiro/steering/documentation.md
+
+**Before:**
+
+```csharp
+var users = await table.Users.Query()
+    .Where($"{UserFields.PartitionKey} = {0} AND begins_with({UserFields.SortKey}, {1})", tenantId, "USER#")
+    .WithFilter($"{UserFields.Status} = {0}", "active")
+    .ExecuteAsync();
+```
+
+**After:**
+
+```csharp
+var orders = await table.Orders.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk(customerId), "ORDER#2024")
+    .WithFilter("category = {0}", "books")
+    .ToListAsync();
+```
+
+**Reason:** The three API-style examples used `ExecuteAsync()` on a query builder (it ends in `ToListAsync()`), an interpolated string (`$"..."` evaluates `{0}` before the library sees it) and `Fields` classes that are not generated under those names. The nested changelog-entry example now sits in a four-backtick fence so its inner fences render correctly.
+
+---
+
+### File: .kiro/steering/entity-patterns.md
+
+**Before:** One code block mixed the correct `Keys.Pk()` usage with the incorrect hand-written `CreatePk()`/`CreateSk()` methods.
+
+**After:** The correct usage is its own compiled block, and the incorrect example is a separate `csharp skip` block.
+
+**Reason:** The deliberately wrong example is exempt from compilation and from the banned-pattern check, while the correct usage is now verified.
+
+---
+
+### File: docs/core-features/BasicOperations.md, docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+[GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
+[DynamoDbAttribute("status")]
+public string Status { get; set; } = string.Empty;
+
+var orders = await table.Query<Order>()
+    .UsingIndex(Order.Indexes.StatusIndex)
+    .Where($"{Order.Fields.Status} = {{0}}", Order.Keys.StatusIndex.Pk("pending"))
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+[GsiPartitionKey("StatusIndex")]
+[DynamoDbAttribute("status")]
+public string Status { get; set; } = string.Empty;
+
+var ordersTable = new OrdersTable(client, "orders");
+var orders = await ordersTable.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
+```
+
+**Reason:** `[GlobalSecondaryIndex]` was removed. Generated indexes are properties on the table class (`ordersTable.StatusIndex`), not `UsingIndex(Order.Indexes.X)`; `Order.Indexes` does not exist. The index property is a non-generic `DynamoDbIndex`, so the entity type is given to `Query<Order>(...)`. The BasicOperations "GSI Key Builders" section now shows a GSI key built with `[Computed("STATUS#{Status}")]` and `Order.Keys.StatusIndex.Pk("pending")`: GSI key builders are generated only for computed or prefixed GSI keys, not for a bare GSI key.
+
+---
+
+### File: docs/CodeExamples.md
+
+**Before:**
+```csharp
+[Computed(nameof(TenantId), nameof(ResourceType))]
+public string Pk { get; set; } = string.Empty;
+
+[GlobalSecondaryIndex("ResourceTypeIndex", IsPartitionKey = true)]
+[DynamoDbAttribute("resource_type_gsi")]
+public string ResourceTypeGsi { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+[Computed("TenantId", "ResourceType", Separator = "#")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public string TenantId { get; set; } = string.Empty;
+
+[GsiPartitionKey("ResourceTypeIndex")]
+[DynamoDbAttribute("resource_type_gsi")]
+public string ResourceTypeGsi { get; set; } = string.Empty;
+```
+
+**Reason:** The multi-tenant `TenantResource` entity now compiles. Source properties of a computed key are marked `[Extracted]`, and `[GlobalSecondaryIndex]` was replaced by `[GsiPartitionKey]`/`[GsiSortKey]`.
+
+---
+
+### File: docs/examples/ProjectionModelsExamples.md
+
+**Before:**
+```csharp
+[GlobalSecondaryIndex("DateIndex")]
+public string DateIndexPk { get; set; } = string.Empty;
+
+var transactions = await _table.DateIndex.Query
+    .Where("date BETWEEN {0:yyyy-MM-dd} AND {1:yyyy-MM-dd}", startDate, endDate)
+    .ToListAsync<TransactionAnalytics>();
+```
+
+**After:**
+```csharp
+[GsiPartitionKey("DateIndex")]
+[DynamoDbAttribute("date")]
+public string Date { get; set; } = string.Empty;
+
+var transactions = await _table.DateIndex
+    .Query<Transaction>(x => x.Date == dayKey)
+    .ToListAsync<Transaction, TransactionAnalytics>();
+```
+
+**Reason:** Example 17 (Analytics Dashboard). A GSI partition key only supports an equality condition, so the range query was replaced by one query per day. Projection results are read with `ToListAsync<TEntity, TProjection>()`.
+
+### File: README.md, docs/README.md, docs/INDEX.md, docs/QUICK_REFERENCE.md, docs/CodeExamples.md, docs/DeveloperGuide.md, docs/advanced-topics/Discriminators.md, docs/advanced-topics/GlobalSecondaryIndexes.md, docs/advanced-topics/PerformanceOptimization.md
+
+**Before:**
+```markdown
+[STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
+[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+```
+
+**After:**
+```markdown
+[Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+```
+
+**Reason:** `docs/advanced-topics/STSIntegration.md` was split into `ClientConfiguration.md` (table-level client, DynamoDB Local, timeouts, regions, proxies) and `ScopedSecurity.md` (per-request `WithClient()` and STS-scoped credentials). Links about custom clients, multi-region and timeouts now point to `ClientConfiguration.md`. Links about `WithClient()`, STS and multi-tenancy now point to `ScopedSecurity.md`. The previous/next navigation of `GlobalSecondaryIndexes.md` and `PerformanceOptimization.md` follows the page order of the two new documents.
+
+---
+
+### File: docs/INDEX.md, docs/QUICK_REFERENCE.md, docs/advanced-topics/SchemaVersioning.md, docs/getting-started/FirstEntity.md, docs/reference/Troubleshooting.md
+
+**Before:**
+```markdown
+[Attribute Reference](reference/AttributeReference.md#sortkey-attribute)
+[Querying Data](core-features/QueryingData.md#basic-queries)
+[Error Handling](reference/ErrorHandling.md#throughput-exceptions)
+```
+
+**After:**
+```markdown
+[Attribute Reference](reference/AttributeReference.md#sortkey)
+[Querying Data](core-features/QueryingData.md#basic-query-operations)
+[Error Handling](reference/ErrorHandling.md#provisionedthroughputexceededexception)
+```
+
+**Reason:** About 55 anchors pointed at headings that were renamed. Each link now points at the current heading of the same topic (`AttributeReference.md`, `BasicOperations.md`, `QueryingData.md`, `ExpressionFormatting.md`, `FirstEntity.md`, `SingleEntityTables.md`, `MultiEntityTables.md`, `GlobalSecondaryIndexes.md`, `ErrorHandling.md`, `FormatSpecifiers.md`, `Troubleshooting.md`, `EntityDefinition.md`, `LinqExpressions.md`, `SchemaVersioning.md`, root `README.md`). Where a topic has no section of its own (the INDEX entries for `[GenerateAccessors]`, `[GenerateEntityProperty]` and `[Encrypted]`), the link points at the page that documents it: `TableGenerationCustomization.md` and `FieldLevelSecurity.md`.
+
+---
+
+### File: docs/reference/ApiReference.md, docs/core-features/datetime-kind-guide.md, docs/core-features/format-strings-guide.md, docs/core-features/encryption-guide.md
+
+**Before:**
+```markdown
+[BatchOperations.md](../advanced-topics/BatchOperations.md)
+[DynamoDbAttribute API Reference](../reference/dynamodb-attribute.md)
+[Sensitive Attribute Guide](sensitive-attribute-guide.md)
+```
+
+**After:**
+```markdown
+[BatchOperations.md](../core-features/BatchOperations.md)
+[DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute)
+[Sensitive Attribute Guide](../advanced-topics/FieldLevelSecurity.md#logging-redaction)
+```
+
+**Reason:** The linked pages never existed at those paths. `BatchOperations.md` and `Transactions.md` live in `docs/core-features/`. `[DynamoDbAttribute]` is documented in `AttributeReference.md`. `[Sensitive]` log redaction is documented in `FieldLevelSecurity.md`. The KMS package link now points at the package README (`Oproto.FluentDynamoDb.Encryption.Kms/README.md`).
+
+---
+
+### File: docs/core-features/ProjectionModels.md, docs/examples/ProjectionModelsExamples.md
+
+**Before:**
+```markdown
+- [Manual Projection Configuration Examples](../../Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs)
+```
+
+**After:** the entries are removed from "See Also".
+
+**Reason:** `Oproto.FluentDynamoDb/Examples/` does not exist in the repository, so the three "See Also" links (`ManualProjectionConfiguration.cs`, `ProjectionPrecedenceRules.cs`, `PROJECTION_CONFIGURATION_README.md`) were dead.
+
+---
+
+### File: docs/templates/README.md
+
+**Before:** the example document was opened with a three-backtick `markdown` fence and contained nested three-backtick `csharp` fences.
+
+**After:** the example document is wrapped in a four-backtick `markdown` fence.
+
+**Reason:** The nested fences closed the outer fence early, so the rest of the example (its `csharp` block and "See Also" links) rendered as live documentation and the template's relative links were checked as real links. The sample code inside the quoted example still shows pre-1.0 builder calls (`table.Put.WithItem(...)`); the example is a page-layout template and its code was not changed.
+
+---
+
+### API Correction: Getting Started and README Examples (batch 4)
+
+**Category:** API Correction
+**Summary:** The README, `docs/README.md` and every page under `docs/getting-started/` now compile against the current library and source generator. The main patterns are listed below.
+
+---
+
+### File: docs/getting-started/FirstEntity.md, docs/getting-started/QuickStart.md, docs/getting-started/Installation.md
+
+**Before:**
+```csharp
+// Generated: UserMapper.g.cs
+public static class UserMapper
+{
+    public static Dictionary<string, AttributeValue> ToAttributeMap(User entity) { ... }
+    public static User FromAttributeMap(Dictionary<string, AttributeValue> attributes) { ... }
+}
+
+var attributeMap = UserMapper.ToAttributeMap(user);
+var user = UserMapper.FromAttributeMap(attributeMap);
+```
+
+**After:**
+```csharp
+var attributeMap = User.ToDynamoDb(user);
+var restored = User.FromDynamoDb<User>(attributeMap);
+```
+
+**Reason:** The generator does not create a `{Entity}Mapper` class. The mapping methods are static members of the entity itself (`IDynamoDbEntity.ToDynamoDb<TSelf>` and `IReadOnlyEntity.FromDynamoDb<TSelf>`). Troubleshooting text that told readers to look for `UserFields`, `UserKeys` or `UserMapper` now names `User.Fields`, `User.Keys` and `User.ToDynamoDb`. The top-level `{Entity}Fields` class is not emitted (`FieldsGenerator.GenerateFieldsClass` has no caller); use the nested `User.Fields`.
+
+---
+
+### File: docs/getting-started/FirstEntity.md
+
+**Before:**
+```csharp
+[PartitionKey]
+[Computed("PRODUCT#{ProductId}")]
+[DynamoDbAttribute("pk")]
+public string ProductId { get; set; } = string.Empty;
+
+[PartitionKey]
+[Extracted("Date", "yyyy-MM-dd")]
+[DynamoDbAttribute("pk")]
+public string DateKey { get; set; } = string.Empty;
+```
+
+**After:**
+```csharp
+[PartitionKey]
+[DynamoDbAttribute("pk")]
+[Computed("PRODUCT#{ProductId}")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public string ProductId { get; set; } = string.Empty;
+
+[PartitionKey]
+[DynamoDbAttribute("pk")]
+[Computed("{Date:yyyy-MM-dd}")]
+public string Pk { get; set; } = string.Empty;
+
+[Extracted("Pk", 0)]
+public DateTime Date { get; set; }
+```
+
+**Reason:** A computed key property cannot be its own source property (DYNDB034). The computed value lives on the key property and the source properties are marked `[Extracted]` with the key property name and the segment index. `[Extracted]` does not take a format string. The generated builders are `Product.Keys.Pk("abc123")` and `Product.Keys.Sk(5)`, not `ProductKeys.Pk(...)`. The "Complete Example" now uses `[PartitionKey(Prefix = "USER")]` and a constant sort key (`public string Sk => "PROFILE";`) instead of a self-referencing `[Computed]`. The `[PartitionKey]` attribute was added to the first property-mapping example (DYNDB001).
+
+---
+
+### File: docs/getting-started/FirstEntity.md, docs/getting-started/QuickStart.md, docs/getting-started/SingleEntityTables.md, README.md
+
+**Before:**
+```csharp
+await table.Put<User>().WithItem(user).PutAsync();
+
+var response = await table.Get<User>()
+    .WithKey(User.Fields.UserId, "user123")
+    .GetItemAsync();
+if (response.IsSuccess)
+{
+    Console.WriteLine(response.Item.Name);
+}
+
+var queryResponse = await table.Query<User>()
+    .Where($"{User.Fields.UserId} = {{0}}", "user123")
+    .ToListAsync();
+foreach (var u in queryResponse.Items) { ... }
+
+var products = await productsTable.Query<Product>()
+    .UsingIndex("CategoryIndex")
+    .Where($"{Product.Fields.Category} = {{0}}", "Electronics")
+    .ToListAsync();
+```
+
+**After:**
+```csharp
+await table.Users.PutAsync(user);
+
+var found = await table.Users.Get("user123").GetItemAsync();   // User? (null when missing)
+if (found != null)
+{
+    Console.WriteLine(found.Name);
+}
+
+var users = await table.Users.Query(x => x.UserId == "user123").ToListAsync();   // List<User>
+foreach (var u in users) { ... }
+
+var products = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "Electronics")
+    .ToListAsync();
+```
+
+**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `IsSuccess`/`Item`. `ToListAsync()` returns `List<T>`, not an object with `Items`. The pages now show the lambda style first, then the format-string alternative, and query a GSI through the generated index property instead of `UsingIndex("...")`. The `Update` examples use `Set(x => new UserUpdateModel { ... })`. `QuickStart.md` uses the raw key value (`"user123"`) because its `User` has a bare `[PartitionKey]`, for which the generator emits no `Keys.Pk()`; `FirstEntity.md` and `SingleEntityTables.md` use `User.Keys.Pk(...)` because their `User` has `Prefix = "USER"`. `SingleEntityTables.md` also gave the GSI partition key and sort key of the blog and product examples distinct attribute names (two properties mapped to the same attribute `name`/`authorId`).
+
+---
+
+### File: README.md
+
+**Before:**
+```csharp
+await table.Users.Query(x => x.TenantId == tenantId && x.CreatedAt.Between(startDate, endDate))
+    .WithFilter(x => x.Status == "active" && x.Email.Contains("@company.com"))
+    .ToListAsync();
+
+var order = new Order { Pk = orderId, Sk = lineId };
+
+var evt = await table.Events.GetAsync(2024, 12, 25);
+
+[SortKey(Prefix = "ORDER")] public string Sk { get; set; }  // Order entity
+[SortKey(Prefix = "LINE")]  public string Sk { get; set; }  // OrderLine entity
+```
+
+**After:**
+```csharp
+var startDate = DateTime.UtcNow.AddDays(-30);
+var endDate = DateTime.UtcNow;
+
+await table.Orders.Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("2024"))
+    .WithFilter(x => x.CreatedAt.Between(startDate, endDate) && x.Category.Contains("books"))
+    .ToListAsync();
+
+var newOrder = new Order { CustomerId = "12345", OrderId = "abc" };
+
+var evt = await table.Events.GetAsync(2024, 12, 25, "keynote");
+
+[DynamoDbTable("orders", IsDefault = true)]
+public partial class Order { [SortKey(Prefix = "ORDER")] ... }
+[DynamoDbTable("orders")]
+public partial class OrderLine { [SortKey(Prefix = "LINE")] ... }
+```
+
+**Reason:** Key conditions may only use the partition and sort key, so the date range moved into a filter. `Order` has `CustomerId`/`OrderId` key properties, not `Pk`/`Sk`. A typed computed-key accessor takes the sort key as well when the entity has a sort key. The discriminator example declared two `Sk` properties in one class. The README transaction example used an `Accounts` accessor and `AccountUpdateModel` that no sample entity defines. The "Update with condition" example no longer sets a `ShippedAt` property that `Order` does not have.
+
+---
+
+### File: docs/README.md
+
+**Before:**
+```csharp
+.Where($"{UserFields.Status} = {0} AND {UserFields.CreatedAt} > {1:o}", "active", DateTime.UtcNow.AddDays(-30))
+```
+
+**After:**
+```csharp
+var recentActive = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}", "active", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+```
+
+**Reason:** In an interpolated string `{0}` is an interpolation hole, so placeholders must be written `{{0}}`. The field-name class is the nested `User.Fields` (see above). The example was also a bare method-call fragment.
+
+---
+
+### File: docs/getting-started/Installation.md
+
+**Before:**
+```csharp
+[DynamoDbTable("test-table")]
+public partial class TestItem { [PartitionKey] ... }
+var table = new TestItemsTable(client, "test-table");
+var key = TestItem.Keys.Pk("test123");
+```
+
+**After:**
+```csharp
+[DynamoDbTable("test-items")]
+public partial class TestItem { [PartitionKey(Prefix = "TEST")] ... }
+var table = new TestItemsTable(client, "test-items");
+var key = TestItem.Keys.Pk("test123");
+```
+
+**Reason:** The generated table class is named after the table name, PascalCased per hyphen/underscore part, plus `Table`: `"test-table"` gives `TestTableTable`, `"test-items"` gives `TestItemsTable`. `Keys.Pk()` is generated only when the key has a prefix or `[Computed]`. The geospatial, blob storage and encryption examples now declare an entity so that the generated `LocationsTable`, `DocumentsTable` and `SecretsTable` exist. The logging adapter call is `loggerFactory.ToDynamoDbLogger<UsersTable>()`; `CreateLogger<T>().ToDynamoDbLogger()` on an `ILoggerFactory` does not compile.
+
+---
+### API Correction: Basic Operations and Entity Definition Examples (batch 5)
+**Category:** API Correction
+**Summary:** Examples in `docs/core-features/BasicOperations.md` and `docs/core-features/EntityDefinition.md` now compile against the current library and source generator, except the ones listed in the batch report as open library issues (#236 and the record-type and enum-format cases).
+---
+### File: docs/core-features/BasicOperations.md
+**Before:**
+```csharp
+var response = await table.Users.Get("user123").GetItemAsync();
+if (response.Item != null) { Console.WriteLine(response.Item.Name); }
+
+var oldUser = UserMapper.FromAttributeMap(response.Attributes);
+
+var response = await DynamoDbBatch.Get.Add(table.Get(userIds[0])).ExecuteAsync();
+if (response.Responses.TryGetValue("users", out var items)) { ... UserMapper.FromAttributeMap(item) ... }
+
+await table.Update
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set($"SET {UserFields.FullName} = list_append({UserFields.FirstName}, {{0}})", " " + user.LastName)
+    .UpdateAsync();
+
+.Set(x => new UserUpdateModel { Tags = x.Tags.Add("premium", "verified") })   // Tags was documented as a set
+catch (ValidationException ex) { ... }
+```
+**After:**
+```csharp
+var user = await table.Users.Get("user123").GetItemAsync();   // User? (null when missing)
+if (user != null) { Console.WriteLine(user.Name); }
+
+var oldUser = User.FromDynamoDb<User>(response.Attributes);
+
+var response = await DynamoDbBatch.Get.Add(table.Get(userIds[0])).ExecuteAsync();
+var found = response.GetItem<User>(0);        // by the position the request was added at
+if (response.HasUnprocessedKeys) { ... }
+
+await table.Users.Update("user123")
+    .Set($"SET {User.Fields.Tags} = list_append({User.Fields.Tags}, {{0}})", new List<string> { "vip" })
+    .UpdateAsync();
+
+.Set(x => new UserUpdateModel { Categories = x.Categories.Add("premium", "verified") })   // set operations need a HashSet<T>
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException") { ... }
+```
+**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `Item`. The generator adds `User.FromDynamoDb<User>(...)` to the entity; there is no `UserMapper` class. `BatchGetResponse` has no `Responses` dictionary; items are read with `GetItem<T>(index)` and `HasUnprocessedKeys`. `UserFields`/`UserKeys` are not generated; the nested `User.Fields`/`User.Keys` are. DynamoDB has no string concatenation in update expressions, so the example now appends to a list. `Add(...)`/`Delete(...)` with several elements exist for `HashSet<T>` properties only; list properties use `ListAppend`/`ListPrepend` (or `Append`/`Prepend` for one element). The AWS SDK has no `ValidationException` type in `Amazon.DynamoDBv2.Model`; the error code is checked on `AmazonDynamoDBException`. The page's examples now use properties that exist on its sample `User` (`Count`, `Categories`, `Tags`, `MiddleName`) instead of undeclared `Credits`, `ViewCount`, `OldTags`, `History`, `RecentActivity` and `CachedValue`. Fragments that began with `.Where(...)` or `.WithProjection(...)` are complete statements, and the retry helper and the service example are complete. The `Where("attribute_not_exists({0})", User.Fields.UserId)` call in the service example passed a field name as a value; it is now `Where(x => x.UserId.AttributeNotExists())`.
+---
+### File: docs/core-features/EntityDefinition.md
+**Before:**
+```csharp
+// UserKeys.g.cs
+public static class UserKeys { public static string Pk(string userId) { return userId; } }
+
+var users = await table.Query
+    .UsingIndex(UserIndexes.EmailIndex)
+    .Where($"{UserFields.Email} = {{0}}", "john@example.com")
+    .ToListAsync();
+
+[DynamoDbTable("users")]
+public partial class User { }
+[DynamoDbTable("entities", EntityDiscriminator = "USER")]
+public partial class User { }
+
+[QueryableAttribute(SupportedOperations = new[] { DynamoDbOperation.Equals })]
+[DynamoDbAttribute("price")]
+public decimal Price { get; set; }
+
+[Computed("InvoiceNumber", Format = "...")]   // plain property used as the source of a named placeholder
+[Extracted(nameof(PartitionKey), 1, Separator = "#")]
+public string ExtractedOrderId { get; set; }  // on a [Computed("ORDER#{0}")] key
+public List<OrderItem> Items { get; set; }    // OrderItem without [DynamoDbEntity], Items without [DynamoDbMap]
+```
+**After:**
+```csharp
+// A key without Prefix or [Computed] has no generated Keys.Pk()/Keys.Sk(); pass the value directly:
+await table.Users.GetAsync("user123");
+// Prefixed and computed keys: User.Keys.Pk("user123") ("USER#user123"), nested in the entity.
+
+var users = await table.EmailIndex
+    .Query<User>(x => x.Email == "john@example.com")
+    .ToListAsync();
+
+[DynamoDbTable("users")]
+public partial class User { [PartitionKey] [DynamoDbAttribute("pk")] public string UserId { get; set; } = string.Empty; }
+[DynamoDbTable("entities", EntityDiscriminator = "USER")]
+public partial class User { [PartitionKey] [DynamoDbAttribute("pk")] public string UserId { get; set; } = string.Empty; }
+
+// [Queryable] has been removed. Key roles define the supported operations.
+
+[Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]   // placeholders name [Extracted] properties
+[Extracted("Sk", 0)] public string InvoiceNumber { get; set; }
+[Extracted(nameof(PartitionKey), 0)]                      // index = placeholder index
+[DynamoDbMap]
+[DynamoDbAttribute("items")]
+public List<OrderItem> Items { get; set; }                // OrderItem is [DynamoDbEntity]
+```
+**Reason:** The generator emits nested `Keys`, `Fields` and a `DynamoDbIndex` property per index on the generated table class (`UsersTable.EmailIndex`); there are no `UserKeys`, `UserFields` or `UserIndexes` classes, and `Keys.Pk()` exists only for prefixed or computed keys. Every entity needs a `[PartitionKey]` (DYNDB001), so the stub entities now declare one. `[Queryable]` was removed (see CHANGELOG, v0.9 deprecation); the "Queryable Attributes" section is now "Query Capabilities" and the matching best practice was dropped. Named `[Computed]` placeholders resolve against mapped or `[Extracted]` properties (FDDB092), and the index of `[Extracted]` on a computed key is the placeholder index. A nested list of entities needs `[DynamoDbMap]` and a `[DynamoDbEntity]` element type. A constant sort key is a read-only property (`{ get; } = "METADATA"`), not `[Computed(Format = "METADATA")]`. Fragments that put attributes outside a class or declared two properties named `Sk` are now complete entities.
+---
+### File: docs/INDEX.md
+**Before:** `[Entity Definition](core-features/EntityDefinition.md#queryable-attributes)`
+**After:** `[Entity Definition - Query Capabilities](core-features/EntityDefinition.md#query-capabilities)`
+**Reason:** The heading was renamed together with the removal of the `[Queryable]` section.
+
+---
+
+### API Correction: Querying Data and Key Input Mode Examples (batch 6)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/QueryingData.md` and `docs/core-features/KeyInputMode.md` now compile against the current library and source generator.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+await table.Query
+    .Where<User>(x => x.UserId == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
+
+var response = await table.Query
+    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+    .ToListAsync();
+foreach (var item in response.Items)
+{
+    var order = OrderMapper.FromAttributeMap(item);
+}
+```
+
+**After:**
+```csharp
+var orders = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.TotalAmount >= 100m)
+    .ToListAsync();
+
+var byFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .ToListAsync();   // List<Order>, already mapped
+```
+
+**Reason:** `table.Query` is a generic method, not a property, so `table.Query.Where<T>(...)` does not compile. The query entry point is the entity accessor (`table.Orders.Query(...)`) or a single-entity table's `Query(...)`, which take the key condition directly and return a builder whose `ToListAsync()` returns mapped entities. `UserFields`, `OrderFields`, `UserKeys`, `OrderKeys` and `OrderMapper` are not generated types; use `Order.Keys.Pk(...)`/`Order.Keys.Sk(...)`, literal attribute names in format strings and the mapped list.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+.Where<Order>(x => x.CustomerId == customerId && x.OrderId > "ORDER#2024-01-01")
+.Where($"... {OrderFields.OrderDate} > {{1:o}}", ...)
+```
+
+**After:**
+```csharp
+.Query(x => x.CustomerId == customerId && x.OrderId.CompareTo("ORDER#2024-01-01") > 0)
+.Query("pk = {0} AND sk > {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+```
+
+**Reason:** C# has no `<`/`>` operators on strings, so range conditions in lambdas use `CompareTo(...)` (or `Between(...)`). In format strings the DynamoDB attribute names are written literally, and a reserved word such as `status` is aliased with `#status` plus `WithAttribute("#status", "status")`.
+
+---
+
+### File: docs/core-features/QueryingData.md
+
+**Before:**
+```csharp
+var scannableTable = new ScannableDynamoDbTable(client, "users");
+var response = await scannableTable.Scan.ToListAsync();
+var lastKey = ...; // hand-written JSON page token (EncodePageToken/DecodePageToken)
+.UsingIndex(OrderIndexes.StatusIndex)
+.Where($"{OrderFields.Status} = {{0}}", "pending")
+```
+
+**After:**
+```csharp
+var logs = await logsTable.Scan().ToListAsync();           // entity marked [Scannable]
+.Query(...).Paginate(new PaginationRequest(pageSize, pageToken ?? string.Empty))
+query.Response?.GetEncodedPaginationToken()
+table.Gsi1.Query<Product>(x => x.CategoryId == "electronics" && x.CategorySort.StartsWith("PRICE#"))
+```
+
+**Reason:** `ScannableDynamoDbTable` does not exist; Scan is generated for entities marked `[Scannable]`. The library already encodes and decodes pagination tokens (`Paginate`, `GetEncodedPaginationToken`), so the hand-written JSON helpers were removed. Index queries go through the generated index property (`table.StatusIndex`, `table.Gsi1`) with `Query<TEntity>(...)`; `UsingIndex(OrderIndexes.X)` and `OrderIndexes` do not exist. Projection expressions take DynamoDB attribute names (`"pk, sk, totalAmount"`), and the computed-key sample uses named placeholders (`[Computed("CUSTOMER#{CustomerId}")]`) with `[Extracted]` source properties.
+
+---
+
+### File: docs/core-features/KeyInputMode.md
+
+**Before:**
+```csharp
+var table = new OrdersTable(client, "orders", options);
+var order = await table.Orders.Get("12345").GetItemAsync();   // entity has a partition key and a sort key
+
+var order = await table.Orders.Get("ORDER#12345").GetItemAsync();   // second `var order` in the same block
+```
+```csharp
+public GetItemRequestBuilder<Order> Get(string pK, string sK, KeyInputMode mode = KeyInputMode.Default)
+```
+
+**After:**
+```csharp
+var fromRaw = await table.Orders.Get("12345", "001").GetItemAsync();
+var prefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+var item = await mixedTable.Get("123", "sort-value", KeyInputMode.Value).GetItemAsync();
+```
+The sample `Order` sort key prefix is now `LINE` throughout (it was `META` in the entity definition and `LINE` in the per-call section).
+
+**Reason:** An entity with a partition key and a sort key needs both key values in `Get`, so every example passes both and the comments show both resulting key values. Examples that declared the same local twice use distinct names. The signature listing is marked as an abridged listing of generated code with the real parameter names (`pk`, `sk`). The page now compiles against a `key-input-mode` validation fixture holding the three sample entities (`Order`, `SimpleEntity`, `MixedEntity`).
+
+---
+### API Correction: Expression-Based Update Examples (batch 7)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/ExpressionBasedUpdates.md` and `docs/core-features/MixingUpdateExpressionApproaches.md` now compile against the current library and source generator. Three prose claims that contradicted the library were corrected.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md
+
+**Before:**
+```csharp
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+    .UpdateAsync();
+
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set($"SET {UserFields.Name} = {{0}}", "John Doe")
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+    .UpdateAsync();
+
+await usersTable.Update("user123")
+    .Set("SET #name = {0}", "John Doe")
+    .WithAttribute("#name", "name")
+    .UpdateAsync();
+```
+
+**Reason:** `table.Update()` without a type argument does not exist, and `UserFields`/`UserKeys` are not generated as top-level classes. Updates go through the generated table or entity accessor (`usersTable.Update(key)`). The page now defines one full `User` entity up front, and every example builds on it (validation fixture `expression-updates`). Examples that show a nullable or formatted property declare their own complete entity, including the partition key. Property-only fragments such as `LoginCount = x.LoginCount.Add(1)` became complete statements.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (property-to-property arithmetic)
+
+**Before:**
+```csharp
+TotalScore = x.BaseScore + x.BonusScore
+```
+"Supports property-to-property operations"
+
+**After:**
+```csharp
+var baseScore = 80;
+var bonusScore = 15;
+TotalScore = baseScore + bonusScore
+```
+"Only property-and-value arithmetic (no operator between two properties)"
+
+**Reason:** `UpdateExpressionProperty<T>` only defines `+` and `-` between a property and a value, so the two-property form fails with CS0019.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (field encryption)
+
+**Before:**
+> Implementation Deferred - Field-level encryption in expression-based updates is not yet implemented. Use string-based `Set()` for encrypted properties. A missing encryptor raises `EncryptionRequiredException`.
+
+**After:**
+> Properties marked `[Encrypted]` are encrypted when they are assigned in an expression-based update. `UpdateAsync()` encrypts the value with the table's `IFieldEncryptor`. Without a configured encryptor `UpdateAsync()` throws an `InvalidOperationException`.
+
+**Reason:** `UpdateExpressionTranslator.CaptureValue` marks parameters of encrypted properties and `UpdateItemRequestBuilder.EncryptParametersAsync` encrypts them before the request is sent (covered by `UpdateItemRequestBuilderTests`). A missing encryptor is reported there as `InvalidOperationException`; the private `ApplyEncryption` helper that throws `EncryptionRequiredException` is not called. The "Planned Implementation" section and the "Encrypted Property Not Encrypted" troubleshooting entry were rewritten accordingly. The string-based workaround that used `UserFields.SocialSecurityNumber` was removed.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (error handling)
+
+**Before:**
+```csharp
+.Set(x => new UserUpdateModel { UserId = "new-id" })        // expected InvalidUpdateOperationException
+.Set(x => new UserUpdateModel { NonExistentProperty = "v" })  // expected UnmappedPropertyException
+.Set(x => new UserUpdateModel { Name = x.Name.ToUpper() })    // expected UnsupportedExpressionException
+```
+
+**After:**
+```csharp
+// All three are compile errors: key properties and unmapped names are not generated on UserUpdateModel,
+// and x.Name is an UpdateExpressionProperty<string>, not a string.
+```
+
+**Reason:** The generator leaves key properties and properties without `[DynamoDbAttribute]` out of the update model, so these mistakes never reach the translator. The section now separates compile errors, translation exceptions (`ExpressionTranslationException` and subclasses) and the `InvalidOperationException` for a missing encryptor. The invented exception messages were removed.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (mixing approaches)
+
+**Before:**
+```csharp
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set(x => new UserUpdateModel { Name = "John Doe" })   // expression-based
+    .Set($"SET {UserFields.LegacyField} = {{0}}", "value") // string-based, same builder
+    .UpdateAsync();
+
+await table.Update()...
+    .Set($"SET ... ", ...)
+    .Set($"ADD {UserFields.LoginCount} {{0}}", 1)          // each Set() replaces the previous one
+    .Set($"REMOVE {UserFields.TempData}")
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await usersTable.Update("user123")
+    .Set("SET #name = {0}, #status = {1} ADD login_count {2} REMOVE temp_data", "John Doe", "active", 1)
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
+    .UpdateAsync();
+
+// Expression-based and string-based updates each use their own builder
+await usersTable.Update("user123").Set(x => new UserUpdateModel { Name = "John Doe" }).UpdateAsync();
+await usersTable.Update("user123").Set("SET legacy_field = {0}", "value").UpdateAsync();
+```
+
+**Reason:** `UpdateItemRequestBuilder.SetUpdateExpression` throws `InvalidOperationException` when string-based and expression-based `Set()` are mixed on one builder, and a second `Set()` of the same kind replaces the first. The migration and best-practice examples showed both patterns as working. "Test Update Expressions" used `Get().WithKey(...).UpdateAsync()` and an xunit method; it now builds the request with `ToUpdateItemRequest()` and inspects `UpdateExpression`. The "Debugging" snippet that constructed `UpdateExpressionTranslator` with a `ConsoleLogger` now configures `FluentDynamoDbOptions.WithLogger(new MicrosoftExtensionsLoggingAdapter(logger))`.
+
+---
+
+### File: docs/core-features/MixingUpdateExpressionApproaches.md
+
+**Before:**
+```csharp
+builder
+    .Set("SET #lastLogin = :lastLogin")
+    .WithAttribute("#lastLogin", "last_login")
+    .WithValue(":lastLogin", DateTime.UtcNow);
+await table.Users.Update(userId)...
+```
+
+**After:**
+```csharp
+var builder = usersTable.Update(userId);
+
+builder
+    .Set("SET #updatedAt = :updatedAt")
+    .WithAttribute("#updatedAt", "updated_at")
+    .WithValue(":updatedAt", DateTime.UtcNow.ToString("o"));  // WithValue has no DateTime overload
+await usersTable.Update(userId)...
+```
+
+**Reason:** `builder` was never declared, `WithValue` has no `DateTime` overload, and `table.Users` is not part of the single-entity table the page uses. Each example now declares `builder` from `usersTable.Update(userId)`, and the sample properties were changed to ones that exist on the page's `User` entity (`UpdatedAt`, `Description`).
+
+---
+
+### API Correction: LINQ Expression Examples (batch 8)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/LinqExpressions.md` now compile against the current library and source generator. Prose that contradicted the library was corrected in five places.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (entry point and generic arguments)
+
+**Before:**
+```csharp
+await table.Query()
+    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ExecuteAsync();
+
+await table.Put(newUser)
+    .WithCondition<User>(x => x.Id.AttributeNotExists())
+    .PutAsync();
+
+var users = await table.Query()
+    .OnIndex("RegionIndex")
+    .Where<User>(x => x.Region == region)
+    .ExecuteAsync();
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
+
+await table.Users.Put(newUser)
+    .Where(x => x.PartitionKey.AttributeNotExists())
+    .PutAsync();
+
+var users = await table.RegionIndex.Query<User>(x => x.Region == region)
+    .ToListAsync();
+```
+
+**Reason:** `table.Query()` without an entity accessor, `Where<T>()`, `WithFilter<T>()`, `WithCondition<T>()`, `OnIndex()` and `ExecuteAsync()` on a query builder do not exist. The expression type comes from the entity accessor (`table.Users`), `Where()` is the condition method on Put, Update and Delete builders, a GSI is queried through its generated property, and a query is executed with `ToListAsync()`. The page now defines its `User`, `Order` and `Product` entities once ("Example Entities") and every example builds on them (validation fixture `linq-expressions`). Order dates are string sort keys, so range examples use `CompareTo()`/`Between()` with ISO date strings, and filters on dates use the `CreatedDate` property.
+
+---
+
+### File: docs/core-features/LinqExpressions.md ("Local Function Evaluation")
+
+**Before:**
+```csharp
+int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
+
+await table.Query()
+    .Where<User>(x => x.PartitionKey == tenantId)
+    .WithFilter<User>(x => x.Score > GetMinScore())
+    .ExecuteAsync();
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where(x => x.PartitionKey == tenantId)
+    .WithFilter(x => x.Score > QueryDefaults.GetMinScore())
+    .ToListAsync();
+
+public static class QueryDefaults
+{
+    public static int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
+}
+```
+
+**Reason:** C# does not allow a local function inside an expression tree (compiler error CS8110), and the translator does not handle delegate invocations. Methods that do not reference the entity parameter work when they are static methods or methods of a captured object (the library's `ExpressionTranslatorLocalFunctionTests` use exactly those). The section is now "Method Evaluation". The "AOT Safety Note" no longer claims that no dynamic code is used: captured values are evaluated by compiling a small value-only expression.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (OR between entity conditions)
+
+**Before:**
+```text
+OR between two entity conditions throws UnsupportedExpressionException
+x => x.Status == "ACTIVE" || x.Status == "PENDING"
+// Error: "OR operator between two entity property conditions is not supported in DynamoDB expressions."
+```
+
+**After:**
+```text
+OR between two entity conditions is supported in WithFilter() and rejected in key conditions (Where() on a query)
+// Error (key condition only): "OR operator between two entity property conditions is not supported in
+//         DynamoDB key expressions. Use separate queries or restructure your data model."
+```
+
+**Reason:** `ExpressionTranslator` throws only when the validation mode is key-only. The same page already shows `x.Type == "A" || x.Type == "B"` in a filter. A condition that uses an entity property (`x.Active || ...`) is not a local condition; it becomes a normal OR in the filter. `.kiro/steering/fluentdynamodb.md` carries the same incorrect rule and is not changed here.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (exception messages)
+
+**Before:**
+```text
+Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
+Use WithFilter() instead.
+
+Method 'ToUpper' cannot be used on entity properties in DynamoDB expressions.
+```
+
+**After:**
+```text
+Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
+Use WithFilter() to filter on non-key attributes.
+
+Method 'ToUpper' cannot reference the entity parameter or its properties. 
+DynamoDB expressions cannot execute C# methods with entity data. ...
+```
+
+**Reason:** The messages quoted in the Troubleshooting section now match `InvalidKeyExpressionException`, `UnmappedPropertyException` and `ExpressionTranslator.VisitMethodCall`.
+
+---
+
+### File: docs/core-features/LinqExpressions.md ("Manual Encryption in Queries")
+
+**Before:**
+```text
+(no note: the section presented table.Encrypt() and table.EncryptValue() as available)
+```
+
+**After:**
+```text
+> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. ...
+```
+
+**Reason:** A search of the library source finds no `Encrypt`/`EncryptValue` method on any table class, and `EncryptionContext.Current` was replaced by `DynamoDbOperationContext.EncryptionContextId`/`WithEncryptionContext()`. The examples themselves are unchanged and stay on the validation allowlist until the intended replacement is decided.
+
+---
+
+### API Correction: Batch and Transaction Examples (batch 9)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/BatchOperations.md` and `docs/core-features/Transactions.md` now compile against the current library and source generator. Both pages declare their entities once ("Example Entities") and use one table per entity (`UsersTable`, `OrdersTable`, `AccountsTable`, ...).
+
+---
+
+### File: docs/core-features/BatchOperations.md, docs/core-features/Transactions.md (limit errors)
+
+**Before:**
+```csharp
+catch (ValidationException ex)
+{
+    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch write. Consider chunking your operations."
+}
+```
+
+**After:**
+```csharp
+catch (InvalidOperationException ex)
+{
+    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch. Consider splitting your operations into multiple batches or using chunking logic."
+}
+```
+
+**Reason:** `BatchGetBuilder`, `BatchWriteBuilder`, `TransactionWriteBuilder` and `TransactionGetBuilder` throw `InvalidOperationException` when `ExecuteAsync()` finds more operations than DynamoDB allows. `ValidationException` is not a type in the AWS SDK for DynamoDB (the service reports it as `AmazonDynamoDBException` with `ErrorCode == "ValidationException"`). The quoted messages now match the library. In `Transactions.md` the "Missing client" example (`ExecuteAsync(null)` after adding a builder) was replaced by a description, because a builder added to the transaction supplies the client and nothing is thrown.
+
+---
+
+### File: docs/core-features/BatchOperations.md ("Retry Logic with Exponential Backoff")
+
+**Before:**
+```csharp
+public async Task<BatchGetResponse> BatchGetWithRetry(BatchGetBuilder builder, int maxRetries = 3)
+{
+    // ...
+    response = new BatchGetResponse(retryResponse, tableOrder);
+}
+```
+
+**After:**
+```csharp
+async Task<Dictionary<string, List<Dictionary<string, AttributeValue>>>> RetryUnprocessedKeys(
+    IAmazonDynamoDB dynamoDb, BatchGetResponse response, int maxRetries = 3)
+{
+    // resend response.UnprocessedKeys with dynamoDb.BatchGetItemAsync(new BatchGetItemRequest { RequestItems = ... })
+}
+```
+
+**Reason:** The `BatchGetResponse` constructor is internal and takes the requested keys, so it cannot be called from user code. The retry now works on the SDK response and returns the raw items.
+
+---
+
+### File: docs/core-features/BatchOperations.md, docs/core-features/Transactions.md (chunking helpers, entry points)
+
+**Before:**
+```csharp
+public async Task BatchWriteInChunks<T>(List<T> items, Func<T, PutItemRequestBuilder<T>> putBuilder, int chunkSize = 25)
+// ...
+.Add(orderTable.Get(orderId))
+.Add(orderTable.Update(pk, sk).Set(x => new { Status = "confirmed" }))
+.Set(x => new UpdateModel { Balance = x.Balance - amount })
+```
+
+**After:**
+```csharp
+async Task BatchWriteInChunks<T>(List<T> items, Func<T, PutItemRequestBuilder<T>> putBuilder, int chunkSize = 25)
+    where T : class, IDynamoDbEntity
+// ...
+.Add(orderTable.Get(customerId, orderId))
+.Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
+.Set(x => new AccountUpdateModel { Balance = x.Balance - amount })
+```
+
+**Reason:** `PutItemRequestBuilder<T>` requires `T : class, IDynamoDbEntity`. The `Order` entity has a partition and a sort key, so `Get`/`Update`/`Delete` take both values. Lambda `Set()` needs the generated `{Entity}UpdateModel` type, and an anonymous type or an undeclared `UpdateModel` does not compile. Best practice 3 in `BatchOperations.md` now chunks with `Enumerable.Chunk(25)`.
+
+---
+
+### File: docs/core-features/Transactions.md (string-based `Set()` and conditions)
+
+**Before:**
+```csharp
+.Add(userTable.Update(userId).Set("name = {0}, updatedAt = {1:o}", "Jane Doe", DateTime.UtcNow))
+.Add(userTable.Put(user).Where("attribute_not_exists(userId)"))
+```
+
+**After:**
+```csharp
+.Add(userTable.Update(userId)
+    .Set("SET #name = {0}, updatedAt = {1:o}", "Jane Doe", DateTime.UtcNow)
+    .WithAttribute("#name", "name"))
+.Add(userTable.Put(user).Where(x => x.UserId.AttributeNotExists()))
+```
+
+**Reason:** A string-based update expression must start with the `SET`/`ADD`/`REMOVE`/`DELETE` clause keyword, and `name` is a DynamoDB reserved word, so it needs an attribute-name alias. `userId` is the C# property name; the stored attribute is `pk`, so conditions are written with the lambda form (or the real attribute name). The `Update<T>().WithKey(...)` alternative in "Use Source-Generated Methods" now uses the string-based `Set()`, because the lambda `Set()` is only available on the builders returned by the generated `Update(...)` methods.
+
+---
+
+### File: docs/core-features/Transactions.md ("Encryption Support", "Return Item Collection Metrics")
+
+**Before:**
+```csharp
+// "Field encryption is required for property 'SocialSecurityNumber' but no IFieldEncryptor is configured."
+catch (FieldEncryptionException ex) { }
+Console.WriteLine($"Size: {metric.Value.ItemCollectionKey}");
+```
+
+**After:**
+```csharp
+// "Transaction execution failed: Field encryption is required for properties [SocialSecurityNumber] (DynamoDB attributes: [ssn]) but no IFieldEncryptor is configured. ..."
+catch (Oproto.FluentDynamoDb.Mapping.FieldEncryptionException ex) { }
+foreach (var collection in metric.Value)
+{
+    Console.WriteLine($"Size estimate (GB): {string.Join(" - ", collection.SizeEstimateRangeGB)}");
+}
+```
+
+**Reason:** The quoted messages now match `UpdateItemRequestBuilder` and `TransactionWriteBuilder`. `FieldEncryptionException` exists in two namespaces (`Oproto.FluentDynamoDb.Mapping`, thrown by the transaction builder, and the KMS package), so the example qualifies it. `ItemCollectionMetrics` values are lists of SDK `ItemCollectionMetrics` objects, which have no `ItemCollectionKey` on the list. In `BatchOperations.md` the "Encryption Support" text now says the put builder serializes the entity with the table's `IFieldEncryptor` and quotes the generated mapper's message.
+
+---
+### API Correction: Quick Reference Examples (batch 10, part 1)
+**Category:** API Correction
+**Summary:** `docs/QUICK_REFERENCE.md` was written against the pre-1.0 builder API. Its examples now compile against the current library and source generator. The page states which sample entities it uses (`User` and `Product` on single-entity tables, `Order`/`OrderLine` on a multi-entity table, `Invoice`/`InvoiceLine` for composite entities) and uses them throughout.
+---
+### File: docs/QUICK_REFERENCE.md (operations on generated tables)
+**Before:**
+```csharp
+await table.Put().WithItem(entity).PutAsync();
+var entity = await table.Get().WithKey(EntityFields.Id, EntityKeys.Pk("id123")).GetItemAsync();
+await table.Update().WithKey(EntityFields.Id, EntityKeys.Pk("id123")).Set(x => new EntityUpdateModel { ... }).UpdateAsync();
+var items = await table.Query().Where<Entity>(x => x.PartitionKey == pk).ToListAsync();
+var items = await table.Query().UsingIndex(EntityIndexes.IndexName).Where($"{EntityFields.GsiPartitionKey} = {{0}}", "value").ToListAsync();
+```
+**After:**
+```csharp
+await usersTable.Put(user).PutAsync();
+var found = await usersTable.Get(userId).GetItemAsync();
+await usersTable.Update(userId).Set(x => new UserUpdateModel { ... }).UpdateAsync();
+var items = await productsTable.Query(x => x.ProductId == pk).ToListAsync();
+var items = await productsTable.CategoryIndex.Query<Product>(x => x.Category == "electronics").ToListAsync();
+```
+**Reason:** `Put()`, `Get()`, `Update()`, `Delete()` and `Query()` without a key or entity do not exist on generated tables (or need a type argument), `Where<TEntity>()` does not exist on `QueryRequestBuilder<TEntity>` (use `Where(x => ...)`), `UsingIndex` was replaced by the generated index property, and the top-level `{Entity}Fields`, `{Entity}Keys` and `{Entity}Indexes` classes are never generated (`Entity.Keys` and `Entity.Fields` are nested). `DynamoDbTableBase` was removed in v1.0, so the "manual table class" setup option is gone. Format-string examples use plain attribute names instead of `$"{EntityFields.X} = {{0}}"`, and reserved words (`status`, `name`) are aliased with `#` and `WithAttribute`.
+---
+### File: docs/QUICK_REFERENCE.md (update, batch, transaction and error-handling examples)
+**Before:**
+```csharp
+TotalScore = x.BaseScore + x.BonusScore,  // Property-to-property
+.Add(table.ConditionCheck().WithKey(EntityFields.Id, EntityKeys.Pk("id789")).Where($"{EntityFields.Balance} >= {{0}}", 100))
+.Add(table.Entities.Get("id1"))
+var entity = await table.Get().WithClient(scopedClient).WithKey(...).GetItemAsync();
+```
+**After:**
+```csharp
+Score = x.Score + 10,
+.Add(usersTable.ConditionCheck("user789").Where(x => x.Balance >= 100))
+.Add(usersTable.Get("user1"))
+var found = await usersTable.Get(userId).WithClient(scopedClient).GetItemAsync();
+```
+**Reason:** Property-to-property arithmetic in an update expression does not compile (only `property op value` operators exist). Batch and transaction builders take the builders of the generated table (`usersTable.Get(...)`, `usersTable.Put(...)`); `table.Entities` is not a generated accessor. `WithClient` is a method of the generated builders (it takes the key through `Get(key)`).
+---
+### File: docs/QUICK_REFERENCE.md (entity definition, composite entities and blob storage)
+**Before:**
+```csharp
+[Computed(nameof(UserId), Format = "USER#{0}")]       // on a property that also holds the value
+[Extracted(nameof(PartitionKey), 1, Separator = "#")]
+[RelatedEntity("PREFERENCES")] public CustomerPreferences? Preferences { get; set; }
+[BlobReference(BlobProvider.S3, BucketName = "my-bucket")] public byte[] Data { get; set; }
+var item = await Entity.ToDynamoDbAsync(entity, blobProvider);
+```
+**After:**
+```csharp
+[Computed("USER#{UserId}")] public string Pk { get; set; }   // plus [Extracted("Pk", 0)] public string UserId
+[BlobStorage] public BlobData<byte[]> Data { get; set; }
+new FluentDynamoDbOptions().WithBlobStorage(new S3BlobProvider(s3Client, "my-bucket"))
+await attachmentsTable.Put(attachment).PutAsync();
+```
+**Reason:** A `[Computed]` property cannot name itself as a source (DYNDB034); the source properties are `[Extracted]` properties and placeholders are `{PropertyName}`. `[BlobReference]` is deprecated (DYNDB104) in favour of `[BlobStorage]` with `BlobData<T>` and a provider registered on `FluentDynamoDbOptions`. Discriminator examples declare a partition key (DYNDB001), the three discriminator forms are separate entities, and the nested-map and TTL examples are complete entities. The single-valued `[RelatedEntity]` property (`CustomerPreferences? Preferences`) was removed from the Related Entities example because the generator currently reports DYNDB009 for it (recorded as a library candidate, not a documentation claim).
+---
+### API Correction: Troubleshooting, Error Handling and API Reference Examples (batch 10, part 2)
+**Category:** API Correction
+**Summary:** The examples in `docs/reference/Troubleshooting.md`, `docs/reference/ErrorHandling.md` and `docs/reference/ApiReference.md` now compile against the current library. Deliberately wrong examples that cannot compile (a non-`partial` entity, an assignment inside a lambda) are flagged `skip` in their own block, so the corrected code next to them is still compiled.
+---
+### File: docs/reference/Troubleshooting.md (diagnostic codes and generated files)
+**Before:**
+```text
+error DYNAMO001: Entity class 'User' must be marked as partial to allow source generation
+error DYNAMO002: Entity 'User' must have exactly one property marked with [PartitionKey]
+error DYNAMO003: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
+error CS0103: The name 'UserFields' does not exist in the current context
+- `User.Fields.g.cs`, `User.Keys.g.cs`, `User.Mapper.g.cs`
+```
+**After:**
+```text
+error DYNDB010: Entity class 'User' must be declared as 'partial' to support source generation
+error DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]
+error DYNDB002: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
+error CS0117: 'User' does not contain a definition for 'Keys'
+- `User.g.cs`, `UserUpdateModel.g.cs`, `UserUpdateExpressions.g.cs`, `UsersTable.g.cs`
+```
+**Reason:** The generator reports DYNDB001, DYNDB002 and DYNDB010 (DiagnosticDescriptors.cs); there are no DYNAMO00x codes. Generated file names come from the `AddSource` calls in `DynamoDbSourceGenerator.cs`; `Fields` and `Keys` are nested classes of the entity, so a missing generator shows up as CS0117 on `User.Keys`, not as a missing `UserFields` type.
+---
+### File: docs/reference/Troubleshooting.md, docs/reference/ErrorHandling.md (builder calls)
+**Before:**
+```csharp
+await table.Query.Where<User>(x => x.PartitionKey == userId).WithFilter<User>(x => x.Status == "active").ToListAsync<User>();
+await table.Put().WithItem(user).WithCondition($"attribute_not_exists({UserFields.UserId})").PutAsync();
+var response = await table.Get().WithKey(UserFields.UserId, UserKeys.Pk("user123")).GetItemAsync<User>();
+.WithAttributeName("#status", UserFields.Status)
+.WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+```
+**After:**
+```csharp
+await table.Users.Query().Where(x => x.PartitionKey == userId).WithFilter(x => x.Status == "active").ToListAsync();
+await usersTable.Put(user).Where(x => x.UserId.AttributeNotExists()).PutAsync();
+var found = await usersTable.Get("user123").GetItemAsync();
+.WithAttribute("#status", "status")
+.ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)  // read the value from ToDynamoDbResponseAsync()
+```
+**Reason:** `table.Query` is a generic method, `Where<TEntity>()`/`WithFilter<TEntity>()` do not exist, `WithCondition()` and `WithItem()` do not exist on the builders (conditions use `Where()`), `GetItemAsync()` returns the entity (not a response with `.Item`), and `UserFields`/`UserKeys` are never generated at top level. `WithAttributeName` is `WithAttribute`, and the consumed capacity of a put is read from `ToDynamoDbResponseAsync()`.
+---
+### File: docs/reference/ErrorHandling.md (exception types)
+**Before:**
+```csharp
+catch (ValidationException ex)
+catch (ValidationException ex) when (ex.Message.Contains("Item size"))
+```
+**After:**
+```csharp
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
+```
+**Reason:** The AWS SDK for .NET has no `ValidationException` type for DynamoDB; the service returns it as an `AmazonDynamoDBException` whose `ErrorCode` is `ValidationException`. The FluentResults example now uses the library's `PutAsyncResult()`/`UpdateAsyncResult()` instead of hand-written `try`/`catch` wrappers and a `Bind` chain; `DynamoDbTableBase` (removed in v1.0) in the repository examples is the generated `UsersTable`.
+---
+### File: docs/reference/ApiReference.md (generated accessor methods)
+**Before:**
+```text
+When you define an entity with `[DynamoDbEntity]` ... public class MyTable : DynamoDbTableBase
+| `table.Entity.Get()` | ... | `table.Entity.Update()` | ... | `table.Entity.Delete()` | ... | `table.Entity.QueryAsync(pk)` |
+var user = await table.Users.Get().WithKey(x => x.TenantId, tenantId).WithKey(x => x.UserId, userId).GetItemAsync();
+```
+**After:**
+```text
+When you define an entity with `[DynamoDbTable]` ... public partial class MyTable : IDynamoDbTable
+| `table.Entity.Get(pk)` | `table.Entity.Update(pk)` | `table.Entity.Delete(pk)` | `table.Entity.ConditionCheck(pk)` |
+var order = await table.Orders.Get(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId)).UsingConsistentRead().GetItemAsync();
+```
+**Reason:** The accessor generator (`TableGenerator.GenerateAccessorOperationMethods`) emits `Get`, `Update`, `Delete` and `ConditionCheck` only with key arguments, `Put()` and `Put(entity)`, three `Query` overloads and `Scan` for `[Scannable]` entities. There is no `QueryAsync(pk)` accessor method. `[DynamoDbEntity]` is for nested map types; table entities use `[DynamoDbTable]`.
+---
+### API Correction: Maps and Lists and FluentResults Examples (batch 11)
+
+**Category:** API Correction
+**Summary:** `docs/core-features/MapsAndLists.md` and `docs/core-features/FluentResults.md` examples now compile against the current library and source generator (65 of 67 failing examples fixed). Two examples in MapsAndLists.md (nested list operations, nested counter) stay on the validation allowlist because the generated update expression types do not expose nested members.
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Set Operations", "Troubleshooting", "Common Patterns")
+
+**Before:**
+```csharp
+await table.Products.Update(productId)
+    .Add(x => x.Categories, "electronics")
+    .UpdateAsync();
+
+await table.Products.Update(productId)
+    .Delete(x => x.Categories, new[] { "clearance", "discontinued" })
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("electronics") })
+    .UpdateAsync();
+
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Delete("clearance", "discontinued") })
+    .UpdateAsync();
+```
+
+**Reason:** The update builders have no `Add(x => x.Set, value)` or `Delete(x => x.Set, value)` methods (CS1929). Set `ADD`/`DELETE` operations are the `Add<T>(params T[])` and `Delete<T>(params T[])` extension methods on `UpdateExpressionProperty<HashSet<T>>`, used inside a `Set(x => new XUpdateModel { ... })` lambda, as in ExpressionBasedUpdates.md. The Set Operations Reference table was updated to match.
+
+---
+
+### File: docs/core-features/MapsAndLists.md (entity definitions and usage examples)
+
+**Before:**
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    // ...
+}
+
+var customers = await table.Customers
+    .Query(x => x.TenantId == tenantId)
+    .WithFilter(x => x.ShippingAddress.City == "Seattle")
+    .ToListAsync();
+
+await table.Orders.Update(orderId)
+    .Set(x => new OrderUpdateModel { Status = "confirmed" })
+    .UpdateAsync();
+
+// Product.LineItems without [DynamoDbMap]
+[DynamoDbAttribute("lineItems")]
+public List<LineItem> LineItems { get; set; } = new();
+```
+
+**After:**
+```csharp
+[DynamoDbTable("Orders")]
+[Scannable]  // Scan() is only generated for entities marked [Scannable]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+    // ...
+}
+
+var customers = await table.Customers
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.ShippingAddress.City == "Seattle")
+    .ToListAsync();
+
+await table.Orders.Update(customerId, orderId)
+    .Set(x => new OrderUpdateModel { Status = "confirmed" })
+    .UpdateAsync();
+
+// Product.LineItems with [DynamoDbMap]
+[DynamoDbMap]
+[DynamoDbAttribute("lineItems")]
+public List<LineItem> LineItems { get; set; } = new();
+```
+
+**Reason:** The examples queried non-key properties (`TenantId`, `Category`) as key conditions and called `Update(orderId)` on an entity that has a sort key. The entities now declare the key properties and the extra properties (`Status`, `Version`, `Stats`) the examples use, and the page gains an "Entities Used in the Query Examples" block for `Item` and `Setting`. A `List<NestedEntity>` property without `[DynamoDbMap]` fails inside the generated code (CS1503).
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Dynamic Index Support", "Entity Parameter Restriction", "Troubleshooting")
+
+**Before:**
+```csharp
+int index = GetIndexToUpdate();
+.WithFilter(x => x.Tags[x.PrimaryIndex] == "featured")   // ❌ and ✅ examples mixed in one block, unbound fragments
+.Set(x => x.Tags.SetAt(index, "updated"))                  // fragment without the Update(...) call
+```
+
+**After:**
+```csharp
+// Helpers are declared in the example; the method-call index uses a static method, because an
+// expression tree cannot call a local function (CS8110).
+static class IndexHelper { public static int GetTargetIndex() => 1; }
+
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(IndexHelper.GetTargetIndex(), "updated"))
+    .UpdateAsync();
+```
+The ❌ examples are separate `csharp skip` blocks. Each ✅ example is a complete statement.
+
+**Reason:** Fragments such as `.Set(...)` on a line of their own do not parse. A method-call list index must be a real method, not a local function.
+
+---
+
+### File: docs/core-features/MapsAndLists.md ("Nested List Operations", "Pattern: Atomic Counter in Nested Object")
+
+**Before:**
+```text
+(no note: the sections presented x.Metadata.Keywords.Append(...) and x.Stats.ViewCount + 1 as working)
+```
+
+**After:**
+```text
+> ⚠️ Does not compile with the current generated types. The generated ProductUpdateExpressions.Metadata property is an UpdateExpressionProperty<Metadata>, which exposes no Keywords member ...
+(workaround block: assign the complete nested list through MetadataUpdateModel)
+```
+
+**Reason:** `UpdateExpressionsGenerator` emits `UpdateExpressionProperty<{propertyType}>` for every property, so nested members of a map are not reachable in a `Set` lambda (CS1061), although `UpdateExpressionPropertyExtensions` and `UpdateExpressionTranslator` document `x.Metadata.Keywords.Append(...)`. The two blocks stay on the validation allowlist as a library candidate.
+
+---
+
+### File: docs/core-features/FluentResults.md
+
+**Before:**
+```csharp
+// Query Operations
+var result = await table.Users.Query()
+    .Where(x => x.TenantId == tenantId && x.CreatedAt > startDate)
+    .ToListAsyncResult();
+
+// Batch Get
+var users = response.Responses["Users"];
+
+// Transaction Get
+var userItem = response.Responses[0].Item;
+
+// Transaction Write
+.Add(table.Audit.ConditionCheck(auditId)
+
+// Geospatial
+.Take(pagination.PageSize ?? 100));
+var result = await table.gsi1.SpatialQueryAsyncResult<Store>(...);
+```
+
+**After:**
+```csharp
+// Query Operations (tenant GSI)
+var queryResult = await table.TenantIndex.Query<User>()
+    .Where(x => x.TenantId == tenantId && x.CreatedAt > startDate)
+    .ToListAsyncResult();
+
+// Batch Get
+var users = response.GetItems<User>(0, 1, 2);
+
+// Transaction Get
+var userItem = response.GetItem<User>(0);
+
+// Transaction Write
+.Add(table.Audits.ConditionCheck(auditId)
+
+// Geospatial
+.Take(pagination.PageSize));
+var indexResult = await table.LocationIndex.SpatialQueryAsyncResult<Store>(...);
+```
+
+**Reason:** `BatchGetResponse` and `TransactionGetResponse` have `GetItem<T>(int)`/`GetItems<T>(params int[])`, not a `Responses` property (CS1061). `IPaginationRequest.PageSize` is a non-nullable `int` (CS0019). Index properties are PascalCase (`TenantIndex`, not `gsi1`), and the accessor for an entity named `Audit` is `Audits`. A query on a non-key property such as `TenantId` needs a GSI. Repeated `var result` declarations in one block (CS0128) were renamed (`consistentResult`, `projectionResult`, `conditionalResult`, ...).
+
+---
+
+### File: docs/core-features/FluentResults.md ("UseFluentResults Attribute", "Migration Guide", "Best Practices")
+
+**Before:**
+```csharp
+[DynamoDbTable("Users")]
+[UseFluentResults]
+public partial class User { ... }
+
+[DynamoDbTable("Users")]
+[UseFluentResults(HideGeneratedAsyncMethods = false)]
+public partial class User { ... }
+```
+
+**After:**
+```csharp
+[DynamoDbTable("Users")]
+[UseFluentResults]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    // ... other properties
+}
+```
+Each variant is its own block with a partition key, so it is a valid entity. The logging examples start with `using Microsoft.Extensions.Logging;` (`LogError` and `LogWarning` are extension methods in that namespace).
+
+**Reason:** `{ ... }` is not valid C#, and two declarations of `User` in one block collide. The `Microsoft.Extensions.Logging` extension methods need their namespace imported.
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference

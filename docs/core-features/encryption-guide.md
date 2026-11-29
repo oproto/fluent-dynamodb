@@ -617,7 +617,7 @@ public async Task<User> GetUserAsync(string userId)
 
 ## See Also
 
-- [Oproto.FluentDynamoDb.Encryption.Kms Package](../packages/encryption-kms.md) - Ready-to-use KMS encryption
+- [Oproto.FluentDynamoDb.Encryption.Kms Package](../../Oproto.FluentDynamoDb.Encryption.Kms/README.md) - Ready-to-use KMS encryption
 - [AWS KMS Best Practices](https://docs.aws.amazon.com/kms/latest/developerguide/best-practices.html) - Official AWS guidance
 - [AWS Encryption SDK](https://docs.aws.amazon.com/encryption-sdk/latest/developer-guide/introduction.html) - Advanced encryption features
-- [Sensitive Attribute Guide](sensitive-attribute-guide.md) - Log redaction for sensitive data
+- [Sensitive Attribute Guide](../advanced-topics/FieldLevelSecurity.md#logging-redaction) - Log redaction for sensitive data

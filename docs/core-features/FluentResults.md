@@ -59,17 +59,17 @@ else
 
 ### Get Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Basic get
 var result = await table.Users.Get(userId).GetItemAsyncResult();
 
 // With consistent read
-var result = await table.Users.Get(userId)
+var consistentResult = await table.Users.Get(userId)
     .UsingConsistentRead()
     .GetItemAsyncResult();
 
 // With projection
-var result = await table.Users.Get(userId)
+var projectionResult = await table.Users.Get(userId)
     .WithProjection("name, email, status")
     .GetItemAsyncResult();
 
@@ -85,19 +85,19 @@ if (result.IsSuccess)
 
 ### Put Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Simple put
 var result = await table.Users.Put(user).PutAsyncResult();
 
 // Conditional put (create only)
-var result = await table.Users.Put(user)
+var conditionalResult = await table.Users.Put(user)
     .Where(x => x.UserId.AttributeNotExists())
     .PutAsyncResult();
 
 // Handle result
-if (result.IsFailed)
+if (conditionalResult.IsFailed)
 {
-    var lockingError = result.Errors.OfType<OptimisticLockingError>().FirstOrDefault();
+    var lockingError = conditionalResult.Errors.OfType<OptimisticLockingError>().FirstOrDefault();
     if (lockingError != null)
         Console.WriteLine("Item already exists");
 }
@@ -105,7 +105,7 @@ if (result.IsFailed)
 
 ### Update Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Lambda expression update
 var result = await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { 
@@ -116,7 +116,7 @@ var result = await table.Users.Update(userId)
     .UpdateAsyncResult();
 
 // Optimistic locking pattern
-var result = await table.Users.Update(userId)
+var lockingResult = await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { 
         Status = "active",
         Version = x.Version + 1 
@@ -124,13 +124,13 @@ var result = await table.Users.Update(userId)
     .Where(x => x.Version == currentVersion)
     .UpdateAsyncResult();
 
-if (result.IsFailed && result.Errors.OfType<OptimisticLockingError>().Any())
+if (lockingResult.IsFailed && lockingResult.Errors.OfType<OptimisticLockingError>().Any())
 {
     // Concurrent modification detected - refresh and retry
 }
 
 // Format string update
-var result = await table.Users.Update(userId)
+var formatResult = await table.Users.Update(userId)
     .Set("SET #name = {0}, age = age + {1}", "New Name", 1)
     .WithAttribute("#name", "name")
     .UpdateAsyncResult();
@@ -138,56 +138,58 @@ var result = await table.Users.Update(userId)
 
 ### Delete Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Simple delete
 var result = await table.Users.Delete(userId).DeleteAsyncResult();
 
 // Conditional delete
-var result = await table.Users.Delete(userId)
+var conditionalResult = await table.Users.Delete(userId)
     .Where(x => x.Status == "inactive")
     .DeleteAsyncResult();
 
 // Handle result
-if (result.IsSuccess)
+if (conditionalResult.IsSuccess)
     Console.WriteLine("User deleted successfully");
 ```
 
 ### Query Operations
 
-```csharp
+The examples query the `tenant-index` GSI of `User` (partition key `TenantId`, sort key `CreatedAt`). Queries on the table itself work the same way.
+
+```csharp fixture=fluent-results
 // Lambda expression query
-var result = await table.Users.Query()
+var queryResult = await table.TenantIndex.Query<User>()
     .Where(x => x.TenantId == tenantId && x.CreatedAt > startDate)
     .ToListAsyncResult();
 
 // With filter
-var result = await table.Users.Query()
+var filterResult = await table.TenantIndex.Query<User>()
     .Where(x => x.TenantId == tenantId)
     .WithFilter(x => x.Status == "active" && x.Email.AttributeExists())
     .ToListAsyncResult();
 
 // With pagination
-var result = await table.Users.Query()
+var pagedResult = await table.TenantIndex.Query<User>()
     .Where(x => x.TenantId == tenantId)
     .Take(25)
     .ToListAsyncResult();
 
 // Handle result
-if (result.IsSuccess)
+if (pagedResult.IsSuccess)
 {
-    foreach (var user in result.Value)
+    foreach (var user in pagedResult.Value)
         Console.WriteLine($"User: {user.Name}");
 }
 ```
 
 ### Scan Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Full table scan (requires [Scannable] attribute on entity)
-var result = await table.Logs.Scan().ToListAsyncResult();
+var scanResult = await table.Logs.Scan().ToListAsyncResult();
 
 // With filter
-var result = await table.Logs.Scan()
+var filteredResult = await table.Logs.Scan()
     .WithFilter(x => x.Level == "ERROR" && x.Timestamp > cutoffDate)
     .Take(100)
     .ToListAsyncResult();
@@ -196,19 +198,19 @@ var result = await table.Logs.Scan()
 
 ### Composite Entity Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Single composite entity
-var result = await table.Orders.Query()
+var singleResult = await table.Orders.Query()
     .Where(x => x.CustomerId == customerId && x.OrderId == orderId)
     .ToCompositeEntityAsyncResult();
 
 // List of composite entities
-var result = await table.Orders.Query()
+var listResult = await table.Orders.Query()
     .Where(x => x.CustomerId == customerId)
     .ToCompositeEntityListAsyncResult();
 
 // Scan composite entities
-var result = await table.Orders.Scan()
+var scanResult = await table.Orders.Scan()
     .WithFilter(x => x.Status == "pending")
     .ToCompositeEntityListAsyncResult();
 ```
@@ -217,7 +219,7 @@ var result = await table.Orders.Scan()
 
 ### Batch Get
 
-```csharp
+```csharp fixture=fluent-results
 // Basic batch get
 var result = await DynamoDbBatch.Get
     .Add(table.Users.Get(userId1))
@@ -228,7 +230,7 @@ var result = await DynamoDbBatch.Get
 if (result.IsSuccess)
 {
     var response = result.Value;
-    var users = response.Responses["Users"];
+    var users = response.GetItems<User>(0, 1, 2);
     
     // Check for unprocessed keys (partial success)
     var warnings = result.Reasons.OfType<UnprocessedItemsWarning>();
@@ -243,7 +245,7 @@ if (result.IsSuccess)
 
 ### Batch Get with Tuple Mapping
 
-```csharp
+```csharp fixture=fluent-results
 // Two items
 var result = await DynamoDbBatch.Get
     .Add(table.Users.Get(userId))
@@ -258,9 +260,9 @@ if (result.IsSuccess)
 }
 
 // Up to 8 items supported
-var result = await DynamoDbBatch.Get
+var manyResult = await DynamoDbBatch.Get
     .Add(table.Users.Get(userId))
-    .Add(table.Orders.Get(orderId))
+    .Add(table.Orders.Get(customerId, orderId))
     .Add(table.Products.Get(productId))
     .Add(table.Inventory.Get(warehouseId, productId))
     .ExecuteAndMapAsyncResult<User, Order, Product, Inventory>();
@@ -268,7 +270,7 @@ var result = await DynamoDbBatch.Get
 
 ### Batch Write
 
-```csharp
+```csharp fixture=fluent-results
 var result = await DynamoDbBatch.Write
     .Add(table.Users.Put(newUser))
     .Add(table.Users.Put(updatedUser))
@@ -290,7 +292,7 @@ if (result.IsSuccess)
 
 ### Batch PartiQL
 
-```csharp
+```csharp fixture=fluent-results
 var result = await DynamoDbBatch.PartiQL
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId1))
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId2))
@@ -315,14 +317,14 @@ if (result.IsSuccess)
 
 ### Transaction Write
 
-```csharp
+```csharp fixture=fluent-results
 var result = await DynamoDbTransactions.Write
     .Add(table.Users.Put(newUser))
     .Add(table.Accounts.Update(accountId)
         .Set(x => new AccountUpdateModel { Balance = x.Balance - amount }))
     .Add(table.Orders.Put(order)
         .Where(x => x.OrderId.AttributeNotExists()))
-    .Add(table.Audit.ConditionCheck(auditId)
+    .Add(table.Audits.ConditionCheck(auditId)
         .Where(x => x.Version == expectedVersion))
     .ExecuteAsyncResult();
 
@@ -345,7 +347,7 @@ if (result.IsFailed)
 
 ### Transaction Get
 
-```csharp
+```csharp fixture=fluent-results
 var result = await DynamoDbTransactions.Get
     .Add(table.Users.Get(userId))
     .Add(table.Accounts.Get(accountId))
@@ -355,20 +357,20 @@ var result = await DynamoDbTransactions.Get
 if (result.IsSuccess)
 {
     var response = result.Value;
-    var userItem = response.Responses[0].Item;
-    var accountItem = response.Responses[1].Item;
-    var orderItem = response.Responses[2].Item;
+    var userItem = response.GetItem<User>(0);
+    var accountItem = response.GetItem<Account>(1);
+    var orderItem = response.GetItem<Order>(2);
 }
 ```
 
 ### Idempotent Transactions
 
-```csharp
+```csharp fixture=fluent-results
 var clientToken = Guid.NewGuid().ToString();
 
 var result = await DynamoDbTransactions.Write
     .Add(table.Orders.Put(order))
-    .Add(table.Inventory.Update(productId)
+    .Add(table.Inventory.Update(warehouseId, productId)
         .Set(x => new InventoryUpdateModel { Quantity = x.Quantity - orderQuantity }))
     .WithClientRequestToken(clientToken)
     .ExecuteAsyncResult();
@@ -384,27 +386,27 @@ if (result.IsFailed)
 
 ## PartiQL Operations
 
-```csharp
+```csharp fixture=fluent-results
 // SELECT query
 var result = await table.ExecutePartiQL<User>(
     "SELECT * FROM Users WHERE pk = ?", userId)
     .ToListAsyncResult();
 
 // SELECT with date formatting
-var result = await table.ExecutePartiQL<Order>(
+var recentResult = await table.ExecutePartiQL<Order>(
     "SELECT * FROM Orders WHERE pk = ? AND created > ?",
     customerId, DateTime.UtcNow.AddDays(-7))
     .ToListAsyncResult();
 
 // INSERT/UPDATE/DELETE
-var result = await table.ExecutePartiQL(
+var updateResult = await table.ExecutePartiQL(
     "UPDATE Users SET name = ? WHERE pk = ?", newName, userId)
     .ExecuteAsyncResult();
 ```
 
 ## Geospatial Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Proximity query
 var result = await table.SpatialQueryAsyncResult<Store>(
     locationSelector: s => s.Location,
@@ -414,7 +416,7 @@ var result = await table.SpatialQueryAsyncResult<Store>(
     radiusKilometers: 10.0,
     queryBuilder: (builder, cell, pagination) => builder
         .Where(x => x.GeoHashCell == cell)
-        .Take(pagination.PageSize ?? 100));
+        .Take(pagination.PageSize));
 
 if (result.IsFailed)
 {
@@ -424,7 +426,7 @@ if (result.IsFailed)
 }
 
 // Bounding box query
-var result = await table.SpatialQueryAsyncResult<Store>(
+var boundingBoxResult = await table.SpatialQueryAsyncResult<Store>(
     locationSelector: s => s.Location,
     spatialIndexType: SpatialIndexType.S2,
     precision: 12,
@@ -435,7 +437,7 @@ var result = await table.SpatialQueryAsyncResult<Store>(
         .Where(x => x.S2Cell == cell));
 
 // Index-based spatial query
-var result = await table.gsi1.SpatialQueryAsyncResult<Store>(
+var indexResult = await table.LocationIndex.SpatialQueryAsyncResult<Store>(
     locationSelector: s => s.Location,
     spatialIndexType: SpatialIndexType.H3,
     precision: 7,
@@ -494,7 +496,9 @@ DynamoDbError (abstract)
 
 ### Pattern Matching on Errors
 
-```csharp
+```csharp fixture=fluent-results
+using Microsoft.Extensions.Logging;
+
 var result = await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { Version = x.Version + 1 })
     .Where(x => x.Version == expectedVersion)
@@ -507,8 +511,7 @@ if (result.IsFailed)
         switch (error)
         {
             case OptimisticLockingError:
-                // Concurrent modification - refresh and retry
-                await RefreshAndRetry();
+                // Concurrent modification - refresh the item and retry
                 break;
                 
             case TransactionCancelledError tce:
@@ -520,7 +523,7 @@ if (result.IsFailed)
             case TransactionConflictError:
                 // Another transaction is in progress - wait and retry
                 await Task.Delay(100);
-                await RetryOperation();
+                // ...then retry the operation
                 break;
                 
             case OperationLimitExceededError ole:
@@ -593,7 +596,7 @@ if (result.IsFailed)
 
 The `[UseFluentResults]` attribute generates Result-returning convenience methods on entity accessors:
 
-```csharp
+```csharp fixture=fluent-results
 [DynamoDbTable("Users")]
 [UseFluentResults]
 public partial class User
@@ -609,12 +612,12 @@ public partial class User
 
 ### Generated Methods
 
-```csharp
+```csharp fixture=fluent-results
 // These methods are generated on the entity accessor:
-var result = await table.Users.GetAsyncResult(userId);
-var result = await table.Users.PutAsyncResult(user);
-var result = await table.Users.DeleteAsyncResult(userId);
-var result = await table.Users.QueryAsyncResult(x => x.TenantId == tenantId);
+var getResult = await table.Users.GetAsyncResult(userId);
+var putResult = await table.Users.PutAsyncResult(user);
+var deleteResult = await table.Users.DeleteAsyncResult(userId);
+var queryResult = await table.Users.QueryAsyncResult(x => x.TenantId == tenantId);
 ```
 
 ### HideGeneratedAsyncMethods Option
@@ -625,12 +628,33 @@ By default, traditional async methods are hidden when `[UseFluentResults]` is ap
 // Default: Only Result methods generated
 [DynamoDbTable("Users")]
 [UseFluentResults]
-public partial class User { ... }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    
+    // ... other properties
+}
 
+// With the default, GetAsync(userId) is not generated; use GetAsyncResult(userId)
+var result = await table.Users.GetAsyncResult(userId);
+```
+
+To keep the traditional methods as well, set `HideGeneratedAsyncMethods = false`:
+
+```csharp
 // Both traditional and Result methods generated
 [DynamoDbTable("Users")]
 [UseFluentResults(HideGeneratedAsyncMethods = false)]
-public partial class User { ... }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    
+    // ... other properties
+}
 
 // Now both are available:
 var user = await table.Users.GetAsync(userId);           // Traditional
@@ -641,17 +665,20 @@ var result = await table.Users.GetAsyncResult(userId);   // FluentResults
 
 All FluentResults methods support cancellation tokens. When cancelled, `OperationCanceledException` is re-thrown (not wrapped):
 
-```csharp
+```csharp fixture=fluent-results
 var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
 try
 {
-    var result = await table.Users.Query()
+    var result = await table.TenantIndex.Query<User>()
         .Where(x => x.TenantId == tenantId)
         .ToListAsyncResult(cts.Token);
         
     if (result.IsSuccess)
-        ProcessUsers(result.Value);
+    {
+        foreach (var user in result.Value)
+            Console.WriteLine($"User: {user.Name}");
+    }
 }
 catch (OperationCanceledException)
 {
@@ -663,7 +690,9 @@ catch (OperationCanceledException)
 
 ### From Traditional Async
 
-```csharp
+```csharp fixture=fluent-results
+using Microsoft.Extensions.Logging;
+
 // Before: Traditional async with try/catch
 try
 {
@@ -727,7 +756,14 @@ You can migrate gradually by using both patterns:
 ```csharp
 [DynamoDbTable("Users")]
 [UseFluentResults(HideGeneratedAsyncMethods = false)]
-public partial class User { ... }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    
+    // ... other properties
+}
 
 // Existing code continues to work
 var user = await table.Users.GetAsync(userId);
@@ -740,7 +776,9 @@ var result = await table.Users.GetAsyncResult(userId);
 
 ### 1. Use Pattern Matching for Error Handling
 
-```csharp
+```csharp fixture=fluent-results
+var result = await table.Users.Get(userId).GetItemAsyncResult();
+
 // Good: Pattern match on specific error types
 if (result.IsFailed)
 {
@@ -756,20 +794,24 @@ if (result.IsFailed)
 
 ### 2. Check for Warnings in Batch Operations
 
-```csharp
+```csharp fixture=fluent-results
 // Good: Always check for unprocessed items
-var result = await DynamoDbBatch.Write.Add(...).ExecuteAsyncResult();
+var result = await DynamoDbBatch.Write.Add(table.Users.Put(user)).ExecuteAsyncResult();
 if (result.IsSuccess)
 {
     var warnings = result.Reasons.OfType<UnprocessedItemsWarning>();
     if (warnings.Any())
+    {
         // Handle partial success
+    }
 }
 ```
 
 ### 3. Use ErrorCode for Programmatic Handling
 
-```csharp
+```csharp fixture=fluent-results
+var result = await table.Users.Get(userId).GetItemAsyncResult();
+
 // Good: Use ErrorCode for switch statements
 foreach (var error in result.Errors.OfType<DynamoDbError>())
 {
@@ -784,7 +826,11 @@ foreach (var error in result.Errors.OfType<DynamoDbError>())
 
 ### 4. Access Inner Exception When Needed
 
-```csharp
+```csharp fixture=fluent-results
+using Microsoft.Extensions.Logging;
+
+var result = await table.Users.Get(userId).GetItemAsyncResult();
+
 // Good: Access original exception for detailed logging
 foreach (var error in result.Errors.OfType<DynamoDbError>())
 {

@@ -393,9 +393,15 @@ Generate only specific operations:
 
 ```csharp
 [DynamoDbTable("ecommerce", IsDefault = true)]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("ecommerce")]
+[GenerateEntityProperty(Name = "ReadOnlyEntities")]
 [GenerateAccessors(Operations = TableOperation.Get | TableOperation.Query)]
 public partial class ReadOnlyEntity
 {
@@ -408,29 +414,18 @@ public partial class ReadOnlyEntity
 }
 ```
 
-**Generated code:**
+**Generated code (abridged, signatures only):**
 
-```csharp
+The generator emits an accessor with only the requested operations. The listing shows the shape of that accessor, not the literal generator output, which also has overloads for key-condition lambdas, format strings and typed keys.
+
+```csharp skip
 public class ReadOnlyEntityAccessor
 {
-    private readonly EcommerceTable _table;
-    
-    internal ReadOnlyEntityAccessor(EcommerceTable table)
-    {
-        _table = table;
-    }
-    
     // Only Get and Query are generated
-    public GetItemRequestBuilder<ReadOnlyEntity> Get()
-    {
-        return new GetItemRequestBuilder<ReadOnlyEntity>(_table.Client, _table.TableName, ReadOnlyEntityMetadata.Instance);
-    }
-    
-    public QueryRequestBuilder<ReadOnlyEntity> Query()
-    {
-        return new QueryRequestBuilder<ReadOnlyEntity>(_table.Client, _table.TableName, ReadOnlyEntityMetadata.Instance);
-    }
-    
+    public GetItemRequestBuilder<ReadOnlyEntity> Get(string pk, KeyInputMode mode = KeyInputMode.Default);
+    public QueryRequestBuilder<ReadOnlyEntity> Query();
+    public QueryRequestBuilder<ReadOnlyEntity> Query(Expression<Func<ReadOnlyEntity, bool>> keyCondition);
+
     // No Put(), Delete(), Update(), or Scan() methods
 }
 ```
@@ -438,16 +433,35 @@ public class ReadOnlyEntityAccessor
 **Usage:**
 
 ```csharp
+// The entities from the example above, abbreviated
+[DynamoDbTable("ecommerce", IsDefault = true)]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("ecommerce")]
+[GenerateEntityProperty(Name = "ReadOnlyEntities")]
+[GenerateAccessors(Operations = TableOperation.Get | TableOperation.Query)]
+public partial class ReadOnlyEntity
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+
 var table = new EcommerceTable(client, "ecommerce");
 
 // ✅ Read operations work
-var item = await table.ReadOnlyEntities.Get()
-    .WithKey(ReadOnlyEntityFields.Id, "id123")
-    .ExecuteAsync();
+var item = await table.ReadOnlyEntities.Get("id123").GetItemAsync();
 
-var items = await table.ReadOnlyEntities.Query()
-    .Where($"{ReadOnlyEntityFields.Id} = :pk", new { pk = "id123" })
-    .ExecuteAsync();
+// Lambda (preferred)
+var items = await table.ReadOnlyEntities.Query(x => x.Id == "id123").ToListAsync();
+
+// Format string
+var sameItems = await table.ReadOnlyEntities.Query("pk = {0}", "id123").ToListAsync();
 
 // ❌ Compile error - Put() not generated
 // await table.ReadOnlyEntities.Put(item).PutAsync();

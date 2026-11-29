@@ -28,13 +28,22 @@ Oproto.FluentDynamoDb provides a lightweight logging abstraction that:
 By default, the library uses a no-op logger with zero overhead:
 
 ```csharp
+// The generator creates ProductsTable from the table name "products"
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
+
 var client = new AmazonDynamoDBClient();
 var table = new ProductsTable(client, "products");
 
 // No logging - uses NoOpLogger.Instance by default
 await table.Get<Product>()
     .WithKey("pk", "product-123")
-    .ExecuteAsync();
+    .GetItemAsync();
 ```
 
 ### With Microsoft.Extensions.Logging

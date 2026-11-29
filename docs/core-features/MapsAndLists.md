@@ -95,6 +95,12 @@ public partial class Customer
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
     
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("version")]
+    public int Version { get; set; }
+    
     // Nested object property
     [DynamoDbMap]
     [DynamoDbAttribute("address")]
@@ -133,11 +139,19 @@ public partial class Address
 }
 
 [DynamoDbTable("Orders")]
+[Scannable]  // Scan() is only generated for entities marked [Scannable]
 public partial class Order
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    
+    [SortKey]
+    [DynamoDbAttribute("sk")]
     public string OrderId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
     
     [DynamoDbMap]
     [DynamoDbAttribute("shippingAddress")]
@@ -171,6 +185,16 @@ public partial class Metadata
     public HashSet<string> Tags { get; set; } = new();
 }
 
+[DynamoDbEntity]
+public partial class Stats
+{
+    [DynamoDbAttribute("viewCount")]
+    public int ViewCount { get; set; }
+    
+    [DynamoDbAttribute("likeCount")]
+    public int LikeCount { get; set; }
+}
+
 [DynamoDbTable("Products")]
 public partial class Product
 {
@@ -194,6 +218,7 @@ public partial class Product
     public HashSet<int> RelatedProductIds { get; set; } = new();
     
     // List of nested objects
+    [DynamoDbMap]
     [DynamoDbAttribute("lineItems")]
     public List<LineItem> LineItems { get; set; } = new();
     
@@ -201,6 +226,62 @@ public partial class Product
     [DynamoDbMap]
     [DynamoDbAttribute("metadata")]
     public Metadata Metadata { get; set; } = new();
+    
+    // Nested object with counters
+    [DynamoDbMap]
+    [DynamoDbAttribute("stats")]
+    public Stats Stats { get; set; } = new();
+}
+```
+
+### Entities Used in the Query Examples
+
+The comparison and list-index examples below also use an `Item` entity (a list of tags and a nested `Metrics` object) and a `Setting` entity (a nested `Preferences` object):
+
+```csharp
+[DynamoDbEntity]
+public partial class Metrics
+{
+    [DynamoDbAttribute("score")]
+    public int Score { get; set; }
+}
+
+[DynamoDbEntity]
+public partial class Preferences
+{
+    [DynamoDbAttribute("notificationsEnabled")]
+    public bool NotificationsEnabled { get; set; }
+}
+
+[DynamoDbTable("Items")]
+public partial class Item
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Category { get; set; } = string.Empty;
+    
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string ItemId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("tags")]
+    public List<string> Tags { get; set; } = new();
+    
+    [DynamoDbMap]
+    [DynamoDbAttribute("metrics")]
+    public Metrics Metrics { get; set; } = new();
+}
+
+[DynamoDbTable("Settings")]
+public partial class Setting
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbMap]
+    [DynamoDbAttribute("preferences")]
+    public Preferences Preferences { get; set; } = new();
 }
 ```
 
@@ -210,10 +291,10 @@ public partial class Product
 
 ### Filter on Single-Level Nested Property
 
-```csharp
+```csharp fixture=maps-lists
 // Filter by nested property in query
 var customers = await table.Customers
-    .Query(x => x.CustomerId == tenantId)  // Key condition
+    .Query(x => x.CustomerId == customerId)  // Key condition
     .WithFilter(x => x.ShippingAddress.City == "Seattle")  // Filter on nested
     .ToListAsync();
 
@@ -223,7 +304,7 @@ var customers = await table.Customers
 
 ### Filter on Multi-Level Nested Property
 
-```csharp
+```csharp fixture=maps-lists
 // Filter by deeply nested property
 var orders = await table.Orders
     .Query(x => x.CustomerId == customerId)
@@ -235,7 +316,7 @@ var orders = await table.Orders
 
 ### Filter with Comparison Operators
 
-```csharp
+```csharp fixture=maps-lists
 // Greater than
 var highScoreItems = await table.Items
     .Query(x => x.Category == category)
@@ -244,7 +325,7 @@ var highScoreItems = await table.Items
 
 // String prefix
 var westCoastCustomers = await table.Customers
-    .Query(x => x.TenantId == tenantId)
+    .Query(x => x.CustomerId == customerId)
     .WithFilter(x => x.ShippingAddress.ZipCode.StartsWith("98"))
     .ToListAsync();
 
@@ -257,23 +338,23 @@ var enabledSettings = await table.Settings
 
 ### Filter with Logical Operators
 
-```csharp
+```csharp fixture=maps-lists
 // AND
 var seattleWaCustomers = await table.Customers
-    .Query(x => x.TenantId == tenantId)
+    .Query(x => x.CustomerId == customerId)
     .WithFilter(x => x.ShippingAddress.City == "Seattle" && x.ShippingAddress.State == "WA")
     .ToListAsync();
 
 // OR
 var pacificNwCustomers = await table.Customers
-    .Query(x => x.TenantId == tenantId)
+    .Query(x => x.CustomerId == customerId)
     .WithFilter(x => x.ShippingAddress.City == "Seattle" || x.ShippingAddress.City == "Portland")
     .ToListAsync();
 ```
 
 ### Filter on List Element by Index
 
-```csharp
+```csharp fixture=maps-lists
 // Filter by first element in list
 var featuredItems = await table.Items
     .Query(x => x.Category == "electronics")
@@ -285,10 +366,10 @@ var featuredItems = await table.Items
 
 ### Filter on Nested List
 
-```csharp
+```csharp fixture=maps-lists
 // Access list inside nested object
 var saleItems = await table.Products
-    .Query(x => x.Category == category)
+    .Query(x => x.ProductId == productId)
     .WithFilter(x => x.Metadata.Keywords[0] == "sale")
     .ToListAsync();
 
@@ -297,11 +378,11 @@ var saleItems = await table.Products
 
 ### Filter on Object Property in List
 
-```csharp
+```csharp fixture=maps-lists
 // Access property of object at list index
-var ordersWithProduct = await table.Orders
-    .Query(x => x.CustomerId == customerId)
-    .WithFilter(x => x.LineItems[0].ProductId == productId)
+var productsWithLineItem = await table.Products
+    .Query(x => x.ProductId == productId)
+    .WithFilter(x => x.LineItems[0].ProductId == "SKU-100")
     .ToListAsync();
 
 // Generated: #lineItems[0].#productId = :v0
@@ -311,7 +392,7 @@ var ordersWithProduct = await table.Orders
 
 Nested property access works in condition expressions for Put, Update, and Delete:
 
-```csharp
+```csharp fixture=maps-lists
 // Condition on Put
 await table.Customers.Put(customer)
     .Where(x => x.ShippingAddress.City == "Seattle")
@@ -333,11 +414,11 @@ await table.Customers.Delete(customerId)
 
 Since transactions use the same builders, nested property support works automatically:
 
-```csharp
+```csharp fixture=maps-lists
 await DynamoDbTransactions.Write
     .Add(table.Customers.Put(customer)
         .Where(x => x.ShippingAddress.City == "Seattle"))
-    .Add(table.Orders.Update(orderId)
+    .Add(table.Orders.Update(customerId, orderId)
         .Set(x => new OrderUpdateModel { Status = "confirmed" })
         .Where(x => x.ShippingAddress.State == "WA"))
     .ExecuteAsync();
@@ -351,7 +432,7 @@ The source generator creates `*UpdateModel` types for entities with `[DynamoDbMa
 
 ### Update Single Nested Property
 
-```csharp
+```csharp fixture=maps-lists
 // Update just the city
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
@@ -365,7 +446,7 @@ await table.Customers.Update(customerId)
 
 ### Update Multiple Nested Properties
 
-```csharp
+```csharp fixture=maps-lists
 // Update multiple properties in nested object
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
@@ -384,9 +465,9 @@ await table.Customers.Update(customerId)
 
 ### Multi-Level Nested Updates
 
-```csharp
+```csharp fixture=maps-lists
 // Update deeply nested property
-await table.Orders.Update(orderId)
+await table.Orders.Update(customerId, orderId)
     .Set(x => new OrderUpdateModel 
     { 
         ShippingAddress = new AddressUpdateModel 
@@ -401,7 +482,7 @@ await table.Orders.Update(orderId)
 
 ### Combined Top-Level and Nested Updates
 
-```csharp
+```csharp fixture=maps-lists
 // Update both top-level and nested properties
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
@@ -416,14 +497,14 @@ await table.Customers.Update(customerId)
 
 ### Nested Updates in Transactions
 
-```csharp
+```csharp fixture=maps-lists
 await DynamoDbTransactions.Write
     .Add(table.Customers.Update(customerId)
         .Set(x => new CustomerUpdateModel 
         { 
             ShippingAddress = new AddressUpdateModel { City = "Portland" } 
         }))
-    .Add(table.Orders.Update(orderId)
+    .Add(table.Orders.Update(customerId, orderId)
         .Set(x => new OrderUpdateModel { Status = "shipped" }))
     .ExecuteAsync();
 ```
@@ -434,7 +515,7 @@ await DynamoDbTransactions.Write
 
 FluentDynamoDb provides extension methods for common list operations. Import the namespace:
 
-```csharp
+```csharp fixture=maps-lists
 using Oproto.FluentDynamoDb.Expressions;
 ```
 
@@ -442,7 +523,7 @@ using Oproto.FluentDynamoDb.Expressions;
 
 Add elements to the end of a list:
 
-```csharp
+```csharp fixture=maps-lists
 // Append single element
 await table.Products.Update(productId)
     .Set(x => x.Tags.Append("new-tag"))
@@ -454,7 +535,7 @@ await table.Products.Update(productId)
 
 ### Append Multiple Elements
 
-```csharp
+```csharp fixture=maps-lists
 // Append multiple elements
 await table.Products.Update(productId)
     .Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2", "tag3" }))
@@ -468,7 +549,7 @@ await table.Products.Update(productId)
 
 Add elements to the beginning of a list:
 
-```csharp
+```csharp fixture=maps-lists
 // Prepend single element
 await table.Products.Update(productId)
     .Set(x => x.Tags.Prepend("priority-tag"))
@@ -481,7 +562,7 @@ await table.Products.Update(productId)
 
 Use the `SetAt` extension method to update an element at a specific index:
 
-```csharp
+```csharp fixture=maps-lists
 // Update element at specific index
 await table.Products.Update(productId)
     .Set(x => x.Tags.SetAt(0, "updated-first-tag"))
@@ -494,7 +575,7 @@ await table.Products.Update(productId)
 
 Use the `RemoveAt` extension method to remove an element at a specific index:
 
-```csharp
+```csharp fixture=maps-lists
 // Remove element at specific index
 await table.Products.Update(productId)
     .Set(x => x.Tags.RemoveAt(2))
@@ -505,9 +586,20 @@ await table.Products.Update(productId)
 
 ### Nested List Operations
 
-List operations work with nested lists:
+> ⚠️ **Does not compile with the current generated types.** The generated `ProductUpdateExpressions.Metadata` property is an `UpdateExpressionProperty<Metadata>`, which exposes no `Keywords` member, so the three expressions below fail with CS1061. The documentation validator tracks this example as a known failure. Until it is resolved, assign the complete nested list through the nested update model:
 
-```csharp
+```csharp fixture=maps-lists
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
+        Metadata = new MetadataUpdateModel { Keywords = new List<string> { "first", "sale" } }
+    })
+    .UpdateAsync();
+```
+
+List operations are meant to work with nested lists:
+
+```csharp fixture=maps-lists
 // Append to nested list
 await table.Products.Update(productId)
     .Set(x => x.Metadata.Keywords.Append("sale"))
@@ -536,32 +628,44 @@ List indices can be variables, method calls, or property accesses—not just con
 
 #### Variable Index
 
-```csharp
+```csharp fixture=maps-lists
 int index = GetIndexToUpdate();
 await table.Products.Update(productId)
     .Set(x => x.Tags.SetAt(index, "updated"))
     .UpdateAsync();
+
+static int GetIndexToUpdate() => 1;
 
 // Generated: SET #tags[N] = :v0 (where N is the evaluated index)
 ```
 
 #### Method Call Index
 
-```csharp
+```csharp fixture=maps-lists
 await table.Products.Update(productId)
-    .Set(x => x.Tags.SetAt(GetTargetIndex(), "updated"))
+    .Set(x => x.Tags.SetAt(IndexHelper.GetTargetIndex(), "updated"))
     .UpdateAsync();
 
-// Generated: SET #tags[N] = :v0 (where N is the result of GetTargetIndex())
+static class IndexHelper
+{
+    public static int GetTargetIndex() => 1;
+}
+
+// Generated: SET #tags[N] = :v0 (where N is the result of IndexHelper.GetTargetIndex())
 ```
 
 #### Property Access Index
 
-```csharp
-var config = GetConfig();
+```csharp fixture=maps-lists
+var config = new IndexConfig { TargetIndex = 1 };
 await table.Products.Update(productId)
     .Set(x => x.Tags.SetAt(config.TargetIndex, "updated"))
     .UpdateAsync();
+
+class IndexConfig
+{
+    public int TargetIndex { get; set; }
+}
 
 // Generated: SET #tags[N] = :v0 (where N is config.TargetIndex)
 ```
@@ -570,7 +674,7 @@ await table.Products.Update(productId)
 
 Dynamic indices also work in filter and condition expressions:
 
-```csharp
+```csharp fixture=maps-lists
 int index = 0;
 var items = await table.Items.Query(x => x.Category == category)
     .WithFilter(x => x.Tags[index] == "featured")
@@ -579,22 +683,32 @@ var items = await table.Items.Query(x => x.Category == category)
 // Generated: #tags[0] = :v0
 
 // Method call index in filter
-var items = await table.Items.Query(x => x.Category == category)
-    .WithFilter(x => x.Tags[GetPrimaryTagIndex()] == "featured")
+var itemsByMethod = await table.Items.Query(x => x.Category == category)
+    .WithFilter(x => x.Tags[IndexHelper.GetPrimaryTagIndex()] == "featured")
     .ToListAsync();
 
 // Property access index in filter
-var config = GetConfig();
-var items = await table.Items.Query(x => x.Category == category)
+var config = new FilterConfig { PrimaryIndex = 0 };
+var itemsByProperty = await table.Items.Query(x => x.Category == category)
     .WithFilter(x => x.Tags[config.PrimaryIndex] == "featured")
     .ToListAsync();
+
+class FilterConfig
+{
+    public int PrimaryIndex { get; set; }
+}
+
+static class IndexHelper
+{
+    public static int GetPrimaryTagIndex() => 0;
+}
 ```
 
 #### Entity Parameter Restriction
 
 > ⚠️ **Important**: The index expression **cannot reference the entity parameter**. The index must be evaluable without access to the entity being queried/updated.
 
-```csharp
+```csharp skip
 // ❌ NOT ALLOWED - index references entity parameter
 .WithFilter(x => x.Tags[x.PrimaryIndex] == "featured")
 // Throws UnsupportedExpressionException: "List index cannot reference the entity parameter"
@@ -602,27 +716,34 @@ var items = await table.Items.Query(x => x.Category == category)
 // ❌ NOT ALLOWED - index references entity parameter
 .Set(x => x.Tags.SetAt(x.LastIndex, "updated"))
 // Throws UnsupportedExpressionException
+```
 
+```csharp fixture=maps-lists
 // ✅ ALLOWED - index is a local variable
-int index = entity.PrimaryIndex;  // Capture value first
-.WithFilter(x => x.Tags[index] == "featured")
+int primaryIndex = 0;  // Capture the value first
+var items = await table.Items.Query(x => x.Category == category)
+    .WithFilter(x => x.Tags[primaryIndex] == "featured")
+    .ToListAsync();
 ```
 
 #### Index Validation
 
 Indices are validated at translation time:
 
-```csharp
+```csharp fixture=maps-lists
 int index = -1;
+
 // Throws ArgumentOutOfRangeException: "List index must be non-negative. Got: -1"
-.Set(x => x.Tags.SetAt(index, "updated"))
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(index, "updated"))
+    .UpdateAsync();
 ```
 
 ### Chaining List Operations
 
 Multiple `SetAt` calls can be chained to update different indices in a single operation:
 
-```csharp
+```csharp fixture=maps-lists
 // Update multiple indices in one operation
 await table.Products.Update(productId)
     .Set(x => x.Tags.SetAt(0, "first").SetAt(1, "second").SetAt(2, "third"))
@@ -644,7 +765,7 @@ await table.Products.Update(productId)
 - `Append` + `RemoveAt`: overlapping paths
 - Any combination mixing index operations with whole-list operations
 
-```csharp
+```csharp skip
 // ❌ NOT ALLOWED - SetAt + Append on same list
 .Set(x => x.Tags.SetAt(0, "a").Append("new"))
 // Throws UnsupportedExpressionException: overlapping document paths
@@ -652,9 +773,13 @@ await table.Products.Update(productId)
 // ❌ NOT ALLOWED - SetAt + RemoveAt on same list
 .Set(x => x.Tags.SetAt(0, "a").RemoveAt(1))
 // Throws UnsupportedExpressionException: overlapping document paths
+```
 
+```csharp fixture=maps-lists
 // ✅ ALLOWED - Multiple SetAt with different indices
-.Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b"))
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b"))
+    .UpdateAsync();
 ```
 
 ### List Operations Quick Reference
@@ -677,10 +802,10 @@ Sets in DynamoDB are unordered collections of unique values. FluentDynamoDb supp
 
 ### Add to Set
 
-```csharp
+```csharp fixture=maps-lists
 // Add single element
 await table.Products.Update(productId)
-    .Add(x => x.Categories, "electronics")
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("electronics") })
     .UpdateAsync();
 
 // Generated: ADD #categories :v0
@@ -689,10 +814,10 @@ await table.Products.Update(productId)
 
 ### Add Multiple Elements
 
-```csharp
+```csharp fixture=maps-lists
 // Add multiple elements
 await table.Products.Update(productId)
-    .Add(x => x.Categories, new[] { "electronics", "sale", "featured" })
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("electronics", "sale", "featured") })
     .UpdateAsync();
 
 // Generated: ADD #categories :v0
@@ -701,10 +826,10 @@ await table.Products.Update(productId)
 
 ### Delete from Set
 
-```csharp
+```csharp fixture=maps-lists
 // Delete single element
 await table.Products.Update(productId)
-    .Delete(x => x.Categories, "clearance")
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Delete("clearance") })
     .UpdateAsync();
 
 // Generated: DELETE #categories :v0
@@ -713,10 +838,10 @@ await table.Products.Update(productId)
 
 ### Delete Multiple Elements
 
-```csharp
+```csharp fixture=maps-lists
 // Delete multiple elements
 await table.Products.Update(productId)
-    .Delete(x => x.Categories, new[] { "clearance", "discontinued" })
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Delete("clearance", "discontinued") })
     .UpdateAsync();
 
 // Generated: DELETE #categories :v0
@@ -724,10 +849,10 @@ await table.Products.Update(productId)
 
 ### Numeric Set Operations
 
-```csharp
+```csharp fixture=maps-lists
 // Add to number set
 await table.Products.Update(productId)
-    .Add(x => x.RelatedProductIds, 42)
+    .Set(x => new ProductUpdateModel { RelatedProductIds = x.RelatedProductIds.Add(42) })
     .UpdateAsync();
 
 // Generated: ADD #relatedIds :v0
@@ -735,7 +860,7 @@ await table.Products.Update(productId)
 
 // Add multiple numbers
 await table.Products.Update(productId)
-    .Add(x => x.RelatedProductIds, new[] { 100, 200, 300 })
+    .Set(x => new ProductUpdateModel { RelatedProductIds = x.RelatedProductIds.Add(100, 200, 300) })
     .UpdateAsync();
 ```
 
@@ -743,10 +868,12 @@ await table.Products.Update(productId)
 
 | Operation | Method | DynamoDB Expression |
 |-----------|--------|---------------------|
-| Add single | `.Add(x => x.Set, value)` | `ADD #attr :val` |
-| Add multiple | `.Add(x => x.Set, values[])` | `ADD #attr :val` |
-| Delete single | `.Delete(x => x.Set, value)` | `DELETE #attr :val` |
-| Delete multiple | `.Delete(x => x.Set, values[])` | `DELETE #attr :val` |
+| Add single | `Set = x.Set.Add(value)` | `ADD #attr :val` |
+| Add multiple | `Set = x.Set.Add(value1, value2, ...)` | `ADD #attr :val` |
+| Delete single | `Set = x.Set.Delete(value)` | `DELETE #attr :val` |
+| Delete multiple | `Set = x.Set.Delete(value1, value2, ...)` | `DELETE #attr :val` |
+
+Each row is used inside a `Set(x => new ProductUpdateModel { ... })` call, as in the examples above.
 
 ### Important Notes on Sets
 
@@ -767,7 +894,7 @@ await table.Products.Update(productId)
 
 ### Filter vs Key Conditions
 
-```csharp
+```csharp fixture=maps-lists
 // ✅ Efficient: Key condition reduces items read
 var orders = await table.Orders
     .Query(x => x.CustomerId == customerId)  // Key condition - efficient
@@ -775,7 +902,7 @@ var orders = await table.Orders
     .ToListAsync();
 
 // ⚠️ Less efficient: Filter alone reads all items first
-var orders = await table.Orders
+var scannedOrders = await table.Orders
     .Scan()
     .WithFilter(x => x.ShippingAddress.City == "Seattle")  // Scans entire table
     .ToListAsync();
@@ -783,7 +910,7 @@ var orders = await table.Orders
 
 ### Nested Updates vs Full Replacement
 
-```csharp
+```csharp fixture=maps-lists
 // ✅ Efficient: Update only changed properties
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
@@ -794,6 +921,8 @@ await table.Customers.Update(customerId)
 // Only updates #address.#city
 
 // ⚠️ Less efficient: Replace entire nested object
+var entireNewAddress = new AddressUpdateModel { Street = "1 Pine St", City = "Portland", State = "OR", ZipCode = "97201" };
+
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
     { 
@@ -824,11 +953,11 @@ await table.Customers.Update(customerId)
 
 ### Pattern: Conditional Nested Filter
 
-```csharp
+```csharp fixture=maps-lists
 var city = "Seattle";  // May be null
 
 var customers = await table.Customers
-    .Query(x => x.TenantId == tenantId)
+    .Query(x => x.CustomerId == customerId)
     .WithFilter(x => string.IsNullOrEmpty(city) || x.ShippingAddress.City == city)
     .ToListAsync();
 
@@ -838,7 +967,9 @@ var customers = await table.Customers
 
 ### Pattern: Optimistic Locking with Nested Condition
 
-```csharp
+```csharp fixture=maps-lists
+int expectedVersion = 3;  // Version read together with the item
+
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel 
     { 
@@ -851,7 +982,7 @@ await table.Customers.Update(customerId)
 
 ### Pattern: Initialize List if Not Exists
 
-```csharp
+```csharp fixture=maps-lists
 // First, ensure the list exists
 await table.Products.Update(productId)
     .Set(x => new ProductUpdateModel 
@@ -868,7 +999,9 @@ await table.Products.Update(productId)
 
 ### Pattern: Atomic Counter in Nested Object
 
-```csharp
+> ⚠️ **Does not compile with the current generated types.** `x.Stats` is an `UpdateExpressionProperty<Stats>` in the generated update expressions class and has no `ViewCount` member (CS1061), so the nested increment below cannot be written yet. The documentation validator tracks this example as a known failure. Top-level counters work (`Count = x.Count.Add(1)`, see [Expression-Based Updates](ExpressionBasedUpdates.md)).
+
+```csharp fixture=maps-lists
 [DynamoDbEntity]
 public partial class Stats
 {
@@ -923,13 +1056,17 @@ public partial class Address
 
 **Solution**: Move nested property access to filter expression:
 
-```csharp
+```csharp skip
 // ❌ Wrong - nested in key condition
 .Query(x => x.CustomerId == id && x.ShippingAddress.City == "Seattle")
+```
 
+```csharp fixture=maps-lists
 // ✅ Correct - nested in filter
-.Query(x => x.CustomerId == id)
-.WithFilter(x => x.ShippingAddress.City == "Seattle")
+var customers = await table.Customers
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.ShippingAddress.City == "Seattle")
+    .ToListAsync();
 ```
 
 ### Error: List Index Cannot Reference Entity Parameter
@@ -938,19 +1075,32 @@ public partial class Address
 
 **Solution**: The index expression cannot depend on the entity being queried/updated. Capture the value in a local variable first:
 
-```csharp
+```csharp skip
 // ❌ Wrong - index references entity parameter
 .WithFilter(x => x.Tags[x.PrimaryIndex] == "value")
+```
 
+```csharp fixture=maps-lists
 // ✅ Correct - capture value in local variable
-int index = entity.PrimaryIndex;
-.WithFilter(x => x.Tags[index] == "value")
+int index = 0;
+var byVariable = await table.Items.Query(x => x.Category == category)
+    .WithFilter(x => x.Tags[index] == "value")
+    .ToListAsync();
 
-// ✅ Also correct - use constant, variable, method call, or property
-int idx = GetIndex();
-.WithFilter(x => x.Tags[idx] == "value")
-.WithFilter(x => x.Tags[config.Index] == "value")
-.WithFilter(x => x.Tags[GetTargetIndex()] == "value")
+// ✅ Also correct - use a constant, variable, method call, or property
+var config = new { Index = 0 };
+var byProperty = await table.Items.Query(x => x.Category == category)
+    .WithFilter(x => x.Tags[config.Index] == "value")
+    .ToListAsync();
+
+var byMethod = await table.Items.Query(x => x.Category == category)
+    .WithFilter(x => x.Tags[IndexHelper.GetTargetIndex()] == "value")
+    .ToListAsync();
+
+static class IndexHelper
+{
+    public static int GetTargetIndex() => 0;
+}
 ```
 
 ### Error: List Index Must Be Non-Negative
@@ -959,14 +1109,18 @@ int idx = GetIndex();
 
 **Solution**: Ensure the index value is zero or positive:
 
-```csharp
+```csharp skip
 // ❌ Wrong - negative index
 int index = -1;
 .Set(x => x.Tags.SetAt(index, "value"))
+```
 
+```csharp fixture=maps-lists
 // ✅ Correct - non-negative index
 int index = 0;
-.Set(x => x.Tags.SetAt(index, "value"))
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(index, "value"))
+    .UpdateAsync();
 ```
 
 ### Error: Overlapping Document Paths
@@ -975,15 +1129,19 @@ int index = 0;
 
 **Solution**: DynamoDB doesn't allow multiple operations on overlapping paths. Only chain `SetAt` calls with different indices:
 
-```csharp
+```csharp skip
 // ❌ Wrong - SetAt + Append overlap
 .Set(x => x.Tags.SetAt(0, "a").Append("new"))
 
 // ❌ Wrong - SetAt + RemoveAt overlap
 .Set(x => x.Tags.SetAt(0, "a").RemoveAt(1))
+```
 
+```csharp fixture=maps-lists
 // ✅ Correct - multiple SetAt with different indices
-.Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b"))
+await table.Products.Update(productId)
+    .Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b"))
+    .UpdateAsync();
 
 // ✅ Correct - separate update calls
 await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "a")).UpdateAsync();
@@ -1010,15 +1168,15 @@ public partial class Address
 
 **Solution**: Use ADD first to ensure the set exists, or handle the error:
 
-```csharp
+```csharp fixture=maps-lists
 // Option 1: Initialize with ADD first
 await table.Products.Update(productId)
-    .Add(x => x.Categories, "initial-value")
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("initial-value") })
     .UpdateAsync();
 
 // Option 2: Use conditional update
 await table.Products.Update(productId)
-    .Delete(x => x.Categories, "value")
+    .Set(x => new ProductUpdateModel { Categories = x.Categories.Delete("value") })
     .Where(x => x.Categories.AttributeExists())
     .UpdateAsync();
 ```

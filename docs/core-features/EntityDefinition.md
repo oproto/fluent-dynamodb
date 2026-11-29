@@ -2,7 +2,7 @@
 title: "Entity Definition"
 category: "core-features"
 order: 1
-keywords: ["entity", "attributes", "keys", "computed", "extracted", "GSI", "queryable", "source generation"]
+keywords: ["entity", "attributes", "keys", "computed", "extracted", "GSI", "source generation"]
 related: ["BasicOperations.md", "QueryingData.md", "../getting-started/FirstEntity.md", "../reference/AttributeReference.md"]
 ---
 
@@ -14,7 +14,7 @@ related: ["BasicOperations.md", "QueryingData.md", "../getting-started/FirstEnti
 
 ---
 
-This guide covers comprehensive entity definition patterns in Oproto.FluentDynamoDb, including advanced features like computed keys, extracted keys, Global Secondary Indexes, and queryable attributes.
+This guide covers comprehensive entity definition patterns in Oproto.FluentDynamoDb, including advanced features like computed keys, extracted keys, and Global Secondary Indexes.
 
 ## Basic Entity Structure
 
@@ -234,11 +234,23 @@ Marks a class as a DynamoDB entity and specifies the table name:
 ```csharp
 // Simple table name
 [DynamoDbTable("users")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
+```
 
+```csharp
 // Legacy entity discriminator (deprecated - use new discriminator properties)
 [DynamoDbTable("entities", EntityDiscriminator = "USER")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
 ```
 
 **Entity Discriminator Use Case:** When storing multiple entity types in a single table (single-table design), the discriminator helps identify the entity type.
@@ -254,13 +266,24 @@ Use a dedicated attribute to identify entity types:
 ```csharp
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
-    DiscriminatorValue = "USER")]
-public partial class User { }
+    DiscriminatorValue = "USER",
+    IsDefault = true)]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER")]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+}
 ```
 
 #### Sort Key Pattern Discriminator
@@ -369,17 +392,7 @@ public partial class User
 }
 ```
 
-**Generated Code:**
-```csharp
-// UserKeys.g.cs
-public static class UserKeys
-{
-    public static string Pk(string userId)
-    {
-        return userId;
-    }
-}
-```
+**Generated Code:** A key without a prefix or a `[Computed]` format needs no key builder, so the generator emits no `Keys.Pk()` for this entity. Pass the value directly, for example `table.Users.GetAsync("user123")`.
 
 ### Sort Key
 
@@ -399,22 +412,7 @@ public partial class Order
 }
 ```
 
-**Generated Code:**
-```csharp
-// OrderKeys.g.cs
-public static class OrderKeys
-{
-    public static string Pk(string customerId)
-    {
-        return customerId;
-    }
-    
-    public static string Sk(string orderId)
-    {
-        return orderId;
-    }
-}
-```
+**Generated Code:** A key without a prefix or a `[Computed]` format needs no key builder, so the generator emits no `Keys.Pk()` or `Keys.Sk()` for this entity. Pass the values directly, for example `table.Orders.GetAsync("customer123", "order456")`.
 
 ### Non-String Key Types
 
@@ -437,6 +435,20 @@ public partial class SensorReading
 The generated accessor methods use the native .NET type as the parameter and construct the correct `AttributeValue` internally:
 
 ```csharp
+[DynamoDbTable("sensors")]
+public partial class SensorReading
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public int SensorId { get; set; }
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public DateTime Timestamp { get; set; }
+}
+
+var dateTime = new DateTime(2024, 3, 15, 10, 30, 0, DateTimeKind.Utc);
+
 // Generated: Get(int pK, DateTime sK) with correct DynamoDB AttributeValue construction
 var reading = await table.SensorReadings.Get(42, dateTime).GetItemAsync();
 await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
@@ -502,30 +514,45 @@ public partial class User
 ```
 
 **Generated Code:**
-```csharp
-// UserKeys.g.cs
-public static class UserKeys
+```csharp skip
+// Generated in User.g.cs (abridged)
+public partial class User
 {
-    public static string Pk(string userId)
+    public static partial class Keys
     {
-        return $"USER#{userId}";
-    }
-    
-    public static string Sk(string profileType)
-    {
-        return $"PROFILE#{profileType}";
+        public static string Pk(string userId)
+        {
+            return $"USER#{userId}";
+        }
+
+        public static string Sk(string profileType)
+        {
+            return $"PROFILE#{profileType}";
+        }
     }
 }
 ```
 
 **Usage:**
 ```csharp
-// UserKeys.Pk("user123") returns "USER#user123"
-// UserKeys.Sk("MAIN") returns "PROFILE#MAIN"
+[DynamoDbTable("entities")]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 
-var user = await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .WithKey(UserFields.ProfileType, UserKeys.Sk("MAIN"))
+    [SortKey(Prefix = "PROFILE")]
+    [DynamoDbAttribute("sk")]
+    public string ProfileType { get; set; } = "MAIN";
+}
+
+// User.Keys.Pk("user123") returns "USER#user123"
+// User.Keys.Sk("MAIN") returns "PROFILE#MAIN"
+
+var user = await table.Get<User>()
+    .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
+    .WithKey(User.Fields.ProfileType, User.Keys.Sk("MAIN"))
     .GetItemAsync();
 ```
 
@@ -542,7 +569,7 @@ public partial class User
     public string UserId { get; set; } = string.Empty;
 }
 
-// Generated: UserKeys.Pk("user123") returns "USER|user123"
+// Generated: User.Keys.Pk("user123") returns "USER|user123"
 ```
 
 ## Computed Keys with Format Strings
@@ -567,12 +594,16 @@ public partial class Product
 ```
 
 **Generated Code:**
-```csharp
-public static class ProductKeys
+```csharp skip
+// Generated in Product.g.cs (abridged)
+public partial class Product
 {
-    public static string Pk(string productId)
+    public static partial class Keys
     {
-        return $"PRODUCT#{productId}";
+        public static string Pk(string productId)
+        {
+            return $"PRODUCT#{productId}";
+        }
     }
 }
 ```
@@ -597,20 +628,36 @@ public partial class Event
 ```
 
 **Generated Code:**
-```csharp
-public static class EventKeys
+```csharp skip
+// Generated in Event.g.cs (abridged)
+public partial class Event
 {
-    public static string Pk(string tenantId, string eventType)
+    public static partial class Keys
     {
-        return $"TENANT#{tenantId}#EVENT#{eventType}";
+        public static string Pk(string tenantId, string eventType)
+        {
+            return $"TENANT#{tenantId}#EVENT#{eventType}";
+        }
     }
 }
 ```
 
 **Usage:**
 ```csharp
-var event = await table.Get
-    .WithKey(EventFields.PartitionKey, EventKeys.Pk("tenant123", "LOGIN"))
+[DynamoDbTable("events")]
+public partial class Event
+{
+    public string TenantId { get; set; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [Computed(nameof(TenantId), nameof(EventType), Format = "TENANT#{0}#EVENT#{1}")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
+
+var loginEvent = await table.Get<Event>()
+    .WithKey(Event.Fields.PartitionKey, Event.Keys.Pk("tenant123", "LOGIN"))
     .GetItemAsync();
 ```
 
@@ -652,8 +699,12 @@ Format numbers with padding or precision:
 [DynamoDbTable("versions")]
 public partial class Version
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string DocumentId { get; set; } = string.Empty;
+
     public int VersionNumber { get; set; }
-    
+
     // Format with zero-padding: v001, v002, v010, v100
     [SortKey]
     [Computed(nameof(VersionNumber), Format = "v{0:D3}")]
@@ -685,17 +736,25 @@ public partial class CompositeEntity
     public string PartitionKey { get; set; } = string.Empty;
 }
 
-// Generated: CompositeEntityKeys.Pk("tenant1", "user1") returns "tenant1#user1"
+// Generated: CompositeEntity.Keys.Pk("tenant1", "user1") returns "tenant1#user1"
 ```
 
 **Custom Separator:**
 ```csharp
-[PartitionKey]
-[Computed(nameof(TenantId), nameof(UserId), Separator = "|")]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("composite")]
+public partial class CompositeEntity
+{
+    public string TenantId { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
 
-// Generated: CompositeEntityKeys.Pk("tenant1", "user1") returns "tenant1|user1"
+    [PartitionKey]
+    [Computed(nameof(TenantId), nameof(UserId), Separator = "|")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
+
+// Generated: CompositeEntity.Keys.Pk("tenant1", "user1") returns "tenant1|user1"
+var pk = CompositeEntity.Keys.Pk("tenant1", "user1");
 ```
 
 ### Named Property Placeholders
@@ -708,9 +767,6 @@ Instead of using positional `{0}`, `{1}` indices and listing source property nam
 [DynamoDbTable("invoices")]
 public partial class InvoiceLine
 {
-    public string InvoiceNumber { get; set; } = string.Empty;
-    public int LineNumber { get; set; }
-
     [PartitionKey(Prefix = "CUSTOMER")]
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
@@ -722,10 +778,10 @@ public partial class InvoiceLine
     public string Sk { get; set; } = string.Empty;
 
     [Extracted("Sk", 0)]
-    public string ExtractedInvoiceNumber { get; set; } = string.Empty;
+    public string InvoiceNumber { get; set; } = string.Empty;
 
     [Extracted("Sk", 1)]
-    public int ExtractedLineNumber { get; set; }
+    public int LineNumber { get; set; }
 }
 ```
 
@@ -737,17 +793,49 @@ The following two declarations produce exactly the same generated code and key o
 
 ```csharp
 // Named placeholders (recommended) — self-documenting, no index bookkeeping
-[Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]
-public string Sk { get; set; } = string.Empty;
+[DynamoDbTable("invoices")]
+public partial class InvoiceLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
+}
 
 // Positional placeholders (also supported) — equivalent behavior
-[Computed("InvoiceNumber", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
-public string Sk { get; set; } = string.Empty;
+[DynamoDbTable("positional-invoices")]
+public partial class PositionalInvoiceLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("InvoiceNumber", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
+}
 ```
 
 Both generate:
 ```csharp
-// InvoiceLineKeys.Sk("INV-001", 1) returns "INVOICE#INV-001#LINE#1"
+// InvoiceLine.Keys.Sk("INV-001", 1) returns "INVOICE#INV-001#LINE#1"
 public static string Sk(string invoiceNumber, int lineNumber)
 {
     return $"INVOICE#{invoiceNumber}#LINE#{lineNumber}";
@@ -778,9 +866,6 @@ Format specifiers work the same way as with positional placeholders — everythi
 [DynamoDbTable("timeseries")]
 public partial class TimeEntry
 {
-    public DateTime Date { get; set; }
-    public int Sequence { get; set; }
-
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     [Computed("ENTRY#{Date:yyyy-MM-dd}")]
@@ -792,18 +877,18 @@ public partial class TimeEntry
     public string Sk { get; set; } = string.Empty;
 
     [Extracted("Pk", 0)]
-    public DateTime ExtractedDate { get; set; }
+    public DateTime Date { get; set; }
 
     [Extracted("Sk", 0)]
-    public int ExtractedSequence { get; set; }
+    public int Sequence { get; set; }
 }
+
+// Generated key methods:
+var pk = TimeEntry.Keys.Pk(new DateTime(2024, 12, 25));  // Returns "ENTRY#2024-12-25"
+var sk = TimeEntry.Keys.Sk(7);                            // Returns "SEQ#0007"
 ```
 
 Generated key methods:
-```csharp
-TimeEntry.Keys.Pk(new DateTime(2024, 12, 25))  // Returns "ENTRY#2024-12-25"
-TimeEntry.Keys.Sk(7)                            // Returns "SEQ#0007"
-```
 
 > **Backward Compatibility:** Existing positional `{0}`, `{1}` syntax in `[Computed]` format strings continues to work without changes. Named placeholders are an alternative syntax — positional placeholders are not deprecated.
 
@@ -912,26 +997,42 @@ public partial class User
 ```
 
 **Generated Code:**
-```csharp
-// UserIndexes.g.cs
-public static class UserIndexes
-{
-    public const string EmailIndex = "EmailIndex";
-}
+```csharp skip
+// Generated on UsersTable (abridged): one DynamoDbIndex property per index
+public DynamoDbIndex EmailIndex { get; }
 
-// UserFields.g.cs
-public static class UserFields
+// Generated in User.g.cs (abridged): field name constants
+public partial class User
 {
-    public const string Email = "email";
+    public static partial class Fields
+    {
+        public const string Email = "email";
+    }
 }
 ```
 
 **Usage:**
 ```csharp
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [GsiPartitionKey("EmailIndex")]
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+}
+
 // Query by email using GSI
-var users = await table.Query
-    .UsingIndex(UserIndexes.EmailIndex)
-    .Where($"{UserFields.Email} = {{0}}", "john@example.com")
+var users = await table.EmailIndex
+    .Query<User>(x => x.Email == "john@example.com")
+    .ToListAsync();
+
+// Format string
+var sameUsers = await table.EmailIndex
+    .Query<User>($"{User.Fields.Email} = {{0}}", "john@example.com")
     .ToListAsync();
 ```
 
@@ -959,10 +1060,30 @@ public partial class Order
 
 **Usage:**
 ```csharp
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [GsiSortKey("StatusIndex")]
+    [DynamoDbAttribute("createdAt")]
+    public DateTime CreatedAt { get; set; }
+}
+
 // Query orders by status, sorted by creation date
-var orders = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
+var orders = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .ToListAsync();
+
+// Format string
+var sameOrders = await table.StatusIndex
+    .Query<Order>($"{Order.Fields.Status} = {{0}}", "pending")
     .ToListAsync();
 ```
 
@@ -996,12 +1117,10 @@ public partial class Product
 ```
 
 **Generated Code:**
-```csharp
-public static class ProductIndexes
-{
-    public const string CategoryIndex = "CategoryIndex";
-    public const string VendorIndex = "VendorIndex";
-}
+```csharp skip
+// Generated on ProductsTable (abridged): one DynamoDbIndex property per index
+public DynamoDbIndex CategoryIndex { get; }
+public DynamoDbIndex VendorIndex { get; }
 ```
 
 ### GSI with Computed Keys
@@ -1034,9 +1153,14 @@ public partial class Transaction
 
 **Use Case:** Query all pending transactions for a tenant, sorted by creation date.
 
-## Queryable Attributes
+## Query Capabilities
 
-Mark properties as queryable to document supported operations (useful for future LINQ support):
+The `[Queryable]` attribute has been removed. The operations an attribute supports in a key condition come from its key role:
+
+| Attribute | Supported key condition operations |
+|-----------|------------------------------------|
+| `[PartitionKey]` | `Equals` |
+| `[SortKey]` | `Equals`, `BeginsWith`, `Between`, `GreaterThan`, `LessThan` |
 
 ```csharp
 [DynamoDbTable("products")]
@@ -1045,50 +1169,28 @@ public partial class Product
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
-    
-    // Supports equality and range comparisons
-    [QueryableAttribute(
-        SupportedOperations = new[] { 
-            DynamoDbOperation.Equals, 
-            DynamoDbOperation.GreaterThan, 
-            DynamoDbOperation.LessThan,
-            DynamoDbOperation.Between
-        }
-    )]
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Category { get; set; } = string.Empty;
+
     [DynamoDbAttribute("price")]
     public decimal Price { get; set; }
-    
-    // Supports string operations
-    [QueryableAttribute(
-        SupportedOperations = new[] { 
-            DynamoDbOperation.Equals, 
-            DynamoDbOperation.BeginsWith,
-            DynamoDbOperation.Contains
-        }
-    )]
-    [DynamoDbAttribute("name")]
-    public string Name { get; set; } = string.Empty;
-    
-    // Available in specific indexes
-    [QueryableAttribute(
-        SupportedOperations = new[] { DynamoDbOperation.Equals },
-        AvailableInIndexes = new[] { "CategoryIndex", "VendorIndex" }
-    )]
-    [DynamoDbAttribute("category")]
-    public string Category { get; set; } = string.Empty;
 }
+
+// Partition key equality plus a sort key begins_with
+var products = await table.Products
+    .Query(x => x.ProductId == "product-1" && x.Category.StartsWith("electronics"))
+    .ToListAsync();
+
+// Non-key attributes are filtered after the key condition
+var affordable = await table.Products
+    .Query(x => x.ProductId == "product-1")
+    .WithFilter(x => x.Price < 50m)
+    .ToListAsync();
 ```
 
-**Supported Operations:**
-- `Equals` - Equality comparison (`=`)
-- `BeginsWith` - String prefix matching
-- `Between` - Range comparison
-- `GreaterThan` - Greater than (`>`)
-- `LessThan` - Less than (`<`)
-- `Contains` - Set/string contains
-- `In` - Multiple value matching
-
-**Note:** This attribute is primarily for documentation and future LINQ support. It doesn't enforce query restrictions at runtime.
+The `DynamoDbOperation` enum (`Equals`, `BeginsWith`, `Between`, `GreaterThan`, `LessThan`, `Contains`, `In`) is still used in the generated property metadata.
 
 ## Best Practices
 
@@ -1096,18 +1198,31 @@ public partial class Product
 
 ```csharp
 // ✅ Good - consistent key format enforced by source generator
-[PartitionKey]
-[Computed(nameof(UserId), Format = "USER#{0}")]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("users")]
+public partial class User
+{
+    public string UserId { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [Computed(nameof(UserId), Format = "USER#{0}")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
 
 // ❌ Avoid - manual key construction prone to errors
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("legacy-users")]
+public partial class LegacyUser
+{
+    public string UserId { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
 
 // Manual construction elsewhere:
-user.PartitionKey = $"USER#{user.UserId}";  // Easy to make mistakes
+var legacyUser = new LegacyUser { UserId = "user123" };
+legacyUser.PartitionKey = $"USER#{legacyUser.UserId}";  // Easy to make mistakes
 ```
 
 ### 2. Extract Components for Querying
@@ -1147,41 +1262,67 @@ public string Status { get; set; } = string.Empty;
 
 ```csharp
 // ✅ Good - sortable timestamp format
-[SortKey]
-[Computed(nameof(Timestamp), Format = "{0:yyyy-MM-ddTHH:mm:ss.fffZ}")]
-[DynamoDbAttribute("sk")]
-public string TimestampKey { get; set; } = string.Empty;
+[DynamoDbTable("audit-events")]
+public partial class AuditEvent
+{
+    public DateTime Timestamp { get; set; }
+
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AccountId { get; set; } = string.Empty;
+
+    [SortKey]
+    [Computed(nameof(Timestamp), Format = "{0:yyyy-MM-ddTHH:mm:ss.fffZ}")]
+    [DynamoDbAttribute("sk")]
+    public string TimestampKey { get; set; } = string.Empty;
+}
 
 // ❌ Avoid - not sortable
-[SortKey]
-[Computed(nameof(Timestamp), Format = "{0:MM/dd/yyyy}")]
-[DynamoDbAttribute("sk")]
-public string TimestampKey { get; set; } = string.Empty;
+[DynamoDbTable("legacy-audit-events")]
+public partial class LegacyAuditEvent
+{
+    public DateTime Timestamp { get; set; }
+
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AccountId { get; set; } = string.Empty;
+
+    [SortKey]
+    [Computed(nameof(Timestamp), Format = "{0:MM/dd/yyyy}")]
+    [DynamoDbAttribute("sk")]
+    public string TimestampKey { get; set; } = string.Empty;
+}
 ```
 
-### 5. Document Queryable Attributes
-
-```csharp
-// ✅ Good - documents supported operations
-[QueryableAttribute(
-    SupportedOperations = new[] { 
-        DynamoDbOperation.Equals, 
-        DynamoDbOperation.GreaterThan 
-    }
-)]
-[DynamoDbAttribute("price")]
-public decimal Price { get; set; }
-```
-
-### 6. Keep Key Formats Simple
+### 5. Keep Key Formats Simple
 
 ```csharp
 // ✅ Good - simple, readable format
-[Computed(nameof(UserId), Format = "USER#{0}")]
+[DynamoDbTable("users")]
+public partial class User
+{
+    public string UserId { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [Computed(nameof(UserId), Format = "USER#{0}")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
 
 // ❌ Avoid - overly complex format
-[Computed(nameof(UserId), nameof(TenantId), nameof(Region), 
-          Format = "TENANT#{1}#REGION#{2}#USER#{0}#ACTIVE")]
+[DynamoDbTable("tenant-users")]
+public partial class TenantUser
+{
+    public string UserId { get; set; } = string.Empty;
+    public string TenantId { get; set; } = string.Empty;
+    public string Region { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [Computed(nameof(UserId), nameof(TenantId), nameof(Region),
+              Format = "TENANT#{1}#REGION#{2}#USER#{0}#ACTIVE")]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+}
 ```
 
 ## Complete Example
@@ -1195,7 +1336,6 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class Order
 {
     // Source properties
-    public string OrderId { get; set; } = string.Empty;
     public string CustomerId { get; set; } = string.Empty;
     public string Status { get; set; } = "pending";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -1203,19 +1343,18 @@ public partial class Order
     
     // Computed partition key: "ORDER#order123"
     [PartitionKey]
-    [Computed(nameof(OrderId), Format = "ORDER#{0}")]
+    [Computed("ORDER#{OrderId}")]
     [DynamoDbAttribute("pk")]
     public string PartitionKey { get; set; } = string.Empty;
     
-    // Computed sort key: "METADATA"
+    // Constant sort key: "METADATA"
     [SortKey]
-    [Computed(Format = "METADATA")]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; set; } = "METADATA";
+    public string SortKey { get; } = "METADATA";
     
-    // Extract OrderId from partition key
-    [Extracted(nameof(PartitionKey), 1, Separator = "#")]
-    public string ExtractedOrderId { get; set; } = string.Empty;
+    // Extract OrderId from the computed partition key (index 0 = first placeholder)
+    [Extracted(nameof(PartitionKey), 0)]
+    public string OrderId { get; set; } = string.Empty;
     
     // GSI 1: Query by customer
     [GsiPartitionKey("CustomerIndex")]
@@ -1237,24 +1376,24 @@ public partial class Order
     public DateTime StatusIndexSortKey { get; set; }
     
     // Regular attributes
-    [QueryableAttribute(
-        SupportedOperations = new[] { 
-            DynamoDbOperation.Equals, 
-            DynamoDbOperation.GreaterThan,
-            DynamoDbOperation.LessThan
-        }
-    )]
     [DynamoDbAttribute("total")]
     public decimal Total { get; set; }
     
+    [DynamoDbMap]
     [DynamoDbAttribute("items")]
     public List<OrderItem> Items { get; set; } = new();
 }
 
-public class OrderItem
+[DynamoDbEntity]
+public partial class OrderItem
 {
+    [DynamoDbAttribute("productId")]
     public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("quantity")]
     public int Quantity { get; set; }
+
+    [DynamoDbAttribute("price")]
     public decimal Price { get; set; }
 }
 ```

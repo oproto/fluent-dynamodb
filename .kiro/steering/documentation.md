@@ -11,10 +11,10 @@ Type-safe approach with full IntelliSense support. Always show this first.
 
 ```csharp
 // PREFERRED: Lambda expression - type-safe with IntelliSense
-var users = await table.Users.Query()
-    .Where(x => x.PartitionKey == tenantId && x.SortKey.StartsWith("USER#"))
-    .WithFilter(x => x.Status == "active")
-    .ExecuteAsync();
+var orders = await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId && x.OrderId.StartsWith("2024"))
+    .WithFilter(x => x.Category == "books")
+    .ToListAsync();
 ```
 
 ### 2. Format Strings (ALTERNATIVE)
@@ -22,10 +22,10 @@ Concise approach using placeholders. Show second as an alternative.
 
 ```csharp
 // ALTERNATIVE: Format string - concise with placeholders
-var users = await table.Users.Query()
-    .Where($"{UserFields.PartitionKey} = {0} AND begins_with({UserFields.SortKey}, {1})", tenantId, "USER#")
-    .WithFilter($"{UserFields.Status} = {0}", "active")
-    .ExecuteAsync();
+var orders = await table.Orders.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk(customerId), "ORDER#2024")
+    .WithFilter("category = {0}", "books")
+    .ToListAsync();
 ```
 
 ### 3. Manual WithValue (EXPLICIT CONTROL)
@@ -33,13 +33,13 @@ Low-level approach for complex scenarios requiring explicit control. Show third.
 
 ```csharp
 // EXPLICIT CONTROL: Manual - for complex scenarios
-var users = await table.Users.Query()
+var orders = await table.Orders.Query()
     .Where("#pk = :pk AND begins_with(#sk, :skPrefix)")
     .WithAttribute("#pk", "pk")
     .WithAttribute("#sk", "sk")
-    .WithValue(":pk", tenantId)
-    .WithValue(":skPrefix", "USER#")
-    .ExecuteAsync();
+    .WithValue(":pk", Order.Keys.Pk(customerId))
+    .WithValue(":skPrefix", "ORDER#2024")
+    .ToListAsync();
 ```
 
 ## Method Verification Rules
@@ -110,13 +110,13 @@ a company building modern SaaS solutions for small business finance and accounti
 // Brief comment explaining what this example demonstrates
 using Oproto.FluentDynamoDb;
 
-// Setup code if needed
-var table = new MyTable(dynamoDbClient);
+// Setup code if needed: create the generated table class once and reuse it
+// var table = new OrdersTable(dynamoDbClient);
 
 // The actual operation being demonstrated
-var result = await table.Entity.Query()
-    .Where(x => x.PartitionKey == "value")
-    .ExecuteAsync();
+var result = await table.Orders.Query()
+    .Where(x => x.CustomerId == "value")
+    .ToListAsync();
 ```
 
 ### Code Block Formatting
@@ -172,7 +172,7 @@ In addition to the repository `CHANGELOG.md`, a separate **Documentation Changel
 5. **Reason**: Brief explanation of why the change was necessary
 
 **Example Entry**:
-```markdown
+````markdown skip
 ## [2024-12-01]
 
 ### File: docs/core-features/BasicOperations.md
@@ -188,7 +188,7 @@ var user = await table.Users.Get(userId).GetItemAsync();
 ```
 
 **Reason:** ExecuteAsync() does not exist on GetItemRequestBuilder. The correct method is GetItemAsync().
-```
+````
 
 **Important Distinction**: 
 - `CHANGELOG.md` (repository root): Tracks code changes, features, bug fixes

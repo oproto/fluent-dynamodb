@@ -86,6 +86,15 @@ public partial class Order
 
     [DynamoDbAttribute("version")]
     public int Version { get; set; }
+
+    [DynamoDbAttribute("discount")]
+    public decimal? Discount { get; set; }
+
+    [DynamoDbAttribute("cancellationReason")]
+    public string? CancellationReason { get; set; }
+
+    [DynamoDbAttribute("tags")]
+    public List<string> Tags { get; set; } = new();
 }
 
 [DynamoDbTable("docs")]

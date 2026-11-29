@@ -175,12 +175,12 @@ var orders = await table.Orders.Query(x => x.CustomerId == customerId && x.Order
 
 // Update
 await table.Orders.Update(customerId, orderId)
-    .Set(x => new OrderUpdateModel { Status = "shipped", ShippedAt = DateTime.UtcNow })
+    .Set(x => new OrderUpdateModel { Status = "shipped", Version = x.Version + 1 })
     .Where(x => x.Status == "processing")
     .UpdateAsync();
 
 // Nested map property access
-var seattle = await table.Customers.Query(x => x.TenantId == tenantId)
+var seattle = await table.Customers.Query(x => x.CustomerId == customerId)
     .WithFilter(x => x.ShippingAddress.City == "Seattle")
     .ToListAsync();
 ```
@@ -217,20 +217,23 @@ Automatic generation of field constants, key builders, update models, and mappin
 ### 🔑 Automatic Key Prefix Handling
 Key prefixes are applied automatically during Put, Get, Update, and Delete. No more manual `Keys.Pk()` calls for every operation. The `KeyInputMode.Auto` default intelligently detects whether a prefix is already present.
 ```csharp
-// Just set the raw value — prefix applied automatically on write
-var order = new Order { Pk = orderId, Sk = lineId };
-await table.Orders.PutAsync(order);  // Stored as "ORDER#12345", "LINE#abc"
+// Just set the raw values — prefixes applied automatically on write
+var newOrder = new Order { CustomerId = "12345", OrderId = "abc" };
+await table.Orders.PutAsync(newOrder);  // Stored as "CUSTOMER#12345", "ORDER#abc"
 
 // Auto-detect on read: both work
-await table.Orders.GetAsync("12345");          // Applies prefix → "ORDER#12345"
-await table.Orders.GetAsync("ORDER#12345");    // Detects prefix, passes through
+await table.Orders.GetAsync("12345", "abc");                    // Applies prefixes → "CUSTOMER#12345", "ORDER#abc"
+await table.Orders.GetAsync("CUSTOMER#12345", "ORDER#abc");     // Detects prefixes, passes through
 ```
 
 ### 🎯 Lambda Expression Support
 Write type-safe queries, filters, updates, and conditions using C# lambda expressions with full IntelliSense support. Supports nested map access, list indexing, `Between`, `StartsWith`, `Contains`, `CompareTo`, `AttributeExists`, and more.
 ```csharp
-await table.Users.Query(x => x.TenantId == tenantId && x.CreatedAt.Between(startDate, endDate))
-    .WithFilter(x => x.Status == "active" && x.Email.Contains("@company.com"))
+var startDate = DateTime.UtcNow.AddDays(-30);
+var endDate = DateTime.UtcNow;
+
+await table.Orders.Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("2024"))
+    .WithFilter(x => x.CreatedAt.Between(startDate, endDate) && x.Category.Contains("books"))
     .ToListAsync();
 ```
 - **Learn more:** [LINQ Expressions Guide](docs/core-features/LinqExpressions.md)
@@ -247,8 +250,8 @@ var invoice = await table.Invoices.Query(x => x.Pk == pk && x.Sk.StartsWith("INV
 Entities with composite computed keys get typed CRUD method overloads — no manual key string construction.
 ```csharp
 // Computed key: Year + Month + Day → "2024#12#25"
-var evt = await table.Events.GetAsync(2024, 12, 25);
-await table.Events.DeleteAsync(2024, 12, 25);
+var evt = await table.Events.GetAsync(2024, 12, 25, "keynote");
+await table.Events.DeleteAsync(2024, 12, 25, "keynote");
 ```
 
 ### ⚡ Batch Operations and Transactions
@@ -256,7 +259,7 @@ Efficient batch get/write operations and full transaction support with type-safe
 ```csharp
 await DynamoDbTransactions.Write
     .Add(table.Users.Put(newUser).IfNotExists())
-    .Add(table.Accounts.Update(accountId).Set(x => new AccountUpdateModel { Balance = x.Balance - 100 }))
+    .Add(table.Orders.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ExecuteAsync();
 ```
 - **Learn more:** [Batch Operations](docs/core-features/BatchOperations.md) | [Transactions](docs/core-features/Transactions.md)
@@ -303,8 +306,29 @@ Comprehensive logging support via `IDynamoDbLogger` interface with a Microsoft.E
 Multi-entity single-table designs work without manual discriminator configuration. The source generator derives patterns from key prefixes and computed field formats, with compile-time overlap detection.
 ```csharp
 // Auto-derived: "ORDER#*" and "LINE#*" patterns — no extra config needed
-[SortKey(Prefix = "ORDER")] public string Sk { get; set; }  // Order entity
-[SortKey(Prefix = "LINE")]  public string Sk { get; set; }  // OrderLine entity
+[DynamoDbTable("orders", IsDefault = true)]
+public partial class Order
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("orders")]
+public partial class OrderLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "LINE")]
+    [DynamoDbAttribute("sk")]
+    public string LineId { get; set; } = string.Empty;
+}
 ```
 
 ### 📈 FluentResults Integration
@@ -371,7 +395,8 @@ Explore advanced patterns and optimizations.
 - [Composite Entities](docs/advanced-topics/CompositeEntities.md) - Multi-item and related entities
 - [Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
 - [Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md) - Encryption and sensitivity
-- [STS Integration](docs/advanced-topics/STSIntegration.md) - Custom client configurations
+- [Client Configuration](docs/advanced-topics/ClientConfiguration.md) - Custom client configurations
+- [Scoped Security](docs/advanced-topics/ScopedSecurity.md) - Per-request clients and STS-scoped credentials
 - [Performance Optimization](docs/advanced-topics/PerformanceOptimization.md) - Tuning tips
 
 ### 📚 [Reference](docs/reference/README.md)

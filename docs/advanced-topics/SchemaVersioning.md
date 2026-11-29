@@ -35,7 +35,7 @@ This means you can update the NuGet package for bug fixes and performance improv
 - [Getting Started](#getting-started)
 - [How It Works](#how-it-works)
 - [Versioning Semantics](#versioning-semantics)
-- [Support Window Policy](#support-window-policy)
+- [Support Window Policy](#support-window)
 - [Diagnostic Reference](#diagnostic-reference)
 - [Migration Guidance](#migration-guidance)
 - [FAQ](#faq)

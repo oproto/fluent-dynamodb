@@ -28,7 +28,9 @@ public partial class User
 {
     // ...
 }
+```
 
+```csharp skip
 // ❌ Wrong - source generator cannot extend non-partial classes
 public class User
 {
@@ -63,6 +65,7 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class User
 {
     // Maps to DynamoDB attribute "pk"
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
     
@@ -80,7 +83,8 @@ public partial class User
 
 **Recommended Patterns:**
 
-```csharp
+```csharp skip
+// Attribute-only listing (not compilable on its own): each line is the attribute you would put on a property
 // Pattern 1: Short, generic names (recommended for single-table design)
 [DynamoDbAttribute("pk")]  // Partition key
 [DynamoDbAttribute("sk")]  // Sort key
@@ -261,21 +265,19 @@ await table.Get<User>()
 
 > **Note:** The `Keys.Pk()` method formats keys based on your entity's `[Computed]` or `[PartitionKey(Prefix = "...")]` attributes. If no prefix is configured, it returns the value as-is. You can also pass raw values directly to `WithKey()` if you don't need key formatting.
 
-### 3. Mapper Class (Serialization/Deserialization)
+### 3. Mapper Methods (Serialization/Deserialization)
 
-```csharp
-// Generated: UserMapper.g.cs
-public static class UserMapper
+The generator adds the mapping methods to your entity class, together with the `IDynamoDbEntity` interface (never add that interface yourself). There is no separate mapper class.
+
+```csharp skip
+// Generated: User.g.cs (abridged signatures; the generated bodies map every [DynamoDbAttribute] property)
+public partial class User : IDynamoDbEntity
 {
-    public static Dictionary<string, AttributeValue> ToAttributeMap(User entity)
-    {
-        // Converts User object to DynamoDB attribute map
-    }
-    
-    public static User FromAttributeMap(Dictionary<string, AttributeValue> attributes)
-    {
-        // Converts DynamoDB attribute map to User object
-    }
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity, FluentDynamoDbOptions? options = null)
+        where TSelf : IDynamoDbEntity;
+
+    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
+        where TSelf : IReadOnlyEntity;
 }
 ```
 
@@ -283,8 +285,8 @@ public static class UserMapper
 ```csharp
 // Typically used internally by the library
 // You rarely need to call these directly
-var attributeMap = UserMapper.ToAttributeMap(user);
-var user = UserMapper.FromAttributeMap(attributeMap);
+var attributeMap = User.ToDynamoDb(user);
+var restored = User.FromDynamoDb<User>(attributeMap);
 ```
 
 **Benefits:**
@@ -394,23 +396,31 @@ Use `[Computed]` attribute for complex keys with dynamic formatting:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    // The key attribute holds the formatted value; the placeholders name the source properties
     [PartitionKey]
-    [Computed("PRODUCT#{ProductId}")]
     [DynamoDbAttribute("pk")]
-    public string ProductId { get; set; } = string.Empty;
-    
+    [Computed("PRODUCT#{ProductId}")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey]
-    [Computed("v{Version:D3}")]  // Formats as v001, v002, etc.
     [DynamoDbAttribute("sk")]
+    [Computed("v{Version:D3}")]  // Formats as v001, v002, etc.
+    public string Sk { get; set; } = string.Empty;
+
+    // Source properties are populated from the key when an item is read
+    [Extracted("Pk", 0)]
+    public string ProductId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
     public int Version { get; set; }
-    
+
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
 }
 
-// Generated key builder
-// ProductKeys.Pk("abc123") returns "PRODUCT#abc123"
-// ProductKeys.Sk(5) returns "v005"
+// Generated key builders
+// Product.Keys.Pk("abc123") returns "PRODUCT#abc123"
+// Product.Keys.Sk(5) returns "v005"
 ```
 
 **Format Specifiers:**
@@ -423,26 +433,26 @@ public partial class Product
 
 ### Pattern 5: Extracted Keys (Composite Patterns)
 
-Use `[Extracted]` for keys derived from other properties:
+Use `[Extracted]` to expose the components of a `[Computed]` key as typed properties. The key is built from the components with `Keys.Pk(...)`, and the components are populated from the key when an item is read:
 
 ```csharp
 [DynamoDbTable("events")]
 public partial class Event
 {
     [PartitionKey]
-    [Extracted("Date", "yyyy-MM-dd")]
     [DynamoDbAttribute("pk")]
-    public string DateKey { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("date")]
+    [Computed("{Date:yyyy-MM-dd}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
     public DateTime Date { get; set; }
-    
+
     [DynamoDbAttribute("eventName")]
     public string EventName { get; set; } = string.Empty;
 }
 
-// The DateKey is automatically populated from Date property
-// Date = 2024-03-15 → DateKey = "2024-03-15"
+// Event.Keys.Pk(new DateTime(2024, 3, 15)) returns "2024-03-15"
+// Reading an item with pk = "2024-03-15" sets Date = 2024-03-15
 ```
 
 ## Viewing Generated Code
@@ -480,17 +490,15 @@ using Oproto.FluentDynamoDb.Attributes;
 [DynamoDbTable("users")]
 public partial class User
 {
-    // Partition key with computed format
-    [PartitionKey]
-    [Computed("USER#{UserId}")]
+    // Partition key with a prefix: stored as "USER#user123"
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
-    // Sort key (optional)
+
+    // Constant sort key: Get/Update/Delete need only the partition key
     [SortKey]
-    [Computed("PROFILE")]
     [DynamoDbAttribute("sk")]
-    public string RecordType { get; set; } = "PROFILE";
+    public string Sk => "PROFILE";
     
     // Standard attributes
     [DynamoDbAttribute("email")]
@@ -516,16 +524,11 @@ public partial class User
     [DynamoDbAttribute("preferences")]
     public Dictionary<string, string> Preferences { get; set; } = new();
 }
-```
 
-**Generated Code Usage:**
-
-```csharp
-using Amazon.DynamoDBv2;
-using Oproto.FluentDynamoDb.Storage;
-
+// Generated code usage: the generator creates UsersTable (from the table name "users") with a Users accessor
 var client = new AmazonDynamoDBClient();
 var table = new UsersTable(client, "users");
+
 
 // Create user
 var user = new User
@@ -541,25 +544,29 @@ var user = new User
     }
 };
 
-await table.Put<User>().WithItem(user).PutAsync();
+await table.Users.PutAsync(user);
 
-// Retrieve user using generated fields
-var response = await table.Get<User>()
-    .WithKey(User.Fields.UserId, "user123", User.Fields.RecordType, "PROFILE")
-    .GetItemAsync();
+// Retrieve user (the prefix is applied for you; the sort key is constant)
+var retrieved = await table.Users.GetAsync("user123");
 
-// Query with filter using generated fields
-var activeUsers = await table.Query<User>()
-    .Where($"{User.Fields.UserId} = {{0}}", "user123")
+// Query with filter, lambda style (preferred)
+var activeUsers = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
+
+// Same query with a format string and the generated field names
+var activeUsersAlt = await table.Users.Query($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
     .WithFilter($"{User.Fields.Status} = {{0}}", "active")
     .ToListAsync();
 
-// Update using generated fields
-await table.Update<User>()
-    .WithKey(User.Fields.UserId, "user123", User.Fields.RecordType, "PROFILE")
-    .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}", 
-         "Jane Doe", 
-         DateTime.UtcNow)
+// Update, lambda style (preferred)
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe", UpdatedAt = DateTime.UtcNow })
+    .UpdateAsync();
+
+// Same update with a format string and the generated field names
+await table.Users.Update("user123")
+    .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}", "Jane Doe", DateTime.UtcNow)
     .UpdateAsync();
 ```
 
@@ -582,7 +589,9 @@ public DateTime Dt { get; set; }
 ```csharp
 // ✅ Good - prevents null reference exceptions
 public List<string> Tags { get; set; } = new();
+```
 
+```csharp skip
 // ❌ Risky - can be null
 public List<string> Tags { get; set; }
 ```
@@ -599,7 +608,8 @@ public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
 ### 4. Keep Key Formats Consistent
 
-```csharp
+```csharp skip
+// Attribute-only listing (not compilable on its own)
 // ✅ Good - consistent prefix pattern
 [Computed("USER#{UserId}")]
 [Computed("ORDER#{OrderId}")]
@@ -622,7 +632,7 @@ public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
 ### Generated Code Not Appearing
 
-**Symptoms:** `UserFields`, `UserKeys`, or `UserMapper` not found
+**Symptoms:** `User.Fields`, `User.Keys`, or `User.ToDynamoDb` not found
 
 **Solutions:**
 1. Ensure class is marked as `partial`
@@ -652,5 +662,5 @@ See [Troubleshooting Guide](../reference/Troubleshooting.md) for more help.
 **See Also:**
 - [Quick Start](QuickStart.md)
 - [Attribute Reference](../reference/AttributeReference.md)
-- [Computed Keys](../core-features/EntityDefinition.md#computed-keys)
+- [Computed Keys](../core-features/EntityDefinition.md#computed-keys-with-format-strings)
 - [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)

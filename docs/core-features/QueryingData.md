@@ -16,9 +16,9 @@ related: ["BasicOperations.md", "ExpressionFormatting.md", "EntityDefinition.md"
 
 This guide covers querying and scanning data in DynamoDB using Oproto.FluentDynamoDb with expression formatting. Query operations are the most efficient way to retrieve multiple items when you know the partition key.
 
-> **Table Operation Patterns**: Examples in this guide use a manual table class (inheriting from `DynamoDbTableBase`) for clarity. For source-generated tables:
-> - **Single-entity tables**: Use table-level operations like `usersTable.Query()`, `usersTable.Get()`, etc.
-> - **Multi-entity tables**: Use entity accessor operations like `ordersTable.Orders.Query()`, `ordersTable.OrderLines.Get()`, etc.
+> **Table Operation Patterns**: Examples in this guide use a source-generated table named `table` that holds several entities, so operations go through entity accessors such as `table.Orders.Query(...)`. Blocks that declare their own entity use the generated table class for it, for example `new UsersTable(client, "users")`.
+> - **Single-entity tables**: Use table-level operations like `usersTable.Query(...)`, `usersTable.Get(...)`, etc.
+> - **Multi-entity tables**: Use entity accessor operations like `table.Orders.Query(...)`, `table.OrderLines.Get(...)`, etc.
 > - See [Single-Entity Tables](../getting-started/SingleEntityTables.md) and [Multi-Entity Tables](../advanced-topics/MultiEntityTables.md) for details.
 
 ## Query vs Scan
@@ -47,9 +47,9 @@ Use C# lambda expressions for compile-time type safety and IntelliSense support:
 
 ```csharp
 // PREFERRED: Type-safe with lambda expressions
-await table.Query
-    .Where<User>(x => x.UserId == userId && x.SortKey.StartsWith("ORDER#"))
-    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
+var orders = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.TotalAmount >= 100m)
     .ToListAsync();
 ```
 
@@ -63,15 +63,14 @@ await table.Query
 
 ### 2. Format Strings (ALTERNATIVE)
 
-Use String.Format-style syntax for concise queries:
+Use String.Format-style syntax for concise queries. `status` is a DynamoDB reserved word, so the format string aliases it with `#status`:
 
 ```csharp
 // ALTERNATIVE: Format string - concise with placeholders
-await table.Query
-    .Where($"{UserFields.UserId} = {{0}} AND begins_with({UserFields.SortKey}, {{1}})", 
-           UserKeys.Pk(userId), "ORDER#")
-    .WithFilter($"{UserFields.Status} = {{0}} AND {UserFields.Age} >= {{1}}", 
-                "ACTIVE", 18)
+var orders = await table.Orders
+    .Query("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk(customerId), "ORDER#")
+    .WithFilter("#status = {0} AND totalAmount >= {1}", "ACTIVE", 100m)
+    .WithAttribute("#status", "status")
     .ToListAsync();
 ```
 
@@ -88,17 +87,17 @@ Use explicit parameter binding for maximum control:
 
 ```csharp
 // EXPLICIT CONTROL: Manual - for complex scenarios
-await table.Query
-    .Where("#pk = :pk AND begins_with(#sk, :prefix)")
+var orders = await table.Orders
+    .Query("#pk = :pk AND begins_with(#sk, :prefix)")
     .WithAttribute("#pk", "pk")
     .WithAttribute("#sk", "sk")
-    .WithValue(":pk", UserKeys.Pk(userId))
+    .WithValue(":pk", Order.Keys.Pk(customerId))
     .WithValue(":prefix", "ORDER#")
-    .WithFilter("#status = :status AND #age >= :age")
+    .WithFilter("#status = :status AND #total >= :total")
     .WithAttribute("#status", "status")
-    .WithAttribute("#age", "age")
+    .WithAttribute("#total", "totalAmount")
     .WithValue(":status", "ACTIVE")
-    .WithValue(":age", 18)
+    .WithValue(":total", 100m)
     .ToListAsync();
 ```
 
@@ -132,28 +131,29 @@ public partial class User
     public string Name { get; set; } = string.Empty;
 }
 
+var usersTable = new UsersTable(client, "users");
+
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<User>(x => x.UserId == "user123")
+var byLambda = await usersTable
+    .Query(x => x.UserId == "user123")
     .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var response = await table.Query
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+var byFormat = await usersTable
+    .Query("pk = {0}", "user123")
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var response = await table.Query
-    .Where("#pk = :pk")
+var byManual = await usersTable
+    .Query("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", UserKeys.Pk("user123"))
+    .WithValue(":pk", "user123")
     .ToListAsync();
 
-// Process results
-foreach (var item in response.Items)
+// Process results: ToListAsync returns fully mapped entities
+foreach (var found in byLambda)
 {
-    var user = UserMapper.FromAttributeMap(item);
-    Console.WriteLine($"User: {user.Name}");
+    Console.WriteLine($"User: {found.Name}");
 }
 ```
 
@@ -177,31 +177,32 @@ public partial class Order
     public string Status { get; set; } = string.Empty;
 }
 
+var ordersTable = new OrdersTable(client, "orders");
+
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<Order>(x => x.CustomerId == customerId && x.OrderId > "ORDER#2024-01-01")
+// C# has no < or > operators on strings, so use CompareTo for string ranges
+var byLambda = await ordersTable
+    .Query(x => x.CustomerId == "customer123" && x.OrderId.CompareTo("ORDER#2024-01-01") > 0)
     .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} > {{1}}", 
-           OrderKeys.Pk("customer123"),
-           OrderKeys.Sk("ORDER#2024-01-01"))
+var byFormat = await ordersTable
+    .Query("pk = {0} AND sk > {1}", "customer123", "ORDER#2024-01-01")
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var response = await table.Query
-    .Where("#pk = :pk AND #sk > :sk")
+var byManual = await ordersTable
+    .Query("#pk = :pk AND #sk > :sk")
     .WithAttribute("#pk", "pk")
     .WithAttribute("#sk", "sk")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
-    .WithValue(":sk", OrderKeys.Sk("ORDER#2024-01-01"))
+    .WithValue(":pk", "customer123")
+    .WithValue(":sk", "ORDER#2024-01-01")
     .ToListAsync();
 ```
 
 ## Key Condition Expressions
 
-Key condition expressions define which items to retrieve based on partition and sort keys.
+Key condition expressions define which items to retrieve based on partition and sort keys. The examples in the rest of this guide use the multi-entity `table` with its `Orders` accessor. `Order` has the partition key prefix `CUSTOMER` and the sort key prefix `ORDER`, so `Order.Keys.Pk("customer123")` returns `CUSTOMER#customer123` and `Order.Keys.Sk("2024-01-01")` returns `ORDER#2024-01-01`.
 
 ### Partition Key (Required)
 
@@ -209,10 +210,18 @@ Every query must specify an equality condition on the partition key:
 
 ```csharp
 // ✅ Valid - partition key equality
-.Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+var valid = await table.Orders
+    .Query(x => x.CustomerId == "customer123")
+    .ToListAsync();
 
-// ❌ Invalid - partition key must use equality
-.Where($"{UserFields.UserId} > {{0}}", UserKeys.Pk("user123"))
+var validFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .ToListAsync();
+
+// ❌ Invalid - partition key must use equality. DynamoDB rejects this request with a ValidationException.
+var invalid = await table.Orders
+    .Query("pk > {0}", Order.Keys.Pk("customer123"))
+    .ToListAsync();
 ```
 
 ### Sort Key Operators
@@ -223,63 +232,83 @@ Sort keys support various comparison operators:
 
 ```csharp
 // Exact match on sort key
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} = {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#001"))
+var byLambda = await table.Orders
+    .Query(x => x.CustomerId == "customer123" && x.OrderId == "ORDER#001")
+    .ToListAsync();
+
+var byFormat = await table.Orders
+    .Query("pk = {0} AND sk = {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("001"))
+    .ToListAsync();
 ```
 
 #### Comparison Operators
 
 ```csharp
 // Greater than
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} > {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-01-01"))
+var after = await table.Orders
+    .Query("pk = {0} AND sk > {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+    .ToListAsync();
 
 // Less than
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} < {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-12-31"))
+var before = await table.Orders
+    .Query("pk = {0} AND sk < {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-12-31"))
+    .ToListAsync();
 
 // Greater than or equal
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} >= {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-01-01"))
+var onOrAfter = await table.Orders
+    .Query("pk = {0} AND sk >= {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+    .ToListAsync();
 
 // Less than or equal
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} <= {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-12-31"))
+var onOrBefore = await table.Orders
+    .Query("pk = {0} AND sk <= {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-12-31"))
+    .ToListAsync();
+
+// Lambda: use CompareTo for string comparisons
+var afterLambda = await table.Orders
+    .Query(x => x.CustomerId == "customer123" && x.OrderId.CompareTo("ORDER#2024-01-01") > 0)
+    .ToListAsync();
 ```
 
 #### Between
 
 ```csharp
-// Query orders within a date range
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} BETWEEN {{1}} AND {{2}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-01-01"),
-       OrderKeys.Sk("ORDER#2024-12-31"))
+// Query orders within a date range - lambda
+var inRange = await table.Orders
+    .Query(x => x.CustomerId == "customer123" && x.OrderId.Between("ORDER#2024-01-01", "ORDER#2024-12-31"))
+    .ToListAsync();
+
+// Query orders within a date range - format string
+var inRangeFormat = await table.Orders
+    .Query("pk = {0} AND sk BETWEEN {1} AND {2}",
+           Order.Keys.Pk("customer123"),
+           Order.Keys.Sk("2024-01-01"),
+           Order.Keys.Sk("2024-12-31"))
+    .ToListAsync();
 ```
 
 #### Begins With
 
 ```csharp
 // Expression-based (type-safe)
-.Where<Order>(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+var byLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+    .ToListAsync();
 
 // Format string approach
-.Where($"{OrderFields.CustomerId} = {{0}} AND begins_with({OrderFields.OrderId}, {{1}})", 
-       OrderKeys.Pk("customer123"),
-       "ORDER#")
+var byFormat = await table.Orders
+    .Query("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk("customer123"), "ORDER#")
+    .ToListAsync();
 
 // Query orders from a specific month (expression-based)
-.Where<Order>(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#2024-03"))
+var marchLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#2024-03"))
+    .ToListAsync();
 
 // Query orders from a specific month (format string)
-.Where($"{OrderFields.CustomerId} = {{0}} AND begins_with({OrderFields.OrderId}, {{1}})", 
-       OrderKeys.Pk("customer123"),
-       "ORDER#2024-03")
+var marchFormat = await table.Orders
+    .Query("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk("customer123"), "ORDER#2024-03")
+    .ToListAsync();
 ```
 
 **Use Case:** `begins_with` is perfect for hierarchical data or time-based queries with formatted sort keys.
@@ -292,22 +321,23 @@ Filter expressions apply additional filtering after items are retrieved by the k
 
 ```csharp
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => x.Status == "pending")
+var byLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Status == "pending")
     .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"{OrderFields.Status} = {{0}}", "pending")
+var byFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("#status = {0}", "pending")
+    .WithAttribute("#status", "status")
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var response = await table.Query
-    .Where("#pk = :pk")
+var byManual = await table.Orders
+    .Query("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
+    .WithValue(":pk", Order.Keys.Pk("customer123"))
     .WithFilter("#status = :status")
     .WithAttribute("#status", "status")
     .WithValue(":status", "pending")
@@ -320,27 +350,26 @@ var response = await table.Query
 
 ```csharp
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => x.Status == "pending" && x.Total > 100.00m)
+var byLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Status == "pending" && x.TotalAmount > 100.00m)
     .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"{OrderFields.Status} = {{0}} AND {OrderFields.Total} > {{1}}", 
-                "pending", 
-                100.00m)
+var byFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("#status = {0} AND totalAmount > {1}", "pending", 100.00m)
+    .WithAttribute("#status", "status")
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var response = await table.Query
-    .Where("#pk = :pk")
+var byManual = await table.Orders
+    .Query("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
+    .WithValue(":pk", Order.Keys.Pk("customer123"))
     .WithFilter("#status = :status AND #total > :total")
     .WithAttribute("#status", "status")
-    .WithAttribute("#total", "total")
+    .WithAttribute("#total", "totalAmount")
     .WithValue(":status", "pending")
     .WithValue(":total", 100.00m)
     .ToListAsync();
@@ -350,24 +379,23 @@ var response = await table.Query
 
 ```csharp
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => x.Status == "pending" || x.Status == "processing")
+var byLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Status == "pending" || x.Status == "processing")
     .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"{OrderFields.Status} = {{0}} OR {OrderFields.Status} = {{1}}", 
-                "pending", 
-                "processing")
+var byFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("#status = {0} OR #status = {1}", "pending", "processing")
+    .WithAttribute("#status", "status")
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var response = await table.Query
-    .Where("#pk = :pk")
+var byManual = await table.Orders
+    .Query("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
+    .WithValue(":pk", Order.Keys.Pk("customer123"))
     .WithFilter("#status = :status1 OR #status = :status2")
     .WithAttribute("#status", "status")
     .WithValue(":status1", "pending")
@@ -377,88 +405,142 @@ var response = await table.Query
 
 ### Filter Functions
 
-DynamoDB provides several functions for filter expressions:
+DynamoDB provides several functions for filter expressions. The lambda forms `AttributeExists()`, `AttributeNotExists()`, `Size()` and `Between()` are extension methods in `Oproto.FluentDynamoDb.Expressions`.
 
 #### attribute_exists / attribute_not_exists
 
 ```csharp
+using Oproto.FluentDynamoDb.Expressions;
+
 // Expression-based: Only return items with a discount attribute
-.WithFilter<Order>(x => x.Discount.AttributeExists())
+var discounted = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Discount.AttributeExists())
+    .ToListAsync();
 
 // Format string: Only return items with a discount attribute
-.WithFilter($"attribute_exists({OrderFields.Discount})")
+var discountedFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("attribute_exists(discount)")
+    .ToListAsync();
 
 // Expression-based: Only return items without a cancellation reason
-.WithFilter<Order>(x => x.CancellationReason.AttributeNotExists())
+var active = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.CancellationReason.AttributeNotExists())
+    .ToListAsync();
 
 // Format string: Only return items without a cancellation reason
-.WithFilter($"attribute_not_exists({OrderFields.CancellationReason})")
+var activeFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("attribute_not_exists(cancellationReason)")
+    .ToListAsync();
 ```
 
 #### attribute_type
 
 ```csharp
-// Filter by attribute type
-.WithFilter($"attribute_type({OrderFields.Metadata}, {{0}})", "M")  // Map
-.WithFilter($"attribute_type({OrderFields.Tags}, {{0}})", "L")      // List
-.WithFilter($"attribute_type({OrderFields.Count}, {{0}})", "N")     // Number
+// Filter by attribute type: "M" = map, "L" = list, "N" = number
+var lists = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("attribute_type(tags, {0})", "L")
+    .ToListAsync();
+
+var numbers = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("attribute_type(totalAmount, {0})", "N")
+    .ToListAsync();
 ```
 
 #### begins_with
 
 ```csharp
-// Filter items where email starts with specific domain
-.WithFilter($"begins_with({UserFields.Email}, {{0}})", "admin@")
+// Filter items where the category starts with a specific prefix
+var books = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("begins_with(category, {0})", "books/")
+    .ToListAsync();
 ```
 
 #### contains
 
 ```csharp
 // Expression-based: Filter items where tags contain a specific value
-.WithFilter<Order>(x => x.Tags.Contains("priority"))
+var priority = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Tags.Contains("priority"))
+    .ToListAsync();
 
 // Format string: Filter items where tags contain a specific value
-.WithFilter($"contains({OrderFields.Tags}, {{0}})", "priority")
+var priorityFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("contains(tags, {0})", "priority")
+    .ToListAsync();
 
-// Expression-based: Filter items where description contains text
-.WithFilter<Product>(x => x.Description.Contains("premium"))
+// Expression-based: Filter items where the category contains text
+var premium = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Category.Contains("premium"))
+    .ToListAsync();
 
-// Format string: Filter items where description contains text
-.WithFilter($"contains({ProductFields.Description}, {{0}})", "premium")
+// Format string: Filter items where the category contains text
+var premiumFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("contains(category, {0})", "premium")
+    .ToListAsync();
 ```
 
 #### size
 
 ```csharp
-// Expression-based: Filter items where list has specific size
-.WithFilter<Order>(x => x.Items.Size() > 5)
+using Oproto.FluentDynamoDb.Expressions;
 
-// Format string: Filter items where list has specific size
-.WithFilter($"size({OrderFields.Items}) > {{0}}", 5)
+// Expression-based: Filter items where a list has a specific size
+var manyTags = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Tags.Size() > 5)
+    .ToListAsync();
+
+// Format string: Filter items where a list has a specific size
+var manyTagsFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("size(tags) > {0}", 5)
+    .ToListAsync();
 
 // Expression-based: Filter items where string length is within range
-.WithFilter<User>(x => x.Name.Size().Between(3, 50))
+var shortCategory = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Category.Size().Between(3, 50))
+    .ToListAsync();
 
 // Format string: Filter items where string length is within range
-.WithFilter($"size({UserFields.Name}) BETWEEN {{0}} AND {{1}}", 3, 50)
+var shortCategoryFormat = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("size(category) BETWEEN {0} AND {1}", 3, 50)
+    .ToListAsync();
 ```
 
 ### Filter Expression Best Practices
 
 ```csharp
 // ✅ Good - use key condition for primary filtering (expression-based)
-.Where<Order>(x => x.CustomerId == customerId && x.OrderId > "ORDER#2024-01-01")
-.WithFilter<Order>(x => x.Status == "pending")
+var goodLambda = await table.Orders
+    .Query(x => x.CustomerId == customerId && x.OrderId.CompareTo("ORDER#2024-01-01") > 0)
+    .WithFilter(x => x.Status == "pending")
+    .ToListAsync();
 
 // ✅ Good - use key condition for primary filtering (format string)
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderId} > {{1}}", 
-       OrderKeys.Pk("customer123"),
-       OrderKeys.Sk("ORDER#2024-01-01"))
-.WithFilter($"{OrderFields.Status} = {{0}}", "pending")
+var goodFormat = await table.Orders
+    .Query("pk = {0} AND sk > {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+    .WithFilter("#status = {0}", "pending")
+    .WithAttribute("#status", "status")
+    .ToListAsync();
 
 // ❌ Avoid - using filter for what should be a key condition
-.Where<Order>(x => x.CustomerId == customerId)
-.WithFilter<Order>(x => x.OrderId > "ORDER#2024-01-01")  // Should be in key condition
+var avoid = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.OrderId.CompareTo("ORDER#2024-01-01") > 0)  // Should be in key condition
+    .ToListAsync();
 ```
 
 **Important:** Filter expressions are applied after items are read, so you still consume read capacity for filtered-out items. Design your key schema to minimize filtering.
@@ -470,13 +552,15 @@ DynamoDB limits query responses to 1MB of data. Use pagination to retrieve all r
 ### Basic Pagination
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+
 var allOrders = new List<Order>();
 Dictionary<string, AttributeValue>? lastKey = null;
 
 do
 {
-    var query = table.Query
-        .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"));
+    var query = table.Orders
+        .Query(x => x.CustomerId == "customer123");
     
     // Add pagination token if we have one
     if (lastKey != null)
@@ -502,8 +586,8 @@ Console.WriteLine($"Retrieved {allOrders.Count} total orders");
 Control how many items are evaluated per request:
 
 ```csharp
-var query = table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var query = table.Orders
+    .Query(x => x.CustomerId == "customer123")
     .Take(25);  // Evaluate up to 25 items per request
 
 var orders = await query.ToListAsync();
@@ -519,46 +603,28 @@ if (query.Response?.HasMorePages == true)
 
 ### Page-Based Pagination Pattern
 
+`Paginate` applies the page size and decodes a pagination token for you, and `GetEncodedPaginationToken()` produces the token for the next page. The token is a base64 string that is safe to hand to a client.
+
 ```csharp
+using Oproto.FluentDynamoDb.Pagination;
+
 public async Task<(List<Order> Orders, string? NextPageToken)> GetOrdersPage(
     string customerId,
     string? pageToken = null,
     int pageSize = 25)
 {
-    var query = table.Query
-        .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk(customerId))
-        .Take(pageSize);
-    
-    // Decode and apply page token
-    if (!string.IsNullOrEmpty(pageToken))
-    {
-        var lastKey = DecodePageToken(pageToken);
-        query = query.StartAt(lastKey);
-    }
+    // An empty token starts at the first page
+    var query = table.Orders
+        .Query(x => x.CustomerId == customerId)
+        .Paginate(new PaginationRequest(pageSize, pageToken ?? string.Empty));
     
     var orders = await query.ToListAsync();
     
-    // Encode next page token via builder.Response
-    string? nextToken = null;
-    var lastEvaluatedKey = query.Response?.LastEvaluatedKey;
-    if (lastEvaluatedKey != null && lastEvaluatedKey.Count > 0)
-    {
-        nextToken = EncodePageToken(lastEvaluatedKey);
-    }
+    // The token is empty when there are no more pages
+    var token = query.Response?.GetEncodedPaginationToken();
+    var nextToken = string.IsNullOrEmpty(token) ? null : token;
     
     return (orders, nextToken);
-}
-
-private string EncodePageToken(Dictionary<string, AttributeValue> lastKey)
-{
-    var json = System.Text.Json.JsonSerializer.Serialize(lastKey);
-    return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
-}
-
-private Dictionary<string, AttributeValue> DecodePageToken(string token)
-{
-    var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(token));
-    return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, AttributeValue>>(json)!;
 }
 ```
 
@@ -570,8 +636,8 @@ Control the sort order of query results using the sort key.
 
 ```csharp
 // Returns items in ascending order by sort key
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var orders = await table.Orders
+    .Query(x => x.CustomerId == "customer123")
     .OrderAscending()  // Optional - this is the default
     .ToListAsync();
 ```
@@ -581,9 +647,9 @@ var response = await table.Query
 ```csharp
 // Returns items in descending order by sort key
 // Useful for getting most recent items first
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .OrderDescending()
+var orders = await table.Orders
+    .Query(x => x.CustomerId == "customer123")
+    .OrderDescending()  // Same as ScanIndexForward(false)
     .ToListAsync();
 ```
 
@@ -593,8 +659,8 @@ var response = await table.Query
 
 ```csharp
 // Get the 10 most recent orders
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var recent = await table.Orders
+    .Query(x => x.CustomerId == "customer123")
     .OrderDescending()
     .Take(10)
     .ToListAsync();
@@ -602,31 +668,33 @@ var response = await table.Query
 
 ## Projection Expressions
 
-Retrieve only specific attributes to reduce data transfer and improve performance.
+Retrieve only specific attributes to reduce data transfer and improve performance. `WithProjection` takes DynamoDB attribute names (the names in `[DynamoDbAttribute]`), not C# property names.
 
 ### Basic Projection
 
 ```csharp
 // Get only specific fields
-var response = await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithProjection($"{OrderFields.OrderId}, {OrderFields.Total}, {OrderFields.Status}")
+var orders = await table.Orders
+    .Query(x => x.CustomerId == "customer123")
+    .WithProjection("pk, sk, totalAmount")
     .ToListAsync();
 
 // Note: Other properties will have default values
-foreach (var item in response.Items)
+foreach (var order in orders)
 {
-    var order = OrderMapper.FromAttributeMap(item);
-    Console.WriteLine($"Order {order.OrderId}: ${order.Total} - {order.Status}");
-    // order.Items will be empty/default
+    Console.WriteLine($"Order {order.OrderId}: ${order.TotalAmount}");
+    // order.Category and other properties that were not projected keep their default values
 }
 ```
 
 ### Projection with Nested Attributes
 
 ```csharp
-// Project nested attributes
-.WithProjection($"{OrderFields.OrderId}, {OrderFields.Customer}.{CustomerFields.Name}, {OrderFields.Customer}.{CustomerFields.Email}")
+// Project nested attributes with a dotted path
+var customers = await table.Customers
+    .Query(x => x.CustomerId == "customer123")
+    .WithProjection("pk, address.city, address.street")
+    .ToListAsync();
 ```
 
 ### Projection Benefits
@@ -650,51 +718,68 @@ public partial class Order
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
-    
+
     // GSI partition key
-    [GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
+    [GsiPartitionKey("StatusIndex")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     // GSI sort key
-    [GlobalSecondaryIndex("StatusIndex", IsSortKey = true)]
+    [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
 }
 
-// Query all pending orders
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
+var ordersTable = new OrdersTable(client, "orders");
+
+// Query all pending orders (lambda)
+var pending = await ordersTable.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .ToListAsync();
+
+// Format string
+var samePending = await ordersTable.StatusIndex
+    .Query<Order>("status = {0}", "pending")
     .ToListAsync();
 ```
 
 ### Query GSI with Sort Key Condition
 
+A GSI with a sort key supports the same sort key operators as the base table. `Product` has the index `gsi1` with partition key `CategoryId` and sort key `CategorySort`, which the generated table exposes as `table.Gsi1`:
+
 ```csharp
-// Query pending orders created after a specific date
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}} AND {OrderFields.CreatedAt} > {{1:o}}", 
-           "pending",
-           new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc))
+// 1. PREFERRED: Lambda expression - type-safe with IntelliSense
+var byLambda = await table.Gsi1
+    .Query<Product>(x => x.CategoryId == "electronics" && x.CategorySort.StartsWith("PRICE#"))
+    .ToListAsync();
+
+// 2. ALTERNATIVE: Format string - concise with placeholders
+var byFormat = await table.Gsi1
+    .Query<Product>("gsi1pk = {0} AND begins_with(gsi1sk, {1})", "electronics", "PRICE#")
+    .ToListAsync();
+
+// 3. EXPLICIT CONTROL: Manual - for complex scenarios
+var byManual = await table.Gsi1
+    .Query<Product>("#pk = :pk AND begins_with(#sk, :prefix)")
+    .WithAttribute("#pk", "gsi1pk")
+    .WithAttribute("#sk", "gsi1sk")
+    .WithValue(":pk", "electronics")
+    .WithValue(":prefix", "PRICE#")
     .ToListAsync();
 ```
 
 ### GSI Query Limitations
 
 ```csharp
-// ❌ Cannot use consistent reads on GSI
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
-    .UsingConsistentRead()  // This will throw an exception!
+// ❌ Cannot use consistent reads on a GSI. DynamoDB rejects this request with a ValidationException.
+var rejected = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .UsingConsistentRead()
     .ToListAsync();
 
 // ✅ GSI queries are always eventually consistent
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
+var pending = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
     .ToListAsync();
 ```
 
@@ -705,17 +790,16 @@ var response = await table.Query
 If your GSI uses a projection (not ALL), only projected attributes are available:
 
 ```csharp
-// If GSI projects only: status, createdAt, orderId, total
-var response = await table.Query
-    .UsingIndex(OrderIndexes.StatusIndex)
-    .Where($"{OrderFields.Status} = {{0}}", "pending")
+// If the GSI projects only: status, createdAt, pk, sk, totalAmount
+var orders = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
     .ToListAsync();
 
-foreach (var item in response.Items)
+foreach (var order in orders)
 {
-    var order = OrderMapper.FromAttributeMap(item);
-    // order.Status, order.CreatedAt, order.OrderId, order.Total are available
-    // order.Items, order.ShippingAddress, etc. will be default/empty
+    // order.Status, order.CreatedAt, order.CustomerId, order.OrderId, order.TotalAmount are available
+    // Attributes that are not projected into the index will be default/empty
+    Console.WriteLine($"{order.OrderId}: {order.Status} {order.TotalAmount}");
 }
 ```
 
@@ -735,26 +819,50 @@ Use Scan only for:
 
 ### Basic Scan
 
+Scan is only generated for entities marked with `[Scannable]`:
+
 ```csharp
-// Scan requires ScannableDynamoDbTable
-var scannableTable = new ScannableDynamoDbTable(client, "users");
-
-var response = await scannableTable.Scan
-    .ToListAsync();
-
-foreach (var item in response.Items)
+[DynamoDbTable("logs")]
+[Scannable]
+public partial class LogEntry
 {
-    var user = UserMapper.FromAttributeMap(item);
-    Console.WriteLine($"User: {user.Name}");
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string LogId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("level")]
+    public string Level { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("message")]
+    public string Message { get; set; } = string.Empty;
+}
+
+var logsTable = new LogsTable(client, "logs");
+
+var logs = await logsTable.Scan().ToListAsync();
+
+foreach (var entry in logs)
+{
+    Console.WriteLine($"Log: {entry.Message}");
 }
 ```
+
+The examples below use the multi-entity `table`, where `LogEntry` is `[Scannable]` and exposed as `table.Logs`.
 
 ### Scan with Filter
 
 ```csharp
 // Filter reduces data transfer but NOT consumed capacity
-var response = await scannableTable.Scan
-    .WithFilter($"{UserFields.Status} = {{0}}", "active")
+// Lambda (preferred)
+var errors = await table.Logs
+    .Scan()
+    .WithFilter(x => x.Level == "ERROR")
+    .ToListAsync();
+
+// Format string
+var errorsFormat = await table.Logs
+    .Scan("#level = {0}", "ERROR")
+    .WithAttribute("#level", "level")
     .ToListAsync();
 ```
 
@@ -763,20 +871,22 @@ var response = await scannableTable.Scan
 ### Scan with Pagination
 
 ```csharp
-var allUsers = new List<User>();
+using Amazon.DynamoDBv2.Model;
+
+var allLogs = new List<LogEntry>();
 Dictionary<string, AttributeValue>? lastKey = null;
 
 do
 {
-    var scan = scannableTable.Scan.Take(100);
+    var scan = table.Logs.Scan().Take(100);
     
     if (lastKey != null)
     {
         scan = scan.StartAt(lastKey);
     }
     
-    var users = await scan.ToListAsync();
-    allUsers.AddRange(users);
+    var logs = await scan.ToListAsync();
+    allLogs.AddRange(logs);
     
     // Access pagination key via builder.Response
     lastKey = scan.Response?.LastEvaluatedKey;
@@ -789,9 +899,11 @@ do
 Improve scan throughput on large tables by scanning in parallel:
 
 ```csharp
-public async Task<List<User>> ParallelScanAsync(int segments = 4)
+using Amazon.DynamoDBv2.Model;
+
+public async Task<List<LogEntry>> ParallelScanAsync(int segments = 4)
 {
-    var tasks = new List<Task<List<User>>>();
+    var tasks = new List<Task<List<LogEntry>>>();
     
     // Create a scan task for each segment
     for (int i = 0; i < segments; i++)
@@ -807,14 +919,15 @@ public async Task<List<User>> ParallelScanAsync(int segments = 4)
     return results.SelectMany(r => r).ToList();
 }
 
-private async Task<List<User>> ScanSegmentAsync(int segment, int totalSegments)
+private async Task<List<LogEntry>> ScanSegmentAsync(int segment, int totalSegments)
 {
-    var users = new List<User>();
+    var logs = new List<LogEntry>();
     Dictionary<string, AttributeValue>? lastKey = null;
     
     do
     {
-        var scan = scannableTable.Scan
+        var scan = table.Logs
+            .Scan()
             .WithSegment(segment, totalSegments)
             .Take(100);
         
@@ -823,15 +936,15 @@ private async Task<List<User>> ScanSegmentAsync(int segment, int totalSegments)
             scan = scan.StartAt(lastKey);
         }
         
-        var pageUsers = await scan.ToListAsync();
-        users.AddRange(pageUsers);
+        var pageLogs = await scan.ToListAsync();
+        logs.AddRange(pageLogs);
         
         // Access pagination key via builder.Response
         lastKey = scan.Response?.LastEvaluatedKey;
         
     } while (lastKey != null && lastKey.Count > 0);
     
-    return users;
+    return logs;
 }
 ```
 
@@ -849,7 +962,8 @@ private async Task<List<User>> ScanSegmentAsync(int segment, int totalSegments)
 
 ```csharp
 // Monitor consumed capacity
-var scan = scannableTable.Scan
+var scan = table.Logs
+    .Scan()
     .ReturnTotalConsumedCapacity();
 
 var items = await scan.ToListAsync();
@@ -875,15 +989,28 @@ This shows why Scan is expensive: you pay for all 10,000 items scanned, even tho
 
 ```csharp
 // ✅ Good - can query by customer efficiently
-[PartitionKey]
-[Computed(nameof(CustomerId), Format = "CUSTOMER#{0}")]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
 
-[SortKey]
-[Computed(nameof(OrderDate), Format = "ORDER#{0:yyyy-MM-dd}#{1}")]
-[DynamoDbAttribute("sk")]
-public string SortKey { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("ORDER#{OrderDate:yyyy-MM-dd}#{OrderId}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public DateTime OrderDate { get; set; }
+
+    [Extracted("Sk", 1)]
+    public string OrderId { get; set; } = string.Empty;
+}
 
 // Can query: all orders for customer, orders in date range, etc.
 ```
@@ -892,65 +1019,87 @@ public string SortKey { get; set; } = string.Empty;
 
 ```csharp
 // ✅ Good - only retrieve needed attributes
-.WithProjection($"{OrderFields.OrderId}, {OrderFields.Total}")
+var slim = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .WithProjection("pk, sk, totalAmount")
+    .ToListAsync();
 
 // ❌ Avoid - retrieves all attributes without projection
-.ToListAsync()
+var full = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .ToListAsync();
 ```
 
 ### 3. Prefer Key Conditions Over Filters
 
 ```csharp
 // ✅ Good - uses sort key condition
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.OrderDate} > {{1:o}}", 
-       OrderKeys.Pk("customer123"),
-       startDate)
+var good = await table.Orders
+    .Query("pk = {0} AND sk > {1}", Order.Keys.Pk("customer123"), Order.Keys.Sk("2024-01-01"))
+    .ToListAsync();
 
 // ❌ Avoid - uses filter (less efficient)
-.Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-.WithFilter($"{OrderFields.OrderDate} > {{0:o}}", startDate)
+var avoid = await table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
+    .WithFilter("createdAt > {0}", new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc))
+    .ToListAsync();
 ```
 
 ### 4. Use GSIs for Alternative Access Patterns
 
 ```csharp
 // ✅ Good - GSI designed for this query
-.UsingIndex(OrderIndexes.StatusIndex)
-.Where($"{OrderFields.Status} = {{0}}", "pending")
+var pending = await table.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
+    .ToListAsync();
 
 // ❌ Avoid - scanning entire table
-scannableTable.Scan.WithFilter($"{OrderFields.Status} = {{0}}", "pending")
+var scanned = await table.Logs
+    .Scan()
+    .WithFilter(x => x.Level == "ERROR")
+    .ToListAsync();
 ```
 
 ### 5. Implement Pagination
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+
 // ✅ Good - handles large result sets
-do {
-    var items = await query.StartAt(lastKey).ToListAsync();
+var query = table.Orders.Query(x => x.CustomerId == customerId);
+Dictionary<string, AttributeValue>? lastKey = null;
+do
+{
+    var page = lastKey == null ? query : query.StartAt(lastKey);
+    var items = await page.ToListAsync();
     // Process page
-    lastKey = query.Response?.LastEvaluatedKey;
-} while (lastKey != null);
+    lastKey = page.Response?.LastEvaluatedKey;
+} while (lastKey != null && lastKey.Count > 0);
 
 // ❌ Avoid - may hit 1MB limit without pagination
-var items = await query.ToListAsync();
+var firstPageOnly = await table.Orders.Query(x => x.CustomerId == customerId).ToListAsync();
 ```
 
 ### 6. Use Consistent Reads Sparingly
 
 ```csharp
 // ✅ Good - eventually consistent (default)
-.ToListAsync()
+var eventual = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .ToListAsync();
 
 // ⚠️ Use only when necessary - 2x cost
-.UsingConsistentRead().ToListAsync()
+var consistent = await table.Orders
+    .Query(x => x.CustomerId == customerId)
+    .UsingConsistentRead()
+    .ToListAsync();
 ```
 
 ### 7. Monitor Consumed Capacity
 
 ```csharp
-var query = table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var query = table.Orders
+    .Query("pk = {0}", Order.Keys.Pk("customer123"))
     .ReturnTotalConsumedCapacity();
 
 var orders = await query.ToListAsync();
@@ -961,9 +1110,11 @@ Console.WriteLine($"Consumed: {query.Response?.ConsumedCapacity?.CapacityUnits} 
 
 ## Complete Query Example
 
-Here's a comprehensive example combining multiple techniques:
+Here's a comprehensive example combining multiple techniques. The key condition is built from a format string and a parameter list, so the sort key range is only added when the caller supplies dates:
 
 ```csharp
+using Oproto.FluentDynamoDb.Pagination;
+
 public async Task<(List<Order> Orders, string? NextPageToken)> GetCustomerOrders(
     string customerId,
     DateTime? startDate = null,
@@ -973,60 +1124,48 @@ public async Task<(List<Order> Orders, string? NextPageToken)> GetCustomerOrders
     int pageSize = 25)
 {
     // Build key condition
-    var keyCondition = $"{OrderFields.CustomerId} = {{0}}";
-    var parameters = new List<object> { OrderKeys.Pk(customerId) };
+    var keyCondition = "pk = {0}";
+    var parameters = new List<object> { Order.Keys.Pk(customerId) };
     
-    // Add date range to key condition if provided
+    // Add date range to key condition if provided. Order ids start with an ISO date,
+    // so a range on the sort key selects a date range.
     if (startDate.HasValue && endDate.HasValue)
     {
-        keyCondition += $" AND {OrderFields.OrderDate} BETWEEN {{1:o}} AND {{2:o}}";
-        parameters.Add(startDate.Value);
-        parameters.Add(endDate.Value);
+        keyCondition += " AND sk BETWEEN {1} AND {2}";
+        parameters.Add(Order.Keys.Sk(startDate.Value.ToString("yyyy-MM-dd")));
+        // "~" sorts after every character used in an order id, so the end date is inclusive
+        parameters.Add(Order.Keys.Sk(endDate.Value.ToString("yyyy-MM-dd") + "~"));
     }
     else if (startDate.HasValue)
     {
-        keyCondition += $" AND {OrderFields.OrderDate} >= {{1:o}}";
-        parameters.Add(startDate.Value);
+        keyCondition += " AND sk >= {1}";
+        parameters.Add(Order.Keys.Sk(startDate.Value.ToString("yyyy-MM-dd")));
     }
     
     // Build query
-    var query = table.Query
-        .Where(keyCondition, parameters.ToArray())
+    var query = table.Orders
+        .Query(keyCondition, parameters.ToArray())
         .OrderDescending()  // Most recent first
-        .Take(pageSize)
-        .WithProjection($"{OrderFields.OrderId}, {OrderFields.Total}, {OrderFields.Status}, {OrderFields.OrderDate}")
-        .ReturnTotalConsumedCapacity();
+        .WithProjection("pk, sk, totalAmount, #status")
+        .WithAttribute("#status", "status")
+        .ReturnTotalConsumedCapacity()
+        .Paginate(new PaginationRequest(pageSize, pageToken ?? string.Empty));
     
     // Add status filter if provided
     if (!string.IsNullOrEmpty(status))
     {
-        query = query.WithFilter($"{OrderFields.Status} = {{0}}", status);
+        query = query.WithFilter("#status = {0}", status);
     }
     
-    // Add pagination token
-    if (!string.IsNullOrEmpty(pageToken))
-    {
-        var lastKey = DecodePageToken(pageToken);
-        query = query.StartAt(lastKey);
-    }
-    
-    // Execute query
-    var response = await query.ToListAsync();
+    // Execute query: results are mapped entities
+    var orders = await query.ToListAsync();
     
     // Log capacity consumption
-    Console.WriteLine($"Query consumed {response.ConsumedCapacity?.CapacityUnits} RCUs");
+    Console.WriteLine($"Query consumed {query.Response?.ConsumedCapacity?.CapacityUnits} RCUs");
     
-    // Map results
-    var orders = response.Items
-        .Select(OrderMapper.FromAttributeMap)
-        .ToList();
-    
-    // Encode next page token
-    string? nextToken = null;
-    if (response.LastEvaluatedKey != null && response.LastEvaluatedKey.Count > 0)
-    {
-        nextToken = EncodePageToken(response.LastEvaluatedKey);
-    }
+    // Encode next page token (empty when there are no more pages)
+    var token = query.Response?.GetEncodedPaginationToken();
+    var nextToken = string.IsNullOrEmpty(token) ? null : token;
     
     return (orders, nextToken);
 }
@@ -1038,12 +1177,12 @@ While **lambda expressions are preferred** and **format strings are a good alter
 
 ```csharp
 // Manual parameter approach - use when you need explicit control
-await table.Query
-    .Where("#pk = :pk AND #date > :date")
+var orders = await table.Orders
+    .Query("#pk = :pk AND #sk > :sk")
     .WithAttribute("#pk", "pk")
-    .WithAttribute("#date", "orderDate")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
-    .WithValue(":date", startDate)
+    .WithAttribute("#sk", "sk")
+    .WithValue(":pk", Order.Keys.Pk("customer123"))
+    .WithValue(":sk", Order.Keys.Sk("2024-01-01"))
     .WithFilter("#status = :status")
     .WithAttribute("#status", "status")
     .WithValue(":status", "pending")

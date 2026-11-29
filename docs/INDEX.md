@@ -68,8 +68,8 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 ## C
 
 **Client Configuration**
-- Custom clients: [STS Integration](advanced-topics/STSIntegration.md)
-- WithClient method: [STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
+- Custom clients: [Client Configuration](advanced-topics/ClientConfiguration.md)
+- WithClient method: [Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
 
 **Code Examples**
 - Template: [Templates](templates/code-example-template.md)
@@ -98,7 +98,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Computed keys: [Entity Definition](core-features/EntityDefinition.md#computed-keys-with-format-strings)
 
 **Computed Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#computed-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#computed)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#computed-keys-with-format-strings)
 - Examples: [Entity Definition](core-features/EntityDefinition.md#multi-property-computed-keys)
 
@@ -108,9 +108,9 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - FDDB090 diagnostic: [Computed Field Format Normalization](advanced-topics/ComputedFieldFormatNormalization.md#fddb090-diagnostic)
 
 **Condition Expressions**
-- Basic usage: [Basic Operations](core-features/BasicOperations.md#conditional-operations)
+- Basic usage: [Basic Operations](core-features/BasicOperations.md#conditional-put-prevent-overwrite)
 - Expression formatting: [Expression Formatting](core-features/ExpressionFormatting.md)
-- Error handling: [Error Handling](reference/ErrorHandling.md#conditional-check-failures)
+- Error handling: [Error Handling](reference/ErrorHandling.md#conditionalcheckfailedexception)
 
 **Consistency**
 - Read consistency: [Performance Optimization](advanced-topics/PerformanceOptimization.md#consistent-reads-vs-eventual-consistency)
@@ -121,15 +121,15 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Quick start: [Quick Start](getting-started/QuickStart.md#basic-operations)
 
 **Custom Client**
-- STS integration: [STS Integration](advanced-topics/STSIntegration.md)
-- Multi-region: [STS Integration](advanced-topics/STSIntegration.md#use-cases)
+- STS integration: [Scoped Security](advanced-topics/ScopedSecurity.md)
+- Multi-region: [Client Configuration](advanced-topics/ClientConfiguration.md#multi-region-deployments)
 
 ## D
 
 **DateTime Formatting**
-- Format specifiers: [Format Specifiers](reference/FormatSpecifiers.md#datetime-formats)
+- Format specifiers: [Format Specifiers](reference/FormatSpecifiers.md#datetime-format-specifiers)
 - In computed keys: [Entity Definition](core-features/EntityDefinition.md#datetime-format-strings)
-- In expressions: [Expression Formatting](core-features/ExpressionFormatting.md#datetime-formatting-examples)
+- In expressions: [Expression Formatting](core-features/ExpressionFormatting.md#datetime-formatting)
 
 **Delete Operations**
 - Basic delete: [Basic Operations](core-features/BasicOperations.md#delete-operations)
@@ -171,11 +171,11 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - FDDB103 diagnostic: [Discriminators](advanced-topics/Discriminators.md#fddb103--redundant-explicit-discriminator-info)
 
 **DynamoDbAttribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#dynamodbattribute-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#dynamodbattribute)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#dynamodbattribute-attribute)
 
 **DynamoDbTable**
-- Reference: [Attribute Reference](reference/AttributeReference.md#dynamodbtable-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#dynamodbtable)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#dynamodbtable-attribute)
 
 **Dynamic Fields**
@@ -202,7 +202,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 **Error Handling**
 - Complete guide: [Error Handling](reference/ErrorHandling.md)
 - Common errors: [Troubleshooting](reference/Troubleshooting.md)
-- Conditional failures: [Error Handling](reference/ErrorHandling.md#conditional-check-failures)
+- Conditional failures: [Error Handling](reference/ErrorHandling.md#conditionalcheckfailedexception)
 
 **Expression-Based Updates**
 - Complete guide: [Expression-Based Updates](core-features/ExpressionBasedUpdates.md)
@@ -217,7 +217,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Expression Formatting**
 - Complete guide: [Expression Formatting](core-features/ExpressionFormatting.md)
-- Overview: [Expression Formatting](core-features/ExpressionFormatting.md#overview-and-benefits)
+- Overview: [Expression Formatting](core-features/ExpressionFormatting.md#overview)
 - Format specifiers: [Format Specifiers](reference/FormatSpecifiers.md)
 
 **ExpressionTranslator**
@@ -231,7 +231,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Generated methods: [Internal Architecture](advanced-topics/InternalArchitecture.md#extension-methods-generated)
 
 **Extracted Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#extracted-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#extracted)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#extracted-keys)
 - Examples: [Entity Definition](core-features/EntityDefinition.md#multiple-extractions)
 
@@ -246,12 +246,12 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Quick start: [Quick Start](getting-started/QuickStart.md#define-your-first-entity)
 
 **FluentResults Integration**
-- Error handling: [Error Handling](reference/ErrorHandling.md#fluentresults-integration)
+- Error handling: [Error Handling](reference/ErrorHandling.md#fluentresults-integration-optional)
 
 **Format Specifiers**
 - Complete reference: [Format Specifiers](reference/FormatSpecifiers.md)
-- DateTime: [Format Specifiers](reference/FormatSpecifiers.md#datetime-formats)
-- Numeric: [Format Specifiers](reference/FormatSpecifiers.md#numeric-formats)
+- DateTime: [Format Specifiers](reference/FormatSpecifiers.md#datetime-format-specifiers)
+- Numeric: [Format Specifiers](reference/FormatSpecifiers.md#numeric-format-specifiers)
 
 **Front Matter**
 - Template: [Templates](templates/front-matter-template.md)
@@ -260,20 +260,20 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Generated Code**
 - Overview: [First Entity](getting-started/FirstEntity.md#generated-code-overview)
-- Fields: [First Entity](getting-started/FirstEntity.md#generated-field-constants)
-- Keys: [First Entity](getting-started/FirstEntity.md#generated-key-builders)
-- Mapper: [First Entity](getting-started/FirstEntity.md#generated-mapper)
+- Fields: [First Entity](getting-started/FirstEntity.md#1-fields-class-type-safe-field-names)
+- Keys: [First Entity](getting-started/FirstEntity.md#2-keys-class-key-builder-methods)
+- Mapper methods: [First Entity](getting-started/FirstEntity.md#3-mapper-methods-serializationdeserialization)
 - Customization: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md)
 - All categories: [Internal Architecture](advanced-topics/InternalArchitecture.md#generated-code-categories)
 - Discovery: [Internal Architecture](advanced-topics/InternalArchitecture.md#discovering-generated-code)
 
 **GenerateAccessors Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#generateaccessors-attribute)
+- Reference: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#generateaccessors-attribute)
 - Usage: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#operation-method-customization)
 - Examples: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#selective-operation-generation)
 
 **GenerateEntityProperty Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#generateentityproperty-attribute)
+- Reference: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#generateentityproperty-attribute)
 - Usage: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#custom-entity-accessor-names)
 - Examples: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#custom-names)
 
@@ -285,10 +285,10 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 **Global Secondary Indexes (GSI)**
 - Complete guide: [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md)
 - Definition: [Entity Definition](core-features/EntityDefinition.md#global-secondary-indexes)
-- Querying: [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis)
+- Querying: [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis-with-expression-formatting)
 
 **GlobalSecondaryIndex Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#globalsecondaryindex-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#gsipartitionkey)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#global-secondary-indexes)
 
 ## H
@@ -333,23 +333,23 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Manual parameters: [Manual Patterns](advanced-topics/ManualPatterns.md#manual-parameter-binding)
 
 **Mapper**
-- Generated mapper: [First Entity](getting-started/FirstEntity.md#generated-mapper)
+- Generated mapper: [First Entity](getting-started/FirstEntity.md#3-mapper-methods-serializationdeserialization)
 
 
 
 **Multi-Entity Tables**
 - Complete guide: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md)
-- Entity accessors: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#entity-accessor-properties)
+- Entity accessors: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#entity-accessor-usage)
 - Default entity: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#default-entity-selection)
-- Single-table design: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#single-table-design-pattern)
+- Single-table design: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#overview)
 
 **Multi-Item Entities**
 - Complete guide: [Composite Entities](advanced-topics/CompositeEntities.md#multi-item-entities-collections)
 - Examples: [Composite Entities](advanced-topics/CompositeEntities.md#example-1-e-commerce-order-with-line-items)
 
 **Multi-Tenant**
-- STS integration: [STS Integration](advanced-topics/STSIntegration.md)
-- Custom clients: [STS Integration](advanced-topics/STSIntegration.md#example-sts-scoped-credentials)
+- STS integration: [Scoped Security](advanced-topics/ScopedSecurity.md)
+- Custom clients: [Scoped Security](advanced-topics/ScopedSecurity.md#sts-scoped-credentials-for-multi-tenancy)
 
 ## N
 
@@ -360,7 +360,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Generated code: [First Entity Guide](getting-started/FirstEntity.md#generated-code-overview)
 
 **Numeric Formatting**
-- Format specifiers: [Format Specifiers](reference/FormatSpecifiers.md#numeric-formats)
+- Format specifiers: [Format Specifiers](reference/FormatSpecifiers.md#numeric-format-specifiers)
 - In computed keys: [Entity Definition](core-features/EntityDefinition.md#numeric-format-strings)
 
 ## O
@@ -379,12 +379,12 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Partial Keyword**
 - Requirement: [First Entity](getting-started/FirstEntity.md#entity-class-requirements)
-- Troubleshooting: [Troubleshooting](reference/Troubleshooting.md#error-partial-class-required)
+- Troubleshooting: [Troubleshooting](reference/Troubleshooting.md#partial-class-required-error)
 - Custom methods: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md#partial-class-pattern-for-custom-public-methods)
 
 **Partition Key**
 - Definition: [Entity Definition](core-features/EntityDefinition.md#partition-key)
-- Attribute reference: [Attribute Reference](reference/AttributeReference.md#partitionkey-attribute)
+- Attribute reference: [Attribute Reference](reference/AttributeReference.md#partitionkey)
 - Pattern discriminator: [Discriminators](advanced-topics/Discriminators.md#3-partition-key-pattern-discriminator)
 
 **Pattern Matching**
@@ -392,7 +392,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Wildcard syntax: [Discriminators](advanced-topics/Discriminators.md#pattern-syntax)
 
 **PartitionKey Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#partitionkey-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#partitionkey)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#partition-key)
 
 **Performance Optimization**
@@ -419,7 +419,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Put Operations**
 - Basic put: [Basic Operations](core-features/BasicOperations.md#put-operations)
-- Conditional put: [Basic Operations](core-features/BasicOperations.md#conditional-put)
+- Conditional put: [Basic Operations](core-features/BasicOperations.md#conditional-put-prevent-overwrite)
 - Batch put: [Batch Operations](core-features/BatchOperations.md)
 - Quick start: [Quick Start](getting-started/QuickStart.md#put-createupdate-item)
 
@@ -427,16 +427,16 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Query Operations**
 - Complete guide: [Querying Data](core-features/QueryingData.md)
-- Basic queries: [Querying Data](core-features/QueryingData.md#basic-queries)
-- GSI queries: [Querying Data](core-features/QueryingData.md#gsi-queries)
+- Basic queries: [Querying Data](core-features/QueryingData.md#basic-query-operations)
+- GSI queries: [Querying Data](core-features/QueryingData.md#global-secondary-index-queries)
 - Quick start: [Quick Start](getting-started/QuickStart.md#query-find-items)
 
 **Queryable Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#queryableattribute-attribute)
-- Usage: [Entity Definition](core-features/EntityDefinition.md#queryable-attributes)
+- Reference: [Attribute Reference](reference/AttributeReference.md#queryable--deprecated)
+- Replacement: [Entity Definition - Query Capabilities](core-features/EntityDefinition.md#query-capabilities)
 
 **Quick Reference**
-- Main README: [README](../README.md#quick-reference)
+- Main README: [README](../README.md#quick-start)
 
 **Quick Start**
 - Complete guide: [Quick Start](getting-started/QuickStart.md)
@@ -453,7 +453,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Collections: [Composite Entities](advanced-topics/CompositeEntities.md#collection-related-entities)
 
 **RelatedEntity Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#relatedentity-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#relatedentity)
 - Usage: [Composite Entities](advanced-topics/CompositeEntities.md#related-entities-with-relatedentity-attribute)
 
 **Request Builders**
@@ -477,7 +477,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Performance warnings: [Querying Data](core-features/QueryingData.md#scan-operations)
 
 **Sensitive Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#sensitive-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#sensitive)
 - Usage: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#logging-redaction)
 - Combined with encryption: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#combined-security-features)
 
@@ -487,8 +487,8 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Single-Entity Tables**
 - Complete guide: [Single-Entity Tables](getting-started/SingleEntityTables.md)
-- Table-level operations: [Single-Entity Tables](getting-started/SingleEntityTables.md#table-level-operations)
-- Generated table class: [Single-Entity Tables](getting-started/SingleEntityTables.md#generated-table-class)
+- Table-level operations: [Single-Entity Tables](getting-started/SingleEntityTables.md#table-level-operations-work-as-before)
+- Generated table class: [Single-Entity Tables](getting-started/SingleEntityTables.md#basic-single-entity-table)
 - Best practices: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#best-practices)
 
 **Separators**
@@ -517,16 +517,16 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Sort Key**
 - Definition: [Entity Definition](core-features/EntityDefinition.md#sort-key)
-- Attribute reference: [Attribute Reference](reference/AttributeReference.md#sortkey-attribute)
+- Attribute reference: [Attribute Reference](reference/AttributeReference.md#sortkey)
 - Pattern discriminator: [Discriminators](advanced-topics/Discriminators.md#2-sort-key-pattern-discriminator)
 - Pattern matching: [Composite Entities](advanced-topics/CompositeEntities.md#sort-key-pattern-matching)
 
 **SortKey Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#sortkey-attribute)
+- Reference: [Attribute Reference](reference/AttributeReference.md#sortkey)
 - Usage: [Entity Definition](core-features/EntityDefinition.md#sort-key)
 
 **Source Generation**
-- Overview: [README](../README.md#automatic-code-generation)
+- Overview: [README](../README.md#key-features)
 - Guide: [Source Generator Guide](SourceGeneratorGuide.md)
 - First entity: [First Entity](getting-started/FirstEntity.md)
 - Troubleshooting: [Troubleshooting](reference/Troubleshooting.md#source-generator-issues)
@@ -534,9 +534,9 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Generated code categories: [Internal Architecture](advanced-topics/InternalArchitecture.md#generated-code-categories)
 
 **STS Integration**
-- Complete guide: [STS Integration](advanced-topics/STSIntegration.md)
-- Use cases: [STS Integration](advanced-topics/STSIntegration.md#use-cases)
-- Examples: [STS Integration](advanced-topics/STSIntegration.md#example-sts-scoped-credentials)
+- Complete guide: [Scoped Security](advanced-topics/ScopedSecurity.md)
+- Use cases: [Scoped Security](advanced-topics/ScopedSecurity.md#sts-scoped-credentials-for-multi-tenancy)
+- Examples: [Scoped Security](advanced-topics/ScopedSecurity.md#complete-multi-tenancy-implementation)
 
 ## T
 
@@ -544,7 +544,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Single-entity tables: [Single-Entity Tables](getting-started/SingleEntityTables.md)
 - Multi-entity tables: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md)
 - Customization: [Table Generation Customization](advanced-topics/TableGenerationCustomization.md)
-- Entity accessors: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#entity-accessor-properties)
+- Entity accessors: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#entity-accessor-usage)
 - Default entity: [Multi-Entity Tables](advanced-topics/MultiEntityTables.md#default-entity-selection)
 
 **Templates**
@@ -557,13 +557,13 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Unit tests: [Developer Guide](DeveloperGuide.md)
 
 **Throughput Exceptions**
-- Error handling: [Error Handling](reference/ErrorHandling.md#throughput-exceptions)
+- Error handling: [Error Handling](reference/ErrorHandling.md#provisionedthroughputexceededexception)
 
 **Transactions**
 - Complete guide: [Transactions](core-features/Transactions.md)
 - Write transactions: [Transactions](core-features/Transactions.md#write-transactions)
 - Read transactions: [Transactions](core-features/Transactions.md#read-transactions)
-- Error handling: [Error Handling](reference/ErrorHandling.md#transaction-errors)
+- Error handling: [Error Handling](reference/ErrorHandling.md#transactioncanceledexception)
 
 **Troubleshooting**
 - Complete guide: [Troubleshooting](reference/Troubleshooting.md)
@@ -571,15 +571,15 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Runtime errors: [Troubleshooting](reference/Troubleshooting.md#runtime-errors)
 
 **Type Safety**
-- Generated fields: [First Entity](getting-started/FirstEntity.md#generated-field-constants)
+- Generated fields: [First Entity](getting-started/FirstEntity.md#1-fields-class-type-safe-field-names)
 - Expression formatting: [Expression Formatting](core-features/ExpressionFormatting.md)
 
 ## U
 
 **Update Operations**
 - Basic update: [Basic Operations](core-features/BasicOperations.md#update-operations)
-- SET expressions: [Basic Operations](core-features/BasicOperations.md#set-expressions)
-- Conditional update: [Basic Operations](core-features/BasicOperations.md#conditional-update)
+- SET expressions: [Basic Operations](core-features/BasicOperations.md#set-with-expressions)
+- Conditional update: [Basic Operations](core-features/BasicOperations.md#conditional-updates)
 - Expression-based updates: [Expression-Based Updates](core-features/ExpressionBasedUpdates.md)
 - Quick start: [Quick Start](getting-started/QuickStart.md#update-modify-item)
 
@@ -608,8 +608,8 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Sort key patterns: [Composite Entities](advanced-topics/CompositeEntities.md#wildcard-patterns)
 
 **WithClient Method**
-- STS integration: [STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
-- Custom clients: [STS Integration](advanced-topics/STSIntegration.md#creating-custom-dynamodb-client)
+- STS integration: [Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
+- Custom clients: [Client Configuration](advanced-topics/ClientConfiguration.md#custom-client-settings)
 
 **WithRequest Method**
 - Overview: [Direct SDK Requests](advanced-topics/DirectSdkRequests.md#withrequest-method)
@@ -643,7 +643,8 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - [Composite Entities](advanced-topics/CompositeEntities.md)
 - [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md)
 - [Field-Level Security](advanced-topics/FieldLevelSecurity.md)
-- [STS Integration](advanced-topics/STSIntegration.md)
+- [Client Configuration](advanced-topics/ClientConfiguration.md)
+- [Scoped Security](advanced-topics/ScopedSecurity.md)
 - [Performance Optimization](advanced-topics/PerformanceOptimization.md)
 - [Manual Patterns](advanced-topics/ManualPatterns.md)
 
@@ -705,10 +706,10 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Empty Collections**
 - Handling: [Advanced Types](advanced-topics/AdvancedTypes.md#empty-collection-handling)
-- Best practices: [Advanced Types Examples](examples/AdvancedTypesExamples.md#empty-collection-handling)
+- Best practices: [Advanced Types Examples](advanced-topics/AdvancedTypes.md#empty-collection-handling)
 
 **Encrypted Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#encrypted-attribute)
+- Reference: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#encryptedattribute)
 - Usage: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#field-encryption)
 - Multi-context: [Field-Level Security](advanced-topics/FieldLevelSecurity.md#multi-context-encryption)
 

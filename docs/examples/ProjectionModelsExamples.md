@@ -781,17 +781,32 @@ public class OrderService
 public partial class Transaction
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
-    
-    [GlobalSecondaryIndex("DateIndex")]
-    public string DateIndexPk { get; set; } = string.Empty;
-    
+
+    [GsiPartitionKey("DateIndex")]
+    [DynamoDbAttribute("date")]
+    public string Date { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("type")]
     public string Type { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("transaction_date")]
     public DateTime TransactionDate { get; set; }
+
+    [DynamoDbAttribute("description")]
     public string Description { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("metadata")]
     public Dictionary<string, string> Metadata { get; set; } = new();
 }
 
@@ -799,10 +814,19 @@ public partial class Transaction
 [DynamoDbProjection(typeof(Transaction))]
 public partial class TransactionAnalytics
 {
+    [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("type")]
     public string Type { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("transaction_date")]
     public DateTime TransactionDate { get; set; }
 }
 
@@ -816,24 +840,33 @@ public class AnalyticsService
         _table = table;
     }
 
-    // Fetch minimal data for aggregation
+    // Fetch minimal data for aggregation. The GSI partition key is the day ("yyyy-MM-dd"),
+    // so a date range is one query per day.
     public async Task<decimal> CalculateTotalRevenue(DateTime startDate, DateTime endDate)
     {
-        var transactions = await _table.DateIndex.Query
-            .Where("date BETWEEN {0:yyyy-MM-dd} AND {1:yyyy-MM-dd}", startDate, endDate)
-            .ToListAsync<TransactionAnalytics>();
+        var total = 0m;
+        for (var day = startDate.Date; day <= endDate.Date; day = day.AddDays(1))
+        {
+            var dayKey = day.ToString("yyyy-MM-dd");
+            var transactions = await _table.DateIndex
+                .Query<Transaction>(x => x.Date == dayKey)
+                .ToListAsync<Transaction, TransactionAnalytics>();
 
-        return transactions
-            .Where(t => t.Type == "SALE")
-            .Sum(t => t.Amount);
+            total += transactions
+                .Where(t => t.Type == "SALE")
+                .Sum(t => t.Amount);
+        }
+
+        return total;
     }
 
     // Category breakdown
     public async Task<Dictionary<string, decimal>> GetCategoryBreakdown(DateTime date)
     {
-        var transactions = await _table.DateIndex.Query
-            .Where("date = {0:yyyy-MM-dd}", date)
-            .ToListAsync<TransactionAnalytics>();
+        var dayKey = date.ToString("yyyy-MM-dd");
+        var transactions = await _table.DateIndex
+            .Query<Transaction>(x => x.Date == dayKey)
+            .ToListAsync<Transaction, TransactionAnalytics>();
 
         return transactions
             .GroupBy(t => t.Category)
@@ -845,7 +878,5 @@ public class AnalyticsService
 ## See Also
 
 - [Projection Models Guide](../core-features/ProjectionModels.md)
-- [Manual Projection Configuration](../../Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs)
-- [Projection Precedence Rules](../../Oproto.FluentDynamoDb/Examples/ProjectionPrecedenceRules.cs)
 - [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)
 - [Discriminators](../advanced-topics/Discriminators.md)

@@ -10,7 +10,7 @@ related: ["CompositeEntities.md", "../core-features/EntityDefinition.md", "../co
 
 # Global Secondary Indexes
 
-[Previous: Composite Entities](CompositeEntities.md) | [Next: STS Integration](STSIntegration.md)
+[Previous: Composite Entities](CompositeEntities.md) | [Next: Client Configuration](ClientConfiguration.md)
 
 ---
 
@@ -954,7 +954,7 @@ Console.WriteLine($"Consumed capacity: {response.ConsumedCapacity?.CapacityUnits
 
 ---
 
-[Previous: Composite Entities](CompositeEntities.md) | [Next: STS Integration](STSIntegration.md)
+[Previous: Composite Entities](CompositeEntities.md) | [Next: Client Configuration](ClientConfiguration.md)
 
 **See Also:**
 - [Expression Formatting](../core-features/ExpressionFormatting.md)

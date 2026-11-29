@@ -32,22 +32,177 @@ DynamoDB supports two types of transactions:
 - All reads occur at the same point in time
 - Provides consistent view across items
 
+## Example Entities
+
+The examples on this page use the entities below. Each entity has its own table, so the source generator creates `UsersTable`, `OrdersTable`, `OrderItemsTable`, `AccountsTable`, `InventoryTable`, `PaymentsTable`, `AuditTable`, `TransactionsTable` and `EmailLookupTable`. The variables `userTable`, `orderTable`, `orderItemTable`, `accountTable`, `inventoryTable`, `paymentTable`, `auditTable`, `transactionTable` and `emailIndexTable` hold instances of these tables. Update lambdas use the generated update models (`UserUpdateModel`, `AccountUpdateModel`, ...).
+
+```csharp fixture=batch-transactions
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = "active";
+
+    [DynamoDbAttribute("age")]
+    public int Age { get; set; }
+
+    [DynamoDbAttribute("version")]
+    public int Version { get; set; }
+
+    [DynamoDbAttribute("updatedAt")]
+    public DateTime? UpdatedAt { get; set; }
+}
+
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = "pending";
+}
+
+[DynamoDbTable("order-items")]
+public partial class OrderItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("quantity")]
+    public int Quantity { get; set; }
+}
+
+[DynamoDbTable("accounts")]
+public partial class Account
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AccountId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("balance")]
+    public decimal Balance { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = "active";
+
+    [DynamoDbAttribute("version")]
+    public int Version { get; set; }
+
+    [DynamoDbAttribute("updatedAt")]
+    public DateTime? UpdatedAt { get; set; }
+}
+
+[DynamoDbTable("inventory")]
+public partial class Inventory
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("quantity")]
+    public int Quantity { get; set; }
+}
+
+[DynamoDbTable("payments")]
+public partial class Payment
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string PaymentId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+}
+
+[DynamoDbTable("audit")]
+public partial class AuditEntry
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AuditId { get; set; } = Guid.NewGuid().ToString();
+
+    [DynamoDbAttribute("action")]
+    public string Action { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("userId")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("timestamp")]
+    public DateTime Timestamp { get; set; }
+}
+
+[DynamoDbTable("transactions")]
+public partial class TransactionRecord
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string TransactionId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("fromAccount")]
+    public string FromAccount { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("toAccount")]
+    public string ToAccount { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("timestamp")]
+    public DateTime Timestamp { get; set; }
+}
+
+[DynamoDbTable("email-lookup")]
+public partial class EmailIndex
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Email { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("userId")]
+    public string UserId { get; set; } = string.Empty;
+}
+```
+
 ## Quick Start
 
 The new transaction API uses static entry points and reuses existing request builders:
 
-```csharp
+```csharp fixture=batch-transactions
 // Write transaction
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(orderTable.Update(pk, sk).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .Add(inventoryTable.Delete(productId))
     .ExecuteAsync();
 
 // Read transaction with deserialization
-var (user, order) = await DynamoDbTransactions.Get
+var (loadedUser, loadedOrder) = await DynamoDbTransactions.Get
     .Add(userTable.Get(userId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Order>();
 ```
 
@@ -58,18 +213,7 @@ Write transactions allow you to perform multiple write operations atomically usi
 
 ### Basic Transaction
 
-```csharp
-[DynamoDbTable("users")]
-public partial class User
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("name")]
-    public string Name { get; set; } = string.Empty;
-}
-
+```csharp fixture=batch-transactions
 // Create user and audit log atomically
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user).Where("attribute_not_exists(pk)"))
@@ -81,7 +225,7 @@ await DynamoDbTransactions.Write
 
 Put operations create new items or replace existing items:
 
-```csharp
+```csharp fixture=batch-transactions
 var newUser = new User
 {
     UserId = "user123",
@@ -95,14 +239,14 @@ await DynamoDbTransactions.Write
 ```
 
 **With String Formatting:**
-```csharp
+```csharp fixture=batch-transactions
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user).Where("version = {0}", currentVersion))
     .ExecuteAsync();
 ```
 
 **With Lambda Expressions:**
-```csharp
+```csharp fixture=batch-transactions
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user).Where(x => x.Version == currentVersion))
     .ExecuteAsync();
@@ -113,16 +257,17 @@ await DynamoDbTransactions.Write
 
 Update operations modify existing items using the fluent update builder:
 
-```csharp
+```csharp fixture=batch-transactions
 // String formatting
 await DynamoDbTransactions.Write
-    .Add(userTable.Update(userId).Set("name = {0}, updatedAt = {1:o}", 
-         "Jane Doe", DateTime.UtcNow))
+    .Add(userTable.Update(userId)
+        .Set("SET #name = {0}, updatedAt = {1:o}", "Jane Doe", DateTime.UtcNow)
+        .WithAttribute("#name", "name"))
     .ExecuteAsync();
 
 // Lambda expressions (type-safe)
 await DynamoDbTransactions.Write
-    .Add(userTable.Update(userId).Set(x => new UpdateModel
+    .Add(userTable.Update(userId).Set(x => new UserUpdateModel
     {
         Name = "Jane Doe",
         UpdatedAt = DateTime.UtcNow
@@ -131,17 +276,17 @@ await DynamoDbTransactions.Write
 
 // Source-generated methods (no generic parameters)
 await DynamoDbTransactions.Write
-    .Add(userTable.Update("user123", "profile")
-        .Set(x => new { Name = "Jane Doe" }))
+    .Add(orderTable.Update("customer123", "order456")
+        .Set(x => new OrderUpdateModel { Status = "shipped" }))
     .ExecuteAsync();
 ```
 
 **With Conditions:**
-```csharp
+```csharp fixture=batch-transactions
 // Conditional update with string formatting
 await DynamoDbTransactions.Write
     .Add(accountTable.Update(accountId)
-        .Set("balance = balance - {0:F2}, updatedAt = {1:o}", 
+        .Set("SET balance = balance - {0:F2}, updatedAt = {1:o}", 
              100.00m, DateTime.UtcNow)
         .Where("balance >= {0:F2}", 100.00m))
     .ExecuteAsync();
@@ -149,7 +294,7 @@ await DynamoDbTransactions.Write
 // Conditional update with lambda expressions
 await DynamoDbTransactions.Write
     .Add(accountTable.Update(accountId)
-        .Set(x => new UpdateModel
+        .Set(x => new AccountUpdateModel
         {
             Balance = x.Balance - 100.00m,
             UpdatedAt = DateTime.UtcNow
@@ -163,7 +308,7 @@ await DynamoDbTransactions.Write
 
 Delete operations remove items:
 
-```csharp
+```csharp fixture=batch-transactions
 // Simple delete
 await DynamoDbTransactions.Write
     .Add(userTable.Delete(userId))
@@ -189,19 +334,23 @@ await DynamoDbTransactions.Write
 
 Condition checks verify conditions without modifying data:
 
-```csharp
+```csharp fixture=batch-transactions
+var requiredQuantity = 5;
+
 // Check inventory before confirming order
 await DynamoDbTransactions.Write
     .Add(inventoryTable.ConditionCheck(productId)
         .Where("quantity >= {0}", requiredQuantity))
-    .Add(orderTable.Update(orderId).Set("status = {0}", "confirmed"))
+    .Add(orderTable.Update(customerId, orderId)
+        .Set("SET #status = {0}", "confirmed")
+        .WithAttribute("#status", "status"))
     .ExecuteAsync();
 
 // With lambda expressions
 await DynamoDbTransactions.Write
     .Add(inventoryTable.ConditionCheck(productId)
         .Where(x => x.Quantity >= requiredQuantity))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ExecuteAsync();
 
 // Source-generated ConditionCheck with composite keys
@@ -219,7 +368,7 @@ await DynamoDbTransactions.Write
 
 ### Money Transfer
 
-```csharp
+```csharp fixture=batch-transactions
 public async Task TransferMoney(
     string fromAccountId,
     string toAccountId,
@@ -230,7 +379,7 @@ public async Task TransferMoney(
         await DynamoDbTransactions.Write
             // Debit from account
             .Add(accountTable.Update(fromAccountId)
-                .Set(x => new UpdateModel
+                .Set(x => new AccountUpdateModel
                 {
                     Balance = x.Balance - amount,
                     UpdatedAt = DateTime.UtcNow
@@ -239,19 +388,20 @@ public async Task TransferMoney(
             
             // Credit to account
             .Add(accountTable.Update(toAccountId)
-                .Set(x => new UpdateModel
+                .Set(x => new AccountUpdateModel
                 {
                     Balance = x.Balance + amount,
                     UpdatedAt = DateTime.UtcNow
                 }))
             
             // Create transaction record
-            .Add(transactionTable.Put(new Transaction
+            .Add(transactionTable.Put(new TransactionRecord
             {
                 TransactionId = Guid.NewGuid().ToString(),
                 FromAccount = fromAccountId,
                 ToAccount = toAccountId,
                 Amount = amount,
+                Status = "completed",
                 Timestamp = DateTime.UtcNow
             }))
             
@@ -273,14 +423,14 @@ public async Task TransferMoney(
 
 ### Order Processing
 
-```csharp
+```csharp fixture=batch-transactions
 public async Task ProcessOrder(Order order, List<OrderItem> items)
 {
     var transaction = DynamoDbTransactions.Write;
     
     // Create order
     transaction.Add(orderTable.Put(order)
-        .Where("attribute_not_exists(orderId)"));
+        .Where(x => x.OrderId.AttributeNotExists()));
     
     // Check and update inventory for each item
     foreach (var item in items)
@@ -291,7 +441,7 @@ public async Task ProcessOrder(Order order, List<OrderItem> items)
         
         // Decrement inventory
         transaction.Add(inventoryTable.Update(item.ProductId)
-            .Set(x => new { Quantity = x.Quantity - item.Quantity }));
+            .Set(x => new InventoryUpdateModel { Quantity = x.Quantity - item.Quantity }));
         
         // Create order item record
         transaction.Add(orderItemTable.Put(item));
@@ -311,7 +461,7 @@ public async Task ProcessOrder(Order order, List<OrderItem> items)
 
 ### User Registration with Unique Email
 
-```csharp
+```csharp fixture=batch-transactions
 public async Task RegisterUser(User user)
 {
     try
@@ -319,14 +469,14 @@ public async Task RegisterUser(User user)
         await DynamoDbTransactions.Write
             // Create user record
             .Add(userTable.Put(user)
-                .Where("attribute_not_exists(userId)"))
+                .Where(x => x.UserId.AttributeNotExists()))
             
             // Create email index entry (ensures email uniqueness)
             .Add(emailIndexTable.Put(new EmailIndex
             {
                 Email = user.Email,
                 UserId = user.UserId
-            }).Where("attribute_not_exists(email)"))
+            }).Where(x => x.Email.AttributeNotExists()))
             
             // Create audit log
             .Add(auditTable.Put(new AuditEntry
@@ -354,7 +504,7 @@ Read transactions provide snapshot isolation, ensuring all reads occur at the sa
 
 ### Basic Read Transaction
 
-```csharp
+```csharp fixture=batch-transactions
 // Execute and get response wrapper
 var response = await DynamoDbTransactions.Get
     .Add(userTable.Get(userId))
@@ -370,21 +520,24 @@ var account = response.GetItem<Account>(1);
 
 For convenience with small numbers of items, use `ExecuteAndMapAsync` to get a tuple:
 
-```csharp
+```csharp fixture=batch-transactions
 // 2 items
 var (user, order) = await DynamoDbTransactions.Get
     .Add(userTable.Get(userId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Order>();
 
 // 3 items
-var (user, account, order) = await DynamoDbTransactions.Get
+var (owner, account, latestOrder) = await DynamoDbTransactions.Get
     .Add(userTable.Get(userId))
     .Add(accountTable.Get(accountId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Account, Order>();
+```
 
-// Up to 8 items supported
+Up to 8 items are supported. The overloads follow the same pattern (pseudo-code, not compiled):
+
+```csharp skip
 var (item1, item2, item3, item4, item5, item6, item7, item8) = 
     await DynamoDbTransactions.Get
         .Add(table1.Get(key1))
@@ -398,12 +551,12 @@ var (item1, item2, item3, item4, item5, item6, item7, item8) =
 
 The `TransactionGetResponse` provides multiple ways to deserialize items:
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbTransactions.Get
     .Add(userTable.Get("user1"))
     .Add(userTable.Get("user2"))
     .Add(userTable.Get("user3"))
-    .Add(orderTable.Get("order1"))
+    .Add(orderTable.Get("customer123", "order1"))
     .ExecuteAsync();
 
 // Get single item by index
@@ -427,7 +580,7 @@ var rawResponse = response.RawResponse;
 
 ### Read Transaction with Projection
 
-```csharp
+```csharp fixture=batch-transactions
 // With projection expressions
 var response = await DynamoDbTransactions.Get
     .Add(userTable.Get(userId).WithProjection("name, email"))
@@ -440,7 +593,7 @@ var account = response.GetItem<Account>(1);
 
 ### Read Transaction with Source-Generated Methods
 
-```csharp
+```csharp fixture=batch-transactions
 // Using source-generated Get methods (no generic parameters)
 var (user, order) = await DynamoDbTransactions.Get
     .Add(userTable.Get("user123"))
@@ -453,7 +606,7 @@ var (user, order) = await DynamoDbTransactions.Get
 
 Items that don't exist return null:
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbTransactions.Get
     .Add(userTable.Get("user123"))
     .Add(userTable.Get("nonexistent"))
@@ -470,7 +623,14 @@ if (user2 == null)
 
 ### Read Transaction Across Multiple Tables
 
-```csharp
+```csharp fixture=batch-transactions
+public class UserSnapshot
+{
+    public User? User { get; set; }
+    public Account? Account { get; set; }
+    public Order? RecentOrder { get; set; }
+}
+
 public async Task<UserSnapshot> GetUserSnapshot(string userId, string accountId)
 {
     var (user, account, recentOrder) = await DynamoDbTransactions.Get
@@ -498,11 +658,11 @@ The transaction builders automatically infer the DynamoDB client from the first 
 
 ### Automatic Client Inference
 
-```csharp
+```csharp fixture=batch-transactions
 // Client is automatically extracted from userTable
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ExecuteAsync();
 ```
 
@@ -513,25 +673,27 @@ await DynamoDbTransactions.Write
 
 ### Explicit Client with WithClient()
 
-```csharp
-var scopedClient = GetScopedDynamoDbClient(); // e.g., with STS credentials
+```csharp fixture=batch-transactions
+using Amazon;
+
+var scopedClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1); // e.g., created from STS credentials
 
 await DynamoDbTransactions.Write
     .WithClient(scopedClient)
     .Add(userTable.Put(user))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ExecuteAsync();
 ```
 
 ### Client as ExecuteAsync Parameter
 
-```csharp
-var client = GetDynamoDbClient();
+```csharp fixture=batch-transactions
+var otherClient = new AmazonDynamoDBClient();
 
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
-    .ExecuteAsync(client); // Highest precedence
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
+    .ExecuteAsync(otherClient); // Highest precedence
 ```
 
 ### Client Precedence
@@ -569,9 +731,13 @@ await DynamoDbTransactions.Write
 ```
 
 **Multi-Region Setup:**
-```csharp
+```csharp fixture=batch-transactions
+using Amazon;
+
 var usEastClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
 var euWestClient = new AmazonDynamoDBClient(RegionEndpoint.EUWest1);
+var usTable = new UsersTable(usEastClient, "users");
+var euTable = new UsersTable(euWestClient, "users");
 
 // Transaction in US East region
 await DynamoDbTransactions.Write
@@ -599,7 +765,7 @@ await DynamoDbTransactions.Write
 
 The transaction builder validates operations before execution:
 
-```csharp
+```csharp fixture=batch-transactions
 // Empty transaction
 try
 {
@@ -620,32 +786,24 @@ try
     }
     await transaction.ExecuteAsync();
 }
-catch (ValidationException ex)
+catch (InvalidOperationException ex)
 {
     // "Transaction contains 101 operations, but DynamoDB supports a maximum of 100 operations per transaction."
 }
-
-// Missing client
-try
-{
-    await DynamoDbTransactions.Write
-        .Add(userTable.Put(user))
-        .ExecuteAsync(null); // Explicitly passing null
-}
-catch (InvalidOperationException ex)
-{
-    // "No DynamoDB client specified. Either pass a client to ExecuteAsync(), call WithClient(), or add at least one request builder to infer the client."
-}
 ```
+
+If no client can be determined (no explicit client and no builder to infer one from), `ExecuteAsync()` throws an `InvalidOperationException` with the message "No DynamoDB client specified. Either pass a client to ExecuteAsync(), call WithClient(), or add at least one request builder to infer the client."
 
 ### Client Mismatch Detection
 
-```csharp
+```csharp fixture=batch-transactions
+using Amazon;
+
 var client1 = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
 var client2 = new AmazonDynamoDBClient(RegionEndpoint.USWest2);
 
-var table1 = new UserTable(client1);
-var table2 = new OrderTable(client2);
+var table1 = new UsersTable(client1, "users");
+var table2 = new OrdersTable(client2, "orders");
 
 try
 {
@@ -667,10 +825,10 @@ Configure transaction-level settings that apply to the entire transaction:
 
 ### Return Consumed Capacity
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
     .ExecuteAsync();
 
@@ -687,7 +845,7 @@ if (response.ConsumedCapacity != null)
 
 ### Client Request Token (Idempotency)
 
-```csharp
+```csharp fixture=batch-transactions
 var requestToken = Guid.NewGuid().ToString();
 
 await DynamoDbTransactions.Write
@@ -701,7 +859,7 @@ await DynamoDbTransactions.Write
 
 ### Return Item Collection Metrics
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
     .ReturnItemCollectionMetrics()
@@ -713,7 +871,10 @@ if (response.ItemCollectionMetrics != null)
     foreach (var metric in response.ItemCollectionMetrics)
     {
         Console.WriteLine($"Table: {metric.Key}");
-        Console.WriteLine($"Size: {metric.Value.ItemCollectionKey}");
+        foreach (var collection in metric.Value)
+        {
+            Console.WriteLine($"Size estimate (GB): {string.Join(" - ", collection.SizeEstimateRangeGB)}");
+        }
     }
 }
 ```
@@ -723,21 +884,27 @@ if (response.ItemCollectionMetrics != null)
 
 Field encryption works automatically in transactions when using lambda expressions with encrypted properties:
 
-```csharp
+```csharp fixture=batch-transactions
 [DynamoDbTable("users")]
 public partial class User
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [Encrypted]
+    [DynamoDbAttribute("ssn")]
     public string SocialSecurityNumber { get; set; } = string.Empty;
 }
+
+// Register the encryptor once, when the table is created
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var userTable = new UsersTable(client, "users", options);
 
 // Encryption happens automatically
 await DynamoDbTransactions.Write
     .Add(userTable.Update(userId)
-        .Set(x => new UpdateModel
+        .Set(x => new UserUpdateModel
         {
             SocialSecurityNumber = "123-45-6789" // Encrypted before sending
         }))
@@ -750,21 +917,37 @@ await DynamoDbTransactions.Write
 3. Encryption uses the configured `IFieldEncryptor` from the table
 
 **Error handling:**
-```csharp
+```csharp fixture=batch-transactions
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string SocialSecurityNumber { get; set; } = string.Empty;
+}
+
+// A table created without an IFieldEncryptor
+var userTable = new UsersTable(client, "users");
+
 try
 {
     await DynamoDbTransactions.Write
         .Add(userTable.Update(userId)
-            .Set(x => new { SocialSecurityNumber = "123-45-6789" }))
+            .Set(x => new UserUpdateModel { SocialSecurityNumber = "123-45-6789" }))
         .ExecuteAsync();
 }
 catch (InvalidOperationException ex)
 {
-    // "Field encryption is required for property 'SocialSecurityNumber' but no IFieldEncryptor is configured."
+    // "Transaction execution failed: Field encryption is required for properties [SocialSecurityNumber]
+    // (DynamoDB attributes: [ssn]) but no IFieldEncryptor is configured. ..."
 }
-catch (FieldEncryptionException ex)
+catch (Oproto.FluentDynamoDb.Mapping.FieldEncryptionException ex)
 {
-    // "Failed to encrypt field 'SocialSecurityNumber': [details]"
+    // "Transaction execution failed due to field encryption error: [details]"
 }
 ```
 
@@ -775,14 +958,14 @@ catch (FieldEncryptionException ex)
 
 The most common exception when a transaction fails:
 
-```csharp
+```csharp fixture=batch-transactions
 using Amazon.DynamoDBv2.Model;
 
 try
 {
     await DynamoDbTransactions.Write
         .Add(accountTable.Update(accountId)
-            .Set(x => new { Balance = x.Balance - 100.00m })
+            .Set(x => new AccountUpdateModel { Balance = x.Balance - 100.00m })
             .Where(x => x.Balance >= 100.00m))
         .ExecuteAsync();
 }
@@ -808,12 +991,14 @@ catch (TransactionCanceledException ex)
 
 ### Handling Specific Failure Reasons
 
-```csharp
+```csharp fixture=batch-transactions
+var amount = 100.00m;
+
 try
 {
     await DynamoDbTransactions.Write
         .Add(accountTable.Update(accountId)
-            .Set(x => new { Balance = x.Balance - amount })
+            .Set(x => new AccountUpdateModel { Balance = x.Balance - amount })
             .Where(x => x.Balance >= amount))
         .ExecuteAsync();
 }
@@ -844,8 +1029,8 @@ catch (TransactionCanceledException ex)
 
 Implement exponential backoff for transaction conflicts:
 
-```csharp
-public async Task<TransactWriteItemsResponse> ExecuteTransactionWithRetry(
+```csharp fixture=batch-transactions
+async Task<TransactWriteItemsResponse> ExecuteTransactionWithRetry(
     TransactionWriteBuilder transaction,
     int maxRetries = 3)
 {
@@ -878,12 +1063,16 @@ public async Task<TransactWriteItemsResponse> ExecuteTransactionWithRetry(
 }
 
 // Usage
+var fromAccountId = "account-1";
+var toAccountId = "account-2";
+var amount = 100.00m;
+
 var transaction = DynamoDbTransactions.Write
     .Add(accountTable.Update(fromAccountId)
-        .Set(x => new { Balance = x.Balance - amount })
+        .Set(x => new AccountUpdateModel { Balance = x.Balance - amount })
         .Where(x => x.Balance >= amount))
     .Add(accountTable.Update(toAccountId)
-        .Set(x => new { Balance = x.Balance + amount }));
+        .Set(x => new AccountUpdateModel { Balance = x.Balance + amount }));
 
 await ExecuteTransactionWithRetry(transaction);
 ```
@@ -901,10 +1090,10 @@ Transactions consume 2x the capacity of standard operations:
 - Consume 2x the read capacity of standard reads
 - All reads consume capacity even if some items don't exist
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(accountTable.Update(accountId).Set(x => new { Balance = x.Balance + 100.00m }))
+    .Add(accountTable.Update(accountId).Set(x => new AccountUpdateModel { Balance = x.Balance + 100.00m }))
     .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
     .ExecuteAsync();
 
@@ -926,67 +1115,75 @@ if (response.ConsumedCapacity != null)
 
 ### 1. Use Transactions for ACID Requirements
 
-```csharp
+```csharp fixture=batch-transactions
+var fromAccount = "account-1";
+var toAccount = "account-2";
+var amount = 100.00m;
+
 // ✅ Good - use transactions for atomic operations
 await DynamoDbTransactions.Write
     .Add(accountTable.Update(fromAccount)
-        .Set(x => new { Balance = x.Balance - amount }))
+        .Set(x => new AccountUpdateModel { Balance = x.Balance - amount }))
     .Add(accountTable.Update(toAccount)
-        .Set(x => new { Balance = x.Balance + amount }))
+        .Set(x => new AccountUpdateModel { Balance = x.Balance + amount }))
     .ExecuteAsync();
 
 // ❌ Avoid - separate operations can leave inconsistent state
-await accountTable.Update(fromAccount).Set(x => new { Balance = x.Balance - amount }).UpdateAsync();
-await accountTable.Update(toAccount).Set(x => new { Balance = x.Balance + amount }).UpdateAsync();
+await accountTable.Update(fromAccount).Set(x => new AccountUpdateModel { Balance = x.Balance - amount }).UpdateAsync();
+await accountTable.Update(toAccount).Set(x => new AccountUpdateModel { Balance = x.Balance + amount }).UpdateAsync();
 ```
 
 ### 2. Use Condition Checks for Validation
 
-```csharp
+```csharp fixture=batch-transactions
+var requiredQuantity = 5;
+
 // ✅ Good - verify conditions before modifying data
 await DynamoDbTransactions.Write
     .Add(inventoryTable.ConditionCheck(productId)
         .Where(x => x.Quantity >= requiredQuantity))
-    .Add(orderTable.Update(orderId).Set(x => new { Status = "confirmed" }))
+    .Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
     .ExecuteAsync();
 ```
 
 ### 3. Use Lambda Expressions for Type Safety
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - compile-time type checking
 await DynamoDbTransactions.Write
     .Add(userTable.Update(userId)
-        .Set(x => new UpdateModel { Name = "John", Age = 30 }))
+        .Set(x => new UserUpdateModel { Name = "John", Age = 30 }))
     .ExecuteAsync();
 
 // ⚠️ Acceptable - string formatting (less type-safe)
 await DynamoDbTransactions.Write
     .Add(userTable.Update(userId)
-        .Set("name = {0}, age = {1}", "John", 30))
+        .Set("SET #name = {0}, age = {1}", "John", 30)
+        .WithAttribute("#name", "name"))
     .ExecuteAsync();
 ```
 
 ### 4. Use Source-Generated Methods
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - no generic parameters, cleaner code
 await DynamoDbTransactions.Write
-    .Add(userTable.Update("user123", "profile")
-        .Set(x => new { Name = "John" }))
+    .Add(orderTable.Update("customer123", "order456")
+        .Set(x => new OrderUpdateModel { Status = "shipped" }))
     .ExecuteAsync();
 
-// ⚠️ Acceptable - generic parameters required
+// ⚠️ Acceptable - generic parameters required, and only the string-based Set() is available
 await DynamoDbTransactions.Write
-    .Add(userTable.Update<User>().WithKey("pk", "user123").WithKey("sk", "profile")
-        .Set(x => new { Name = "John" }))
+    .Add(orderTable.Update<Order>().WithKey("pk", "customer123").WithKey("sk", "order456")
+        .Set("SET #status = {0}", "shipped")
+        .WithAttribute("#status", "status"))
     .ExecuteAsync();
 ```
 
 
 ### 5. Handle TransactionCanceledException
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - handle transaction failures
 try
 {
@@ -1009,7 +1206,7 @@ await DynamoDbTransactions.Write.Add(userTable.Put(user)).ExecuteAsync();
 
 ### 6. Use Client Request Tokens for Idempotency
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - prevents duplicate transactions
 var requestToken = Guid.NewGuid().ToString();
 await DynamoDbTransactions.Write
@@ -1020,11 +1217,11 @@ await DynamoDbTransactions.Write
 
 ### 7. Keep Transactions Small
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - small, focused transaction
 await DynamoDbTransactions.Write
     .Add(userTable.Put(user))
-    .Add(auditTable.Put(audit))
+    .Add(auditTable.Put(auditEntry))
     .ExecuteAsync();
 
 // ❌ Avoid - large transaction with many items
@@ -1033,7 +1230,7 @@ await DynamoDbTransactions.Write
 
 ### 8. Use Batch Operations for Independent Writes
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - use batch for independent operations
 await DynamoDbBatch.Write
     .Add(userTable.Put(user1))
@@ -1073,17 +1270,17 @@ See [Batch Operations](BatchOperations.md) for batch operation details.
 
 ## Complete Transaction Example
 
-```csharp
+```csharp fixture=batch-transactions
 public class TransactionService
 {
-    private readonly UserTable _userTable;
-    private readonly AccountTable _accountTable;
-    private readonly TransactionTable _transactionTable;
+    private readonly UsersTable _userTable;
+    private readonly AccountsTable _accountTable;
+    private readonly TransactionsTable _transactionTable;
     
     public TransactionService(
-        UserTable userTable,
-        AccountTable accountTable,
-        TransactionTable transactionTable)
+        UsersTable userTable,
+        AccountsTable accountTable,
+        TransactionsTable transactionTable)
     {
         _userTable = userTable;
         _accountTable = accountTable;
@@ -1108,7 +1305,7 @@ public class TransactionService
                     
                     // Debit from source account
                     .Add(_accountTable.Update(fromAccountId)
-                        .Set(x => new UpdateModel
+                        .Set(x => new AccountUpdateModel
                         {
                             Balance = x.Balance - amount,
                             UpdatedAt = DateTime.UtcNow,
@@ -1118,7 +1315,7 @@ public class TransactionService
                     
                     // Credit to destination account
                     .Add(_accountTable.Update(toAccountId)
-                        .Set(x => new UpdateModel
+                        .Set(x => new AccountUpdateModel
                         {
                             Balance = x.Balance + amount,
                             UpdatedAt = DateTime.UtcNow,

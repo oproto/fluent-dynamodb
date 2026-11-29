@@ -68,10 +68,18 @@ public partial class EntityName
 ### Computed Keys
 
 ```csharp
-[PartitionKey]
-[Computed(nameof(UserId), Format = "USER#{0}")]
-[DynamoDbAttribute("pk")]
-public string PartitionKey { get; set; } = string.Empty;
+[DynamoDbTable("users")]
+public partial class User
+{
+    // Stored as "USER#123"; Keys.Pk("123") builds the same value
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("USER#{UserId}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public string UserId { get; set; } = string.Empty;
+}
 ```
 
 **Details:** [Entity Definition](core-features/EntityDefinition.md#computed-keys-with-format-strings)
@@ -79,8 +87,26 @@ public string PartitionKey { get; set; } = string.Empty;
 ### Extracted Keys
 
 ```csharp
-[Extracted(nameof(PartitionKey), 1, Separator = "#")]
-public string UserId { get; set; } = string.Empty;
+[DynamoDbTable("invoices")]
+public partial class InvoiceLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    // "INVOICE#INV-001#LINE#1"
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+
+    // Populated from the sort key when the item is read
+    [Extracted("Sk", 0)]
+    public string InvoiceId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
+}
 ```
 
 **Details:** [Entity Definition](core-features/EntityDefinition.md#extracted-keys)
@@ -103,28 +129,53 @@ public string GsiSortKey { get; set; } = string.Empty;
 
 ```csharp
 // Attribute-based discriminator
-[DynamoDbTable("entities",
+[DynamoDbTable("entities", IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
-public partial class User { }
-
-// Sort key pattern discriminator
-[DynamoDbTable("entities",
-    DiscriminatorProperty = "SK",
-    DiscriminatorPattern = "USER#*")]
-public partial class User 
+public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
 }
+```
 
-// GSI-specific discriminator
-[GsiPartitionKey("StatusIndex",
-    DiscriminatorProperty = "GSI1SK",
+```csharp
+// Sort key pattern discriminator
+[DynamoDbTable("entities",
+    DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
-[DynamoDbAttribute("status")]
-public string Status { get; set; } = string.Empty;
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string SortKey { get; set; } = string.Empty;
+}
+```
+
+```csharp
+// GSI-specific discriminator
+[DynamoDbTable("entities")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [GsiPartitionKey("StatusIndex",
+        DiscriminatorProperty = "GSI1SK",
+        DiscriminatorPattern = "USER#*")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
 ```
 
 **Pattern Matching:**
@@ -155,12 +206,20 @@ public Dictionary<string, string> Metadata { get; set; }
 public partial class Address
 {
     [DynamoDbAttribute("street")]
-    public string Street { get; set; }
+    public string Street { get; set; } = string.Empty;
 }
 
-[DynamoDbAttribute("address")]
-[DynamoDbMap]
-public Address ShippingAddress { get; set; }
+[DynamoDbTable("customers")]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("address")]
+    [DynamoDbMap]
+    public Address ShippingAddress { get; set; } = new();
+}
 ```
 
 **Details:** [Advanced Types - Maps](advanced-topics/AdvancedTypes.md#custom-objects-with-dynamodbmap)
@@ -198,12 +257,20 @@ public List<int> Quantities { get; set; }
 ### Time-To-Live (TTL)
 
 ```csharp
-[DynamoDbAttribute("ttl")]
-[TimeToLive]
-public DateTime? ExpiresAt { get; set; }
+[DynamoDbTable("sessions")]
+public partial class Session
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string SessionId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("ttl")]
+    [TimeToLive]
+    public DateTime? ExpiresAt { get; set; }
+}
 
 // Usage
-entity.ExpiresAt = DateTime.UtcNow.AddHours(1);
+var session = new Session { SessionId = "session-1", ExpiresAt = DateTime.UtcNow.AddHours(1) };
 ```
 
 **Details:** [Advanced Types - TTL](advanced-topics/AdvancedTypes.md#time-to-live-ttl-fields)
@@ -211,6 +278,10 @@ entity.ExpiresAt = DateTime.UtcNow.AddHours(1);
 ### JSON Blob
 
 ```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Oproto.FluentDynamoDb.SystemTextJson; // or NewtonsoftJson
+
 // 1. Define entity with [JsonBlob] property
 [DynamoDbTable("documents")]
 public partial class Document
@@ -218,51 +289,73 @@ public partial class Document
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("content")]
     [JsonBlob]
     public ComplexObject Content { get; set; } = new();
 }
 
-// 2. Configure FluentDynamoDbOptions with JSON serializer
-using Oproto.FluentDynamoDb.SystemTextJson; // or NewtonsoftJson
+public class ComplexObject
+{
+    public string Title { get; set; } = string.Empty;
+}
 
+// 2. Configure FluentDynamoDbOptions with JSON serializer
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();  // or .WithNewtonsoftJson()
 
 // 3. Create table with options
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var documentsTable = new DocumentsTable(client, "documents", options);
 
 // Custom serializer options
 var jsonOptions = new JsonSerializerOptions
 {
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
 };
-var options = new FluentDynamoDbOptions()
+var camelCaseOptions = new FluentDynamoDbOptions()
     .WithSystemTextJson(jsonOptions);
 
-// AOT-compatible with JsonSerializerContext
-var options = new FluentDynamoDbOptions()
-    .WithSystemTextJson(MyJsonContext.Default);
+// AOT-compatible: pass the JsonSerializerContext that System.Text.Json generates for your types,
+// for example CreateAotOptions(MyJsonContext.Default) with [JsonSerializable(typeof(ComplexObject))] on MyJsonContext
+static FluentDynamoDbOptions CreateAotOptions(JsonSerializerContext context) =>
+    new FluentDynamoDbOptions().WithSystemTextJson(context);
 ```
 
 **Details:** [Advanced Types - JSON Blobs](advanced-topics/AdvancedTypes.md#json-blob-serialization)
 
-### Blob Reference (S3)
+### Blob Storage (S3)
 
 ```csharp
-[DynamoDbAttribute("data_ref")]
-[BlobReference(BlobProvider.S3, BucketName = "my-bucket")]
-public byte[] Data { get; set; }
+using Oproto.FluentDynamoDb.BlobStorage.S3;
 
-// Setup
-var blobProvider = new S3BlobProvider(s3Client, "my-bucket");
+// Entity: the property is BlobData<T>, only a reference key is stored in DynamoDB
+[DynamoDbTable("attachments")]
+public partial class Attachment
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AttachmentId { get; set; } = string.Empty;
 
-// Save
-var item = await Entity.ToDynamoDbAsync(entity, blobProvider);
+    [BlobStorage]
+    [DynamoDbAttribute("data_ref")]
+    public BlobData<byte[]> Data { get; set; } = BlobData<byte[]>.Create(Array.Empty<byte>());
+}
 
-// Load
-var loaded = await Entity.FromDynamoDbAsync<Entity>(item, blobProvider);
+// Setup: register the provider on the options
+var options = new FluentDynamoDbOptions()
+    .WithBlobStorage(new S3BlobProvider(s3Client, "my-bucket"));
+var attachmentsTable = new AttachmentsTable(client, "attachments", options);
+
+// Save: the blob is uploaded to S3 when the item is written
+var attachment = new Attachment
+{
+    AttachmentId = "attachment-1",
+    Data = BlobData<byte[]>.Create(new byte[] { 1, 2, 3 })
+};
+await attachmentsTable.Put(attachment).PutAsync();
+
+// Load: the blob is downloaded when the item is read (or on LoadAsync() with LazyLoad = true)
+var loaded = await attachmentsTable.Get("attachment-1").GetItemAsync();
 ```
 
 **Details:** [Advanced Types - Blob Storage](advanced-topics/AdvancedTypes.md#external-blob-storage)
@@ -272,78 +365,75 @@ var loaded = await Entity.FromDynamoDbAsync<Entity>(item, blobProvider);
 ## Basic Operations
 
 > **Table Operation Patterns:**
-> - **Single-entity tables:** Use table-level operations like `table.Get()`, `table.Query()`, etc.
-> - **Multi-entity tables:** Use entity accessor operations like `table.Orders.Get()`, `table.OrderLines.Query()`, etc.
+> - **Single-entity tables:** Use table-level operations like `usersTable.Get(...)`, `usersTable.Query(...)`, etc.
+> - **Multi-entity tables:** Use entity accessor operations like `ordersTable.Orders.Get(...)`, `ordersTable.OrderLines.Query(...)`, etc.
 > - See [Single-Entity Tables](getting-started/SingleEntityTables.md) and [Multi-Entity Tables](advanced-topics/MultiEntityTables.md) for details.
+
+The examples below use a `User` entity on a single-entity `users` table (partition key `UserId`), a `Product` entity on a single-entity `products` table (partition key `ProductId`, sort key `Sku`, a `category-index` GSI on `Category`), and `Order`/`OrderLine` entities that share one multi-entity `orders` table.
 
 ### Setup
 
-```csharp
+```csharp fixture=quick-reference
 using Amazon.DynamoDBv2;
-using Oproto.FluentDynamoDb.Storage;
 
-var client = new AmazonDynamoDBClient();
+var dynamoDbClient = new AmazonDynamoDBClient();
 
-// Option 1: Manual approach - create a class that inherits from DynamoDbTableBase
-public class UsersTableManual : DynamoDbTableBase
-{
-    public UsersTableManual(IAmazonDynamoDB client, string tableName) 
-        : base(client, tableName) { }
-}
-var table = new UsersTableManual(client, "users");
-
-// Option 2: Source-generated table class (recommended)
-// Table name is configurable at runtime for different environments
-var usersTable = new UsersTable(client, "users");  // Single entity table
-var ordersTable = new OrdersTable(client, "orders");  // Multi-entity table with accessors
+// The source generator creates a table class from each [DynamoDbTable] entity.
+// The table name is configurable at runtime for different environments.
+var usersTable = new UsersTable(dynamoDbClient, "users");       // Single-entity table
+var ordersTable = new OrdersTable(dynamoDbClient, "orders");    // Multi-entity table with accessors
 ```
 
 **Details:** [Quick Start](getting-started/QuickStart.md#setup-dynamodb-client) | [Single-Entity Tables](getting-started/SingleEntityTables.md) | [Multi-Entity Tables](advanced-topics/MultiEntityTables.md)
 
 ### Put (Create/Update)
 
-```csharp
+```csharp fixture=quick-reference
 // Single-entity table: table-level operations
-await table.Put()
-    .WithItem(entity)
-    .PutAsync();
+await usersTable.Put(user).PutAsync();
+await usersTable.PutAsync(user);  // Convenience
 
 // Multi-entity table: entity accessor operations
-await ordersTable.Orders.Put(order)
+await ordersTable.Orders.Put(order).PutAsync();
+
+// Conditional put - Lambda (preferred)
+await usersTable.Put(user)
+    .Where(x => x.Status == "draft")
     .PutAsync();
 
-// Conditional put
-await table.Put()
-    .WithItem(entity)
-    .Where($"{EntityFields.Status} = {{0}}", "draft")
+// Conditional put - Format string
+await usersTable.Put(user)
+    .Where("#status = {0}", "draft")
+    .WithAttribute("#status", "status")
     .PutAsync();
+
+// Create only (fail if the item already exists)
+await usersTable.Put(user).IfNotExists().PutAsync();
 ```
 
 **Details:** [Basic Operations](core-features/BasicOperations.md#put-operations)
 
 ### Get (Retrieve)
 
-```csharp
-// Single-entity table: table-level operations
-var entity = await table.Get()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .GetItemAsync();
+```csharp fixture=quick-reference
+// Single-entity table: partition key only
+var found = await usersTable.Get(userId).GetItemAsync();
 
-// Multi-entity table: entity accessor operations
-var order = await ordersTable.Orders.Get()
-    .WithKey(OrderFields.OrderId, OrderKeys.Pk("order123"))
-    .GetItemAsync();
+// Single-entity table: partition key and sort key
+var productVersion = await productsTable.Get("product-1", "v1").GetItemAsync();
 
-// Get by partition and sort key
-var entity = await table.Get()
-    .WithKey(EntityFields.PartitionKey, EntityKeys.Pk("pk123"))
-    .WithKey(EntityFields.SortKey, EntityKeys.Sk("sk456"))
+// Convenience method
+var sameUser = await usersTable.GetAsync(userId);
+
+// Multi-entity table: the generated Keys class adds the key prefixes
+var foundOrder = await ordersTable.Orders
+    .Get(Order.Keys.Pk("customer123"), Order.Keys.Sk("order456"))
     .GetItemAsync();
 
 // Check if found
-if (entity != null)
+if (found != null)
 {
-    // Use entity
+    // Use found
 }
 ```
 
@@ -351,11 +441,12 @@ if (entity != null)
 
 ### Update
 
-```csharp
+```csharp fixture=quick-reference
+using Oproto.FluentDynamoDb.Expressions;
+
 // Expression-based (type-safe, recommended)
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         Name = "New Name",
         UpdatedAt = DateTime.UtcNow,
@@ -363,48 +454,39 @@ await table.Update()
     })
     .UpdateAsync();
 
-// Advanced features: nullable types, arithmetic, format strings
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+// Advanced features: sets, arithmetic, DynamoDB functions
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
-        // Nullable property support
-        Tags = x.Tags.Add("premium"),  // Works with HashSet<string>?
-        
+        // HashSet<string> property
+        Tags = x.Tags.Add("premium"),
+
         // Arithmetic operations
-        Score = x.Score + 10,  // Intuitive syntax
-        TotalScore = x.BaseScore + x.BonusScore,  // Property-to-property
-        
-        // Format strings applied automatically
-        CreatedDate = DateTime.Now,  // Formatted per metadata
-        
+        Score = x.Score + 10,
+
         // DynamoDB functions
         ViewCount = x.ViewCount.IfNotExists(0),
         History = x.History.ListAppend("event"),
-        
-        // REMOVE and DELETE
-        TempData = x.TempData.Remove(),
-        OldTags = x.OldTags.Delete("old-tag")
+
+        // REMOVE
+        TempData = x.TempData.Remove()
     })
     .UpdateAsync();
 
 // String-based SET expression
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set($"SET {EntityFields.Name} = {{0}}, {EntityFields.UpdatedAt} = {{1:o}}", 
-         "New Name", DateTime.UtcNow)
+await usersTable.Update(userId)
+    .Set("SET #name = {0}, updatedAt = {1:o}", "New Name", DateTime.UtcNow)
+    .WithAttribute("#name", "name")
     .UpdateAsync();
 
 // String-based ADD expression (increment)
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set($"ADD {EntityFields.ViewCount} {{0}}", 1)
+await usersTable.Update(userId)
+    .Set("ADD viewCount {0}", 1)
     .UpdateAsync();
 
 // String-based REMOVE expression
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set($"REMOVE {EntityFields.TempField}")
+await usersTable.Update(userId)
+    .Set("REMOVE tempData")
     .UpdateAsync();
 ```
 
@@ -412,17 +494,23 @@ await table.Update()
 
 ### Delete
 
-```csharp
+```csharp fixture=quick-reference
 // Simple delete
-await table.Delete()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
+await usersTable.Delete(userId).DeleteAsync();
+
+// Conditional delete - Lambda (preferred)
+await usersTable.Delete(userId)
+    .Where(x => x.Status == "inactive")
     .DeleteAsync();
 
-// Conditional delete
-await table.Delete()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Where($"{EntityFields.Status} = {{0}}", "inactive")
+// Conditional delete - Format string
+await usersTable.Delete(userId)
+    .Where("#status = {0}", "inactive")
+    .WithAttribute("#status", "status")
     .DeleteAsync();
+
+// Delete only if the item exists
+await usersTable.Delete(userId).IfExists().DeleteAsync();
 ```
 
 **Details:** [Basic Operations](core-features/BasicOperations.md#delete-operations)
@@ -435,77 +523,69 @@ await table.Delete()
 
 FluentDynamoDb supports three approaches for writing queries:
 
-```csharp
+```csharp fixture=quick-reference
 // 1. Expression-based (type-safe, recommended)
-var items = await table.Query()
-    .Where<Entity>(x => x.PartitionKey == pk && x.SortKey == sk)
-    .WithFilter<Entity>(x => x.Status == "active")
+var lambdaItems = await productsTable.Query()
+    .Where(x => x.ProductId == pk && x.Sku == sk)
+    .WithFilter(x => x.Category == "electronics")
     .ToListAsync();
 
 // 2. Format strings (concise)
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}} AND {EntityFields.SortKey} = {{1}}", 
-           EntityKeys.Pk("pk123"), EntityKeys.Sk("sk456"))
-    .WithFilter($"{EntityFields.Status} = {{0}}", "active")
+var formatItems = await productsTable.Query()
+    .Where("pk = {0} AND sk = {1}", pk, sk)
+    .WithFilter("category = {0}", "electronics")
     .ToListAsync();
 
 // 3. Manual parameters (maximum control)
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = :pk AND {EntityFields.SortKey} = :sk")
-    .WithValue(":pk", EntityKeys.Pk("pk123"))
-    .WithValue(":sk", EntityKeys.Sk("sk456"))
-    .WithFilter($"{EntityFields.Status} = :status")
-    .WithValue(":status", "active")
+var manualItems = await productsTable.Query()
+    .Where("pk = :pk AND sk = :sk")
+    .WithValue(":pk", pk)
+    .WithValue(":sk", sk)
+    .WithFilter("category = :category")
+    .WithValue(":category", "electronics")
     .ToListAsync();
 ```
 
-**Details:** [Querying Data](core-features/QueryingData.md#three-approaches-to-writing-queries)
+**Details:** [Querying Data](core-features/QueryingData.md#three-api-styles)
 
 ### Basic Query
 
-```csharp
-// Single-entity table: Expression-based query
-var items = await table.Query()
-    .Where<Entity>(x => x.PartitionKey == pk)
+```csharp fixture=quick-reference
+// Single-entity table: query by partition key (shorthand for Query().Where(...))
+var byPartition = await productsTable.Query(x => x.ProductId == pk).ToListAsync();
+
+// Multi-entity table: entity accessor query
+var customerOrders = await ordersTable.Orders
+    .Query(x => x.CustomerId == customerId)
     .ToListAsync();
 
-// Multi-entity table: Entity accessor query
-var orders = await ordersTable.Orders.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
+// Format string: query by partition key
+var byPartitionFormat = await productsTable.Query("pk = {0}", pk).ToListAsync();
+
+// Expression-based: partition key and sort key condition
+var byPartitionAndSort = await productsTable
+    .Query(x => x.ProductId == pk && x.Sku.StartsWith("v"))
     .ToListAsync();
 
-// Format string: Query by partition key
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}}", EntityKeys.Pk("pk123"))
-    .ToListAsync();
-
-// Expression-based: Query with sort key condition
-var items = await table.Query()
-    .Where<Entity>(x => x.PartitionKey == pk && x.SortKey == sk)
-    .ToListAsync();
-
-// Format string: Query with sort key condition
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}} AND {EntityFields.SortKey} = {{1}}", 
-           EntityKeys.Pk("pk123"), EntityKeys.Sk("sk456"))
+// Format string: partition key and sort key condition
+var byPartitionAndSortFormat = await productsTable
+    .Query("pk = {0} AND begins_with(sk, {1})", pk, "v")
     .ToListAsync();
 ```
 
-**Details:** [Querying Data](core-features/QueryingData.md#basic-queries)
+**Details:** [Querying Data](core-features/QueryingData.md#basic-query-operations)
 
 ### Query with Filter
 
-```csharp
+```csharp fixture=quick-reference
 // Expression-based
-var items = await table.Query()
-    .Where<Entity>(x => x.PartitionKey == pk)
-    .WithFilter<Entity>(x => x.Status == "active")
+var filtered = await productsTable
+    .Query(x => x.ProductId == pk, x => x.Category == "electronics")
     .ToListAsync();
 
 // Format string
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}}", EntityKeys.Pk("pk123"))
-    .WithFilter($"{EntityFields.Status} = {{0}}", "active")
+var filteredFormat = await productsTable.Query("pk = {0}", pk)
+    .WithFilter("category = {0}", "electronics")
     .ToListAsync();
 ```
 
@@ -513,22 +593,18 @@ var items = await table.Query()
 
 ### Query with Pagination
 
-```csharp
-var query = table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}}", EntityKeys.Pk("pk123"))
-    .Take(20);
+```csharp fixture=quick-reference
+var query = productsTable.Query(x => x.ProductId == pk).Take(20);
 
 var items = await query.ToListAsync();
 
-// Access pagination metadata via builder.Response
+// Access pagination metadata via query.Response
 if (query.Response?.HasMorePages == true)
 {
-    var nextQuery = table.Query()
-        .Where($"{EntityFields.PartitionKey} = {{0}}", EntityKeys.Pk("pk123"))
+    var nextItems = await productsTable.Query(x => x.ProductId == pk)
         .Take(20)
-        .WithExclusiveStartKey(query.Response.LastEvaluatedKey);
-    
-    var nextItems = await nextQuery.ToListAsync();
+        .StartAt(query.Response.LastEvaluatedKey!)
+        .ToListAsync();
 }
 ```
 
@@ -536,20 +612,22 @@ if (query.Response?.HasMorePages == true)
 
 ### Query GSI
 
-```csharp
-var items = await table.Query()
-    .UsingIndex(EntityIndexes.IndexName)
-    .Where($"{EntityFields.GsiPartitionKey} = {{0}}", "value")
+```csharp fixture=quick-reference
+// The generated property name is the PascalCase index name (category-index -> CategoryIndex)
+var items = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "electronics")
     .ToListAsync();
 ```
 
-**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis)
+**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis-with-expression-formatting)
 
 ### Scan (Use Sparingly)
 
-```csharp
-var items = await table.Scan()
-    .Where($"{EntityFields.Status} = {{0}}", "active")
+Scan requires the `[Scannable]` attribute on the entity.
+
+```csharp fixture=quick-reference
+var items = await productsTable.Products.Scan()
+    .WithFilter(x => x.Category == "electronics")
     .ToListAsync();
 ```
 
@@ -559,12 +637,13 @@ var items = await table.Scan()
 
 ## Expression-Based Updates
 
+The update examples use the generated `UserUpdateModel`, which has a property for each mapped, non-key attribute of `User`.
+
 ### SET Operations
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         Name = "John Doe",
         Email = "john@example.com",
@@ -577,10 +656,9 @@ await table.Update()
 
 ### ADD Operations (Atomic Increment)
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         LoginCount = x.LoginCount.Add(1),
         Credits = x.Credits.Add(-10)  // Decrement
@@ -592,10 +670,9 @@ await table.Update()
 
 ### REMOVE Operations
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         TempData = x.TempData.Remove()
     })
@@ -606,10 +683,9 @@ await table.Update()
 
 ### DELETE Operations (Remove Set Elements)
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         Tags = x.Tags.Delete("old-tag", "deprecated")
     })
@@ -620,17 +696,18 @@ await table.Update()
 
 ### DynamoDB Functions
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+using Oproto.FluentDynamoDb.Expressions;
+
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         // if_not_exists
         ViewCount = x.ViewCount.IfNotExists(0),
-        
+
         // list_append
         History = x.History.ListAppend("new-event"),
-        
+
         // list_prepend
         RecentActivity = x.RecentActivity.ListPrepend("latest-event")
     })
@@ -641,10 +718,9 @@ await table.Update()
 
 ### Arithmetic Operations
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         Score = x.Score + 10,
         Balance = x.Balance - 5.00m
@@ -656,24 +732,23 @@ await table.Update()
 
 ### Combined Operations
 
-```csharp
-await table.Update()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .Set(x => new EntityUpdateModel 
+```csharp fixture=quick-reference
+await usersTable.Update(userId)
+    .Set(x => new UserUpdateModel
     {
         // SET
         Name = "John Doe",
         Status = "active",
-        
+
         // ADD
         LoginCount = x.LoginCount.Add(1),
-        
+
         // Arithmetic
         Score = x.Score + 10,
-        
+
         // Functions
         ViewCount = x.ViewCount.IfNotExists(0),
-        
+
         // REMOVE
         TempData = x.TempData.Remove()
     })
@@ -701,54 +776,69 @@ await table.Update()
 
 ### Common Expressions
 
-```csharp
-// Equality (expression-based)
-.WithFilter<Entity>(x => x.Status == "active")
-// Equality (format string)
-.WithFilter($"{EntityFields.Status} = {{0}}", "active")
+Filter conditions as lambda expressions:
 
-// Comparison (expression-based)
-.WithFilter<Entity>(x => x.Price > 100 && x.Price < 1000)
-// Comparison (format string)
-.WithFilter($"{EntityFields.Price} > {{0}}", 100)
-.WithFilter($"{EntityFields.Price} < {{0}}", 1000)
+```csharp fixture=quick-reference
+using System.Linq.Expressions;
 
-// Between (expression-based)
-.Where<Entity>(x => x.Price.Between(100, 1000))
-// Between (format string)
-.Where($"{EntityFields.Price} BETWEEN {{0}} AND {{1}}", 100, 1000)
+// Equality
+Expression<Func<Product, bool>> equality = x => x.Category == "electronics";
 
-// Begins with (expression-based)
-.Where<Entity>(x => x.Name.StartsWith("Product"))
-// Begins with (format string)
-.Where($"begins_with({EntityFields.Name}, {{0}})", "Product")
+// Comparison
+Expression<Func<Product, bool>> comparison = x => x.Price > 100 && x.Price < 1000;
 
-// Contains (expression-based)
-.WithFilter<Entity>(x => x.Tags.Contains("featured"))
-// Contains (format string)
-.WithFilter($"contains({EntityFields.Tags}, {{0}})", "featured")
+// Between
+Expression<Func<Product, bool>> between = x => x.Price.Between(100, 1000);
 
-// Attribute exists (expression-based)
-.WithFilter<Entity>(x => x.OptionalField.AttributeExists())
-// Attribute exists (format string)
-.WithFilter($"attribute_exists({EntityFields.OptionalField})")
+// Begins with
+Expression<Func<Product, bool>> beginsWith = x => x.Name.StartsWith("Product");
 
-// Attribute not exists (expression-based)
-.WithFilter<Entity>(x => x.DeletedAt.AttributeNotExists())
-// Attribute not exists (format string)
-.WithFilter($"attribute_not_exists({EntityFields.DeletedAt})")
+// Contains
+Expression<Func<Product, bool>> contains = x => x.Tags.Contains("featured");
 
-// Multiple conditions AND (expression-based)
-.WithFilter<Entity>(x => x.Status == "active" && x.Price > 100)
-// Multiple conditions AND (format string)
-.WithFilter($"{EntityFields.Status} = {{0}} AND {EntityFields.Price} > {{1}}", 
-       "active", 100)
+// Attribute exists
+Expression<Func<Product, bool>> exists = x => x.OptionalField.AttributeExists();
 
-// Multiple conditions OR (expression-based)
-.WithFilter<Entity>(x => x.Status == "active" || x.Status == "pending")
-// Multiple conditions OR (format string)
-.WithFilter($"{EntityFields.Status} = {{0}} OR {EntityFields.Status} = {{1}}", 
-       "active", "pending")
+// Attribute not exists
+Expression<Func<Product, bool>> notExists = x => x.DeletedAt.AttributeNotExists();
+
+// Multiple conditions AND
+Expression<Func<Product, bool>> and = x => x.Category == "electronics" && x.Price > 100;
+
+// Multiple conditions OR
+Expression<Func<Product, bool>> or = x => x.Category == "electronics" || x.Category == "books";
+```
+
+The same filters as format strings:
+
+```csharp fixture=quick-reference
+// Equality
+productsTable.Query(x => x.ProductId == pk).WithFilter("category = {0}", "electronics");
+
+// Comparison
+productsTable.Query(x => x.ProductId == pk).WithFilter("price > {0} AND price < {1}", 100, 1000);
+
+// Between
+productsTable.Query(x => x.ProductId == pk).WithFilter("price BETWEEN {0} AND {1}", 100, 1000);
+
+// Begins with
+productsTable.Query(x => x.ProductId == pk).WithFilter("begins_with(#name, {0})", "Product")
+    .WithAttribute("#name", "name");
+
+// Contains
+productsTable.Query(x => x.ProductId == pk).WithFilter("contains(tags, {0})", "featured");
+
+// Attribute exists
+productsTable.Query(x => x.ProductId == pk).WithFilter("attribute_exists(optionalField)");
+
+// Attribute not exists
+productsTable.Query(x => x.ProductId == pk).WithFilter("attribute_not_exists(deletedAt)");
+
+// Multiple conditions AND
+productsTable.Query(x => x.ProductId == pk).WithFilter("category = {0} AND price > {1}", "electronics", 100);
+
+// Multiple conditions OR
+productsTable.Query(x => x.ProductId == pk).WithFilter("category = {0} OR category = {1}", "electronics", "books");
 ```
 
 **Details:** [LINQ Expressions](core-features/LinqExpressions.md) | [Expression Formatting](core-features/ExpressionFormatting.md)
@@ -759,11 +849,11 @@ await table.Update()
 
 ### Batch Get
 
-```csharp
-// Using static entry point with entity accessors
+```csharp fixture=quick-reference
+// Using static entry point with the generated table's methods
 var response = await DynamoDbBatch.Get
-    .Add(table.Entities.Get("id1"))
-    .Add(table.Entities.Get("id2"))
+    .Add(usersTable.Get("user1"))
+    .Add(usersTable.Get("user2"))
     .ExecuteAsync();
 ```
 
@@ -771,12 +861,12 @@ var response = await DynamoDbBatch.Get
 
 ### Batch Write
 
-```csharp
+```csharp fixture=quick-reference
 // Add puts and deletes using static entry point
 var response = await DynamoDbBatch.Write
-    .Add(table.Entities.Put(entity1))
-    .Add(table.Entities.Put(entity2))
-    .Add(table.Entities.Delete("id3"))
+    .Add(usersTable.Put(user))
+    .Add(usersTable.Put(new User { UserId = "user2" }))
+    .Add(usersTable.Delete("user3"))
     .ExecuteAsync();
 
 // Check for unprocessed items
@@ -794,23 +884,20 @@ if (response.UnprocessedItems.Count > 0)
 
 ### Write Transaction
 
-```csharp
+```csharp fixture=quick-reference
 // Put with condition
 await DynamoDbTransactions.Write
-    .Add(table.Put(entity)
-        .Where($"attribute_not_exists({EntityFields.Id})"))
+    .Add(usersTable.Put(user)
+        .Where(x => x.UserId.AttributeNotExists()))
     // Update
-    .Add(table.Update()
-        .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-        .Set($"SET {EntityFields.Status} = {{0}}", "completed"))
+    .Add(usersTable.Update("user123")
+        .Set(x => new UserUpdateModel { Status = "completed" }))
     // Delete with condition
-    .Add(table.Delete()
-        .WithKey(EntityFields.Id, EntityKeys.Pk("id456"))
-        .Where($"{EntityFields.Status} = {{0}}", "inactive"))
+    .Add(usersTable.Delete("user456")
+        .Where(x => x.Status == "inactive"))
     // Condition check
-    .Add(table.ConditionCheck()
-        .WithKey(EntityFields.Id, EntityKeys.Pk("id789"))
-        .Where($"{EntityFields.Balance} >= {{0}}", 100))
+    .Add(usersTable.ConditionCheck("user789")
+        .Where(x => x.Balance >= 100))
     // Execute (up to 100 items)
     .ExecuteAsync();
 ```
@@ -819,12 +906,10 @@ await DynamoDbTransactions.Write
 
 ### Read Transaction
 
-```csharp
+```csharp fixture=quick-reference
 var response = await DynamoDbTransactions.Get
-    .Add(table.Get()
-        .WithKey(EntityFields.Id, EntityKeys.Pk("id1")))
-    .Add(table.Get()
-        .WithKey(EntityFields.Id, EntityKeys.Pk("id2")))
+    .Add(usersTable.Get("user1"))
+    .Add(usersTable.Get("user2"))
     .ExecuteAsync();
 ```
 
@@ -850,14 +935,14 @@ public DateTime CreatedAt { get; set; }
 
 ### Query GSI
 
-```csharp
-var items = await table.Query()
-    .UsingIndex(EntityIndexes.StatusIndex)
-    .Where($"{EntityFields.Status} = {{0}}", "active")
+```csharp fixture=quick-reference
+// A property named after the index is generated on the table class
+var items = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "electronics")
     .ToListAsync();
 ```
 
-**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis)
+**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis-with-expression-formatting)
 
 ---
 
@@ -866,20 +951,41 @@ var items = await table.Query()
 ### Multi-Item Entity
 
 ```csharp
-[DynamoDbTable("orders")]
-public partial class Order
+[DynamoDbTable("invoices", IsDefault = true)]
+public partial class Invoice
 {
-    [PartitionKey]
-    [Computed(nameof(OrderId), Format = "ORDER#{0}")]
+    [PartitionKey(Prefix = "CUSTOMER")]
     [DynamoDbAttribute("pk")]
-    public string OrderId { get; set; } = string.Empty;
-    
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "INVOICE")]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    // Populated from the items of the same partition whose sort key matches
+    // the pattern of the InvoiceLine entity
+    [RelatedEntity]
+    public List<InvoiceLine> Lines { get; set; } = new();
+}
+
+[DynamoDbTable("invoices")]
+public partial class InvoiceLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    // "INVOICE#INV-001#LINE#1": extends the parent's sort key
     [SortKey]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; set; } = "METADATA";
-    
-    // Collection stored as separate items
-    public List<OrderItem> Items { get; set; } = new();
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string InvoiceId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
 }
 ```
 
@@ -888,25 +994,32 @@ public partial class Order
 ### Related Entities
 
 ```csharp
-[DynamoDbTable("customers")]
+[DynamoDbTable("customers", IsDefault = true)]
 public partial class Customer
 {
-    [PartitionKey]
-    [Computed(nameof(CustomerId), Format = "CUSTOMER#{0}")]
+    [PartitionKey(Prefix = "CUSTOMER")]
     [DynamoDbAttribute("pk")]
     public string CustomerId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; set; } = "PROFILE";
-    
+    public string Sk { get; set; } = "PROFILE";
+
     // Automatically populated from items with SK starting with "ADDRESS#"
-    [RelatedEntity("ADDRESS#*")]
-    public List<Address>? Addresses { get; set; }
-    
-    // Automatically populated from item with SK = "PREFERENCES"
-    [RelatedEntity("PREFERENCES")]
-    public CustomerPreferences? Preferences { get; set; }
+    [RelatedEntity("ADDRESS#*", EntityType = typeof(CustomerAddress))]
+    public List<CustomerAddress>? Addresses { get; set; }
+}
+
+[DynamoDbTable("customers")]
+public partial class CustomerAddress
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ADDRESS")]
+    [DynamoDbAttribute("sk")]
+    public string Label { get; set; } = string.Empty;
 }
 ```
 
@@ -914,16 +1027,16 @@ public partial class Customer
 
 ### Query Composite Entity
 
-```csharp
-// Query all items for the partition key
-var order = await table.Query()
-    .Where($"{OrderFields.OrderId} = {{0}}", OrderKeys.Pk("order123"))
-    .ToCompositeEntityAsync();
+```csharp fixture=quick-reference
+// Query all items for the partition key: the Invoice and its InvoiceLine items
+var invoice = await invoicesTable.Invoices
+    .Query(x => x.Pk == Invoice.Keys.Pk("customer123") && x.Sk.StartsWith("INVOICE#INV-001"))
+    .ToCompositeEntityAsync<Invoice>();
 
 // Related entities are automatically populated
-if (order != null)
+if (invoice != null)
 {
-    Console.WriteLine($"Order has {order.Items?.Count} items");
+    Console.WriteLine($"Invoice has {invoice.Lines.Count} lines");
 }
 ```
 
@@ -935,14 +1048,13 @@ if (order != null)
 
 ### Try-Catch Pattern
 
-```csharp
+```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
 
 try
 {
-    await table.Put()
-        .WithItem(entity)
-        .Where($"attribute_not_exists({EntityFields.Id})")
+    await usersTable.Put(user)
+        .Where(x => x.UserId.AttributeNotExists())
         .PutAsync();
 }
 catch (ConditionalCheckFailedException)
@@ -1004,18 +1116,17 @@ var scopedClient = new AmazonDynamoDBClient(
 );
 ```
 
-**Details:** [STS Integration](advanced-topics/STSIntegration.md#creating-custom-dynamodb-client)
+**Details:** [Client Configuration](advanced-topics/ClientConfiguration.md#custom-client-settings)
 
 ### Use Custom Client
 
-```csharp
-var entity = await table.Get()
+```csharp fixture=quick-reference
+var found = await usersTable.Get(userId)
     .WithClient(scopedClient)
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
     .GetItemAsync();
 ```
 
-**Details:** [STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
+**Details:** [Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
 
 ---
 
@@ -1023,19 +1134,21 @@ var entity = await table.Get()
 
 ### Use Batch Operations
 
-```csharp
+```csharp fixture=quick-reference
+var newUsers = new List<User> { new() { UserId = "user1" }, new() { UserId = "user2" } };
+
 // ✅ Good - single batch request
 var builder = DynamoDbBatch.Write;
-foreach (var entity in entities)
+foreach (var newUser in newUsers)
 {
-    builder = builder.Add(table.Put(entity));
+    builder = builder.Add(usersTable.Put(newUser));
 }
 await builder.ExecuteAsync();
 
 // ❌ Avoid - multiple individual requests
-foreach (var entity in entities)
+foreach (var newUser in newUsers)
 {
-    await table.Put().WithItem(entity).PutAsync();
+    await usersTable.Put(newUser).PutAsync();
 }
 ```
 
@@ -1043,11 +1156,12 @@ foreach (var entity in entities)
 
 ### Use Projection Expressions
 
-```csharp
+`WithProjection` takes DynamoDB attribute names (the names in `[DynamoDbAttribute]`), not C# property names.
+
+```csharp fixture=quick-reference
 // ✅ Good - only retrieve needed attributes
-var items = await table.Query()
-    .Where($"{EntityFields.PartitionKey} = {{0}}", EntityKeys.Pk("pk123"))
-    .WithProjectionExpression($"{EntityFields.Id}, {EntityFields.Name}")
+var items = await productsTable.Query(x => x.ProductId == pk)
+    .WithProjection("pk, sk, price")
     .ToListAsync();
 ```
 
@@ -1055,15 +1169,12 @@ var items = await table.Query()
 
 ### Use Eventually Consistent Reads
 
-```csharp
+```csharp fixture=quick-reference
 // Eventually consistent (default) - uses half the RCUs
-var entity = await table.Get()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
-    .GetItemAsync();
+var eventual = await usersTable.Get(userId).GetItemAsync();
 
 // Strongly consistent - uses double the RCUs
-var entity = await table.Get()
-    .WithKey(EntityFields.Id, EntityKeys.Pk("id123"))
+var consistent = await usersTable.Get(userId)
     .UsingConsistentRead()
     .GetItemAsync();
 ```
