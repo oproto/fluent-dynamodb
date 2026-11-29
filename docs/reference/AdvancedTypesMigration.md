@@ -89,13 +89,15 @@ Write to both old and new formats during transition period.
 
 #### Example: Adding Tags as a Set
 
+Before:
+
 ```csharp
-// Before
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string ProductId { get; set; }
+    public string ProductId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
     public string Name { get; set; }
@@ -104,13 +106,17 @@ public partial class Product
     [DynamoDbAttribute("tags")]
     public string TagsString { get; set; }
 }
+```
 
-// After: Add new property, keep old one temporarily
+After: add the new property and keep the old one temporarily:
+
+```csharp
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string ProductId { get; set; }
+    public string ProductId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
     public string Name { get; set; }
@@ -127,12 +133,12 @@ public partial class Product
 
 ### Phase 2: Implement Dual-Write Logic
 
-```csharp
+```csharp fixture=advanced-types-migration
 public class ProductService
 {
-    private readonly ProductTable _table;
+    private readonly ProductsTable _table;
     
-    public ProductService(ProductTable table)
+    public ProductService(ProductsTable table)
     {
         _table = table;
     }
@@ -172,12 +178,12 @@ public class ProductService
 
 ### Phase 3: Backfill Existing Data
 
-```csharp
+```csharp fixture=advanced-types-migration
 public class ProductMigrationService
 {
-    private readonly ProductTable _table;
+    private readonly ProductsTable _table;
     
-    public ProductMigrationService(ProductTable table)
+    public ProductMigrationService(ProductsTable table)
     {
         _table = table;
     }
@@ -195,7 +201,7 @@ public class ProductMigrationService
             
             if (lastKey != null)
             {
-                scan = scan.WithExclusiveStartKey(lastKey);
+                scan = scan.StartAt(lastKey);
             }
             
             var products = await scan.ToListAsync();
@@ -247,10 +253,11 @@ public class ProductMigrationService
 
 ### Phase 4: Update Application Code
 
-```csharp
-// Before: Using old string format
+Before, using the old string format:
+
+```csharp fixture=advanced-types-migration
 var products = await _table.Products.Query()
-    .Where(x => x.Pk == "PRODUCT")
+    .Where(x => x.ProductId == "PRODUCT")
     .ToListAsync();
 
 foreach (var product in products)
@@ -261,10 +268,13 @@ foreach (var product in products)
         // Process sale items
     }
 }
+```
 
-// After: Using new set format
+After, using the new set format:
+
+```csharp fixture=advanced-types-migration
 var products = await _table.Products.Query()
-    .Where(x => x.Pk == "PRODUCT")
+    .Where(x => x.ProductId == "PRODUCT")
     .ToListAsync();
 
 foreach (var product in products)
@@ -277,7 +287,7 @@ foreach (var product in products)
 
 // Or use DynamoDB set operations with filter
 var saleProducts = await _table.Products.Query()
-    .Where(x => x.Pk == "PRODUCT")
+    .Where(x => x.ProductId == "PRODUCT")
     .WithFilter(x => x.Tags.Contains("sale"))
     .ToListAsync();
 ```
@@ -290,8 +300,9 @@ After all data is migrated and application code updated:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string ProductId { get; set; }
+    public string ProductId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
     public string Name { get; set; }
@@ -317,7 +328,7 @@ public partial class Product
 
 Existing items without new attributes will load with null values:
 
-```csharp
+```csharp fixture=advanced-types-migration
 var product = await _table.Products.GetAsync("old-product");
 
 // For old items, Tags will be null
@@ -338,6 +349,10 @@ Provide defaults for missing attributes:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
     private HashSet<string> _tags;
     
     [DynamoDbAttribute("tags")]
@@ -353,9 +368,11 @@ public partial class Product
 
 Only update if the new attribute doesn't exist:
 
-```csharp
+```csharp fixture=advanced-types-migration
+var newTags = new HashSet<string> { "sale" };
+
 await _table.Products.Update(productId)
-    .Set(x => new { Tags = newTags })
+    .Set(x => new ProductUpdateModel { Tags = newTags })
     .Where(x => x.Tags.AttributeNotExists())
     .UpdateAsync();
 ```
@@ -368,20 +385,39 @@ await _table.Products.Update(productId)
 // Before: Comma-separated string
 [DynamoDbAttribute("categories")]
 public string Categories { get; set; }
+```
 
-// After: String set
-[DynamoDbAttribute("categories")]
-public HashSet<string> Categories { get; set; }
+After: a string set. As in Phase 1, the set is stored under a new attribute name while the old string stays readable (`CategoriesOld`), so the migration code can convert it:
+
+```csharp
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
+    // Old: Comma-separated string
+    [DynamoDbAttribute("categories")]
+    public string? CategoriesOld { get; set; }
+    
+    // New: String set
+    [DynamoDbAttribute("categories_set")]
+    public HashSet<string>? Categories { get; set; }
+}
 
 // Migration code
-public void MigrateCategories(Product product)
+public static class CategoryMigration
 {
-    if (product.Categories == null && !string.IsNullOrEmpty(product.CategoriesOld))
+    public static void MigrateCategories(Product product)
     {
-        product.Categories = new HashSet<string>(
-            product.CategoriesOld.Split(',')
-                .Select(c => c.Trim())
-                .Where(c => !string.IsNullOrEmpty(c)));
+        if (product.Categories == null && !string.IsNullOrEmpty(product.CategoriesOld))
+        {
+            product.Categories = new HashSet<string>(
+                product.CategoriesOld.Split(',')
+                    .Select(c => c.Trim())
+                    .Where(c => !string.IsNullOrEmpty(c)));
+        }
     }
 }
 ```
@@ -392,18 +428,39 @@ public void MigrateCategories(Product product)
 // Before: JSON string
 [DynamoDbAttribute("metadata")]
 public string MetadataJson { get; set; }
+```
 
-// After: Dictionary
-[DynamoDbAttribute("metadata")]
-public Dictionary<string, string> Metadata { get; set; }
+After: a dictionary, stored under a new attribute name while the old JSON string stays readable (`MetadataJson`):
+
+```csharp
+using System.Text.Json;
+
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
+    // Old: JSON string
+    [DynamoDbAttribute("metadata")]
+    public string? MetadataJson { get; set; }
+    
+    // New: Dictionary
+    [DynamoDbAttribute("metadata_map")]
+    public Dictionary<string, string>? Metadata { get; set; }
+}
 
 // Migration code
-public void MigrateMetadata(Product product)
+public static class MetadataMigration
 {
-    if (product.Metadata == null && !string.IsNullOrEmpty(product.MetadataJson))
+    public static void MigrateMetadata(Product product)
     {
-        product.Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(
-            product.MetadataJson);
+        if (product.Metadata == null && !string.IsNullOrEmpty(product.MetadataJson))
+        {
+            product.Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                product.MetadataJson);
+        }
     }
 }
 ```
@@ -419,9 +476,13 @@ public partial class Session
     [DynamoDbAttribute("session_id")]
     public string SessionId { get; set; } = string.Empty;
 }
+```
 
-// After: With TTL
+After: with TTL. The migration code scans the table, so the entity is marked `[Scannable]`:
+
+```csharp
 [DynamoDbTable("sessions")]
+[Scannable]
 public partial class Session
 {
     [PartitionKey]
@@ -434,17 +495,20 @@ public partial class Session
 }
 
 // Migration: Add TTL to existing sessions
-public async Task AddTtlToExistingSessions(SessionTable table, TimeSpan sessionDuration)
+public class SessionMigration
 {
-    var sessions = await table.Sessions.Scan().ToListAsync();
-    
-    foreach (var session in sessions)
+    public async Task AddTtlToExistingSessions(SessionsTable table, TimeSpan sessionDuration)
     {
-        if (session.ExpiresAt == null)
+        var sessions = await table.Sessions.Scan().ToListAsync();
+        
+        foreach (var session in sessions)
         {
-            await table.Sessions.Update(session.SessionId)
-                .Set(x => new { ExpiresAt = DateTime.UtcNow.Add(sessionDuration) })
-                .UpdateAsync();
+            if (session.ExpiresAt == null)
+            {
+                await table.Sessions.Update(session.SessionId)
+                    .Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.Add(sessionDuration) })
+                    .UpdateAsync();
+            }
         }
     }
 }
@@ -461,33 +525,49 @@ public async Task AddTtlToExistingSessions(SessionTable table, TimeSpan sessionD
 // Before: Large data in DynamoDB
 [DynamoDbAttribute("content")]
 public string Content { get; set; }
+```
 
-// After: Reference to S3
-[DynamoDbAttribute("content_ref")]
-[BlobReference(BlobProvider.S3, BucketName = "my-content")]
-public byte[] Content { get; set; }
+After: a reference to S3. `[BlobStorage]` with `BlobData<T>` replaces the deprecated `[BlobReference]` (see [Advanced Types](../advanced-topics/AdvancedTypes.md#external-blob-storage)). The old string stays readable (`ContentOld`) until it is moved:
+
+```csharp
+using System.Text;
+
+[DynamoDbTable("documents")]
+public partial class Document
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string DocumentId { get; set; } = string.Empty;
+    
+    // Old: Large data in DynamoDB
+    [DynamoDbAttribute("content")]
+    public string? ContentOld { get; set; }
+    
+    // New: Reference to S3
+    [BlobStorage]
+    [DynamoDbAttribute("content_ref")]
+    public BlobData<byte[]>? Content { get; set; }
+}
 
 // Migration code
-public async Task MigrateToS3(DocumentTable table, Document document, IBlobStorageProvider blobProvider)
+public class DocumentMigration
 {
-    if (document.Content != null && !string.IsNullOrEmpty(document.ContentOld))
+    public async Task MigrateToS3(DocumentsTable table, Document document)
     {
-        // Convert string to bytes
-        var bytes = Encoding.UTF8.GetBytes(document.ContentOld);
-        document.Content = bytes;
-        
-        // Save will automatically upload to S3
-        var item = await Document.ToDynamoDbAsync(document, blobProvider);
-        await table.Client.PutItemAsync(new PutItemRequest
+        if (!string.IsNullOrEmpty(document.ContentOld))
         {
-            TableName = "documents",
-            Item = item
-        });
-        
-        // Optionally remove old attribute
-        await table.Documents.Update(document.DocumentId)
-            .Remove(x => x.ContentOld)
-            .UpdateAsync();
+            // Convert string to bytes
+            var bytes = Encoding.UTF8.GetBytes(document.ContentOld);
+            document.Content = BlobData<byte[]>.Create(bytes);
+            
+            // Saving uploads the data to S3 through the configured blob provider
+            await table.Documents.PutAsync(document);
+            
+            // Optionally remove old attribute
+            await table.Documents.Update(document.DocumentId)
+                .Set(x => new DocumentUpdateModel { ContentOld = x.ContentOld.Remove() })
+                .UpdateAsync();
+        }
     }
 }
 ```
@@ -502,6 +582,10 @@ The safest approach - keep old attributes during migration:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
     // Keep both during migration period
     [DynamoDbAttribute("tags_old")]
     public string TagsString { get; set; }
@@ -518,13 +602,18 @@ public partial class Product
 
 Use feature flags to control migration:
 
-```csharp
+```csharp fixture=advanced-types-migration
+public interface IFeatureFlags
+{
+    bool IsEnabled(string feature);
+}
+
 public class ProductService
 {
-    private readonly ProductTable _table;
+    private readonly ProductsTable _table;
     private readonly IFeatureFlags _featureFlags;
     
-    public ProductService(ProductTable table, IFeatureFlags featureFlags)
+    public ProductService(ProductsTable table, IFeatureFlags featureFlags)
     {
         _table = table;
         _featureFlags = featureFlags;
@@ -555,18 +644,31 @@ public class ProductService
 Maintain multiple entity versions:
 
 ```csharp
+public interface IProduct
+{
+    string ProductId { get; }
+}
+
 // V1 entity
 [DynamoDbTable("products")]
-public partial class ProductV1
+public partial class ProductV1 : IProduct
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("tags")]
     public string TagsString { get; set; }
 }
 
 // V2 entity
-[DynamoDbTable("products")]
-public partial class ProductV2
+[DynamoDbTable("products", IsDefault = true)]
+public partial class ProductV2 : IProduct
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("tags")]
     public HashSet<string> Tags { get; set; }
 }
@@ -574,17 +676,22 @@ public partial class ProductV2
 // Service layer handles version
 public class ProductService
 {
+    private readonly ProductsTable _table;
+    
+    public ProductService(ProductsTable table)
+    {
+        _table = table;
+    }
+    
     public async Task<IProduct?> GetProductAsync(string id, int version = 2)
     {
         if (version == 1)
         {
-            var response = await _tableV1.Get.WithKey("pk", id).GetItemAsync<ProductV1>();
-            return response.Item;
+            return await _table.ProductV1s.GetAsync(id);
         }
         else
         {
-            var response = await _tableV2.Get.WithKey("pk", id).GetItemAsync<ProductV2>();
-            return response.Item;
+            return await _table.ProductV2s.GetAsync(id);
         }
     }
 }
@@ -594,7 +701,8 @@ public class ProductService
 
 ### Unit Tests
 
-```csharp
+```csharp skip fixture=advanced-types-migration
+// Not compiled by the docs checks: the harness has no xunit or FluentAssertions reference.
 [Fact]
 public void Migration_ConvertsStringToSet_Correctly()
 {
@@ -635,7 +743,8 @@ public void Migration_HandlesEmptyString_Correctly()
 
 ### Integration Tests
 
-```csharp
+```csharp skip fixture=advanced-types-migration
+// Not compiled by the docs checks: the harness has no xunit or FluentAssertions reference.
 [Fact]
 public async Task Migration_RoundTrip_PreservesData()
 {
@@ -665,10 +774,10 @@ public async Task Migration_RoundTrip_PreservesData()
 
 ### Load Testing
 
-```csharp
+```csharp fixture=advanced-types-migration
 public async Task LoadTestMigration()
 {
-    var stopwatch = Stopwatch.StartNew();
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
     var tasks = new List<Task>();
     
     for (int i = 0; i < 1000; i++)
@@ -681,6 +790,18 @@ public async Task LoadTestMigration()
     stopwatch.Stop();
     Console.WriteLine($"Migrated 1000 products in {stopwatch.ElapsedMilliseconds}ms");
 }
+
+// Loads one product and runs the migration from Phase 3 on it
+private async Task MigrateProductAsync(string productId)
+{
+    var product = await _table.Products.GetAsync(productId);
+    
+    if (product?.TagsString != null)
+    {
+        product.Tags = new HashSet<string>(product.TagsString.Split(','));
+        await _table.Products.PutAsync(product);
+    }
+}
 ```
 
 ## Best Practices
@@ -692,15 +813,23 @@ public async Task LoadTestMigration()
 3. **Migrate in Batches**: Don't try to migrate all data at once
    ```csharp
    // Process in batches with delays
+   const int totalBatches = 10;
+   const int batchSize = 100;
+
    for (int batch = 0; batch < totalBatches; batch++)
    {
        await MigrateBatchAsync(batch, batchSize);
        await Task.Delay(TimeSpan.FromSeconds(1)); // Rate limiting
    }
+
+   // Your migration logic for one batch
+   Task MigrateBatchAsync(int batch, int size) => Task.CompletedTask;
    ```
 
 4. **Keep Audit Trail**: Log all migrations
-   ```csharp
+   ```csharp fixture=advanced-types-migration
+   using Microsoft.Extensions.Logging;
+
    _logger.LogInformation(
        "Migrated product {ProductId} from {OldFormat} to {NewFormat}",
        product.ProductId,

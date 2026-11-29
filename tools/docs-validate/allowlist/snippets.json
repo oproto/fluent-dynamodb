@@ -608,153 +608,28 @@
       "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
     },
     {
-      "key": "docs/advanced-topics/AdvancedTypes.md|03bee7a80122",
-      "line": 1042,
-      "detail": "CS1061: 'Product' does not contain a definition for 'Tags' and no accessible extension method 'Tags' accepting a first argument of type 'Product' could be found (are you missing a using directive or a..."
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|1d69a4ede856",
-      "line": 33,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|26fc2703938a",
-      "line": 386,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Tokens' and no accessible extension method 'Tokens' accepting a first argument of type 'DocsTable' could be found (are you missing a using direct..."
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|270f4d41934d",
-      "line": 631,
-      "detail": "CS1529: A using clause must precede all other elements defined in the namespace except extern alias declarations"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|346474324b3d",
-      "line": 1095,
-      "detail": "CS0246: The type or namespace name 'ComplexObject' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|44ca2b06a817",
-      "line": 774,
-      "detail": "CS0246: The type or namespace name 'SensitiveContent' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/AdvancedTypes.md|4eff469b9f5d",
-      "line": 63,
+      "line": 64,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|52f6d11966c7",
-      "line": 266,
-      "detail": "CS1001: Identifier expected"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|5b95ed9c804c",
-      "line": 695,
-      "detail": "CS0103: The name 'blobProvider' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|668832b44f6b",
-      "line": 213,
-      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|6a314798edd5",
-      "line": 845,
-      "detail": "CS0103: The name 'tags' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|70766bf8cab5",
-      "line": 167,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|72c1844a5f66",
-      "line": 894,
-      "detail": "CS0246: The type or namespace name 'Session' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/AdvancedTypes.md|79b25fd0e626",
-      "line": 950,
+      "line": 976,
       "detail": "CS0246: The type or namespace name 'DocumentContent' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/AdvancedTypes.md|7e602eef1134",
-      "line": 722,
-      "detail": "CS0246: The type or namespace name 'ComplexContent' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|85b9a6d4a89c",
-      "line": 464,
-      "detail": "CS1529: A using clause must precede all other elements defined in the namespace except extern alias declarations"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|937d57f5d669",
-      "line": 798,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Data'"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|9cdefe761551",
-      "line": 542,
-      "detail": "CS0246: The type or namespace name 'DocumentTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|a689753309b6",
-      "line": 1065,
-      "detail": "CS0103: The name 'dynamoDbClient' does not exist in the current context"
-    },
-    {
       "key": "docs/advanced-topics/AdvancedTypes.md|b3a5681e082a",
-      "line": 751,
-      "detail": "CS0103: The name 'blobProvider' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|b8522fdae502",
-      "line": 675,
+      "line": 776,
       "detail": "CS0103: The name 'blobProvider' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/AdvancedTypes.md|bdd8a587389a",
-      "line": 519,
+      "line": 541,
       "detail": "CS0246: The type or namespace name 'DocumentContent' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/AdvancedTypes.md|bfceeccb2989",
-      "line": 103,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|c07b788ef1a2",
-      "line": 1113,
-      "detail": "CS0246: The type or namespace name 'DocumentTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|c4998d70fe85",
-      "line": 818,
-      "detail": "CS0117: 'Product' does not contain a definition for 'Id'"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|c7f4931e6ba2",
-      "line": 189,
-      "detail": "DYNDB001: Entity 'FileMetadata' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|e476f4641d7c",
-      "line": 319,
-      "detail": "CS0103: The name 'appointment' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|e6da68536d55",
-      "line": 998,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|e83f4761f9e5",
-      "line": 429,
-      "detail": "CS0246: The type or namespace name 'DocumentTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|ef40b15242b0",
-      "line": 144,
+      "line": 104,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
     },
     {
@@ -3796,106 +3671,6 @@
       "key": "docs/reference/AdoptionGuide.md|f74aaf7d9bbd",
       "line": 239,
       "detail": "CS0119: 'DocsTable.Get<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|12dab2d365bf",
-      "line": 374,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Categories'"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|2102496dcd8d",
-      "line": 468,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Content'"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|2461ba30ae58",
-      "line": 560,
-      "detail": "DYNDB001: Entity 'ProductV1' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|38c5b7089718",
-      "line": 339,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|3d5d1de2f412",
-      "line": 639,
-      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|4364ec62a20c",
-      "line": 133,
-      "detail": "CS0246: The type or namespace name 'ProductTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|55a0b8c18c90",
-      "line": 524,
-      "detail": "CS0246: The type or namespace name 'ProductTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|7381aa86a1d9",
-      "line": 358,
-      "detail": "CS0103: The name 'newTags' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|7d0fe5a17719",
-      "line": 503,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|81a2a195e8f0",
-      "line": 291,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|918e0aaefe12",
-      "line": 695,
-      "detail": "CS0103: The name 'totalBatches' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|96e4e128e02b",
-      "line": 324,
-      "detail": "CS1061: 'Product' does not contain a definition for 'Tags' and no accessible extension method 'Tags' accepting a first argument of type 'Product' could be found (are you missing a using directive or a..."
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|9d4e426edf06",
-      "line": 403,
-      "detail": "CS1061: 'Product' does not contain a definition for 'Metadata' and no accessible extension method 'Metadata' accepting a first argument of type 'Product' could be found (are you missing a using direct..."
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|b98c5eb0d727",
-      "line": 598,
-      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|b9952e3320f9",
-      "line": 253,
-      "detail": "CS1061: 'Product' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Product' could be found (are you missing a using directive or an as..."
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|c0536c9d1373",
-      "line": 424,
-      "detail": "CS0579: Duplicate 'DynamoDbTable' attribute"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|de0d09c835cb",
-      "line": 95,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|e1fecb6ada7e",
-      "line": 704,
-      "detail": "CS0103: The name '_logger' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|eb421a1f9bcc",
-      "line": 671,
-      "detail": "CS0103: The name 'Stopwatch' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesMigration.md|ec64cb83347a",
-      "line": 178,
-      "detail": "CS0246: The type or namespace name 'ProductTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/reference/AdvancedTypesQuickReference.md|075bae0442a0",

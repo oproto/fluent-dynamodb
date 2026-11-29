@@ -58,6 +58,173 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### API Correction: Advanced Types and Advanced Types Migration Examples (batch 16)
+
+**Category:** API Correction
+
+**Summary:** `docs/advanced-topics/AdvancedTypes.md` (25 of 30 failing examples fixed) and `docs/reference/AdvancedTypesMigration.md` (all 20 fixed; two xunit examples are marked `skip`) now compile against the current library and source generator. New `advanced-types` and `advanced-types-migration` fixtures in `tools/docs-validate`.
+
+---
+
+### File: docs/advanced-topics/AdvancedTypes.md (entity definitions and usage)
+
+**Before:**
+```csharp
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; }
+}
+
+await table.Query<Product>().Where("contains(tags, {0})", "sale").ToListAsync();
+var loaded = await table.Get<Order>().WithKey("pk", "order-123").GetItemAsync();
+await table.Update<Product>().WithKey("pk", productId).Remove("REMOVE tags").UpdateAsync();
+await table.Update<Session>().WithKey("pk", "sess-123").Set("SET expires_at = {0}", expiresAt).UpdateAsync();
+var event = new Event { ... };
+await table.Tokens.PutAsync(token);
+var table = new DocumentTable(dynamoDbClient, "documents", options);
+Assert.Equal(original, loaded.ScheduledTime);
+```
+
+**After:**
+```csharp
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+
+await table.Products.Query(x => x.Id == "prod-123").WithFilter(x => x.Tags.Contains("sale")).ToListAsync();
+var loaded = await table.Orders.Get("order-123").GetItemAsync();
+await table.Products.Update(productId).Set("REMOVE tags").UpdateAsync();
+await table.Sessions.Update("sess-123").Set("SET expires_at = {0}", expiresAt).UpdateAsync();
+var evt = new Event { ... };
+await table.AuthTokens.PutAsync(token);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
+var preserved = loaded.ScheduledTime == original;
+```
+
+**Reason:** Every entity needs a `[PartitionKey]` property. `table.Query<T>()`, `Get<T>()` and `Update<T>()` are generic methods, so entity-typed code goes through the entity accessor (`table.Products`, accessor name is the class name plus `s`: `AuthTokens`, `FileMetadatas`). `Get` and `Update` take the key value, not `WithKey(name, value)`. There is no `Remove(string)` on the update builder; a `REMOVE` clause goes through `Set(string)`. A set cannot be matched in a key condition, so the `contains` check is a filter. `event` is a C# keyword. The generated table class is named after the table (`documents` gives `DocumentsTable`, `files` gives `FilesTable`). The page has no xunit reference, so the assertion is a plain comparison.
+
+---
+
+### File: docs/advanced-topics/AdvancedTypes.md (blocks with `using` after code, duplicate declarations, error samples)
+
+**Before:**
+```csharp
+// 3. Configure FluentDynamoDbOptions with System.Text.Json
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
+var options = new FluentDynamoDbOptions().WithBlobStorage(blobProvider);
+var options = new FluentDynamoDbOptions().WithBlobStorage(blobProvider).WithBlobStorageStrategy(new BestEffortCleanupStrategy(blobProvider, logger));
+
+// Before (deprecated):
+[BlobReference(BlobProvider.S3)]
+public byte[] Data { get; set; }
+// After:
+[BlobStorage]
+public BlobData<byte[]> Data { get; set; } = default!;
+
+[JsonBlob]
+public ComplexObject Data { get; set; } // Warning: Add SystemTextJson or NewtonsoftJson package
+```
+
+**After:**
+```csharp
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
+// 3. Configure FluentDynamoDbOptions with System.Text.Json
+var options = new FluentDynamoDbOptions().WithBlobStorage(blobProvider);
+var explicitOptions = new FluentDynamoDbOptions().WithBlobStorage(blobProvider).WithBlobStorageStrategy(new BestEffortCleanupStrategy(blobProvider, logger));
+
+// Two separate code blocks: "Before (deprecated)" and "After"
+
+[JsonBlob]
+public ComplexObject Data { get; set; } // Error: Add SystemTextJson or NewtonsoftJson package
+```
+
+**Reason:** `using` directives must come before other code in a block, one block cannot declare the same local or member twice (the before/after pair is split into two blocks, and the second `options` is `explicitOptions`), and DYNDB102 is an error, not a warning. The three "Compilation Errors" examples (`DYNDB101`, `DYNDB102`, `DYNDB105`) are deliberately invalid and are marked `skip`. The "Step 2: Update Entity Definition" before/after pair is split the same way and both entities get a `[PartitionKey]`.
+
+---
+
+### File: docs/reference/AdvancedTypesMigration.md (entities, tables and updates)
+
+**Before:**
+```csharp
+private readonly ProductTable _table;
+.Where(x => x.Pk == "PRODUCT")
+scan = scan.WithExclusiveStartKey(lastKey);
+.Set(x => new { Tags = newTags })
+public async Task AddTtlToExistingSessions(SessionTable table, TimeSpan sessionDuration)
+.Set(x => new { ExpiresAt = DateTime.UtcNow.Add(sessionDuration) })
+var response = await _tableV1.Get.WithKey("pk", id).GetItemAsync<ProductV1>();
+return response.Item;
+```
+
+**After:**
+```csharp
+private readonly ProductsTable _table;
+.Where(x => x.ProductId == "PRODUCT")
+scan = scan.StartAt(lastKey);
+.Set(x => new ProductUpdateModel { Tags = newTags })
+public async Task AddTtlToExistingSessions(SessionsTable table, TimeSpan sessionDuration)
+.Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.Add(sessionDuration) })
+return await _table.ProductV1s.GetAsync(id);
+```
+
+**Reason:** The generated table class is named after the table (`products` gives `ProductsTable`). Updates use the generated `<Entity>UpdateModel`, not an anonymous type. `ScanRequestBuilder` continues with `StartAt(...)`. `Scan()` needs `[Scannable]` on the entity. `ProductV1` and `ProductV2` share one table, so `ProductV2` is the default entity (`IsDefault = true`) and both are read through the entity accessors of one `ProductsTable`. Every entity example has a `[PartitionKey]`, and `x.Pk` in Phase 4 is `x.ProductId`, the key property of the sample entity.
+
+---
+
+### File: docs/reference/AdvancedTypesMigration.md (before/after pairs and scenarios)
+
+**Before:**
+```csharp
+// Before
+[DynamoDbTable("products")] public partial class Product { ... }
+// After: Add new property, keep old one temporarily
+[DynamoDbTable("products")] public partial class Product { ... }
+
+// After: String set
+[DynamoDbAttribute("categories")]
+public HashSet<string> Categories { get; set; }
+public void MigrateCategories(Product product) { ... product.CategoriesOld ... }
+
+// After: Reference to S3
+[DynamoDbAttribute("content_ref")]
+[BlobReference(BlobProvider.S3, BucketName = "my-content")]
+public byte[] Content { get; set; }
+var item = await Document.ToDynamoDbAsync(document, blobProvider);
+await table.Client.PutItemAsync(new PutItemRequest { TableName = "documents", Item = item });
+.Remove(x => x.ContentOld)
+```
+
+**After:**
+```csharp
+// Each "Before" and "After" is its own code block (a block cannot declare Product twice)
+
+// The migration scenarios declare the old value next to the new one under separate attribute names
+[DynamoDbAttribute("categories")]
+public string? CategoriesOld { get; set; }
+[DynamoDbAttribute("categories_set")]
+public HashSet<string>? Categories { get; set; }
+
+[BlobStorage]
+[DynamoDbAttribute("content_ref")]
+public BlobData<byte[]>? Content { get; set; }
+document.Content = BlobData<byte[]>.Create(bytes);
+await table.Documents.PutAsync(document);
+.Set(x => new DocumentUpdateModel { ContentOld = x.ContentOld.Remove() })
+```
+
+**Reason:** A code block cannot declare the same type or member twice, so before/after pairs are separate blocks, and migration methods sit in a class. The old and the new property cannot share one attribute name, so the migration scenarios keep the old value under its own property (`CategoriesOld`, `MetadataJson`, `ContentOld`) and store the new one under a new attribute name, as Phase 1 already does for `tags_set`. `[BlobReference]` is ignored by the source generator (only `[BlobStorage]` with `BlobData<T>` is processed, as `AdvancedTypes.md` already says), so "Moving Large Data to S3" now uses `[BlobStorage]` and `PutAsync`. The example needs the interfaces and variables it uses (`IFeatureFlags`, `IProduct`, the table fields) in the block, and unit and integration test examples that need xunit and FluentAssertions are marked `skip` with a note.
+
+---
 ### API Correction: Expression Formatting and Manual Patterns Examples (batch 15)
 
 **Category:** API Correction
