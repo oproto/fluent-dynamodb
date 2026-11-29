@@ -16,7 +16,7 @@ Scan set for every check: `docs/**/*.md`, `README.md` and `.kiro/steering/*.md`.
 | `all` | The three checks above, one after the other, with a combined summary and exit code. | |
 | `harness --check` | Builds every fixture with the source generator and lists the generated accessors. | |
 
-The tool also references xunit and AWSSDK.SecurityToken so test and STS examples compile. `using Xunit;` and `using Amazon.SecurityToken;` are not lenient usings, so a page must show them.
+The tool also references xunit and AWSSDK.SecurityToken so test and STS examples compile. Snippets are compiled against `xunit.core` and `xunit.assert` only: the harness leaves out the xunit runner, abstractions and execution assemblies that the test host adds. `using Xunit;` and `using Amazon.SecurityToken;` are not lenient usings, so a page must show them.
 
 ### snippets
 

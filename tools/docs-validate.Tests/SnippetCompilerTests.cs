@@ -162,6 +162,12 @@ public class SnippetCompilerTests
     }
 
     [Fact]
+    public void XunitAndStsSnippets_CompileWhenTheyShowTheirUsings()
+    {
+        var md = "```csharp\nusing Xunit;\n\n[Fact]\npublic void Adds()\n{\n    Assert.Equal(4, 2 + 2);\n}\n```\n\n```csharp\nusing Amazon.SecurityToken;\n\nvar stsClient = new AmazonSecurityTokenServiceClient();\n```\n";
+        Assert.All(CompileInline(md), r => Assert.True(r.Status == "pass", Describe(r)));
+    }
+    [Fact]
     public void UnclosedFence_IsReportedAsASyntaxFailure()
     {
         var result = CompileInline("```csharp\nvar a = 1;\n").Single();
