@@ -54,6 +54,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Corrected Behavior: source property `Format` on computed keys
+**Category:** Example Fix
+**Affected pages:** `docs/core-features/ComputedFieldFormatSpecifiers.md`
+- A source property that supplies the fallback `Format` for a computed key placeholder (`[DynamoDbAttribute("date", Format = "yyyy-MM-dd")]`) is a standalone attribute-mapped property. It must not also be `[Extracted]`: the generator reports FDDB124 for a property that has both. The page showed the combination. The other source property (`Category`) can stay `[Extracted]`.
 ### Corrected Behavior: STS client reuse and caching
 **Category:** Pattern Update
 **Affected pages:** `docs/advanced-topics/ScopedSecurity.md`

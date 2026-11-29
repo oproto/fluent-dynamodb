@@ -110,7 +110,7 @@ The generated `ProductUpdateModel` includes:
 
 When you set all source properties of a non-key computed field, the expression translator automatically recomputes the concatenated value and generates a SET expression targeting the computed field's DynamoDB attribute.
 
-```csharp
+```csharp fixture=computed-field-updates
 // Set the source properties — the computed field is automatically recomputed
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel
@@ -150,7 +150,7 @@ If the computed field has a configured prefix (from `[PartitionKey(Prefix = "...
 
 You can still assign the computed field directly if you already have the final value:
 
-```csharp
+```csharp fixture=computed-field-updates
 // Direct assignment — you provide the complete value
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel
@@ -177,21 +177,27 @@ Three diagnostics enforce correctness when updating computed fields via source p
 
 **Cause:** You assigned a source property using a value derived from the entity parameter (`x`). Computed field recomputation happens client-side during expression translation, so all source values must be known at that time.
 
-```csharp
+```csharp skip
 // ❌ Invalid — references entity parameter
-.Set(x => new ProductUpdateModel
-{
-    Status = x.Status,  // FDDB071: references entity parameter
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = x.Status,  // FDDB071: references entity parameter
+        Region = "US-East"
+    })
+    .UpdateAsync();
+```
 
+```csharp fixture=computed-field-updates
 // ✅ Valid — uses local variables or constants
 var newStatus = "Active";
-.Set(x => new ProductUpdateModel
-{
-    Status = newStatus,
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = newStatus,
+        Region = "US-East"
+    })
+    .UpdateAsync();
 ```
 
 ### FDDB072: Partial Source Property Assignment
@@ -200,22 +206,28 @@ var newStatus = "Active";
 
 **Cause:** You assigned some but not all source properties of a computed field. The framework cannot recompute the correct concatenated value without all components.
 
-```csharp
+```csharp skip
 // ❌ Invalid — only Status assigned, Region is missing
-.Set(x => new ProductUpdateModel
-{
-    Status = "Active"
-    // Missing: Region
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = "Active"
+        // Missing: Region
+    })
+    .UpdateAsync();
 // Throws: "All source properties of computed field 'Gsi1Pk' must be specified
 //          when updating via sources. Missing: Region"
+```
 
+```csharp fixture=computed-field-updates
 // ✅ Valid — all source properties assigned
-.Set(x => new ProductUpdateModel
-{
-    Status = "Active",
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = "Active",
+        Region = "US-East"
+    })
+    .UpdateAsync();
 ```
 
 ### FDDB073: Mixed Direct and Source-Based Assignment
@@ -224,27 +236,35 @@ var newStatus = "Active";
 
 **Cause:** You assigned both the computed field directly and one or more of its source properties in the same expression. Choose one approach: either set the computed field directly, or set all source properties.
 
-```csharp
+```csharp skip
 // ❌ Invalid — sets both computed field and source properties
-.Set(x => new ProductUpdateModel
-{
-    Gsi1Pk = "Active#US-East",
-    Status = "Active",    // FDDB073
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Gsi1Pk = "Active#US-East",
+        Status = "Active",    // FDDB073
+        Region = "US-East"
+    })
+    .UpdateAsync();
+```
 
+```csharp fixture=computed-field-updates
 // ✅ Valid — direct assignment only
-.Set(x => new ProductUpdateModel
-{
-    Gsi1Pk = "Active#US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Gsi1Pk = "Active#US-East"
+    })
+    .UpdateAsync();
 
 // ✅ Valid — source properties only
-.Set(x => new ProductUpdateModel
-{
-    Status = "Active",
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = "Active",
+        Region = "US-East"
+    })
+    .UpdateAsync();
 ```
 
 ---
@@ -253,7 +273,7 @@ var newStatus = "Active";
 
 ### Updating a GSI Key via Source Properties
 
-```csharp
+```csharp fixture=computed-field-updates
 // Move a product to a different category and region
 await table.Products.Update(Product.Keys.Pk("Electronics", "Phones"), "META")
     .Set(x => new ProductUpdateModel
@@ -277,29 +297,49 @@ Each computed field is validated independently. A violation on one does not affe
 [DynamoDbTable("Events")]
 public partial class Event
 {
-    // ... keys ...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
 
     [GsiPartitionKey("gsi1")]
     [DynamoDbAttribute("gsi1pk")]
     [Computed(nameof(EventType), nameof(Status), Separator = "#")]
     public string Gsi1Pk { get; set; } = string.Empty;
 
+    [Extracted(nameof(Gsi1Pk), 0)]
+    public string EventType { get; set; } = string.Empty;
+
+    [Extracted(nameof(Gsi1Pk), 1)]
+    public string Status { get; set; } = string.Empty;
+
     [GsiPartitionKey("gsi2")]
     [DynamoDbAttribute("gsi2pk")]
     [Computed(nameof(Year), nameof(Month), Separator = "-")]
     public string Gsi2Pk { get; set; } = string.Empty;
 
-    // ... source/extracted properties ...
-}
+    [Extracted(nameof(Gsi2Pk), 0)]
+    public string Year { get; set; } = string.Empty;
 
+    [Extracted(nameof(Gsi2Pk), 1)]
+    public string Month { get; set; } = string.Empty;
+}
+```
+
+```csharp fixture=computed-field-updates
 // ✅ Valid — update sources for both computed fields independently
-.Set(x => new EventUpdateModel
-{
-    EventType = "Conference",
-    Status = "Active",
-    Year = "2026",
-    Month = "07"
-})
+await eventsTable.Events.Update(pk, sk)
+    .Set(x => new EventUpdateModel
+    {
+        EventType = "Conference",
+        Status = "Active",
+        Year = "2026",
+        Month = "07"
+    })
+    .UpdateAsync();
 // Generates: SET #gsi1pk = :p0, #gsi2pk = :p1
 // :p0 = "Conference#Active", :p1 = "2026-07"
 ```
@@ -308,7 +348,7 @@ public partial class Event
 
 Since computed source properties cannot reference the entity parameter (FDDB071), the `NoUpdate()` pattern does not work for them. Instead, make the decision outside the lambda:
 
-```csharp
+```csharp fixture=computed-field-updates
 var shouldUpdateGsi = true;
 var newStatus = "Active";
 var newRegion = "US-East";
@@ -347,28 +387,39 @@ else
 
 Source-property-based updates ensure the computed value is always correctly formatted:
 
-```csharp
+```csharp fixture=computed-field-updates
+var status = "Active";
+var region = "US-East";
+
 // ✅ Preferred — framework handles separator and ordering
-.Set(x => new ProductUpdateModel
-{
-    Status = "Active",
-    Region = "US-East"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Status = status,
+        Region = region
+    })
+    .UpdateAsync();
 
 // ⚠️ Less safe — manual concatenation can introduce bugs
-.Set(x => new ProductUpdateModel
-{
-    Gsi1Pk = $"{status}#{region}"
-})
+await table.Products.Update(pk, sk)
+    .Set(x => new ProductUpdateModel
+    {
+        Gsi1Pk = $"{status}#{region}"
+    })
+    .UpdateAsync();
 ```
 
 ### 2. Keep Source Values in Local Variables
 
 Since source properties cannot reference the entity parameter, compute values before the expression:
 
-```csharp
-var newStatus = DetermineStatus(order);
-var newRegion = LookupRegion(order.LocationId);
+```csharp fixture=computed-field-updates
+// Application logic that produces the values, shown here as local functions
+static string DetermineStatus(bool shipped) => shipped ? "Shipped" : "Pending";
+static string LookupRegion(string locationId) => locationId.StartsWith("EU") ? "EU-West" : "US-East";
+
+var newStatus = DetermineStatus(shipped: true);
+var newRegion = LookupRegion("US-0042");
 
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel
@@ -383,14 +434,18 @@ await table.Products.Update(pk, sk)
 
 Choose either direct assignment or source-property-based update for each computed field:
 
-```csharp
+```csharp fixture=computed-field-updates
+var preComputedValue = "Conference#Active";
+
 // ✅ Consistent — direct for one field, sources for another
-.Set(x => new ProductUpdateModel
-{
-    Gsi1Pk = preComputedValue,       // Direct for gsi1pk
-    Year = "2026",                    // Sources for gsi2pk
-    Month = "07"
-})
+await eventsTable.Events.Update(pk, sk)
+    .Set(x => new EventUpdateModel
+    {
+        Gsi1Pk = preComputedValue,       // Direct for gsi1pk
+        Year = "2026",                    // Sources for gsi2pk
+        Month = "07"
+    })
+    .UpdateAsync();
 ```
 
 ---

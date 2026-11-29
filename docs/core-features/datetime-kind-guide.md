@@ -128,7 +128,7 @@ public DateTime Timestamp { get; set; }
 ```
 
 **Generated code:**
-```csharp
+```csharp skip
 // If DateTimeKind is Utc
 var timestampValue = entity.Timestamp.ToUniversalTime();
 var timestampFormatted = timestampValue.ToString("o", CultureInfo.InvariantCulture);
@@ -148,7 +148,7 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 
 When retrieving a DateTime with a specified Kind:
 
-```csharp
+```csharp skip
 // If DateTimeKind is Utc
 if (DateTime.TryParse(item["timestamp"].S, out var parsed))
 {
@@ -230,11 +230,12 @@ public class Schedule
 ### Scenario 1: User Registration Timestamp
 
 ```csharp
-public class User
+[DynamoDbTable("users")]
+public partial class User
 {
     [PartitionKey]
     [DynamoDbAttribute("user_id")]
-    public string UserId { get; set; }
+    public string UserId { get; set; } = string.Empty;
     
     // Store registration time in UTC
     [DynamoDbAttribute("registered_at", DateTimeKind = DateTimeKind.Utc, Format = "o")]
@@ -253,7 +254,7 @@ var user = new User
     LastLogin = null
 };
 
-await table.Put(user).PutAsync();
+await table.Users.Put(user).PutAsync();
 ```
 
 ### Scenario 2: Scheduled Event with Timezone
@@ -352,24 +353,29 @@ public class Order
 If you have mixed data (some UTC, some local, some unspecified):
 
 ```csharp
-public class Order
+[DynamoDbTable("orders")]
+public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("created_at", DateTimeKind = DateTimeKind.Utc)]
     public DateTime CreatedAt { get; set; }
-}
 
-// Custom deserialization to handle legacy data
-public static Order FromDynamoDbWithMigration(Dictionary<string, AttributeValue> item)
-{
-    var order = OrderMapper.FromDynamoDb(item);
-    
-    // If CreatedAt doesn't have UTC kind, assume it's UTC and fix it
-    if (order.CreatedAt.Kind != DateTimeKind.Utc)
+    // Custom deserialization to handle legacy data
+    public static Order FromDynamoDbWithMigration(Dictionary<string, AttributeValue> item)
     {
-        order.CreatedAt = DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc);
+        var order = FromDynamoDb<Order>(item);
+
+        // If CreatedAt doesn't have UTC kind, assume it's UTC and fix it
+        if (order.CreatedAt.Kind != DateTimeKind.Utc)
+        {
+            order.CreatedAt = DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc);
+        }
+
+        return order;
     }
-    
-    return order;
 }
 ```
 
@@ -395,15 +401,20 @@ public DateTime Timestamp { get; set; }
 3. Use DateTimeKind.Utc consistently
 
 ```csharp
-// Store in UTC
-[DynamoDbAttribute("created_at", DateTimeKind = DateTimeKind.Utc)]
-public DateTime CreatedAt { get; set; }
+public class Order
+{
+    // Store in UTC
+    [DynamoDbAttribute("created_at", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime CreatedAt { get; set; }
+}
+
+var order = new Order();
 
 // Always use UtcNow
-entity.CreatedAt = DateTime.UtcNow;
+order.CreatedAt = DateTime.UtcNow;
 
 // Convert to local for display
-var localTime = entity.CreatedAt.ToLocalTime();
+var localTime = order.CreatedAt.ToLocalTime();
 ```
 
 ### Issue: Daylight Saving Time Issues
@@ -412,11 +423,21 @@ var localTime = entity.CreatedAt.ToLocalTime();
 
 **Solution**: Use DateTimeKind.Utc instead
 ```csharp
-// Don't use Local for timestamps
-[DynamoDbAttribute("timestamp", DateTimeKind = DateTimeKind.Local)]  // ❌ Avoid
+public class Reading
+{
+    // Don't use Local for timestamps
+    [DynamoDbAttribute("timestamp", DateTimeKind = DateTimeKind.Local)]  // ❌ Avoid
+    public DateTime Timestamp { get; set; }
+}
+```
 
-// Use UTC instead
-[DynamoDbAttribute("timestamp", DateTimeKind = DateTimeKind.Utc)]    // ✅ Recommended
+```csharp
+public class Reading
+{
+    // Use UTC instead
+    [DynamoDbAttribute("timestamp", DateTimeKind = DateTimeKind.Utc)]    // ✅ Recommended
+    public DateTime Timestamp { get; set; }
+}
 ```
 
 ## Performance Considerations
