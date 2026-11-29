@@ -67,38 +67,41 @@ The source generator creates several types of code for each entity:
 
 ### 1. Field Constants
 
-```csharp
-// Generated: TransactionFields.cs
-public static partial class TransactionFields
-{
-    public const string TenantId = "pk";
-    public const string TransactionId = "sk";
-    public const string Amount = "amount";
-    public const string Description = "description";
-    public const string Status = "status";
-    public const string CreatedDate = "created_date";
+The generator nests a `Fields` class with the attribute names in the entity (`Transaction.Fields.Status`). Constants are sorted by property name, and each GSI gets a nested class with its key attributes. The abridged output below shows the shape and is not code you write:
 
-    public static partial class StatusIndex
+```csharp skip
+// Abridged generated code (Transaction.g.cs)
+public partial class Transaction
+{
+    public static partial class Fields
     {
-        public const string Status = "status";
+        public const string Amount = "amount";
         public const string CreatedDate = "created_date";
+        public const string Description = "description";
+        public const string Status = "status";
+        public const string TenantId = "pk";
+        public const string TransactionId = "sk";
+
+        public static partial class StatusIndex
+        {
+            public const string PartitionKey = "status";
+            public const string SortKey = "created_date";
+        }
     }
 }
 ```
 
 ### 2. Key Builders
 
-```csharp
-// Generated: TransactionKeys.cs
-public static partial class TransactionKeys
-{
-    public static string Pk(string tenantId) => tenantId;
-    public static string Sk(string transactionId) => transactionId;
+The generator nests a `Keys` class in the entity with `Pk()` and `Sk()` methods for keys that have a prefix or a `[Computed]` format. `Transaction` uses plain keys, so it gets no builders: pass the raw values. With `[PartitionKey(Prefix = "TENANT")]` on `TenantId`, the generator would emit (abridged, not code you write):
 
-    public static partial class StatusIndex
+```csharp skip
+// Abridged generated code (Transaction.g.cs)
+public partial class Transaction
+{
+    public static partial class Keys
     {
-        public static string Pk(string status) => status;
-        public static string Sk(DateTime createdDate) => createdDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        public static string Pk(string tenantId) => $"TENANT#{tenantId}";
     }
 }
 ```
@@ -137,13 +140,13 @@ The source generator creates table classes that provide type-safe access to Dyna
 
 For tables with one entity, the generated table class provides table-level operations:
 
-```csharp
+```csharp fixture=source-generator-guide
 // Generated table class for single-entity table
 // Table name is configurable at runtime for different environments
-var transactionsTable = new TransactionsTable(dynamoDbClient, "transactions");
+var transactionsTable = new TransactionsTable(client, "transactions");
 
 // Create a transaction
-var transaction = new Transaction
+var newTransaction = new Transaction
 {
     TenantId = "tenant123",
     TransactionId = "txn456",
@@ -154,13 +157,11 @@ var transaction = new Transaction
 };
 
 // Put item using table-level operation
-await transactionsTable.Put(transaction)
+await transactionsTable.Put(newTransaction)
     .PutAsync();
 
 // Get item with strongly-typed response
-var transaction = await transactionsTable.Get()
-    .WithKey(TransactionFields.TenantId, TransactionKeys.Pk("tenant123"))
-    .WithKey(TransactionFields.TransactionId, TransactionKeys.Sk("txn456"))
+var transaction = await transactionsTable.Get("tenant123", "txn456")
     .GetItemAsync();
 
 if (transaction != null)
@@ -178,13 +179,34 @@ For tables with multiple entities (single-table design), the generated table cla
 ```csharp
 // Multiple entities sharing the same table
 [DynamoDbTable("ecommerce", IsDefault = true)]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("ecommerce")]
-public partial class OrderLine { }
+public partial class OrderLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "LINE")]
+    [DynamoDbAttribute("sk")]
+    public string LineId { get; set; } = string.Empty;
+}
 
 // Generated table class with entity accessors
-var ecommerceTable = new EcommerceTable(dynamoDbClient, "ecommerce");
+var ecommerceTable = new EcommerceTable(client, "ecommerce");
+
+var order = new Order { CustomerId = "customer123", OrderId = "order456" };
+var orderLine = new OrderLine { CustomerId = "customer123", LineId = "line1" };
 
 // Access operations via entity accessors
 await ecommerceTable.Orders.Put(order)
@@ -194,69 +216,58 @@ await ecommerceTable.OrderLines.Put(orderLine)
     .PutAsync();
 
 // Query specific entity type
-var orders = await ecommerceTable.Orders.Query()
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
+var orders = await ecommerceTable.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123"))
     .ToListAsync();
 
 // Table-level operations use the default entity (Order)
-var defaultOrder = await ecommerceTable.Get()
-    .WithKey(OrderFields.OrderId, OrderKeys.Pk("order123"))
+var defaultOrder = await ecommerceTable.Get(Order.Keys.Pk("customer123"), Order.Keys.Sk("order456"))
     .GetItemAsync();
 ```
 
 See [Multi-Entity Tables](advanced-topics/MultiEntityTables.md) for complete documentation.
 
-### 1. Basic Operations (Manual Pattern)
+### 1. Basic Operations
 
-For manual usage without source generation, create a class that inherits from `DynamoDbTableBase`:
+Operations run on the generated table class (`TransactionsTable` for the `Transaction` entity above):
 
-```csharp
-public class TransactionsTableManual : DynamoDbTableBase
-{
-    public TransactionsTableManual(IAmazonDynamoDB client, string tableName) 
-        : base(client, tableName) { }
-}
-
-var table = new TransactionsTableManual(dynamoDbClient, "transactions");
+```csharp fixture=source-generator-guide
+var table = new TransactionsTable(client, "transactions");
 
 // Put item using generated mapping
-await table.Put()
-    .WithItem(transaction)
+await table.Transactions.Put(transaction)
     .PutAsync();
 
 // Get item with strongly-typed response
-var response = await table.Get<Transaction>()
-    .WithKey(TransactionFields.TenantId, TransactionKeys.Pk("tenant123"))
-    .WithKey(TransactionFields.TransactionId, TransactionKeys.Sk("txn456"))
+var loaded = await table.Transactions.Get("tenant123", "txn456")
     .GetItemAsync();
 ```
 
 ### 2. Query Operations
 
-```csharp
+```csharp fixture=source-generator-guide
 // Query with strongly-typed results
-var transactions = await table.Query<Transaction>()
-    .Where($"{TransactionFields.TenantId} = :pk", new { pk = TransactionKeys.Pk("tenant123") })
+var transactions = await table.Transactions
+    .Query(x => x.TenantId == "tenant123")
     .ToListAsync();
 
-foreach (var transaction in transactions)
+foreach (var item in transactions)
 {
-    Console.WriteLine($"Transaction: {transaction.Description} - {transaction.Amount}");
+    Console.WriteLine($"Transaction: {item.Description} - {item.Amount}");
 }
 ```
 
 ### 3. Global Secondary Index Queries
 
-```csharp
+```csharp fixture=source-generator-guide
 // Query GSI using custom-named index property
-var pendingTransactions = await table.StatusIndex.Query<Transaction>()
-    .Where(x => x.Status == "pending")
+var pendingTransactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "pending")
     .ToListAsync();
 
-// Query GSI using generated field constants and key builders (alternative)
-var pendingTransactions = await table.Query<Transaction>()
-    .UsingIndex("status-index")
-    .Where($"{Transaction.Fields.Status} = {{0}}", "pending")
+// Query GSI using generated field constants (alternative); "status" is a DynamoDB reserved word, so it is aliased
+var pendingTransactionsAlt = await table.StatusIndex.Query<Transaction>()
+    .Where($"#status = {{0}}", "pending")
+    .WithAttribute("#status", Transaction.Fields.Status)
     .ToListAsync();
 ```
 
@@ -312,10 +323,18 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
 }
+```
 
-// String-based reference (existing behavior)
+The string-based reference (existing behavior) names the table directly:
+
+```csharp
 [DynamoDbTable("orders")]
-public partial class Order { ... }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+}
 ```
 
 Type-based references provide:
@@ -330,28 +349,45 @@ Type-based references provide:
 For entities that span multiple DynamoDB items:
 
 ```csharp
-[DynamoDbTable("transactions")]
+[DynamoDbTable("transactions", IsDefault = true)]
 public partial class TransactionWithEntries
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "TENANT")]
     [DynamoDbAttribute("pk")]
     public string TenantId { get; set; } = string.Empty;
 
-    [SortKey]
+    [SortKey(Prefix = "TXN")]
     [DynamoDbAttribute("sk")]
     public string TransactionId { get; set; } = string.Empty;
 
     // This collection will be mapped to separate DynamoDB items
+    [RelatedEntity]
     public List<LedgerEntry> LedgerEntries { get; set; } = new();
 }
 
-// Query automatically groups items by partition key
-var transactionsWithEntries = await table.Query<TransactionWithEntries>()
-    .Where($"{TransactionWithEntriesFields.TenantId} = :pk", 
-           new { pk = TransactionWithEntriesKeys.Pk("tenant123") })
-    .ToListAsync();
+[DynamoDbTable("transactions")]
+public partial class LedgerEntry
+{
+    [PartitionKey(Prefix = "TENANT")]
+    [DynamoDbAttribute("pk")]
+    public string TenantId { get; set; } = string.Empty;
 
-// Each TransactionWithEntries contains all related LedgerEntry items
+    [SortKey(Prefix = "LEDGER")]
+    [DynamoDbAttribute("sk")]
+    public string EntryId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+}
+
+// Query automatically groups items by partition key
+var transactionsTable = new TransactionsTable(client, "transactions");
+
+var transactionWithEntries = await transactionsTable
+    .Query(x => x.TenantId == TransactionWithEntries.Keys.Pk("tenant123"))
+    .ToCompositeEntityAsync<TransactionWithEntries>();
+
+// The transaction contains all related LedgerEntry items
 ```
 
 ### Related Entities
@@ -383,11 +419,25 @@ public partial class TransactionWithRelated
 
 All generated methods support scoped clients for tenant isolation:
 
-```csharp
+```csharp fixture=source-generator-guide
+using System.Security.Claims;
+
+// Your own service that returns a DynamoDB client scoped to a tenant (see the Scoped Security guide)
+public interface IStsTokenService
+{
+    Task<IAmazonDynamoDB> CreateClientForTenant(string tenantId, IEnumerable<Claim> claims);
+}
+
 public class TransactionService
 {
-    private readonly DynamoDbTableBase _table;
+    private readonly TransactionsTable _table;
     private readonly IStsTokenService _stsService;
+
+    public TransactionService(TransactionsTable table, IStsTokenService stsService)
+    {
+        _table = table;
+        _stsService = stsService;
+    }
 
     public async Task<Transaction?> GetTransactionAsync(string tenantId, string transactionId, ClaimsPrincipal user)
     {
@@ -395,10 +445,8 @@ public class TransactionService
         var scopedClient = await _stsService.CreateClientForTenant(tenantId, user.Claims);
 
         // Use scoped client for the operation
-        var transaction = await _table.Get<Transaction>()
+        var transaction = await _table.Transactions.Get(tenantId, transactionId)
             .WithClient(scopedClient)
-            .WithKey(TransactionFields.TenantId, TransactionKeys.Pk(tenantId))
-            .WithKey(TransactionFields.TransactionId, TransactionKeys.Sk(transactionId))
             .GetItemAsync();
 
         return transaction;
@@ -414,18 +462,16 @@ Install the optional FluentResults package for Result<T> return patterns:
 dotnet add package Oproto.FluentDynamoDb.FluentResults
 ```
 
-```csharp
+```csharp fixture=source-generator-guide
 using Oproto.FluentDynamoDb.FluentResults;
 
 // Returns Result<Transaction?> instead of throwing exceptions
-var result = await table.Get<Transaction>()
-    .WithKey(TransactionFields.TenantId, TransactionKeys.Pk("tenant123"))
-    .WithKey(TransactionFields.TransactionId, TransactionKeys.Sk("txn456"))
-    .GetItemAsync();
+var result = await table.Transactions.Get("tenant123", "txn456")
+    .GetItemAsyncResult();
 
 if (result.IsSuccess)
 {
-    var transaction = result.Value;
+    var found = result.Value;
     // Handle success
 }
 else
@@ -478,8 +524,8 @@ The DynamoDB Source Generator consists of four main components that work togethe
 - **Direct property access**: No reflection overhead at runtime
 - **Efficient type conversions**: Optimized conversion logic for common types
 
-**Generated Code Structure**:
-```csharp
+**Generated Code Structure** (abridged, not code you write):
+```csharp skip
 public partial class YourEntity
 {
     // High-performance conversion with pre-allocated capacity
@@ -679,8 +725,8 @@ public partial class CustomerData
 
 The source generator modifies the `ToDynamoDb` and `FromDynamoDb` methods to include encryption/decryption calls:
 
-```csharp
-// Generated: CustomerData.g.cs
+```csharp skip
+// Generated: CustomerData.g.cs (abridged, not code you write)
 public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity)
 {
     var typedEntity = (CustomerData)(object)entity;

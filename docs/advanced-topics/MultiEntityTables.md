@@ -53,9 +53,13 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string CustomerId { get; set; } = string.Empty;
     
+    // Stored as "ORDER#<OrderId>"; OrderId is filled from it when an item is read
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("total")]
@@ -76,11 +80,16 @@ public partial class OrderLine
     [DynamoDbAttribute("pk")]
     public string CustomerId { get; set; } = string.Empty;
     
+    // Stored as "ORDER#<OrderId>#LINE#<LineNumber>"
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
+    [Extracted("Sk", 1)]
     public int LineNumber { get; set; }
     
     [DynamoDbAttribute("productId")]
@@ -94,91 +103,44 @@ public partial class OrderLine
 }
 ```
 
+The sort key is a `[Computed]` attribute built from the `[Extracted]` properties next to it, so setting `OrderId` (and `LineNumber`) is enough to produce the `ORDER#...` sort key when the entity is written.
+
 
 **What Gets Generated:**
 
-The source generator creates a single table class named `EcommerceTable` with entity-specific accessors:
+The source generator creates a single table class named `EcommerceTable` with entity-specific accessors. This listing is abridged (signatures only, bodies omitted):
 
-```csharp
-// Generated: EcommerceTable.g.cs
-public partial class EcommerceTable : DynamoDbTableBase
+```csharp skip
+// Generated: EcommerceTable.g.cs (abridged)
+public partial class EcommerceTable : IDynamoDbTable
 {
-    public EcommerceTable(IAmazonDynamoDB client, string tableName) 
-        : base(client, tableName)
-    {
-        Orders = new OrderAccessor(this);
-        OrderLines = new OrderLineAccessor(this);
-    }
-    
-    // Table-level operations use the default entity (Order)
-    public GetItemRequestBuilder<Order> Get()
-    {
-        return Orders.Get();
-    }
-    
-    public QueryRequestBuilder<Order> Query()
-    {
-        return Orders.Query();
-    }
-    
-    public PutItemRequestBuilder<Order> Put(Order item)
-    {
-        return Orders.Put(item);
-    }
-    
-    // ... other table-level operations for Order
-    
+    public EcommerceTable(IAmazonDynamoDB client, string tableName);
+    public EcommerceTable(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options);
+
     // Entity-specific accessors
     public OrderAccessor Orders { get; }
     public OrderLineAccessor OrderLines { get; }
-    
+
+    // Table-level operations use the default entity (Order)
+    public GetItemRequestBuilder<Order> Get(string pk, string sk);
+    public QueryRequestBuilder<Order> Query(Expression<Func<Order, bool>> keyCondition);
+    public PutItemRequestBuilder<Order> Put(Order entity);
+    // ... other table-level operations for Order
+
     // Nested accessor classes
     public class OrderAccessor
     {
-        private readonly EcommerceTable _table;
-        
-        internal OrderAccessor(EcommerceTable table)
-        {
-            _table = table;
-        }
-        
-        public GetItemRequestBuilder<Order> Get()
-        {
-            return new GetItemRequestBuilder<Order>(_table.Client, _table.TableName, OrderMetadata.Instance);
-        }
-        
-        public QueryRequestBuilder<Order> Query()
-        {
-            return new QueryRequestBuilder<Order>(_table.Client, _table.TableName, OrderMetadata.Instance);
-        }
-        
-        public PutItemRequestBuilder<Order> Put(Order item)
-        {
-            return new PutItemRequestBuilder<Order>(_table.Client, _table.TableName, OrderMetadata.Instance, item);
-        }
-        
+        public GetItemRequestBuilder<Order> Get(string pk, string sk);
+        public QueryRequestBuilder<Order> Query(Expression<Func<Order, bool>> keyCondition);
+        public PutItemRequestBuilder<Order> Put(Order entity);
         // ... other operations
     }
-    
+
     public class OrderLineAccessor
     {
-        private readonly EcommerceTable _table;
-        
-        internal OrderLineAccessor(EcommerceTable table)
-        {
-            _table = table;
-        }
-        
-        public GetItemRequestBuilder<OrderLine> Get()
-        {
-            return new GetItemRequestBuilder<OrderLine>(_table.Client, _table.TableName, OrderLineMetadata.Instance);
-        }
-        
-        public QueryRequestBuilder<OrderLine> Query()
-        {
-            return new QueryRequestBuilder<OrderLine>(_table.Client, _table.TableName, OrderLineMetadata.Instance);
-        }
-        
+        public GetItemRequestBuilder<OrderLine> Get(string pk, string sk);
+        public QueryRequestBuilder<OrderLine> Query(Expression<Func<OrderLine, bool>> keyCondition);
+        public PutItemRequestBuilder<OrderLine> Put(OrderLine entity);
         // ... other operations
     }
 }
@@ -189,7 +151,7 @@ public partial class EcommerceTable : DynamoDbTableBase
 
 ### Creating the Table Instance
 
-```csharp
+```csharp fixture=multi-entity
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Storage;
 
@@ -201,7 +163,7 @@ var ecommerceTable = new EcommerceTable(client, "ecommerce");
 
 Access entity-specific operations through the accessor properties:
 
-```csharp
+```csharp fixture=multi-entity
 // Create an order using the Orders accessor
 var order = new Order
 {
@@ -229,54 +191,46 @@ await ecommerceTable.OrderLines.Put(line1)
     .PutAsync();
 
 // Get a specific order
-var orderResponse = await ecommerceTable.Orders.Get()
-    .WithKey(OrderFields.CustomerId, "customer123")
-    .WithKey(OrderFields.OrderId, "ORDER#order456")
+var fetchedOrder = await ecommerceTable.Orders
+    .Get("customer123", Order.Keys.Sk("order456"))
     .GetItemAsync();
 
 // Query all order lines for an order
-var linesResponse = await ecommerceTable.OrderLines.Query()
-    .Where($"{OrderLineFields.CustomerId} = :pk AND begins_with({OrderLineFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#order456#LINE#" })
+var lines = await ecommerceTable.OrderLines
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456#LINE#"))
     .ToListAsync();
 
-foreach (var line in linesResponse.Items)
+foreach (var line in lines)
 {
     Console.WriteLine($"Line {line.LineNumber}: {line.ProductId} x {line.Quantity}");
 }
 ```
 
-**Notice:** Operations are called on entity accessors (`ecommerceTable.Orders.Get()`, `ecommerceTable.OrderLines.Query()`), not directly on the table.
+**Notice:** Operations are called on entity accessors (`ecommerceTable.Orders.Get(...)`, `ecommerceTable.OrderLines.Query(...)`), not directly on the table.
 
 
 ### Table-Level Operations Using Default Entity
 
 Since `Order` is marked as the default entity (`IsDefault = true`), table-level operations are available and use the `Order` type:
 
-```csharp
+```csharp fixture=multi-entity
 // These are equivalent:
-var order1 = await ecommerceTable.Get()
-    .WithKey(OrderFields.CustomerId, "customer123")
-    .WithKey(OrderFields.OrderId, "ORDER#order456")
+var order1 = await ecommerceTable.Get("customer123", Order.Keys.Sk("order456"))
     .GetItemAsync();
 
-var order2 = await ecommerceTable.Orders.Get()
-    .WithKey(OrderFields.CustomerId, "customer123")
-    .WithKey(OrderFields.OrderId, "ORDER#order456")
+var order2 = await ecommerceTable.Orders.Get("customer123", Order.Keys.Sk("order456"))
     .GetItemAsync();
 
-// Both return GetItemResponse<Order>
+// Both return the Order (or null when it does not exist)
 
 // Query all orders for a customer (table-level)
-var customerOrders = await ecommerceTable.Query()
-    .Where($"{OrderFields.CustomerId} = :pk AND begins_with({OrderFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#" })
+var customerOrders = await ecommerceTable
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#"))
     .ToListAsync();
 
 // This is equivalent to:
-var customerOrders2 = await ecommerceTable.Orders.Query()
-    .Where($"{OrderFields.CustomerId} = :pk AND begins_with({OrderFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#" })
+var customerOrders2 = await ecommerceTable.Orders
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#"))
     .ToListAsync();
 ```
 
@@ -294,18 +248,27 @@ When multiple entities share a table, you must mark exactly one as the default:
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
     // ...
 }
 
 [DynamoDbTable("ecommerce")]
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
     // ...
 }
 
 [DynamoDbTable("ecommerce")]
 public partial class Payment
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
     // ...
 }
 ```
@@ -314,7 +277,7 @@ public partial class Payment
 
 The source generator enforces default entity rules:
 
-```csharp
+```csharp skip
 // ❌ Error FDDB001: No default specified
 [DynamoDbTable("ecommerce")]
 public partial class Order { }
@@ -326,7 +289,7 @@ public partial class OrderLine { }
 // Mark one entity with IsDefault = true
 ```
 
-```csharp
+```csharp skip
 // ❌ Error FDDB002: Multiple defaults
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order { }
@@ -352,7 +315,7 @@ In an e-commerce table, `Order` is typically the default because most operations
 
 Transaction and batch operations are always available at the table level and can coordinate operations across multiple entity types:
 
-```csharp
+```csharp fixture=multi-entity
 var ecommerceTable = new EcommerceTable(client, "ecommerce");
 
 // Create order and order lines in a single transaction
@@ -396,7 +359,7 @@ await DynamoDbTransactions.Write
 
 ### Batch Operations
 
-```csharp
+```csharp fixture=multi-entity
 // Batch write multiple entity types using static entry point
 await DynamoDbBatch.Write
     .Add(ecommerceTable.Orders.Put(order1))
@@ -408,9 +371,9 @@ await DynamoDbBatch.Write
 
 // Batch get items of different types
 var batchResponse = await DynamoDbBatch.Get
-    .Add(ecommerceTable.Orders.Get("customer123", "ORDER#order456"))
-    .Add(ecommerceTable.OrderLines.Get("customer123", "ORDER#order456#LINE#1"))
-    .Add(ecommerceTable.OrderLines.Get("customer123", "ORDER#order456#LINE#2"))
+    .Add(ecommerceTable.Orders.Get("customer123", Order.Keys.Sk("order456")))
+    .Add(ecommerceTable.OrderLines.Get("customer123", OrderLine.Keys.Sk("order456", 1)))
+    .Add(ecommerceTable.OrderLines.Get("customer123", OrderLine.Keys.Sk("order456", 2)))
     .ExecuteAsync();
 ```
 
@@ -433,24 +396,23 @@ public partial class Order
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("total")]
     public decimal Total { get; set; }
     
+    // Partition key of the StatusIndex GSI
+    [GsiPartitionKey("StatusIndex")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = "pending";
     
-    [DynamoDbAttribute("createdAt")]
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    
-    [GsiPartitionKey("StatusIndex")]
-    [DynamoDbAttribute("status")]
-    public string StatusIndexPk { get; set; } = string.Empty;
-    
+    // Sort key of the StatusIndex GSI
     [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("createdAt")]
-    public DateTime StatusIndexSk { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 // Order Lines
@@ -464,8 +426,12 @@ public partial class OrderLine
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#LINE#{LineNumber:D3}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
+    [Extracted("Sk", 1)]
     public int LineNumber { get; set; }
     
     [DynamoDbAttribute("productId")]
@@ -492,6 +458,9 @@ public partial class Payment
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#PAYMENT")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("paymentId")]
@@ -503,8 +472,14 @@ public partial class Payment
     [DynamoDbAttribute("method")]
     public string Method { get; set; } = string.Empty;
     
+    // Same StatusIndex configuration as Order, so both entities share one index
+    [GsiPartitionKey("StatusIndex")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = "pending";
+    
+    [GsiSortKey("StatusIndex")]
+    [DynamoDbAttribute("createdAt")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     
     [DynamoDbAttribute("processedAt")]
     public DateTime? ProcessedAt { get; set; }
@@ -521,6 +496,9 @@ public partial class Shipment
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#SHIPMENT")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("trackingNumber")]
@@ -543,7 +521,7 @@ public partial class Shipment
 
 ### Usage Example
 
-```csharp
+```csharp fixture=multi-entity
 var client = new AmazonDynamoDBClient();
 var ecommerceTable = new EcommerceTable(client, "ecommerce");
 
@@ -553,8 +531,7 @@ var order = new Order
     CustomerId = "customer123",
     OrderId = "order456",
     Total = 299.97m,
-    Status = "pending",
-    StatusIndexPk = "pending"
+    Status = "pending"
 };
 
 var line1 = new OrderLine
@@ -597,37 +574,32 @@ await DynamoDbTransactions.Write
     .Add(ecommerceTable.Payments.Put(payment))
     .ExecuteAsync();
 
-// Query all items for an order (efficient single query)
-var allOrderItems = await ecommerceTable.Query()
-    .Where($"{OrderFields.CustomerId} = :pk AND begins_with({OrderFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#order456" })
+// Query the order and everything stored under its sort key prefix.
+// One request reads all of it, but ToListAsync() on the Order query maps
+// only the items that match Order (see Pattern 1 below).
+var orderItems = await ecommerceTable
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456"))
     .ToListAsync();
 
-// Results include Order, OrderLines, Payment, and Shipment (if exists)
-// All retrieved in a single query due to shared partition key
-
 // Query just order lines
-var orderLines = await ecommerceTable.OrderLines.Query()
-    .Where($"{OrderLineFields.CustomerId} = :pk AND begins_with({OrderLineFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#order456#LINE#" })
+var orderLines = await ecommerceTable.OrderLines
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456#LINE#"))
     .ToListAsync();
 
 // Get specific payment
-var paymentResponse = await ecommerceTable.Payments.Get()
-    .WithKey(PaymentFields.CustomerId, "customer123")
-    .WithKey(PaymentFields.OrderId, "ORDER#order456#PAYMENT")
+var fetchedPayment = await ecommerceTable.Payments
+    .Get("customer123", Payment.Keys.Sk("order456"))
     .GetItemAsync();
 
-// Query orders by status using GSI (table-level operation)
-var pendingOrders = await ecommerceTable.Query<Order>()
-    .UsingIndex("StatusIndex")
-    .Where($"{Order.Fields.StatusIndexPk} = {{0}}", "pending")
+// Query orders by status using the StatusIndex GSI
+var pendingOrders = await ecommerceTable.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
     .ToListAsync();
 
 // Update order status and create shipment atomically using static entry point
 await DynamoDbTransactions.Write
-    .Add(ecommerceTable.Orders.Update("customer123", "ORDER#order456")
-        .Set(x => new { Status = "shipped" }))
+    .Add(ecommerceTable.Orders.Update("customer123", Order.Keys.Sk("order456"))
+        .Set(x => new OrderUpdateModel { Status = "shipped" }))
     .Add(ecommerceTable.Shipments.Put(new Shipment
     {
         CustomerId = "customer123",
@@ -658,11 +630,10 @@ SK: ORDER#order456#PAYMENT      → Payment
 SK: ORDER#order456#SHIPMENT     → Shipment
 ```
 
-**Query:** Get order and all related items in one query:
-```csharp
-var allItems = await table.Query()
-    .Where($"{OrderFields.CustomerId} = :pk AND begins_with({OrderFields.OrderId}, :sk)",
-           new { pk = "customer123", sk = "ORDER#order456" })
+**Query:** Read the order and all related items with one query. `ToListAsync()` on an `Order` query maps only the items that match `Order`; the other items under the prefix are read but not mapped (use [Composite Entities](CompositeEntities.md) to map related items onto the parent):
+```csharp fixture=multi-entity
+var allItems = await ecommerceTable
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456"))
     .ToListAsync();
 ```
 
@@ -678,15 +649,35 @@ SK: ORDER#order456#EVENT#2024-01-16     → OrderEvent
 SK: ORDER#order456#EVENT#2024-01-17     → OrderEvent
 ```
 
-**Query:** Get order and recent events:
+**Query:** Get order events for a date range. The `OrderEvent` entity shares the `ecommerce` table and keeps the date in its sort key:
 ```csharp
-var recentActivity = await table.Query()
-    .Where($"{OrderFields.CustomerId} = :pk AND {OrderFields.OrderId} BETWEEN :start AND :end",
-           new { 
-               pk = "customer123", 
-               start = "ORDER#order456#EVENT#2024-01-15",
-               end = "ORDER#order456#EVENT#2024-01-20"
-           })
+[DynamoDbTable("ecommerce")]
+public partial class OrderEvent
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("ORDER#{OrderId}#EVENT#{EventDate:yyyy-MM-dd}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string OrderId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public DateTime EventDate { get; set; }
+
+    [DynamoDbAttribute("description")]
+    public string Description { get; set; } = string.Empty;
+}
+
+var ecommerceTable = new EcommerceTable(client, "ecommerce");
+
+var recentActivity = await ecommerceTable.OrderEvents
+    .Query(x => x.CustomerId == "customer123" &&
+                x.Sk.Between("ORDER#order456#EVENT#2024-01-15", "ORDER#order456#EVENT#2024-01-20"))
     .ToListAsync();
 ```
 
@@ -694,17 +685,15 @@ var recentActivity = await table.Query()
 
 Use GSI for status queries across entity types:
 
-```csharp
+```csharp fixture=multi-entity
 // Query all pending orders
-var pendingOrders = await table.Query<Order>()
-    .UsingIndex("StatusIndex")
-    .Where($"{Order.Fields.StatusIndexPk} = {{0}}", "pending")
+var pendingOrders = await ecommerceTable.StatusIndex
+    .Query<Order>(x => x.Status == "pending")
     .ToListAsync();
 
-// Query pending payments
-var pendingPayments = await table.Payments.Query()
-    .UsingIndex("StatusIndex")
-    .Where($"{Payment.Fields.StatusIndexPk} = {{0}}", "pending")
+// Query pending payments (Payment declares the same StatusIndex)
+var pendingPayments = await ecommerceTable.StatusIndex
+    .Query<Payment>(x => x.Status == "pending")
     .ToListAsync();
 ```
 
@@ -721,6 +710,9 @@ Use `[GenerateEntityProperty]` to customize the accessor property name:
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
     // ...
 }
 
@@ -728,15 +720,20 @@ public partial class Order
 [GenerateEntityProperty(Name = "Lines")]  // Custom name
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
     // ...
 }
-```
 
-**Usage:**
-```csharp
-// Use custom name
-var lines = await ecommerceTable.Lines.Query()
-    .Where($"{OrderLineFields.CustomerId} = :pk", new { pk = "customer123" })
+// Usage: the accessor is named Lines instead of OrderLines
+var ecommerceTable = new EcommerceTable(client, "ecommerce");
+var lines = await ecommerceTable.Lines
+    .Query(x => x.CustomerId == "customer123")
     .ToListAsync();
 ```
 
@@ -745,10 +742,21 @@ var lines = await ecommerceTable.Lines.Query()
 Use `Generate = false` to hide entity accessors:
 
 ```csharp
+[DynamoDbTable("ecommerce", IsDefault = true)]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
+
 [DynamoDbTable("ecommerce")]
 [GenerateEntityProperty(Generate = false)]  // No accessor generated
 public partial class InternalAuditLog
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
     // ...
 }
 ```
@@ -764,12 +772,16 @@ Control accessor visibility with the `Modifier` property:
 [GenerateEntityProperty(Modifier = AccessModifier.Internal)]
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
     // ...
 }
 ```
 
 **Generated code:**
-```csharp
+```csharp skip
+// Generated (abridged)
 public partial class EcommerceTable
 {
     // Internal accessor - not visible outside assembly
@@ -795,6 +807,10 @@ Generate only specific operations:
 [GenerateAccessors(Operations = TableOperation.Get | TableOperation.Query)]
 public partial class ReadOnlyEntity
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     // Only Get() and Query() methods are generated
     // No Put(), Delete(), or Update() methods
 }
@@ -809,6 +825,10 @@ Disable specific operations:
 [GenerateAccessors(Operations = TableOperation.Delete, Generate = false)]
 public partial class ImmutableEntity
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     // All operations except Delete() are generated
 }
 ```
@@ -819,24 +839,32 @@ Control visibility of specific operations:
 
 ```csharp
 [DynamoDbTable("ecommerce")]
-[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Internal)]
+[GenerateAccessors(
+    Operations = TableOperation.Get | TableOperation.Scan | TableOperation.Put | TableOperation.Delete | TableOperation.Update,
+    Modifier = AccessModifier.Internal)]
 [GenerateAccessors(Operations = TableOperation.Query, Modifier = AccessModifier.Public)]
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
     // All operations are internal except Query() which is public
 }
 ```
 
+Each operation can be configured by only one `[GenerateAccessors]` attribute per entity (FDDB003 otherwise), so list the internal operations explicitly instead of combining `TableOperation.All` with a second attribute for `Query`.
+
 **Generated code:**
-```csharp
+```csharp skip
+// Generated (abridged)
 public class OrderLineAccessor
 {
-    internal GetItemRequestBuilder<OrderLine> Get() { }
-    public QueryRequestBuilder<OrderLine> Query() { }  // Public
-    internal ScanRequestBuilder<OrderLine> Scan() { }
-    internal PutItemRequestBuilder<OrderLine> Put(OrderLine item) { }
-    internal DeleteItemRequestBuilder<OrderLine> Delete() { }
-    internal UpdateItemRequestBuilder<OrderLine> Update() { }
+    internal GetItemRequestBuilder<OrderLine> Get(string pk, string sk);
+    public QueryRequestBuilder<OrderLine> Query(Expression<Func<OrderLine, bool>> keyCondition);  // Public
+    internal PutItemRequestBuilder<OrderLine> Put(OrderLine entity);
+    internal DeleteItemRequestBuilder<OrderLine> Delete(string pk, string sk);
+    internal UpdateItemRequestBuilder<OrderLine> Update(string pk, string sk);
 }
 ```
 
@@ -857,8 +885,12 @@ public partial class OrderLine
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#LINE#{LineNumber:D3}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
+    [Extracted("Sk", 1)]
     public int LineNumber { get; set; }
     
     [DynamoDbAttribute("productId")]
@@ -874,12 +906,8 @@ public partial class EcommerceTable
     // Custom public method that calls internal generated method
     public async Task<List<OrderLine>> GetOrderLinesAsync(string customerId, string orderId)
     {
-        var response = await OrderLines.Query()  // Internal accessor
-            .Where($"{OrderLineFields.CustomerId} = :pk AND begins_with({OrderLineFields.OrderId}, :sk)",
-                   new { pk = customerId, sk = $"ORDER#{orderId}#LINE#" })
+        return await OrderLines.Query(x => x.CustomerId == customerId && x.Sk.StartsWith($"ORDER#{orderId}#LINE#"))  // Internal accessor
             .ToListAsync();
-        
-        return response.Items;
     }
     
     // Custom public method with validation
@@ -895,16 +923,14 @@ public partial class EcommerceTable
             .PutAsync();
     }
 }
-```
 
-**Usage:**
-```csharp
+// Usage
 var table = new EcommerceTable(client, "ecommerce");
 
 // Use custom public API
 var lines = await table.GetOrderLinesAsync("customer123", "order456");
 
-// Internal accessor not accessible
+// Internal accessor not accessible from another assembly
 // var response = await table.OrderLines.Query(); // Compile error
 ```
 
@@ -982,6 +1008,10 @@ When multiple entities use the same index with identical configuration, a single
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("gsi1")]
     [DynamoDbAttribute("gsi1pk")]
     public string Gsi1Pk { get; set; } = string.Empty;
@@ -990,6 +1020,10 @@ public partial class Order
 [DynamoDbTable("ecommerce")]
 public partial class Customer
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("gsi1")]
     [DynamoDbAttribute("gsi1pk")]
     public string Gsi1Pk { get; set; } = string.Empty;
@@ -1007,39 +1041,57 @@ If you see FDDB053, FDDB054, or FDDB055 errors, ensure all entities using the sa
 - The same sort key attribute (if any)
 - The same index type (GSI or LSI)
 
-```csharp
+```csharp skip
 // ❌ Error FDDB053: Conflicting partition keys
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("gsi1")]
     [DynamoDbAttribute("status")]  // Different attribute
-    public string Status { get; set; }
+    public string Status { get; set; } = string.Empty;
 }
 
 [DynamoDbTable("ecommerce")]
 public partial class Customer
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("gsi1")]
     [DynamoDbAttribute("email")]  // Different attribute - conflict!
-    public string Email { get; set; }
+    public string Email { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Fix: Use different index names or same attribute
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("status-index")]
     [DynamoDbAttribute("status")]
-    public string Status { get; set; }
+    public string Status { get; set; } = string.Empty;
 }
 
 [DynamoDbTable("ecommerce")]
 public partial class Customer
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("email-index")]
     [DynamoDbAttribute("email")]
-    public string Email { get; set; }
+    public string Email { get; set; } = string.Empty;
 }
 ```
 
@@ -1056,17 +1108,27 @@ Select the entity that:
 ```csharp
 // ✅ Good - Order is the primary entity
 [DynamoDbTable("ecommerce", IsDefault = true)]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("ecommerce")]
-public partial class OrderLine { }
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
 ```
 
 ### 2. Use Consistent Key Patterns
 
 Establish clear patterns for sort keys:
 
-```csharp
+```
 // ✅ Good - Clear hierarchical pattern
 SK: ORDER#order456              → Order
 SK: ORDER#order456#LINE#001     → OrderLine
@@ -1083,35 +1145,34 @@ SK: payment_order456            → Payment
 
 Store related entities together for efficient queries:
 
-```csharp
-// ✅ Good - Single query gets order and all lines
-var allItems = await table.Query()
-    .Where($"pk = :pk AND begins_with(sk, :sk)",
-           new { pk = "customer123", sk = "ORDER#order456" })
+```csharp fixture=multi-entity
+// ✅ Good - Single query reads the order and all its lines
+var allItems = await ecommerceTable
+    .Query(x => x.CustomerId == "customer123" && x.Sk.StartsWith("ORDER#order456"))
     .ToListAsync();
 
 // ❌ Bad - Multiple queries needed
-var order = await table.Orders.Get()...
-var line1 = await table.OrderLines.Get()...
-var line2 = await table.OrderLines.Get()...
+var order = await ecommerceTable.Orders.GetAsync("customer123", Order.Keys.Sk("order456"));
+var line1 = await ecommerceTable.OrderLines.GetAsync("customer123", OrderLine.Keys.Sk("order456", 1));
+var line2 = await ecommerceTable.OrderLines.GetAsync("customer123", OrderLine.Keys.Sk("order456", 2));
 ```
 
 ### 4. Use Transactions for Consistency
 
 Ensure related entities are created/updated atomically:
 
-```csharp
+```csharp fixture=multi-entity
 // ✅ Good - Atomic creation using static entry point
 await DynamoDbTransactions.Write
-    .Add(table.Orders.Put(order))
-    .Add(table.OrderLines.Put(line1))
-    .Add(table.OrderLines.Put(line2))
+    .Add(ecommerceTable.Orders.Put(order))
+    .Add(ecommerceTable.OrderLines.Put(line1))
+    .Add(ecommerceTable.OrderLines.Put(line2))
     .ExecuteAsync();
 
 // ❌ Bad - Non-atomic, can leave partial data
-await table.Orders.Put(order).PutAsync();
-await table.OrderLines.Put(line1).PutAsync();
-await table.OrderLines.Put(line2).PutAsync();
+await ecommerceTable.Orders.Put(order).PutAsync();
+await ecommerceTable.OrderLines.Put(line1).PutAsync();
+await ecommerceTable.OrderLines.Put(line2).PutAsync();
 ```
 
 ### 5. Leverage GSIs for Alternative Access Patterns
@@ -1129,6 +1190,9 @@ public partial class Order
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}")]
+    public string Sk { get; set; } = string.Empty;
+    
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
     
     // GSI for status-based queries
@@ -1149,7 +1213,16 @@ Hide implementation details with internal accessors:
 ```csharp
 [DynamoDbTable("ecommerce")]
 [GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Internal)]
-public partial class OrderLine { }
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 
 // Create custom public API
 public partial class EcommerceTable
@@ -1157,8 +1230,9 @@ public partial class EcommerceTable
     public async Task<List<OrderLine>> GetOrderLinesAsync(string customerId, string orderId)
     {
         // Implementation uses internal accessor
-        var response = await OrderLines.Query()...
-        return response.Items;
+        return await OrderLines
+            .Query(x => x.CustomerId == customerId && x.Sk.StartsWith($"ORDER#{orderId}#LINE#"))
+            .ToListAsync();
     }
 }
 ```
@@ -1174,12 +1248,24 @@ Always configure discriminators on multi-entity tables to ensure correct entity 
 [DynamoDbTable("ecommerce", IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER")]
-public partial class Order { ... }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    // ...
+}
 
 [DynamoDbTable("ecommerce",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER_LINE")]
-public partial class OrderLine { ... }
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    // ...
+}
 ```
 
 See [Discriminators](Discriminators.md) for configuration options including attribute-based, sort key pattern, and partition key pattern strategies.
@@ -1193,20 +1279,44 @@ If you're migrating from single-entity tables to multi-entity tables:
 
 Add `IsDefault = true` to the primary entity:
 
+Before, each entity has its own table:
+
 ```csharp
-// Before
 [DynamoDbTable("orders")]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("order_lines")]
-public partial class OrderLine { }
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
+```
 
-// After
+After, both share the `ecommerce` table and `Order` is the default entity:
+
+```csharp
 [DynamoDbTable("ecommerce", IsDefault = true)]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("ecommerce")]
-public partial class OrderLine { }
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
 ```
 
 ### Step 2: Update Key Patterns
@@ -1217,34 +1327,73 @@ Ensure sort keys differentiate entity types:
 [DynamoDbTable("ecommerce", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}")]  // Add prefix
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
 }
 
 [DynamoDbTable("ecommerce")]
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("ORDER#{OrderId}#LINE#{LineNumber:D3}")]  // Hierarchical pattern
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
     public string OrderId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
     public int LineNumber { get; set; }
 }
 ```
 
 ### Step 3: Update Code to Use Entity Accessors
 
+Before (separate tables), the generated table classes are `OrdersTable` and `OrderLinesTable`:
+
 ```csharp
-// Before (separate tables)
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("order_lines")]
+public partial class OrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+}
+
 var ordersTable = new OrdersTable(client, "orders");
 var orderLinesTable = new OrderLinesTable(client, "order-lines");
 
+var order = new Order { CustomerId = "customer123" };
+var line = new OrderLine { CustomerId = "customer123" };
+
 await ordersTable.Put(order).PutAsync();
 await orderLinesTable.Put(line).PutAsync();
+```
 
-// After (multi-entity table)
+After (multi-entity table):
+
+```csharp fixture=multi-entity
 var ecommerceTable = new EcommerceTable(client, "ecommerce");
 
 await ecommerceTable.Orders.Put(order).PutAsync();
@@ -1259,7 +1408,48 @@ await ecommerceTable.OrderLines.Put(line).PutAsync();
 
 Use DynamoDB's data migration tools or write a migration script:
 
-```csharp
+The legacy entities (`LegacyOrder`, `LegacyOrderLine`) describe the old single-entity tables. `Order` and `OrderLine` are the multi-entity entities from the earlier steps:
+
+```csharp fixture=multi-entity
+// Legacy entities for the old tables (plain sort keys, one table each)
+[DynamoDbTable("orders")]
+[Scannable]
+public partial class LegacyOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+}
+
+[DynamoDbTable("order_lines")]
+[Scannable]
+public partial class LegacyOrderLine
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string LineNumber { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("customerId")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("productId")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("quantity")]
+    public int Quantity { get; set; }
+}
+
 // Migration script example
 var sourceOrdersTable = new OrdersTable(client, "orders");
 var sourceOrderLinesTable = new OrderLinesTable(client, "order-lines");
@@ -1270,14 +1460,26 @@ var orders = await sourceOrdersTable.Scan().ToListAsync();
 var orderLines = await sourceOrderLinesTable.Scan().ToListAsync();
 
 // Write to target table with new key patterns
-foreach (var order in orders.Items)
+foreach (var legacyOrder in orders)
 {
-    await targetTable.Orders.Put(order).PutAsync();
+    await targetTable.Orders.Put(new Order
+    {
+        CustomerId = legacyOrder.CustomerId,
+        OrderId = legacyOrder.OrderId,
+        Total = legacyOrder.Total
+    }).PutAsync();
 }
 
-foreach (var line in orderLines.Items)
+foreach (var legacyLine in orderLines)
 {
-    await targetTable.OrderLines.Put(line).PutAsync();
+    await targetTable.OrderLines.Put(new OrderLine
+    {
+        CustomerId = legacyLine.CustomerId,
+        OrderId = legacyLine.OrderId,
+        LineNumber = int.Parse(legacyLine.LineNumber),
+        ProductId = legacyLine.ProductId,
+        Quantity = legacyLine.Quantity
+    }).PutAsync();
 }
 ```
 
@@ -1354,28 +1556,32 @@ Multi-entity tables enable powerful single-table design patterns:
 - `[GenerateEntityProperty(Name, Generate, Modifier)]` - Customize accessor properties
 - `[GenerateAccessors(Operations, Generate, Modifier)]` - Customize operation methods
 
-**Generated Structure:**
-```csharp
-public partial class MyAppTable : DynamoDbTableBase
+**Generated Structure (abridged):**
+```csharp skip
+// Generated (abridged)
+public partial class MyAppTable : IDynamoDbTable
 {
     // Table-level operations (default entity)
-    public GetItemRequestBuilder<Order> Get() { }
-    public QueryRequestBuilder<Order> Query() { }
-    
+    public GetItemRequestBuilder<Order> Get(string pk, string sk);
+    public QueryRequestBuilder<Order> Query(Expression<Func<Order, bool>> keyCondition);
+
     // Entity accessors
     public OrderAccessor Orders { get; }
     public OrderLineAccessor OrderLines { get; }
 }
+```
 
-// Transaction and batch operations use static entry points:
+Transaction and batch operations use static entry points:
+
+```csharp fixture=multi-entity
 await DynamoDbTransactions.Write
-    .Add(table.Orders.Put(order))
-    .Add(table.OrderLines.Put(line))
+    .Add(ecommerceTable.Orders.Put(order))
+    .Add(ecommerceTable.OrderLines.Put(line))
     .ExecuteAsync();
 
 await DynamoDbBatch.Write
-    .Add(table.Orders.Put(order1))
-    .Add(table.Orders.Put(order2))
+    .Add(ecommerceTable.Orders.Put(order1))
+    .Add(ecommerceTable.Orders.Put(order2))
     .ExecuteAsync();
 ```
 

@@ -59,6 +59,62 @@ Entries may be categorized as:
 
 ## [2026-11-29]
 
+### Removed or Renamed: table classes and the pre-1.0 table API
+
+**Category:** API Correction
+
+**Affected pages:** `docs/CodeExamples.md`, `docs/SourceGeneratorGuide.md`, `docs/DeveloperGuide.md`, `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/PerformanceOptimization.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/core-features/Configuration.md`, `docs/core-features/ExpressionFormatting.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/AttributeReference.md`
+
+- **Table classes:** `DynamoDbTableBase` and hand-written table classes (`class MyTable : DynamoDbTableBase`) are gone. Table classes are generated from `[DynamoDbTable("name")]` (`<TableName>Table : IDynamoDbTable`) and extended with a `partial` class. Tables without entity classes use `DynamicTable` and `DynamicEntity` (see `docs/advanced-topics/DynamicTable.md`). `[DynamoDbEntity("name")]` takes no argument and is only for nested types.
+- **Entity accessors:** `table.Query()`, `table.Get()`, `table.Put()` and `table.Update()` without an entity are no longer documented. Use the entity accessor (`table.Users.Query(...)`, `.Get(key)`, `.Put(entity).PutAsync()`, `.Update(key)...UpdateAsync()`). The accessor name is the class name plus `s` unless `[GenerateEntityProperty(Name = "...")]` renames it. `.ExecuteAsync()` on these builders does not exist (use `GetItemAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()`, `ToListAsync()`), and `ToListAsync()` and `GetItemAsync()` return mapped entities, not a response with `.Items`/`.Item`. `WithKey(name, value)` and `WithItem(...)` still exist on the typed builders.
+- **Nested helper classes:** top-level `UserFields`, `UserKeys` and `UserIndexes` do not exist. The generator nests `Fields` and `Keys` in the entity (`User.Fields.Email`, `User.Keys.Pk(...)`, `Order.Keys.<Index>.Pk(...)`). `Keys.Pk()`/`Sk()` exist only for keys with a prefix, a constant value or a `[Computed]` format; a plain key takes the raw value.
+- **Builder methods:** `WithExclusiveStartKey` is `StartAt`; `WithReturnConsumedCapacity` is `ReturnConsumedCapacity` (read it from `query.Response?.ConsumedCapacity`); `WithAttributeName` is `WithAttribute`; `WithProjectionExpression` is `WithProjection`; `WithConditionExpression` is `Where`; `Remove("REMOVE ...")` is `Set("REMOVE ...")`; `DynamoDbIndex.Scan<T>()` is `Scan().UsingIndex(name)`; `DynamoDbBatch.Write()` and `DynamoDbTransactions.Write()` are properties taking `.Add(table.Entity.Put(...))`. Update expressions use the generated `<Entity>UpdateModel`, not anonymous types.
+- **Attributes and types:** `[Queryable]` and `[GlobalSecondaryIndex]` are removed (use `[GsiPartitionKey]`/`[GsiSortKey]`). `[BlobReference]` is ignored by the generator; use `[BlobStorage]` with `BlobData<T>`. `ReflectionMapper` and `UserMapper` do not exist; the generated mapper is the static `User.ToDynamoDb(user)`.
+- **Computed keys:** a `[Computed]` key cannot name itself as a source (DYNDB033/DYNDB034). Put the key in its own property and use `[Extracted("Sk", n)]` source properties, or the named form `[Computed("TENANT#{TenantId}#TXN#{TransactionId}")]`.
+
+---
+
+### Corrected Behavior: query results, related entities and format values
+
+**Category:** API Correction
+
+**Affected pages:** `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/CompositeEntities.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`, `docs/core-features/ExpressionFormatting.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/reference/AdvancedTypesMigration.md`
+
+- **`ToListAsync()` is entity-scoped.** On a multi-entity table it returns only the items that match the queried entity (generated `MatchesEntity`). It does not assemble `[RelatedEntity]` collections. `ToCompositeEntityAsync<T>()` assembles them; raw items come from `ToDynamoDbResponseAsync()`. A related type must be a `[DynamoDbTable]` entity on the same table.
+- **`Where` is the key condition.** Conditions on non-key attributes go in `WithFilter`.
+- **Format strings do not alias reserved words.** Lambda expressions alias attribute names automatically; format-string and manual expressions need `WithAttribute("#name", "name")` for reserved words such as `name` and `status`.
+- **Numeric format specifiers produce numbers.** Numbers are sent as the DynamoDB Number type, so `D10` padding is trimmed and `N`, `C`, `P` output is not a valid number; format such values with `ToString(...)` and pass text. Booleans are sent as `BOOL`, not as the string `"true"`. Output uses the invariant culture.
+- **Migration pattern.** An old and a new property cannot share one attribute name, so migration scenarios keep the old value under its own property (for example `CategoriesOld`) and store the new one under a new attribute name.
+
+---
+
+### Corrected Behavior: generator rules for accessors, keys and diagnostics
+
+**Category:** API Correction
+
+**Affected pages:** `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/Discriminators.md`, `docs/CodeExamples.md`, `docs/core-features/ComputedKeyOverloads.md`, `docs/core-features/Configuration.md`, `docs/advanced-topics/PerformanceOptimization.md`, `docs/advanced-topics/AdvancedTypes.md`
+
+- `[GenerateAccessors]` goes on the entity, and each operation can be configured by only one such attribute (FDDB003). `AccessModifier.Private` makes the generated table class fail to compile; use `Internal`.
+- A `Prefix` on a `[Computed]` key is always error FDDB125, even when the format starts with the prefix. Remove the `Prefix` and put it in the `Format`.
+- DYNDB102 is an error, not a warning.
+- `[Scannable]` is required on at least one entity of the table, not on the table class.
+- The `Result` overloads (`GetAsyncResult`, ...) exist only for entities with `[UseFluentResults]`. Table-level typed key overloads exist only on single-entity tables.
+- The generated table class is named after the table (`documents` gives `DocumentsTable`).
+- `IDynamoDbLogger` has eight members; a custom logger must implement all of them.
+
+---
+
+### Newly Documented: behavior that had no documentation
+
+**Category:** New Documentation
+
+- Cursor pagination with `Paginate(new PaginationRequest(pageSize, token))` and `query.Response?.GetEncodedPaginationToken()`: `docs/advanced-topics/PerformanceOptimization.md`.
+- `ProjectionType` is ambiguous with `Amazon.DynamoDBv2.ProjectionType` (CS0104); qualify it as `Oproto.FluentDynamoDb.Metadata.ProjectionType`: `docs/advanced-topics/GlobalSecondaryIndexes.md`.
+- Computed keys ignore the key attribute `Prefix` (FDDB125 note): `docs/advanced-topics/Discriminators.md`.
+- `DynamicTable` as the replacement for `DynamoDbTableBase` in dynamic scenarios: `docs/advanced-topics/ManualPatterns.md`.
+
+---
+
 ### API Correction: Dynamic Fields and Format Specifiers Examples (batch 12)
 
 **Category:** API Correction

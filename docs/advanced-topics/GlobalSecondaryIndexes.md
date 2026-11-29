@@ -154,11 +154,13 @@ public partial class Order
     public string Status { get; set; } = string.Empty;
     
     // GSI with KEYS_ONLY projection - auto-generates projection record
-    [GsiPartitionKey("CategoryIndex", ProjectionType = ProjectionType.KeysOnly)]
+    [GsiPartitionKey("CategoryIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
     [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
 }
 ```
+
+`ProjectionType` is also the name of an enum in `Amazon.DynamoDBv2`. In a file that imports both namespaces, qualify it as `Oproto.FluentDynamoDb.Metadata.ProjectionType`, as above, or the compiler reports an ambiguous reference (CS0104).
 
 **ProjectionType Values:**
 
@@ -212,29 +214,35 @@ public partial class Transaction
 The source generator creates field constants for GSI attributes:
 
 ```csharp
-// Generated: OrderFields.g.cs
-public static class OrderFields
+// Generated: nested in the Order class (Order.g.cs)
+public partial class Order
 {
-    // Main table fields
-    public const string OrderId = "pk";
-    public const string Status = "status";
-    public const string CreatedAt = "createdAt";
-    public const string CustomerId = "customerId";
-    public const string Total = "total";
-    
-    // GSI-specific nested class
-    public static class StatusIndex
+    public static partial class Fields
     {
-        public const string Status = "status";
+        // Main table fields: one constant per mapped property, named after the property
         public const string CreatedAt = "createdAt";
+        public const string CustomerId = "customerId";
+        public const string OrderId = "pk";
+        public const string Status = "status";
+        public const string Total = "total";
+        
+        // GSI-specific nested class, named after the index
+        public static partial class StatusIndex
+        {
+            public const string PartitionKey = "status";
+            public const string SortKey = "createdAt";
+        }
     }
 }
 ```
 
 **Usage:**
-```csharp
+```csharp fixture=global-secondary-indexes
 // Use main table fields with entity accessor
 var order = await table.Orders.GetAsync("order123");
+
+// Use the generated field constants for attribute names
+var statusAttribute = Order.Fields.StatusIndex.PartitionKey;  // "status"
 
 // Use GSI with index accessor (preferred)
 var orders = await table.StatusIndex.Query<Order>()
@@ -245,35 +253,15 @@ var orders = await table.StatusIndex.Query<Order>()
 
 ## Generated GSI Key Builders
 
-The source generator creates key builder methods for GSI keys:
+The source generator creates key builder methods for GSI keys as nested classes of the entity's `Keys` class, one per index and named after the index. Builders exist only for keys that have a prefix, a constant value or a `[Computed]` format. A plain key such as `Order.Status` needs no builder, so `Order.Keys.StatusIndex` has no `Pk()` or `Sk()` and you pass the value directly:
 
-```csharp
-// Generated: OrderKeys.g.cs
-public static class OrderKeys
-{
-    // Main table keys
-    public static string Pk(string orderId) => orderId;
-    
-    // GSI key builders (nested class)
-    public static class StatusIndex
-    {
-        public static string Pk(string status) => status;
-        public static string Sk(DateTime createdAt) => createdAt.ToString("o");
-    }
-}
-```
+```csharp fixture=global-secondary-indexes
+// StatusIndex on Order has a plain partition key and sort key, so there is no
+// Order.Keys.StatusIndex.Pk() or Sk(): use the values directly
+var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
 
-**Usage:**
-```csharp
-// Build GSI partition key
-var statusKey = OrderKeys.StatusIndex.Pk("pending");  // Returns "pending"
-
-// Build GSI sort key
-var dateKey = OrderKeys.StatusIndex.Sk(DateTime.UtcNow);  // Returns ISO 8601 timestamp
-
-// Use in query with index accessor
 var orders = await table.StatusIndex.Query<Order>()
-    .Where(x => x.Status == "pending")
+    .Where(x => x.Status == "pending" && x.CreatedAt > sevenDaysAgo)
     .ToListAsync();
 ```
 
@@ -300,29 +288,30 @@ public partial class Event
 }
 ```
 
-**Generated:**
-```csharp
-public static class EventKeys
+**Generated** (abridged, nested in the `Event` class; `EventId` is a plain key, so there is no `Keys.Pk()`):
+```csharp skip
+public partial class Event
 {
-    public static string Pk(string eventId) => eventId;
-    
-    public static class TenantTypeIndex
+    public static partial class Keys
     {
-        public static string Pk(string tenantId, string eventType) 
-            => $"TENANT#{tenantId}#TYPE#{eventType}";
+        public static partial class TenantTypeIndex
+        {
+            public static string Pk(string tenantId, string eventType)
+                => $"TENANT#{tenantId}#TYPE#{eventType}";
+        }
     }
 }
 ```
 
 **Usage:**
-```csharp
+```csharp fixture=global-secondary-indexes
 // Build computed GSI key
-var gsiKey = EventKeys.TenantTypeIndex.Pk("tenant123", "LOGIN");
+var gsiKey = Event.Keys.TenantTypeIndex.Pk("tenant123", "LOGIN");
 // Returns: "TENANT#tenant123#TYPE#LOGIN"
 
 // Use in query with index accessor
-var events = await table.TenantTypeIndex.Query<Event>()
-    .Where(x => x.TenantTypeKey == EventKeys.TenantTypeIndex.Pk("tenant123", "LOGIN"))
+var events = await eventTable.TenantTypeIndex.Query<Event>()
+    .Where(x => x.TenantTypeKey == Event.Keys.TenantTypeIndex.Pk("tenant123", "LOGIN"))
     .ToListAsync();
 ```
 
@@ -332,7 +321,7 @@ var events = await table.TenantTypeIndex.Query<Event>()
 
 Query a GSI using expression formatting:
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // Query orders by status using index accessor (preferred)
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
@@ -361,7 +350,7 @@ var orders = await table.StatusIndex.Query<Order>()
 
 Add filter expressions for additional filtering:
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // Query pending orders over $100 using index accessor with filter
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
@@ -375,7 +364,7 @@ var orders = await table.StatusIndex.Query<Order>()
 
 Paginate through large result sets:
 
-```csharp
+```csharp fixture=global-secondary-indexes
 var allOrders = new List<Order>();
 Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
 
@@ -387,7 +376,7 @@ do
     
     if (lastEvaluatedKey != null)
     {
-        query = query.WithExclusiveStartKey(lastEvaluatedKey);
+        query = query.StartAt(lastEvaluatedKey);
     }
     
     var orders = await query.ToListAsync();
@@ -465,7 +454,7 @@ public partial class Order
     public string Sk { get; set; } = string.Empty;
     
     // Keys Only projection - auto-generates StatusIndexKeysProjection
-    [GsiPartitionKey("StatusIndex", ProjectionType = ProjectionType.KeysOnly)]
+    [GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
     [DynamoDbAttribute("gsi1pk")]
     public string Gsi1Pk { get; set; } = string.Empty;
     
@@ -477,17 +466,10 @@ public partial class Order
 
 **Generated Keys Only Projection:**
 
-```csharp
-// Auto-generated nested record within table class
-public sealed record StatusIndexKeysProjection : IReadOnlyEntity<StatusIndexKeysProjection>
+```csharp skip
+// Auto-generated nested record within table class (abridged: mapping methods omitted)
+public sealed record StatusIndexKeysProjection : IReadOnlyEntity
 {
-    // Base table keys
-    [DynamoDbAttribute("pk")]
-    public string Pk { get; init; } = string.Empty;
-    
-    [DynamoDbAttribute("sk")]
-    public string Sk { get; init; } = string.Empty;
-    
     // GSI keys
     [DynamoDbAttribute("gsi1pk")]
     public string Gsi1Pk { get; init; } = string.Empty;
@@ -495,7 +477,14 @@ public sealed record StatusIndexKeysProjection : IReadOnlyEntity<StatusIndexKeys
     [DynamoDbAttribute("gsi1sk")]
     public string Gsi1Sk { get; init; } = string.Empty;
     
-    public static string ProjectionExpression => "pk, sk, gsi1pk, gsi1sk";
+    // Base table keys
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; init; } = string.Empty;
+    
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; init; } = string.Empty;
+    
+    public static string ProjectionExpression => "gsi1pk, gsi1sk, pk, sk";
     
     // FromDynamoDb method for deserialization
     // GetPartitionKey/GetSortKey return base table keys for entity lookup
@@ -540,7 +529,7 @@ var orders = await table.StatusIndex.Query<Order>()
 
 To get full items when using sparse projections:
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // Step 1: Query GSI for keys using index accessor
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
@@ -591,15 +580,15 @@ var orders = await table.StatusIndex.Query<Order>()
 
 ### Pattern 1: Status-Based Queries
 
-Query items by status with time-based sorting:
+Query items by status with time-based sorting. The entity is called `WorkItem` because an entity named `Task` would clash with `System.Threading.Tasks.Task`:
 
 ```csharp
 [DynamoDbTable("tasks")]
-public partial class Task
+public partial class WorkItem
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string TaskId { get; set; } = string.Empty;
+    public string WorkItemId { get; set; } = string.Empty;
     
     [GsiPartitionKey("StatusIndex")]
     [DynamoDbAttribute("status")]
@@ -616,10 +605,10 @@ public partial class Task
 
 **Access Pattern:** Get all pending tasks due in the next week
 
-```csharp
+```csharp fixture=global-secondary-indexes
 var nextWeek = DateTime.UtcNow.AddDays(7);
 
-var tasks = await table.StatusIndex.Query<Task>()
+var tasks = await taskTable.StatusIndex.Query<WorkItem>()
     .Where(x => x.Status == "pending" && x.DueDate < nextWeek)
     .ToListAsync();
 ```
@@ -636,10 +625,13 @@ public partial class Document
     [DynamoDbAttribute("pk")]
     public string DocumentId { get; set; } = string.Empty;
     
+    // Source property for the computed GSI key
+    public string TenantId { get; set; } = string.Empty;
+    
     [GsiPartitionKey("TenantIndex")]
     [Computed(nameof(TenantId), Format = "TENANT#{0}")]
     [DynamoDbAttribute("gsi1pk")]
-    public string TenantId { get; set; } = string.Empty;
+    public string TenantKey { get; set; } = string.Empty;
     
     [GsiSortKey("TenantIndex")]
     [DynamoDbAttribute("createdAt")]
@@ -652,9 +644,9 @@ public partial class Document
 
 **Access Pattern:** Get all documents for a tenant, newest first
 
-```csharp
-var documents = await table.TenantIndex.Query<Document>()
-    .Where(x => x.TenantId == DocumentKeys.TenantIndex.Pk("tenant123"))
+```csharp fixture=global-secondary-indexes
+var documents = await documentTable.TenantIndex.Query<Document>()
+    .Where(x => x.TenantKey == Document.Keys.TenantIndex.Pk("tenant123"))
     .ScanIndexForward(false)  // Descending order
     .ToListAsync();
 ```
@@ -687,9 +679,9 @@ public partial class User
 
 **Access Pattern:** Get all premium users
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // Only items with premiumStatus != null are in the index
-var premiumUsers = await table.PremiumIndex.Query<User>()
+var premiumUsers = await userTable.PremiumIndex.Query<User>()
     .Where(x => x.PremiumStatus == "active")
     .ToListAsync();
 ```
@@ -708,16 +700,20 @@ Create an inverted index for reverse lookups:
 [DynamoDbTable("relationships")]
 public partial class Relationship
 {
+    // Source properties for the computed keys
+    public string UserId { get; set; } = string.Empty;
+    public string FollowerId { get; set; } = string.Empty;
+    
     // Main table: User -> Followers
     [PartitionKey]
     [Computed(nameof(UserId), Format = "USER#{0}")]
     [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
+    public string Pk { get; set; } = string.Empty;
     
     [SortKey]
     [Computed(nameof(FollowerId), Format = "FOLLOWER#{0}")]
     [DynamoDbAttribute("sk")]
-    public string FollowerId { get; set; } = string.Empty;
+    public string Sk { get; set; } = string.Empty;
     
     // GSI: Inverted index for Follower -> Following
     [GsiPartitionKey("InvertedIndex")]
@@ -737,15 +733,14 @@ public partial class Relationship
 
 **Access Patterns:**
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // Pattern 1: Get all followers of a user (main table)
-var followers = await table.Query
-    .Where(x => x.UserId == RelationshipKeys.Pk("user123"))
+var followers = await relationshipTable.Relationships.Query(x => x.Pk == Relationship.Keys.Pk("user123"))
     .ToListAsync();
 
 // Pattern 2: Get all users that a user is following (GSI) using index accessor
-var following = await table.InvertedIndex.Query<Relationship>()
-    .Where(x => x.InvertedPk == RelationshipKeys.InvertedIndex.Pk("user123"))
+var following = await relationshipTable.InvertedIndex.Query<Relationship>()
+    .Where(x => x.InvertedPk == Relationship.Keys.InvertedIndex.Pk("user123"))
     .ToListAsync();
 ```
 
@@ -779,9 +774,9 @@ public partial class Product
 
 **Access Pattern:** Get active products in a category, sorted by price
 
-```csharp
-var products = await table.CategoryStatusIndex.Query<Product>()
-    .Where(x => x.CategoryStatusKey == ProductKeys.CategoryStatusIndex.Pk("electronics", "active"))
+```csharp fixture=global-secondary-indexes
+var products = await productTable.CategoryStatusIndex.Query<Product>()
+    .Where(x => x.CategoryStatusKey == Product.Keys.CategoryStatusIndex.Pk("electronics", "active"))
     .ToListAsync();
 
 // Results are automatically sorted by price (GSI sort key)
@@ -814,9 +809,7 @@ Every write to the main table that affects GSI keys consumes write capacity on b
 // 1. Main table
 // 2. StatusIndex (status or createdAt changed)
 // 3. VendorIndex (vendorId or createdAt changed)
-await table.Put
-    .WithItem(product)
-    .ExecuteAsync();
+await table.Products.PutAsync(product);
 ```
 
 **Best Practice:** Minimize GSI updates by:
@@ -844,6 +837,8 @@ GSIs consume additional storage:
 
 **✅ Efficient GSI Queries:**
 ```csharp
+var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
+
 // Good: Specific partition key using index accessor
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
@@ -856,15 +851,17 @@ var recentOrders = await table.StatusIndex.Query<Order>()
 ```
 
 **❌ Inefficient GSI Queries:**
-```csharp
+```csharp fixture=global-secondary-indexes
 // Bad: Scan entire GSI (no partition key)
-// Note: Requires [Scannable] attribute on table class
-var response = await table.StatusIndex.Scan<Order>()
+// Note: DynamoDbIndex has no Scan() method. Scan through the entity accessor and target the index.
+// Requires [Scannable] attribute on the entity class
+var scannedOrders = await table.Orders.Scan()
+    .UsingIndex("StatusIndex")
     .WithFilter(x => x.Total > 100.00m)
     .ToListAsync();
 
 // Bad: Filter expression does heavy lifting
-var orders = await table.StatusIndex.Query<Order>()
+var filteredOrders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
     .WithFilter(x => x.CustomerId == "customer123" && x.Total > 100.00m)
     .ToListAsync();
@@ -878,14 +875,26 @@ var orders = await table.StatusIndex.Query<Order>()
 ```csharp
 // ✅ Good - GSI matches query pattern
 // Access pattern: "Get all pending orders for a customer"
-[GsiPartitionKey("CustomerStatusIndex")]
-[Computed(nameof(CustomerId), nameof(Status), Format = "{0}#{1}")]
-[DynamoDbAttribute("gsi1pk")]
-public string CustomerStatusKey { get; set; } = string.Empty;
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    
+    // Source properties for the computed GSI key
+    public string CustomerId { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    
+    [GsiPartitionKey("CustomerStatusIndex")]
+    [Computed(nameof(CustomerId), nameof(Status), Format = "{0}#{1}")]
+    [DynamoDbAttribute("gsi1pk")]
+    public string CustomerStatusKey { get; set; } = string.Empty;
+}
 
 // Query efficiently using index accessor
 var orders = await table.CustomerStatusIndex.Query<Order>()
-    .Where(x => x.CustomerStatusKey == OrderKeys.CustomerStatusIndex.Pk("customer123", "pending"))
+    .Where(x => x.CustomerStatusKey == Order.Keys.CustomerStatusIndex.Pk("customer123", "pending"))
     .ToListAsync();
 ```
 
@@ -903,14 +912,19 @@ public string? ErrorCode { get; set; }  // null for successful items
 
 ### 3. Choose Appropriate Projections
 
-```csharp
+```csharp fixture=global-secondary-indexes
 // ✅ Good - KEYS_ONLY for lookup, then batch get using index accessor
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
     .ToListAsync();
 
 // Batch get full items
-var fullOrders = await BatchGetFullItems(orders.Select(o => o.OrderId));
+var batch = DynamoDbBatch.Get;
+foreach (var order in orders)
+{
+    batch.Add(table.Orders.Get(order.OrderId));
+}
+var fullOrders = await batch.ExecuteAsync();
 
 // ✅ Good - INCLUDE for common fields
 // GSI includes: pk, status, createdAt, customerId, total
@@ -920,29 +934,42 @@ var fullOrders = await BatchGetFullItems(orders.Select(o => o.OrderId));
 ### 4. Avoid Hot Partitions
 
 ```csharp
-// ❌ Avoid - all items have same GSI partition key
-[GsiPartitionKey("TypeIndex")]
-[DynamoDbAttribute("type")]
-public string Type { get; set; } = "ORDER";  // Same for all orders
-
-// ✅ Better - distribute across multiple partitions
-[GsiPartitionKey("StatusDateIndex")]
-[Computed(nameof(Status), nameof(CreatedDate), Format = "{0}#{1:yyyy-MM-dd}")]
-[DynamoDbAttribute("gsi1pk")]
-public string StatusDateKey { get; set; } = string.Empty;
-// Distributes items across dates
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    
+    // Source properties for the computed GSI key
+    public string Status { get; set; } = string.Empty;
+    public DateTime CreatedDate { get; set; }
+    
+    // ❌ Avoid - all items have same GSI partition key
+    [GsiPartitionKey("TypeIndex")]
+    [DynamoDbAttribute("type")]
+    public string Type { get; set; } = "ORDER";  // Same for all orders
+    
+    // ✅ Better - distribute across multiple partitions
+    [GsiPartitionKey("StatusDateIndex")]
+    [Computed(nameof(Status), nameof(CreatedDate), Format = "{0}#{1:yyyy-MM-dd}")]
+    [DynamoDbAttribute("gsi1pk")]
+    public string StatusDateKey { get; set; } = string.Empty;
+    // Distributes items across dates
+}
 ```
 
 ### 5. Monitor GSI Performance
 
 ```csharp
 // Monitor consumed capacity using index accessor
-var response = await table.StatusIndex.Query<Order>()
+var query = table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
-    .ToResponseAsync();
+    .ReturnTotalConsumedCapacity();
 
-Console.WriteLine($"Consumed capacity: {response.ConsumedCapacity?.CapacityUnits} RCUs");
+var orders = await query.ToListAsync();
+
+Console.WriteLine($"Consumed capacity: {query.Response?.ConsumedCapacity?.CapacityUnits} RCUs");
 ```
 
 ## Next Steps

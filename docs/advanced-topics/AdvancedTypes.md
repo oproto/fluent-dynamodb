@@ -32,8 +32,9 @@ Store simple string-to-string mappings:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string Id { get; set; }
+    public string Id { get; set; } = string.Empty;
     
     [DynamoDbAttribute("metadata")]
     public Dictionary<string, string> Metadata { get; set; }
@@ -143,6 +144,10 @@ DynamoDB Sets ensure uniqueness and support efficient set operations. The librar
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("tags")]
     public HashSet<string> Tags { get; set; }
 }
@@ -155,8 +160,8 @@ var product = new Product
 };
 
 // Query with set operations
-await table.Query<Product>()
-    .Where("contains(tags, {0})", "sale")
+var saleProducts = await table.Products.Query(x => x.Id == "prod-123")
+    .WithFilter(x => x.Tags.Contains("sale"))
     .ToListAsync();
 ```
 
@@ -166,6 +171,10 @@ await table.Query<Product>()
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("category_ids")]
     public HashSet<int> CategoryIds { get; set; }
     
@@ -185,14 +194,23 @@ var product = new Product
 #### Binary Sets (BS)
 
 ```csharp
+using System.Security.Cryptography;
+
 [DynamoDbTable("files")]
 public partial class FileMetadata
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("checksums")]
     public HashSet<byte[]> Checksums { get; set; }
 }
 
 // Usage
+byte[] data1 = { 1, 2, 3 };
+byte[] data2 = { 4, 5, 6 };
+
 var file = new FileMetadata
 {
     Id = "file-123",
@@ -212,6 +230,10 @@ DynamoDB Lists (L) maintain element order and support heterogeneous types:
 [DynamoDbTable("orders")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("item_ids")]
     public List<string> ItemIds { get; set; }
     
@@ -232,9 +254,7 @@ var order = new Order
 };
 
 // Lists maintain order
-var loaded = await table.Get<Order>()
-    .WithKey("pk", "order-123")
-    .GetItemAsync();
+var loaded = await table.Orders.Get("order-123").GetItemAsync();
     
 // ItemIds[0] is guaranteed to be "item-1"
 ```
@@ -263,14 +283,14 @@ public partial class Event
 }
 
 // Usage
-var event = new Event
+var evt = new Event
 {
     EventId = "evt-123",
     CreatedAt = DateTime.UtcNow,
     ScheduledAt = DateTime.UtcNow.AddDays(7)
 };
 
-await table.Events.PutAsync(event);
+await table.Events.PutAsync(evt);
 // CreatedAt stored as: "2024-03-15T10:30:00.0000000Z"
 ```
 
@@ -313,7 +333,9 @@ await table.Appointments.PutAsync(appointment);
 - For audit trails where the original timezone context matters
 
 **DateTimeOffset Round-Trip:**
-```csharp
+```csharp fixture=advanced-types
+var appointment = new Appointment { AppointmentId = "apt-123" };
+
 // Original value with specific offset
 var original = new DateTimeOffset(2024, 3, 15, 14, 30, 0, TimeSpan.FromHours(-5));
 appointment.ScheduledTime = original;
@@ -322,7 +344,7 @@ await table.Appointments.PutAsync(appointment);
 var loaded = await table.Appointments.GetAsync("apt-123");
 
 // Round-trip preserves the value (within millisecond precision)
-Assert.Equal(original, loaded.ScheduledTime);
+var preserved = loaded.ScheduledTime == original;
 ```
 
 ## Time-To-Live (TTL) Fields
@@ -383,7 +405,7 @@ var token = new AuthToken
     ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
 };
 
-await table.Tokens.PutAsync(token);
+await table.AuthTokens.PutAsync(token);
 // ExpiresAt stored as Unix epoch seconds: 1710590400
 ```
 
@@ -417,7 +439,7 @@ Store complex objects as JSON strings in DynamoDB attributes using `[JsonBlob]`.
 
 JSON serialization requires installing a serializer package and configuring it via `FluentDynamoDbOptions`:
 
-```csharp
+```csharp fixture=advanced-types
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.SystemTextJson; // or NewtonsoftJson
 
@@ -426,12 +448,15 @@ var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();  // or .WithNewtonsoftJson()
 
 // Create your table with the configured options
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 ```
 
 ### System.Text.Json (Recommended for AOT)
 
-```csharp
+```csharp fixture=advanced-types
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
 // 1. Install package
 // dotnet add package Oproto.FluentDynamoDb.SystemTextJson
 
@@ -461,13 +486,10 @@ public class DocumentContent
 }
 
 // 3. Configure FluentDynamoDbOptions with System.Text.Json
-using Oproto.FluentDynamoDb;
-using Oproto.FluentDynamoDb.SystemTextJson;
-
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 
 // 4. Use the entity
 var document = new Document
@@ -528,18 +550,18 @@ var table = new DocumentTable(dynamoDbClient, "documents", options);
 
 ### Newtonsoft.Json (Limited AOT Support)
 
-```csharp
+```csharp fixture=advanced-types
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.NewtonsoftJson;
+
 // 1. Install package
 // dotnet add package Oproto.FluentDynamoDb.NewtonsoftJson
 
 // 2. Configure FluentDynamoDbOptions with Newtonsoft.Json
-using Oproto.FluentDynamoDb;
-using Oproto.FluentDynamoDb.NewtonsoftJson;
-
 var options = new FluentDynamoDbOptions()
     .WithNewtonsoftJson();
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 
 // 3. Use same entity definition as above
 ```
@@ -601,13 +623,17 @@ The `BlobData<T>` wrapper encapsulates blob storage behavior:
 
 ### S3 Blob Storage
 
-```csharp
+```csharp fixture=advanced-types
+using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+
 // 1. Install package
 // dotnet add package Oproto.FluentDynamoDb.BlobStorage.S3
 
 // 2. Define entity with [BlobStorage] and BlobData<T>
-using Oproto.FluentDynamoDb.Attributes;
-using Oproto.FluentDynamoDb.Providers.BlobStorage;
 
 [DynamoDbTable("files")]
 public partial class FileMetadata
@@ -628,9 +654,6 @@ public partial class FileMetadata
 }
 
 // 3. Configure blob storage with strategy
-using Oproto.FluentDynamoDb;
-using Oproto.FluentDynamoDb.BlobStorage.S3;
-
 var s3Client = new AmazonS3Client();
 var blobProvider = new S3BlobProvider(s3Client, "my-files-bucket", "uploads");
 
@@ -638,9 +661,11 @@ var blobProvider = new S3BlobProvider(s3Client, "my-files-bucket", "uploads");
 var options = new FluentDynamoDbOptions()
     .WithBlobStorage(blobProvider);
 
-var table = new FileTable(dynamoDbClient, "files", options);
+var table = new FilesTable(dynamoDbClient, "files", options);
 
 // 4. Save entity with blob using BlobData<T>.Create()
+byte[] thumbnailBytes = { 1, 2, 3 };
+
 var file = new FileMetadata
 {
     FileId = "file-123",
@@ -648,10 +673,10 @@ var file = new FileMetadata
     Thumbnail = BlobData<byte[]>.Create(thumbnailBytes)
 };
 
-await table.Files.PutAsync(file);
+await table.FileMetadatas.PutAsync(file);
 
 // 5. Load entity - eager loaded data is already available
-var loaded = await table.Files.GetAsync("file-123");
+var loaded = await table.FileMetadatas.GetAsync("file-123");
 var data = loaded.Data.Value;  // Already loaded (eager)
 
 // For lazy loaded properties, call LoadAsync() first
@@ -670,12 +695,12 @@ Configure how failures between blob storage and DynamoDB operations are handled:
 
 Attempts to clean up orphaned blobs when DynamoDB operations fail:
 
-```csharp
+```csharp fixture=advanced-types
 var options = new FluentDynamoDbOptions()
     .WithBlobStorage(blobProvider);  // Uses BestEffortCleanupStrategy by default
 
 // Or explicitly:
-var options = new FluentDynamoDbOptions()
+var explicitOptions = new FluentDynamoDbOptions()
     .WithBlobStorage(blobProvider)
     .WithBlobStorageStrategy(new BestEffortCleanupStrategy(blobProvider, logger));
 ```
@@ -690,7 +715,7 @@ Behavior:
 
 Simple strategy for non-critical data where orphaned blobs are acceptable:
 
-```csharp
+```csharp fixture=advanced-types
 var options = new FluentDynamoDbOptions()
     .WithBlobStorage(blobProvider)
     .WithBlobStorageStrategy(new NoCleanupStrategy(blobProvider));
@@ -707,7 +732,7 @@ Behavior:
 
 Serialize complex objects to JSON before uploading to S3:
 
-```csharp
+```csharp fixture=advanced-types
 [DynamoDbTable("documents")]
 public partial class LargeDocument
 {
@@ -765,7 +790,7 @@ public BlobData<byte[]> PersonalData { get; set; } = default!;
 
 #### All Three Combined
 
-```csharp
+```csharp fixture=advanced-types
 // JSON serialize → Encrypt → Upload to S3
 [BlobStorage]
 [JsonBlob]
@@ -791,7 +816,9 @@ public BlobData<SensitiveContent> EncryptedContent { get; set; } = default!;
 [BlobReference(BlobProvider.S3)]
 [DynamoDbAttribute("data")]
 public byte[] Data { get; set; }
+```
 
+```csharp
 // After:
 [BlobStorage]
 [DynamoDbAttribute("data")]
@@ -812,7 +839,7 @@ DynamoDB does not support empty Maps, Sets, or Lists. The library automatically 
 
 ### Automatic Omission
 
-```csharp
+```csharp fixture=advanced-types
 var product = new Product
 {
     Id = "prod-123",
@@ -840,21 +867,21 @@ await table.Query<Product>()
 
 ### Best Practices
 
-```csharp
+```csharp fixture=advanced-types
+HashSet<string>? tags = product.Tags;
+
 // Check before using in expressions
 if (tags != null && tags.Count > 0)
 {
-    await table.Update<Product>()
-        .WithKey("pk", productId)
+    await table.Products.Update(productId)
         .Set("SET tags = {0}", tags)
         .UpdateAsync();
 }
 else
 {
     // Use REMOVE to delete the attribute
-    await table.Update<Product>()
-        .WithKey("pk", productId)
-        .Remove("REMOVE tags")
+    await table.Products.Update(productId)
+        .Set("REMOVE tags")
         .UpdateAsync();
 }
 ```
@@ -888,11 +915,10 @@ await table.Query<Product>()
 
 ### TTL in Expressions
 
-```csharp
+```csharp fixture=advanced-types
 var expiresAt = DateTime.UtcNow.AddDays(30);
 
-await table.Update<Session>()
-    .WithKey("pk", "sess-123")
+await table.Sessions.Update("sess-123")
     .Set("SET expires_at = {0}", expiresAt)
     .UpdateAsync();
 ```
@@ -992,24 +1018,30 @@ var options = new FluentDynamoDbOptions()
 
 #### Step 2: Update Entity Definition
 
+Before:
+
 ```csharp
-// Before
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string Id { get; set; }
+    public string Id { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
     public string Name { get; set; }
 }
+```
 
-// After - Add advanced types
+After, with advanced types added:
+
+```csharp
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string Id { get; set; }
+    public string Id { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
     public string Name { get; set; }
@@ -1032,10 +1064,8 @@ public partial class Product
 
 Existing items without the new attributes will load with null values:
 
-```csharp
-var product = await table.Get<Product>()
-    .WithKey("pk", "old-product")
-    .GetItemAsync();
+```csharp fixture=advanced-types
+var product = await table.Products.Get("old-product").GetItemAsync();
 
 // product.Tags will be null for old items
 // Initialize if needed
@@ -1047,7 +1077,7 @@ await table.Products.PutAsync(product);
 
 ### Migrating from Manual Attribute Handling
 
-```csharp
+```csharp fixture=advanced-types
 // Before - Manual AttributeValue creation
 var item = new Dictionary<string, AttributeValue>
 {
@@ -1085,14 +1115,14 @@ await table.Products.PutAsync(product);
 
 The source generator validates advanced type usage at compile-time:
 
-```csharp
+```csharp skip
 // DYNDB101: Invalid TTL type
 [TimeToLive]
 public string ExpiresAt { get; set; } // Error: Must be DateTime or DateTimeOffset
 
 // DYNDB102: Missing JSON serializer package
 [JsonBlob]
-public ComplexObject Data { get; set; } // Warning: Add SystemTextJson or NewtonsoftJson package
+public ComplexObject Data { get; set; } // Error: Add SystemTextJson or NewtonsoftJson package
 
 // DYNDB105: Multiple TTL fields
 [TimeToLive]
@@ -1107,10 +1137,10 @@ public DateTime? DeletedAt { get; set; } // Error: Only one TTL field allowed
 
 If you use `[JsonBlob]` properties without configuring a JSON serializer via `FluentDynamoDbOptions`, you'll get a clear runtime exception:
 
-```csharp
+```csharp fixture=advanced-types
 // This will throw InvalidOperationException
 var options = new FluentDynamoDbOptions(); // No JSON serializer configured!
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 
 await table.Documents.Put(document).PutAsync();
 // InvalidOperationException: Property 'Content' has [JsonBlob] attribute but no JSON serializer is configured. 

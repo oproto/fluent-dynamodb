@@ -14,7 +14,7 @@ This document provides comprehensive real-world code examples using the recommen
 
 > **Note**: For basic CRUD operations, see [Basic Operations](core-features/BasicOperations.md). For query examples, see [Querying Data](core-features/QueryingData.md). This document focuses on complete, real-world scenarios.
 
-> **Table Operation Patterns**: Examples in this document use a manual table class (inheriting from `DynamoDbTableBase`) for flexibility. For source-generated tables:
+> **Table Operation Patterns**: Examples in this document call the generated table classes (for example `SaasDataTable`, `MetricsTable`), wrapped in service classes for flexibility. Which operations a table class offers depends on the number of entities:
 > - **Single-entity tables**: Use table-level operations like `usersTable.Get()`, `usersTable.Query()`, etc.
 > - **Multi-entity tables**: Use entity accessor operations like `ordersTable.Orders.Get()`, `ordersTable.OrderLines.Query()`, etc.
 > - See [Single-Entity Tables](getting-started/SingleEntityTables.md) and [Multi-Entity Tables](advanced-topics/MultiEntityTables.md) for details.
@@ -347,15 +347,23 @@ public partial class TenantResource
 
 ### Service Implementation with STS
 
-```csharp
+```csharp fixture=code-examples
+using System.Security.Claims;
+
+// Your own service that returns a DynamoDB client scoped to a tenant (see Scoped Security)
+public interface IStsTokenService
+{
+    Task<IAmazonDynamoDB> CreateClientForTenantAsync(string tenantId, IEnumerable<Claim> claims);
+}
+
 public class TenantResourceService
 {
-    private readonly DynamoDbTableBase _table;
+    private readonly SaasDataTable _table;
     private readonly IStsTokenService _stsService;
 
     public TenantResourceService(IAmazonDynamoDB defaultClient, IStsTokenService stsService)
     {
-        _table = new DynamoDbTableBase(defaultClient, "saas_data");
+        _table = new SaasDataTable(defaultClient, "saas_data");
         _stsService = stsService;
     }
 
@@ -383,11 +391,10 @@ public class TenantResourceService
             CreatedAtGsi = DateTime.UtcNow
         };
 
-        await _table.Put()
+        await _table.Put(resource)
             .WithClient(scopedClient)
-            .WithItem(resource)
-            .Where($"attribute_not_exists({TenantResourceFields.Pk})")
-            .ExecuteAsync();
+            .IfNotExists()
+            .PutAsync();
 
         return resource;
     }
@@ -400,13 +407,11 @@ public class TenantResourceService
     {
         var scopedClient = await _stsService.CreateClientForTenantAsync(tenantId, user.Claims);
 
-        var response = await _table.Get()
+        return await _table.Get(
+                TenantResource.Keys.Pk(tenantId, resourceType),
+                TenantResource.Keys.Sk(resourceId))
             .WithClient(scopedClient)
-            .WithKey(TenantResourceFields.Pk, TenantResourceKeys.Pk(tenantId, resourceType))
-            .WithKey(TenantResourceFields.Sk, TenantResourceKeys.Sk(resourceId))
-            .GetItemAsync<TenantResource>();
-
-        return response.Item;
+            .GetItemAsync();
     }
 
     public async Task<List<TenantResource>> GetTenantResourcesByTypeAsync(
@@ -416,10 +421,10 @@ public class TenantResourceService
     {
         var scopedClient = await _stsService.CreateClientForTenantAsync(tenantId, user.Claims);
 
-        return await _table.Query()
+        return await _table
+            .Query(x => x.Pk == TenantResource.Keys.Pk(tenantId, resourceType))
             .WithClient(scopedClient)
-            .Where($"{TenantResourceFields.Pk} = {{0}}", TenantResourceKeys.Pk(tenantId, resourceType))
-            .ToListAsync<TenantResource>();
+            .ToListAsync();
     }
 
     // Admin-only: Query across all tenants by resource type
@@ -432,11 +437,10 @@ public class TenantResourceService
             throw new UnauthorizedAccessException("System admin role required");
         }
 
-        return await _table.Query<TenantResource>()
-            .UsingIndex("ResourceTypeIndex")
-            .Where($"{TenantResource.Fields.ResourceType} = {{0}}", resourceType)
-            .OrderDescending()
-            .ToListAsync<TenantResource>();
+        return await _table.ResourceTypeIndex
+            .Query<TenantResource>(x => x.ResourceTypeGsi == resourceType)
+            .ScanIndexForward(false)
+            .ToListAsync();
     }
 }
 ```
@@ -481,14 +485,14 @@ public partial class MetricData
 
 ### Service Implementation
 
-```csharp
+```csharp fixture=code-examples
 public class MetricsService
 {
-    private readonly DynamoDbTableBase _table;
+    private readonly MetricsTable _table;
 
     public MetricsService(IAmazonDynamoDB dynamoDb)
     {
-        _table = new DynamoDbTableBase(dynamoDb, "metrics");
+        _table = new MetricsTable(dynamoDb, "metrics");
     }
 
     public async Task RecordMetricAsync(
@@ -510,9 +514,8 @@ public class MetricsService
             Tags = tags ?? new Dictionary<string, string>()
         };
 
-        await _table.Put()
-            .WithItem(metric)
-            .ExecuteAsync();
+        await _table.Put(metric)
+            .PutAsync();
     }
 
     public async Task<List<MetricData>> GetMetricsAsync(
@@ -521,13 +524,12 @@ public class MetricsService
         DateTime startTime,
         DateTime endTime)
     {
-        var startKey = MetricDataKeys.Sk(startTime, "");
-        var endKey = MetricDataKeys.Sk(endTime, "~"); // "~" sorts after all instance IDs
+        var startKey = MetricData.Keys.Sk(startTime, "");
+        var endKey = MetricData.Keys.Sk(endTime, "~"); // "~" sorts after all instance IDs
 
-        return await _table.Query()
-            .Where($"{MetricDataFields.Pk} = {{0}} AND {MetricDataFields.Sk} BETWEEN {{1}} AND {{2}}",
-                   MetricDataKeys.Pk(serviceName, metricName), startKey, endKey)
-            .ToListAsync<MetricData>();
+        return await _table
+            .Query(x => x.Pk == MetricData.Keys.Pk(serviceName, metricName) && x.Sk.Between(startKey, endKey))
+            .ToListAsync();
     }
 
     public async Task<List<MetricData>> GetLatestMetricsAsync(
@@ -535,9 +537,9 @@ public class MetricsService
         string metricName,
         int count = 100)
     {
-        return await _table.Query<MetricData>()
-            .Where($"{MetricData.Fields.Pk} = {{0}}", MetricData.Keys.Pk(serviceName, metricName))
-            .OrderDescending() // Descending order
+        return await _table
+            .Query(x => x.Pk == MetricData.Keys.Pk(serviceName, metricName))
+            .ScanIndexForward(false) // Descending order
             .Take(count)
             .ToListAsync();
     }
@@ -840,7 +842,7 @@ Instead of using a separate service class that wraps a table, you can use the ta
 
 ### How It Works
 
-1. Use `[GenerateAccessors]` attribute to make generated operations `private`, `internal`, or `protected`
+1. Use the `[GenerateAccessors]` attribute on the entity to make generated operations `internal`
 2. Create a partial class implementation of your table class
 3. Add custom public methods that wrap the hidden generated operations
 
@@ -848,9 +850,9 @@ Instead of using a separate service class that wraps a table, you can use the ta
 
 The traditional approach uses a separate service class:
 
-```csharp
-// Entity definition
-[DynamoDbEntity("users")]
+```csharp fixture=code-examples
+// Entity definition - the generator creates UsersTable, with all operations public by default
+[DynamoDbTable("users")]
 public partial class User
 {
     [PartitionKey]
@@ -865,13 +867,6 @@ public partial class User
 
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-}
-
-// Table definition - all operations are public by default
-[DynamoDbTable("users")]
-public partial class UsersTable : DynamoDbTableBase
-{
-    public UsersTable(IAmazonDynamoDB client) : base(client, "users") { }
 }
 
 // Separate service class wraps the table
@@ -901,26 +896,30 @@ public class UserService
     public async Task DeactivateUserAsync(string userId)
     {
         await _table.Users.Update(userId)
-            .Set(x => new { Status = "inactive" })
-            .ExecuteAsync();
+            .Set(x => new UserUpdateModel { Status = "inactive" })
+            .UpdateAsync();
     }
 }
 
 // Usage - consumers can bypass the service and access table directly!
+var table = new UsersTable(client, "users");
 var service = new UserService(table);
+var user = new User { UserId = "user-123", Email = "user@example.com", Name = "Ada" };
 await service.CreateUserAsync(user);
 
 // Problem: Nothing prevents this direct access
-await table.Users.DeleteAsync(userId); // Bypasses business logic!
+await table.Users.DeleteAsync(user.UserId); // Bypasses business logic!
 ```
 
 ### Repository Pattern (After)
 
 The table class becomes the repository with controlled access:
 
-```csharp
-// Entity definition - same as before
-[DynamoDbEntity("users")]
+```csharp fixture=code-examples
+// Entity definition - hide all generated operations
+[DynamoDbTable("users")]
+[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Internal)]
+[Scannable]
 public partial class User
 {
     [PartitionKey]
@@ -937,15 +936,7 @@ public partial class User
     public string Status { get; set; } = string.Empty;
 }
 
-// Table definition - hide all generated operations
-[DynamoDbTable("users")]
-[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Private)]
-public partial class UsersTable : DynamoDbTableBase
-{
-    public UsersTable(IAmazonDynamoDB client) : base(client, "users") { }
-}
-
-// Partial class adds custom public methods
+// Partial class adds custom public methods to the generated table class
 public partial class UsersTable
 {
     /// <summary>
@@ -961,8 +952,8 @@ public partial class UsersTable
     /// </summary>
     public async Task<List<User>> GetActiveUsersAsync()
     {
-        return await Users.Query()
-            .Where(x => x.Status == "active")
+        return await Users.Scan()
+            .WithFilter(x => x.Status == "active")
             .ToListAsync();
     }
 
@@ -987,8 +978,8 @@ public partial class UsersTable
     public async Task DeactivateUserAsync(string userId)
     {
         await Users.Update(userId)
-            .Set(x => new { Status = "inactive" })
-            .ExecuteAsync();
+            .Set(x => new UserUpdateModel { Status = "inactive" })
+            .UpdateAsync();
     }
 
     /// <summary>
@@ -1000,29 +991,40 @@ public partial class UsersTable
             throw new ArgumentException("Email is required", nameof(email));
 
         await Users.Update(userId)
-            .Set(x => new { Name = name, Email = email })
-            .ExecuteAsync();
+            .Set(x => new UserUpdateModel { Name = name, Email = email })
+            .UpdateAsync();
     }
 
     // Note: No DeleteAsync exposed - users can only be deactivated, not deleted
 }
 
 // Usage - clean, self-documenting API
-var table = new UsersTable(dynamoDbClient);
+var table = new UsersTable(client, "users");
 
-await table.CreateUserAsync(user);
-var user = await table.GetUserAsync(userId);
-await table.DeactivateUserAsync(userId);
+var newUser = new User { UserId = "user-123", Email = "user@example.com", Name = "Ada" };
+await table.CreateUserAsync(newUser);
+var user = await table.GetUserAsync("user-123");
+await table.DeactivateUserAsync("user-123");
 
-// This won't compile - Users accessor is private!
-// await table.Users.DeleteAsync(userId); // Compile error!
+// From another assembly this won't compile - the Users accessor is internal!
+// await table.Users.DeleteAsync("user-123"); // Compile error!
 ```
 
 ### Mixed Visibility Pattern
 
 For more flexibility, you can make read operations public while hiding write operations:
 
-```csharp
+```csharp fixture=code-examples
+[DynamoDbEntity]
+public partial class OrderItem
+{
+    [DynamoDbAttribute("quantity")]
+    public int Quantity { get; set; }
+
+    [DynamoDbAttribute("unitPrice")]
+    public decimal UnitPrice { get; set; }
+}
+
 [DynamoDbTable("orders")]
 // Read operations are public
 [GenerateAccessors(
@@ -1032,9 +1034,28 @@ For more flexibility, you can make read operations public while hiding write ope
 [GenerateAccessors(
     Operations = TableOperation.Put | TableOperation.Update | TableOperation.Delete,
     Modifier = AccessModifier.Internal)]
-public partial class OrdersTable : DynamoDbTableBase
+public partial class Order
 {
-    public OrdersTable(IAmazonDynamoDB client) : base(client, "orders") { }
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [GsiPartitionKey("customer-index")]
+    [DynamoDbAttribute("customerId")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("createdAt")]
+    public DateTime CreatedAt { get; set; }
+
+    [DynamoDbAttribute("totalAmount")]
+    public decimal TotalAmount { get; set; }
+
+    [DynamoDbMap]
+    [DynamoDbAttribute("items")]
+    public List<OrderItem> Items { get; set; } = new();
 }
 
 public partial class OrdersTable
@@ -1071,26 +1092,33 @@ public partial class OrdersTable
             throw new InvalidOperationException("Cannot cancel shipped orders");
 
         await Orders.Update(orderId)
-            .Set(x => new { Status = "cancelled" })
-            .ExecuteAsync();
+            .Set(x => new OrderUpdateModel { Status = "cancelled" })
+            .UpdateAsync();
     }
 }
 
 // Usage
-var table = new OrdersTable(dynamoDbClient);
+var table = new OrdersTable(client, "orders");
+var orderId = "order-456";
+var customerId = "customer-789";
+var newOrder = new Order
+{
+    OrderId = orderId,
+    CustomerId = customerId,
+    Items = new List<OrderItem> { new OrderItem { Quantity = 2, UnitPrice = 9.99m } }
+};
 
 // Read operations work directly
 var order = await table.Orders.GetAsync(orderId);
-var orders = await table.Orders.Query()
-    .Where(x => x.CustomerId == customerId)
+var orders = await table.CustomerIndex.Query<Order>(x => x.CustomerId == customerId)
     .ToListAsync();
 
 // Write operations go through custom methods
 await table.CreateOrderAsync(newOrder);
 await table.CancelOrderAsync(orderId);
 
-// Direct write access is blocked
-// await table.Orders.DeleteAsync(orderId); // Compile error - internal!
+// Direct write access is blocked outside this assembly (internal)
+// await table.Orders.DeleteAsync(orderId); // Compile error from another assembly - internal!
 ```
 
 ### When to Use Each Pattern
