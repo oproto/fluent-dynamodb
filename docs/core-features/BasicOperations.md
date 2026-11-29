@@ -26,7 +26,7 @@ Before performing operations, ensure you have:
 
 ### Basic Table Initialization
 
-csharp fixture=getting-started
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Storage;
@@ -101,7 +101,7 @@ await table.Put<User>().WithItem(user).PutAsync();
 
 For advanced features like logging, encryption, blob storage, or geospatial support, use `FluentDynamoDbOptions`:
 
-csharp fixture=getting-started
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
