@@ -124,6 +124,7 @@ Fixtures live in `tools/docs-validate/Fixtures/<name>/*.cs`. Each one is compile
 - `computed-keys`: `[Computed]`/`[Extracted]` entities and a composite entity, to demonstrate `fixture=`.
 - `getting-started`: the single-entity tables the getting-started pages build up (`users`, `orders`, `products`, the three `blog_*` tables), so a usage block can use the generated `UsersTable`, `OrdersTable`, `ProductsTable` and `Blog*Table` classes without repeating the entity declaration shown above it.
 - `key-input-mode`: the `Order` (prefixed partition and sort key), `SimpleEntity` (no prefix) and `MixedEntity` (prefixed partition key only) entities of the KeyInputMode page, each in its own single-entity table (`OrdersTable`, `SimpleTable`, `MixedTable`).
+- `expression-updates`: the `User` (counters, sets, lists, optional strings, timestamps) and `Product` (nullable `Discount`, `HashSet<int>` `CategoryIds`) entities of the ExpressionBasedUpdates page, each in its own single-entity table (`UsersTable`, `ProductsTable`); the prelude has `usersTable` and `productsTable`.
 
 A fixture replaces the default fixture. It is not added to it. To add a fixture, create `Fixtures/<name>/` with the entities and a `Prelude.cs` that defines `PreludeBase` (copy the one from `default`), then run `harness --check`. Reference it with `fixture=<name>`.
 

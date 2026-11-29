@@ -51,18 +51,16 @@ Expression-based updates provide a type-safe alternative to string-based update 
 ### Comparison with String-Based Approach
 
 **String-Based (Traditional)**
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.LoginCount} = {UserFields.LoginCount} + {{1}}", 
-         "John Doe", 1)
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set("SET #name = {0}, login_count = login_count + {1}", "John Doe", 1)
+    .WithAttribute("#name", "name")
     .UpdateAsync();
 ```
 
 **Expression-Based (New)**
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = "John Doe",
@@ -77,6 +75,8 @@ await table.Update()
 
 ### 1. Define Your Entity
 
+The examples on this page use the `User` entity below (and a `Product` entity, shown where it is first used). The source generator creates a `UsersTable` class for it, and the examples call it through a `usersTable` variable.
+
 ```csharp
 [DynamoDbTable("users")]
 public partial class User
@@ -88,11 +88,65 @@ public partial class User
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
     
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("description")]
+    public string? Description { get; set; }
+    
+    [DynamoDbAttribute("middle_name")]
+    public string? MiddleName { get; set; }
+    
+    [DynamoDbAttribute("temp_data")]
+    public string? TempData { get; set; }
+    
+    [DynamoDbAttribute("cached_value")]
+    public string? CachedValue { get; set; }
+    
     [DynamoDbAttribute("login_count")]
     public int LoginCount { get; set; }
     
+    [DynamoDbAttribute("view_count")]
+    public int ViewCount { get; set; }
+    
+    [DynamoDbAttribute("credits")]
+    public int Credits { get; set; }
+    
+    [DynamoDbAttribute("count")]
+    public int Count { get; set; }
+    
+    [DynamoDbAttribute("score")]
+    public int Score { get; set; }
+    
+    [DynamoDbAttribute("base_score")]
+    public int BaseScore { get; set; }
+    
+    [DynamoDbAttribute("bonus_score")]
+    public int BonusScore { get; set; }
+    
+    [DynamoDbAttribute("total_score")]
+    public int TotalScore { get; set; }
+    
+    [DynamoDbAttribute("balance")]
+    public decimal Balance { get; set; }
+    
     [DynamoDbAttribute("tags")]
     public HashSet<string> Tags { get; set; } = new();
+    
+    [DynamoDbAttribute("history")]
+    public List<string> History { get; set; } = new();
+    
+    [DynamoDbAttribute("recent_activity")]
+    public List<string> RecentActivity { get; set; } = new();
+    
+    [DynamoDbAttribute("created_at")]
+    public DateTime CreatedAt { get; set; }
+    
+    [DynamoDbAttribute("updated_at")]
+    public DateTime UpdatedAt { get; set; }
 }
 ```
 
@@ -105,9 +159,11 @@ The source generator automatically creates two helper classes:
 
 ### 3. Write Type-Safe Updates
 
-```csharp
-await usersTable.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+// The generated table class takes the client and the table name
+var usersTable = new UsersTable(client, "users");
+
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = "John Doe",
@@ -152,18 +208,20 @@ public partial class UserUpdateModel
 
 ### How It Works
 
-```csharp
-.Set(x => new UserUpdateModel 
-{
-    //  ^-- UserUpdateExpressions parameter
-    //      Provides access to wrapped properties
-    
-    Name = "John",
-    //     ^-- Simple value assignment → SET operation
-    
-    LoginCount = x.LoginCount.Add(1)
-    //           ^-- Extension method → ADD operation
-})
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        //  ^-- UserUpdateExpressions parameter
+        //      Provides access to wrapped properties
+        
+        Name = "John",
+        //     ^-- Simple value assignment → SET operation
+        
+        LoginCount = x.LoginCount.Add(1)
+        //           ^-- Extension method → ADD operation
+    })
+    .UpdateAsync();
 ```
 
 ---
@@ -174,9 +232,8 @@ SET operations assign values to attributes. This is the most common update opera
 
 ### Simple Value Assignment
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = "John Doe",
@@ -191,14 +248,15 @@ await table.Update()
 SET #name = :p0, #email = :p1, #status = :p2
 ```
 
+> The expression listings on this page use readable attribute names such as `#name` and `#login_count`. The translator itself numbers the placeholders (`#attr0`, `#attr1`, ... and `:p0`, `:p1`, ...), so a logged request shows `SET #attr0 = :p0, #attr1 = :p1, #attr2 = :p2`.
+
 ### Using Variables
 
-```csharp
+```csharp fixture=expression-updates
 var newName = "John Doe";
 var timestamp = DateTime.UtcNow;
 
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = newName,
@@ -209,9 +267,8 @@ await table.Update()
 
 ### Conditional Assignment with if_not_exists
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         ViewCount = x.ViewCount.IfNotExists(0)
@@ -232,9 +289,8 @@ ADD operations atomically increment numbers or add elements to sets.
 
 ### Atomic Increment
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         LoginCount = x.LoginCount.Add(1),
@@ -250,9 +306,8 @@ ADD #login_count :p0, #view_count :p1
 
 ### Atomic Decrement
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Credits = x.Credits.Add(-10)  // Subtract 10
@@ -262,9 +317,8 @@ await table.Update()
 
 ### Add to Set
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Tags = x.Tags.Add("premium", "verified")
@@ -287,6 +341,10 @@ ADD operations work seamlessly with nullable properties:
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("login_count")]
     public int? LoginCount { get; set; }  // Nullable
     
@@ -295,8 +353,9 @@ public partial class User
 }
 
 // Usage - works with nullable properties
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var usersTable = new UsersTable(client, "users");
+
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         LoginCount = x.LoginCount.Add(1),  // Works with int?
@@ -319,9 +378,8 @@ REMOVE operations delete entire attributes from an item.
 
 ### Remove Single Attribute
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         TempData = x.TempData.Remove()
@@ -336,9 +394,8 @@ REMOVE #temp_data
 
 ### Remove Multiple Attributes
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         TempData = x.TempData.Remove(),
@@ -366,9 +423,8 @@ DELETE operations remove specific elements from sets (not to be confused with RE
 
 ### Delete from String Set
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Tags = x.Tags.Delete("old-tag", "deprecated")
@@ -385,9 +441,10 @@ Where `:p0` is a string set containing `["old-tag", "deprecated"]`.
 
 ### Delete from Number Set
 
-```csharp
-await table.Update()
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
+The `Product` entity used here has a `HashSet<int> CategoryIds` property (`[DynamoDbAttribute("category_ids")]`) next to its `ProductId` partition key and the `Price` and `Discount` properties.
+
+```csharp fixture=expression-updates
+await productsTable.Update("prod123")
     .Set(x => new ProductUpdateModel 
     {
         CategoryIds = x.CategoryIds.Delete(5, 10)
@@ -403,13 +460,18 @@ DELETE operations work with nullable set properties:
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("product_id")]
+    public string ProductId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("category_ids")]
     public HashSet<int>? CategoryIds { get; set; }  // Nullable
 }
 
 // Usage - works with nullable properties
-await table.Update()
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
+var productsTable = new ProductsTable(client, "products");
+
+await productsTable.Update("prod123")
     .Set(x => new ProductUpdateModel 
     {
         CategoryIds = x.CategoryIds.Delete(5, 10)  // Works with HashSet<int>?
@@ -434,9 +496,8 @@ DynamoDB provides built-in functions that can be used in update expressions.
 
 Sets a value only if the attribute doesn't exist:
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         ViewCount = x.ViewCount.IfNotExists(0),
@@ -452,21 +513,32 @@ await table.Update()
 
 **Nullable Property Support:**
 ```csharp
-[DynamoDbAttribute("view_count")]
-public int? ViewCount { get; set; }  // Nullable
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("view_count")]
+    public int? ViewCount { get; set; }  // Nullable
+}
+
+var usersTable = new UsersTable(client, "users");
 
 // Works with nullable properties
-ViewCount = x.ViewCount.IfNotExists(0)
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { ViewCount = x.ViewCount.IfNotExists(0) })
+    .UpdateAsync();
 ```
 
 ### if_not_exists with Arithmetic
 
 Combines `IfNotExists()` with arithmetic for counter patterns with non-zero defaults:
 
-```csharp
+```csharp fixture=expression-updates
 // Initialize to 100 if missing, then increment by 1
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Count = x.Count.IfNotExists(100) + 1
@@ -485,9 +557,11 @@ Where `:p0` = 100 (default) and `:p1` = 1 (increment).
 - If `Count` exists with value 50: sets to 51 (50 + 1)
 
 **Subtraction is also supported:**
-```csharp
+```csharp fixture=expression-updates
 // Initialize balance to 1000 if missing, then deduct 50
-Balance = x.Balance.IfNotExists(1000m) - 50m
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Balance = x.Balance.IfNotExists(1000m) - 50m })
+    .UpdateAsync();
 ```
 
 **Counter Pattern Comparison:**
@@ -505,9 +579,8 @@ Balance = x.Balance.IfNotExists(1000m) - 50m
 
 Appends elements to the end of a list:
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         History = x.History.ListAppend("login", "profile-view")
@@ -522,20 +595,31 @@ SET #history = list_append(#history, :p0)
 
 **Nullable Property Support:**
 ```csharp
-[DynamoDbAttribute("history")]
-public List<string>? History { get; set; }  // Nullable
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("history")]
+    public List<string>? History { get; set; }  // Nullable
+}
+
+var usersTable = new UsersTable(client, "users");
 
 // Works with nullable properties
-History = x.History.ListAppend("new-event")
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { History = x.History.ListAppend("new-event") })
+    .UpdateAsync();
 ```
 
 ### list_prepend
 
 Prepends elements to the beginning of a list:
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         RecentActivity = x.RecentActivity.ListPrepend("new-event")
@@ -550,11 +634,23 @@ SET #recent_activity = list_append(:p0, #recent_activity)
 
 **Nullable Property Support:**
 ```csharp
-[DynamoDbAttribute("recent_activity")]
-public List<string>? RecentActivity { get; set; }  // Nullable
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("recent_activity")]
+    public List<string>? RecentActivity { get; set; }  // Nullable
+}
+
+var usersTable = new UsersTable(client, "users");
 
 // Works with nullable properties
-RecentActivity = x.RecentActivity.ListPrepend("new-event")
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { RecentActivity = x.RecentActivity.ListPrepend("new-event") })
+    .UpdateAsync();
 ```
 
 ---
@@ -565,9 +661,8 @@ Perform arithmetic directly in SET clauses for intuitive syntax.
 
 ### Addition in SET
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Score = x.Score + 10,
@@ -583,9 +678,8 @@ SET #score = #score + :p0, #balance = #balance + :p1
 
 ### Subtraction in SET
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Credits = x.Credits - 5
@@ -595,21 +689,23 @@ await table.Update()
 
 ### Property-to-Property Arithmetic
 
-You can also perform arithmetic between two properties:
+Arithmetic operators take a property on the left and a value on the right (`x.Score + 10`). The operators are not defined between two properties, so `x.BaseScore + x.BonusScore` does not compile (CS0019). Compute the value in your code first and assign it:
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+var baseScore = 80;
+var bonusScore = 15;
+
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
-        TotalScore = x.BaseScore + x.BonusScore
+        TotalScore = baseScore + bonusScore
     })
     .UpdateAsync();
 ```
 
 **Generated Expression:**
 ```
-SET #total_score = #base_score + #bonus_score
+SET #total_score = :p0
 ```
 
 ### ADD vs Arithmetic
@@ -617,8 +713,10 @@ SET #total_score = #base_score + #bonus_score
 Both approaches work, but have subtle differences:
 
 **Using ADD (Recommended for counters)**
-```csharp
-LoginCount = x.LoginCount.Add(1)
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+    .UpdateAsync();
 ```
 - ✅ Creates attribute if it doesn't exist (initializes to 0)
 - ✅ Atomic operation
@@ -626,13 +724,15 @@ LoginCount = x.LoginCount.Add(1)
 - ✅ Works with nullable properties
 
 **Using Arithmetic (More intuitive)**
-```csharp
-LoginCount = x.LoginCount + 1
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount + 1 })
+    .UpdateAsync();
 ```
-- ⚠️ Requires attribute to exist (throws if missing)
+- ⚠️ Requires attribute to exist (DynamoDB rejects the update if it is missing)
 - ✅ More readable for developers
 - ✅ Familiar C# syntax
-- ✅ Supports property-to-property operations
+- ⚠️ Only property-and-value arithmetic (no operator between two properties)
 
 **Recommendation**: Use ADD for counters that may not exist yet. Use arithmetic for calculations on existing values.
 
@@ -644,9 +744,8 @@ You can combine multiple operation types in a single update expression.
 
 ### SET + ADD + REMOVE
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // SET operations
@@ -671,9 +770,8 @@ REMOVE #temp_data
 
 ### SET + DELETE
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // SET operations
@@ -687,11 +785,10 @@ await table.Update()
 
 ### Complex Example
 
-```csharp
+```csharp fixture=expression-updates
 var timestamp = DateTime.UtcNow;
 
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // Simple SET
@@ -729,14 +826,13 @@ Conditional expressions (ternary operators) allow you to selectively update prop
 
 Use `x.Property.NoUpdate()` to skip updating a property based on a runtime condition:
 
-```csharp
+```csharp fixture=expression-updates
 var updateName = true;
 var updateEmail = false;
 var newName = "John Doe";
 var newEmail = "john@example.com";
 
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // Updated because updateName is true
@@ -760,9 +856,8 @@ await table.Update()
 
 Assigning `null` to a property sets it to DynamoDB's NULL type (not skip):
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // Sets MiddleName to DynamoDB NULL type
@@ -785,28 +880,35 @@ Understanding the difference between these three approaches is important:
 | `.NoUpdate()` | No operation | Skip updating this property conditionally |
 | `.Remove()` | REMOVE attr | Delete the attribute entirely |
 
-```csharp
-// null → SET NULL (attribute exists with NULL value)
-.Set(x => new UserUpdateModel { OptionalField = null })
+```csharp fixture=expression-updates
+var condition = false;
+var value = "new@example.com";
 
-// NoUpdate() → Skip (attribute unchanged)
-.Set(x => new UserUpdateModel { Field = condition ? value : x.Field.NoUpdate() })
-
-// Remove() → REMOVE (attribute deleted)
-.Set(x => new UserUpdateModel { TempData = x.TempData.Remove() })
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel
+    {
+        // null → SET NULL (attribute exists with NULL value)
+        MiddleName = null,
+        
+        // NoUpdate() → Skip (attribute unchanged)
+        Email = condition ? value : x.Email.NoUpdate(),
+        
+        // Remove() → REMOVE (attribute deleted)
+        TempData = x.TempData.Remove()
+    })
+    .UpdateAsync();
 ```
 
 ### Conditional Value Selection
 
 When both branches have non-null values, the appropriate value is selected:
 
-```csharp
+```csharp fixture=expression-updates
 var isPremium = true;
 var premiumDiscount = 0.20m;
 var standardDiscount = 0.10m;
 
-await table.Update()
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
+await productsTable.Update("prod123")
     .Set(x => new ProductUpdateModel 
     {
         // Selects premiumDiscount (0.20) because isPremium is true
@@ -823,34 +925,36 @@ await table.Update()
 
 #### Optional Field Updates
 
-```csharp
-public async Task UpdateUser(string userId, string? newName, string? newEmail)
+```csharp fixture=expression-updates
+public class UserUpdater(UsersTable usersTable)
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-        .Set(x => new UserUpdateModel 
-        {
-            // Only update if new value provided
-            Name = newName != null ? newName : x.Name.NoUpdate(),
-            Email = newEmail != null ? newEmail : x.Email.NoUpdate(),
-            UpdatedAt = DateTime.UtcNow  // Always update timestamp
-        })
-        .UpdateAsync();
+    public async Task UpdateUser(string userId, string? newName, string? newEmail)
+    {
+        await usersTable.Update(userId)
+            .Set(x => new UserUpdateModel 
+            {
+                // Only update if new value provided
+                Name = newName != null ? newName : x.Name.NoUpdate(),
+                Email = newEmail != null ? newEmail : x.Email.NoUpdate(),
+                UpdatedAt = DateTime.UtcNow  // Always update timestamp
+            })
+            .UpdateAsync();
+    }
 }
 
 // Call with only name update:
-await UpdateUser("user123", "New Name", null);
+var updater = new UserUpdater(usersTable);
+await updater.UpdateUser("user123", "New Name", null);
 // Generated: SET #name = :p0, #updated_at = :p1
 // (Email is skipped)
 ```
 
 #### Feature Flag Updates
 
-```csharp
-var enableNewFeature = GetFeatureFlag("new-scoring");
+```csharp fixture=expression-updates
+var enableNewFeature = true;  // for example, read from your feature-flag provider
 
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         // Only update score if feature is enabled
@@ -865,40 +969,65 @@ await table.Update()
 ### Important Rules for Conditional Updates
 
 1. **Condition must not reference entity properties**
-   ```csharp
-   // ✗ Invalid: Condition references entity property
+   ```csharp skip
+   // ✗ Invalid: Condition references an entity property (throws UnsupportedExpressionException)
    Name = x.IsAdmin ? "Admin" : "User"
+   ```
+   ```csharp fixture=expression-updates
+   // ✓ Valid: Condition uses a captured variable
+   var isAdmin = true;  // evaluated before the expression is translated
    
-   // ✓ Valid: Condition uses captured variable
-   var isAdmin = GetCurrentUserIsAdmin();
-   Name = isAdmin ? "Admin" : "User"
+   await usersTable.Update("user123")
+       .Set(x => new UserUpdateModel { Name = isAdmin ? "Admin" : "User" })
+       .UpdateAsync();
    ```
 
 2. **Use NoUpdate() to skip, null sets NULL**
-   ```csharp
-   // Property is SKIPPED (not updated)
-   Name = flag ? newName : x.Name.NoUpdate()
+   ```csharp fixture=expression-updates
+   var flag = false;
+   var newName = "John Doe";
    
-   // Property is SET to NULL
-   Name = flag ? newName : null
-   
-   // To REMOVE a property, use Remove() explicitly
-   Name = x.Name.Remove()
+   await usersTable.Update("user123")
+       .Set(x => new UserUpdateModel
+       {
+           // Property is SKIPPED (not updated)
+           Name = flag ? newName : x.Name.NoUpdate(),
+           
+           // Property is SET to NULL
+           MiddleName = flag ? newName : null,
+           
+           // To REMOVE a property, use Remove() explicitly
+           TempData = x.TempData.Remove()
+       })
+       .UpdateAsync();
    ```
 
 3. **Both branches can use update operations**
-   ```csharp
-   // Valid: Different operations based on condition
-   Score = isPremium ? x.Score.Add(100) : x.Score.Add(10)
+   ```csharp fixture=expression-updates
+   var isPremium = true;
+   
+   await usersTable.Update("user123")
+       .Set(x => new UserUpdateModel
+       {
+           // Valid: Different operations based on condition
+           Score = isPremium ? x.Score.Add(100) : x.Score.Add(10)
+       })
+       .UpdateAsync();
    ```
 
 4. **NoUpdate() throws if called directly**
-   ```csharp
+   ```csharp skip
    // ✗ Invalid: Direct call throws InvalidOperationException
-   var result = x.Name.NoUpdate();
-   
+   var result = user.Name.NoUpdate();
+   ```
+   ```csharp fixture=expression-updates
    // ✓ Valid: Only use within update expressions
-   Name = condition ? value : x.Name.NoUpdate()
+   var condition = true;
+   var value = "John Doe";
+   
+   await usersTable.Update("user123")
+       .Set(x => new UserUpdateModel { Name = condition ? value : x.Name.NoUpdate() })
+       .UpdateAsync();
    ```
 
 ---
@@ -913,6 +1042,10 @@ Format strings defined in entity metadata are automatically applied to update va
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("created_at", Format = "o")]  // ISO 8601
     public DateTime CreatedAt { get; set; }
     
@@ -924,8 +1057,9 @@ public partial class User
 }
 
 // Usage
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var usersTable = new UsersTable(client, "users");
+
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         CreatedAt = DateTime.UtcNow,  // Automatically formatted as ISO 8601
@@ -941,6 +1075,10 @@ await table.Update()
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
+    [DynamoDbAttribute("product_id")]
+    public string ProductId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("price", Format = "F2")]  // 2 decimal places
     public decimal Price { get; set; }
     
@@ -952,8 +1090,9 @@ public partial class Product
 }
 
 // Usage
-await table.Update()
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
+var productsTable = new ProductsTable(client, "products");
+
+await productsTable.Update("prod123")
     .Set(x => new ProductUpdateModel 
     {
         Price = 19.99m,  // Stored as "19.99"
@@ -990,9 +1129,9 @@ Format strings are applied automatically during translation:
 
 Format strings work consistently across all operations:
 
-```csharp
+```csharp fixture=expression-updates
 // Put - formats on write
-await table.Put(new User 
+await usersTable.Put(new User 
 { 
     UserId = "user123",
     CreatedAt = DateTime.UtcNow  // Formatted with "o"
@@ -1000,8 +1139,7 @@ await table.Put(new User
 .PutAsync();
 
 // UpdateItem - formats on write
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         CreatedAt = DateTime.UtcNow  // Formatted with "o"
@@ -1009,10 +1147,8 @@ await table.Update()
     .UpdateAsync();
 
 // GetItem - parses on read
-var user = await table.Get()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync();
-// user.CreatedAt is parsed back to DateTime
+var loaded = await usersTable.Get("user123").GetItemAsync();
+// loaded.CreatedAt is parsed back to DateTime
 ```
 
 ### Nullable Property Support
@@ -1020,12 +1156,21 @@ var user = await table.Get()
 Format strings work with nullable properties:
 
 ```csharp
-[DynamoDbAttribute("optional_date", Format = "yyyy-MM-dd")]
-public DateTime? OptionalDate { get; set; }
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("optional_date", Format = "yyyy-MM-dd")]
+    public DateTime? OptionalDate { get; set; }
+}
 
 // Usage
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var usersTable = new UsersTable(client, "users");
+
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         OptionalDate = DateTime.Now  // Formatted even though property is nullable
@@ -1037,51 +1182,36 @@ await table.Update()
 
 ## Field Encryption
 
-⚠️ **Implementation Deferred** - Field-level encryption in expression-based updates is not yet implemented.
-
-### Current Status
-
-Field-level encryption works for:
-- ✅ PutItem operations
-- ✅ GetItem operations
-- ✅ Query and Scan operations
-- ❌ UpdateItem with expression-based Set() (not yet implemented)
-- ✅ UpdateItem with string-based Set() (works)
-
-### Workaround
-
-Until encryption is implemented for expression-based updates, use string-based Set() for encrypted properties:
+Properties marked `[Encrypted]` are encrypted when they are assigned in an expression-based update. The translator marks the parameter that holds the value, and `UpdateAsync()` encrypts it with the table's `IFieldEncryptor` before the request is sent to DynamoDB.
 
 ```csharp
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
     [DynamoDbAttribute("ssn")]
     [Encrypted]
     public string SocialSecurityNumber { get; set; } = string.Empty;
 }
 
-// Workaround: Use string-based Set() for encrypted properties
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.SocialSecurityNumber} = {{0}}", "123-45-6789")
+// Register the encryptor once, when the table is created
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var usersTable = new UsersTable(client, "users", options);
+
+// The value is encrypted automatically
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { SocialSecurityNumber = "123-45-6789" })
     .UpdateAsync();
 ```
 
-### Planned Implementation
-
-Field-level encryption for expression-based updates is planned for a future release. The implementation requires an architectural decision on how to handle async encryption in a synchronous expression translation context.
-
-**Options Under Consideration:**
-1. Make translator async (breaking change)
-2. Use synchronous encryption wrapper (performance impact)
-3. Defer encryption to request builder (architectural change)
-
 ### Important Notes
 
-⚠️ **Security** - Do not use expression-based Set() for encrypted properties until this feature is implemented
-⚠️ **Use String-Based** - Use string-based Set() as a workaround for encrypted properties
-⚠️ **Track Progress** - Follow the project roadmap for updates on this feature
+⚠️ **Encryptor Required** - If an update assigns an `[Encrypted]` property and no `IFieldEncryptor` is configured, `UpdateAsync()` throws an `InvalidOperationException` that names the properties and explains how to configure the encryptor.
+⚠️ **String Values** - The request builder encrypts the string value of the parameter. A null or empty value is sent as it is.
+⚠️ **String-Based Alternative** - With a string-based `Set()` you encrypt the value yourself and pass the encrypted value.
 
 **See Also:** [Field-Level Security](../advanced-topics/FieldLevelSecurity.md)
 
@@ -1093,21 +1223,19 @@ Migrating from string-based to expression-based updates is straightforward.
 
 ### Before: String-Based
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.Status} = {{1}}", 
-         "John Doe", "active")
-    .Set($"ADD {UserFields.LoginCount} {{0}}", 1)
-    .Set($"REMOVE {UserFields.TempData}")
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set("SET #name = {0}, #status = {1} ADD login_count {2} REMOVE temp_data",
+         "John Doe", "active", 1)
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
     .UpdateAsync();
 ```
 
 ### After: Expression-Based
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = "John Doe",
@@ -1131,23 +1259,25 @@ await table.Update()
 
 ### Gradual Migration
 
-You can mix both approaches during migration:
+You can use both approaches in the same code base while you migrate, as long as each update uses one of them:
 
-```csharp
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    // Expression-based
+```csharp fixture=expression-updates
+// Expression-based
+await usersTable.Update("user123")
     .Set(x => new UserUpdateModel 
     {
         Name = "John Doe",
         LoginCount = x.LoginCount.Add(1)
     })
-    // String-based (still works)
-    .Set($"SET {UserFields.LegacyField} = {{0}}", "value")
+    .UpdateAsync();
+
+// String-based (still works), on its own builder
+await usersTable.Update("user123")
+    .Set("SET legacy_field = {0}", "value")
     .UpdateAsync();
 ```
 
-⚠️ **Note:** Mixing approaches in the same `.Set()` call is not supported. Use separate calls.
+⚠️ **Note:** Mixing approaches on the same builder is not supported. Calling a string-based `Set()` after an expression-based `Set()` (or the other way around) throws an `InvalidOperationException`. Use a separate builder for each update.
 
 ### When to Use Each Approach
 
@@ -1173,7 +1303,7 @@ One of the key benefits of expression-based updates is the excellent IntelliSens
 
 When you type `x.` in the lambda expression, IntelliSense shows all available properties:
 
-```csharp
+```csharp skip
 .Set(x => new UserUpdateModel 
 {
     // Type "x." and see:
@@ -1190,39 +1320,45 @@ When you type `x.` in the lambda expression, IntelliSense shows all available pr
 When you type `x.PropertyName.` on a property, IntelliSense shows available operations based on the property type:
 
 **Numeric Properties:**
-```csharp
+```csharp skip
 x.LoginCount.
 // Shows:
 // - Add(int value)
 // - IfNotExists(int defaultValue)
 // - Remove()
+// - NoUpdate()
 ```
 
 **Set Properties:**
-```csharp
+```csharp skip
 x.Tags.
 // Shows:
 // - Add(params string[] elements)
 // - Delete(params string[] elements)
 // - IfNotExists(HashSet<string> defaultValue)
 // - Remove()
+// - NoUpdate()
 ```
 
 **List Properties:**
-```csharp
+```csharp skip
 x.History.
 // Shows:
 // - ListAppend(params string[] elements)
 // - ListPrepend(params string[] elements)
+// - Append(string item), Prepend(string item)
+// - AppendRange(items), PrependRange(items)
+// - SetAt(int index, string value), RemoveAt(int index)
 // - IfNotExists(List<string> defaultValue)
 // - Remove()
+// - NoUpdate()
 ```
 
 ### Documentation Tooltips
 
 Hovering over any method shows comprehensive documentation:
 
-```csharp
+```csharp skip
 x.LoginCount.Add(1)
 //           ^-- Hover shows:
 // "Performs an atomic ADD operation for numeric properties.
@@ -1241,7 +1377,7 @@ x.LoginCount.Add(1)
 
 IntelliSense prevents invalid operations at compile time:
 
-```csharp
+```csharp skip
 x.Name.Add(1)  // ❌ Compile error: Add() not available on string
 x.LoginCount.Delete("tag")  // ❌ Compile error: Delete() not available on int
 x.Tags.ListAppend("item")  // ❌ Compile error: ListAppend() not available on HashSet
@@ -1251,89 +1387,62 @@ x.Tags.ListAppend("item")  // ❌ Compile error: ListAppend() not available on H
 
 ## Error Handling
 
-Expression-based updates provide clear error messages for common issues.
+Most mistakes in an update expression are compile errors, because `UserUpdateModel` is generated from the entity.
 
-### Unsupported Expression
+### Mistakes the Compiler Catches
 
-```csharp
+```csharp skip
+.Set(x => new UserUpdateModel 
+{
+    UserId = "new-id",              // ❌ CS0117: key properties are not part of UserUpdateModel
+    NonExistentProperty = "value",  // ❌ CS0117: UserUpdateModel has no such property
+    Name = x.Name.ToUpper()         // ❌ Compile error: x.Name is an UpdateExpressionProperty<string>, not a string
+})
+```
+
+- **Key properties** (partition key, sort key, and properties extracted from them) are not generated on the update model, so a key cannot be assigned. To change a key, delete the item and put a new one.
+- **Unmapped properties** (no `[DynamoDbAttribute]`) are not generated either.
+- **Operations that do not fit the property type** do not compile, for example `x.Name.Add(1)` or `x.Tags.ListAppend("item")`.
+
+### Translation Errors
+
+When the translator meets an expression it cannot translate, it throws a subclass of `ExpressionTranslationException` when you call `UpdateAsync()`:
+
+```csharp fixture=expression-updates
 try
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set(x => new UserUpdateModel 
-        {
-            Name = x.Name.ToUpper()  // ❌ Method calls not supported
-        })
+    await usersTable.Update("user123")
+        .Set(x => new UserUpdateModel { Name = "John" })
         .UpdateAsync();
 }
 catch (UnsupportedExpressionException ex)
 {
+    // An expression pattern the translator does not support
     Console.WriteLine(ex.Message);
-    // "Expression pattern not supported: MethodCallExpression 'ToUpper'.
-    //  Only simple assignments, arithmetic, and update operations are supported."
 }
-```
-
-### Invalid Update Operation
-
-```csharp
-try
+catch (ExpressionTranslationException ex)
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set(x => new UserUpdateModel 
-        {
-            UserId = "new-id"  // ❌ Cannot update partition key
-        })
-        .UpdateAsync();
-}
-catch (InvalidUpdateOperationException ex)
-{
+    // Any other translation error (for example InvalidUpdateOperationException or UnmappedPropertyException)
     Console.WriteLine(ex.Message);
-    // "Cannot update key property 'UserId'. 
-    //  Partition and sort keys cannot be modified."
-}
-```
-
-### Unmapped Property
-
-```csharp
-try
-{
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set(x => new UserUpdateModel 
-        {
-            NonExistentProperty = "value"  // ❌ Property not in entity
-        })
-        .UpdateAsync();
-}
-catch (UnmappedPropertyException ex)
-{
-    Console.WriteLine(ex.Message);
-    // "Property 'NonExistentProperty' is not mapped to a DynamoDB attribute.
-    //  Verify the property has a [DynamoDbAttribute] attribute."
 }
 ```
 
 ### Encryption Required
 
-```csharp
+An `[Encrypted]` property that is assigned without a configured `IFieldEncryptor` fails when the request is executed, not when the expression is translated:
+
+```csharp fixture=expression-updates
+// usersTable was created without FluentDynamoDbOptions.WithEncryption(...)
 try
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set(x => new UserUpdateModel 
-        {
-            SocialSecurityNumber = "123-45-6789"  // ❌ Encrypted property without encryptor
-        })
+    await usersTable.Update("user123")
+        .Set(x => new UserUpdateModel { Name = "John" })
         .UpdateAsync();
 }
-catch (EncryptionRequiredException ex)
+catch (InvalidOperationException ex)
 {
+    // "Field encryption is required for properties [SocialSecurityNumber] ... but no IFieldEncryptor is configured. ..."
     Console.WriteLine(ex.Message);
-    // "Property 'SocialSecurityNumber' is marked as encrypted but no field encryptor is configured.
-    //  Configure an IFieldEncryptor in the operation context."
 }
 ```
 
@@ -1341,11 +1450,11 @@ catch (EncryptionRequiredException ex)
 
 | Exception | Cause | Solution |
 |-----------|-------|----------|
-| `UnsupportedExpressionException` | Expression pattern not supported | Use simpler expression or string-based approach |
-| `InvalidUpdateOperationException` | Attempting to update key property | Remove key property from update |
-| `UnmappedPropertyException` | Property not in entity metadata | Add `[DynamoDbAttribute]` to property |
-| `EncryptionRequiredException` | Encrypted property without encryptor | Configure `IFieldEncryptor` |
-| `ExpressionTranslationException` | General translation error | Check expression syntax |
+| `UnsupportedExpressionException` | Expression pattern not supported, for example a conditional whose test references the entity parameter | Use a captured variable, a simpler expression or the string-based approach |
+| `InvalidUpdateOperationException` | The translator detected an update of a key property | Remove the key property from the update (the generated update model does not expose key properties) |
+| `UnmappedPropertyException` | Property not in entity metadata | Add `[DynamoDbAttribute]` to the property |
+| `ExpressionTranslationException` | Base class of the exceptions above, also thrown for general translation errors | Check expression syntax |
+| `InvalidOperationException` | `UpdateAsync()` found an `[Encrypted]` property but no `IFieldEncryptor` is configured, or string-based and expression-based `Set()` were mixed on one builder | Configure the encryptor with `FluentDynamoDbOptions.WithEncryption(...)`, or use one approach per builder |
 
 **See Also:** [Error Handling](../reference/ErrorHandling.md)
 
@@ -1362,12 +1471,15 @@ catch (EncryptionRequiredException ex)
 **Possible Causes:**
 
 1. **Property type mismatch**
-   ```csharp
+   ```csharp skip
    // ❌ Wrong: Add() not available on string
    Name = x.Name.Add(1)
-   
-   // ✅ Correct: Add() only available on numeric types
-   LoginCount = x.LoginCount.Add(1)
+   ```
+   ```csharp fixture=expression-updates
+   // ✅ Correct: Add() is available on numeric types and on sets
+   await usersTable.Update("user123")
+       .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+       .UpdateAsync();
    ```
 
 2. **Missing using directive**
@@ -1380,29 +1492,33 @@ catch (EncryptionRequiredException ex)
 
 **Problem**: Error when using both approaches in the same builder.
 
-```csharp
-// ❌ Wrong: Mixing approaches
-builder
+```csharp skip
+// ❌ Wrong: Mixing approaches (throws InvalidOperationException)
+usersTable.Update("user123")
     .Set(x => new UserUpdateModel { Name = "John" })
     .Set("SET description = :desc")  // Error!
 ```
 
 **Solution**: Use one approach consistently.
 
-```csharp
+```csharp fixture=expression-updates
 // ✅ Option 1: Expression-based only
-builder.Set(x => new UserUpdateModel 
-{
-    Name = "John",
-    Description = "New description"
-})
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        Name = "John",
+        Description = "New description"
+    })
+    .UpdateAsync();
 
 // ✅ Option 2: String-based only
-builder.Set("SET #name = :name, #desc = :desc")
+await usersTable.Update("user123")
+    .Set("SET #name = :name, #desc = :desc")
     .WithAttribute("#name", "name")
     .WithAttribute("#desc", "description")
     .WithValue(":name", "John")
     .WithValue(":desc", "New description")
+    .UpdateAsync();
 ```
 
 **See Also:** [Mixing Update Expression Approaches](MixingUpdateExpressionApproaches.md)
@@ -1411,8 +1527,8 @@ builder.Set("SET #name = :name, #desc = :desc")
 
 **Problem**: Attempting to update partition key or sort key.
 
-```csharp
-// ❌ Wrong: Cannot update key properties
+```csharp skip
+// ❌ Wrong: Cannot update key properties (CS0117, key properties are not on UserUpdateModel)
 .Set(x => new UserUpdateModel 
 {
     UserId = "new-id"  // UserId is partition key
@@ -1421,9 +1537,9 @@ builder.Set("SET #name = :name, #desc = :desc")
 
 **Solution**: Key properties cannot be modified. Create a new item instead.
 
-```csharp
+```csharp fixture=expression-updates
 // ✅ Correct: Create new item with new key
-await table.Put(new User 
+await usersTable.Put(new User 
 {
     UserId = "new-id",
     // ... other properties
@@ -1436,8 +1552,16 @@ await table.Put(new User
 **Problem**: Values not formatted as expected.
 
 ```csharp
-[DynamoDbAttribute("created_date", Format = "yyyy-MM-dd")]
-public DateTime CreatedDate { get; set; }
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("created_date", Format = "yyyy-MM-dd")]
+    public DateTime CreatedDate { get; set; }
+}
 
 // Ensure you're using the latest version
 ```
@@ -1449,17 +1573,34 @@ public DateTime CreatedDate { get; set; }
 3. You have the latest version of the library
 
 ```csharp
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("created_date", Format = "yyyy-MM-dd")]
+    public DateTime CreatedDate { get; set; }
+}
+
+var usersTable = new UsersTable(client, "users");
+
 // Format applied automatically
-.Set(x => new UserUpdateModel { CreatedDate = DateTime.Now })
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { CreatedDate = DateTime.Now })
+    .UpdateAsync();
 ```
 
 #### Issue: Arithmetic Operation Not Working
 
 **Problem**: Arithmetic expressions not translating correctly.
 
-```csharp
+```csharp fixture=expression-updates
 // Should work
-Score = x.Score + 10
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Score = x.Score + 10 })
+    .UpdateAsync();
 ```
 
 **Solution**: Arithmetic operations are supported. If not working, verify:
@@ -1468,37 +1609,40 @@ Score = x.Score + 10
 2. The property exists (arithmetic requires existing attribute)
 3. You have the latest version of the library
 
-```csharp
+```csharp fixture=expression-updates
 // ✅ Arithmetic (requires attribute to exist)
-Score = x.Score + 10
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Score = x.Score + 10 })
+    .UpdateAsync();
 
 // ✅ ADD (creates attribute if missing)
-Score = x.Score.Add(10)
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Score = x.Score.Add(10) })
+    .UpdateAsync();
 ```
 
-#### Issue: Encrypted Property Not Encrypted
+#### Issue: Encrypted Property Update Fails
 
-**Problem**: Encrypted properties stored in plaintext.
+**Problem**: `UpdateAsync()` throws an `InvalidOperationException` that says "Field encryption is required for properties [...] but no IFieldEncryptor is configured".
 
 ```csharp
+[DynamoDbAttribute("ssn")]
 [Encrypted]
-public string SocialSecurityNumber { get; set; }
-
-// Value stored in plaintext!
+public string SocialSecurityNumber { get; set; } = string.Empty;
 ```
 
-**Solution**: Use string-based Set() until encryption is implemented for expression-based updates.
+**Solution**: Register an `IFieldEncryptor` with the table options. Encrypted properties that are assigned in an expression-based update are then encrypted automatically (see [Field Encryption](#field-encryption)).
 
-```csharp
-// ✅ Workaround: Use string-based Set()
-.Set($"SET {UserFields.SocialSecurityNumber} = {{0}}", "123-45-6789")
+```csharp fixture=expression-updates
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var usersTable = new UsersTable(client, "users", options);
 ```
 
 #### Issue: "Unsupported expression pattern"
 
 **Problem**: Using unsupported C# syntax in expression.
 
-```csharp
+```csharp skip
 // ❌ Wrong: Method calls on entity properties not supported
 Name = x.Name.ToUpper()
 
@@ -1508,14 +1652,19 @@ Tags = x.Tags.Where(t => t.StartsWith("A")).ToList()
 
 **Solution**: Evaluate expressions outside the lambda.
 
-```csharp
+```csharp fixture=expression-updates
+var existingName = "john doe";
+var existingTags = new HashSet<string> { "Alpha", "beta", "Apple" };
+
 // ✅ Correct: Evaluate before the expression
 var upperName = existingName.ToUpper();
-.Set(x => new UserUpdateModel { Name = upperName })
 
 // ✅ Correct: Filter in application code
 var filteredTags = existingTags.Where(t => t.StartsWith("A")).ToHashSet();
-.Set(x => new UserUpdateModel { Tags = filteredTags })
+
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Name = upperName, Tags = filteredTags })
+    .UpdateAsync();
 ```
 
 #### Issue: Performance Degradation
@@ -1527,17 +1676,19 @@ var filteredTags = existingTags.Where(t => t.StartsWith("A")).ToHashSet();
 1. **Too many operations in one expression**
    - Solution: Split into multiple updates if needed
 
-2. **Encryption overhead** (when implemented)
+2. **Encryption overhead**
    - Solution: Only encrypt sensitive fields
 
 3. **Complex expression translation**
    - Solution: Use string-based Set() for complex scenarios
 
 **Debugging:**
-```csharp
-// Enable logging to see generated expressions
-var logger = new ConsoleLogger();
-var translator = new UpdateExpressionTranslator(logger, ...);
+```csharp fixture=expression-updates
+// Enable logging to see the translated expressions and their parameters
+// (logged at Debug level)
+var options = new FluentDynamoDbOptions()
+    .WithLogger(new MicrosoftExtensionsLoggingAdapter(logger));
+var usersTable = new UsersTable(client, "users", options);
 ```
 
 ### Getting Help
@@ -1555,88 +1706,110 @@ If you encounter issues not covered here:
 
 Expression-based updates provide better type safety and maintainability:
 
-```csharp
+```csharp fixture=expression-updates
 // ✅ Recommended
-.Set(x => new UserUpdateModel { Name = "John", Status = "active" })
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "John", Status = "active" })
+    .UpdateAsync();
+```
 
+```csharp fixture=expression-updates
 // ❌ Avoid for new code
-.Set($"SET {UserFields.Name} = {{0}}, {UserFields.Status} = {{1}}", "John", "active")
+await usersTable.Update("user123")
+    .Set("SET #name = {0}, #status = {1}", "John", "active")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
+    .UpdateAsync();
 ```
 
 ### 2. Leverage IntelliSense
 
 Let IntelliSense guide you to available operations:
 
-```csharp
+```csharp fixture=expression-updates
 // Type "x.LoginCount." and see available operations
-.Set(x => new UserUpdateModel 
-{
-    LoginCount = x.LoginCount.Add(1)  // IntelliSense suggested this
-})
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        LoginCount = x.LoginCount.Add(1)  // IntelliSense suggested this
+    })
+    .UpdateAsync();
 ```
 
 ### 3. Use Appropriate Operations
 
 Choose the right operation for your use case:
 
-```csharp
-// ✅ Use ADD for counters (creates if not exists)
-LoginCount = x.LoginCount.Add(1)
-
-// ✅ Use arithmetic for existing values
-Score = x.Score + 10
-
-// ✅ Use IfNotExists for initialization
-ViewCount = x.ViewCount.IfNotExists(0)
-
-// ✅ Use REMOVE to delete attributes
-TempData = x.TempData.Remove()
-
-// ✅ Use DELETE to remove set elements
-Tags = x.Tags.Delete("old-tag")
+```csharp fixture=expression-updates
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        // ✅ Use ADD for counters (creates if not exists)
+        LoginCount = x.LoginCount.Add(1),
+        
+        // ✅ Use arithmetic for existing values
+        Score = x.Score + 10,
+        
+        // ✅ Use IfNotExists for initialization
+        ViewCount = x.ViewCount.IfNotExists(0),
+        
+        // ✅ Use REMOVE to delete attributes
+        TempData = x.TempData.Remove(),
+        
+        // ✅ Use DELETE to remove set elements
+        Tags = x.Tags.Delete("old-tag")
+    })
+    .UpdateAsync();
 ```
 
 ### 4. Combine Operations Efficiently
 
 Group related updates in a single expression:
 
-```csharp
+```csharp fixture=expression-updates
 // ✅ Good - single update expression
-.Set(x => new UserUpdateModel 
-{
-    Name = "John",
-    Status = "active",
-    LoginCount = x.LoginCount.Add(1),
-    UpdatedAt = DateTime.UtcNow
-})
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        Name = "John",
+        Status = "active",
+        LoginCount = x.LoginCount.Add(1),
+        UpdatedAt = DateTime.UtcNow
+    })
+    .UpdateAsync();
+```
 
-// ❌ Avoid - multiple update calls
-.Set(x => new UserUpdateModel { Name = "John" })
-.Set(x => new UserUpdateModel { Status = "active" })
-.Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+```csharp skip
+// ❌ Avoid - multiple Set() calls on one builder. Each call replaces the previous
+// update expression, so only the last one (LoginCount) would be sent.
+usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "John" })
+    .Set(x => new UserUpdateModel { Status = "active" })
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
 ```
 
 ### 5. Handle Errors Gracefully
 
 Catch specific exceptions for better error handling:
 
-```csharp
+```csharp fixture=expression-updates
+using Microsoft.Extensions.Logging;
+
 try
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    await usersTable.Update("user123")
         .Set(x => new UserUpdateModel { Name = "John" })
         .UpdateAsync();
 }
 catch (InvalidUpdateOperationException ex)
 {
     // Handle key update attempts
-    _logger.LogError(ex, "Attempted to update key property");
+    logger.LogError(ex, "Attempted to update key property");
 }
 catch (UnsupportedExpressionException ex)
 {
     // Handle unsupported expressions
-    _logger.LogError(ex, "Unsupported expression pattern");
+    logger.LogError(ex, "Unsupported expression pattern");
 }
 ```
 
@@ -1645,41 +1818,43 @@ catch (UnsupportedExpressionException ex)
 Define format strings in entity metadata for consistent formatting:
 
 ```csharp
-[DynamoDbAttribute("created_at", Format = "o")]
-public DateTime CreatedAt { get; set; }
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+    
+    [DynamoDbAttribute("created_at", Format = "o")]
+    public DateTime CreatedAt { get; set; }
+}
+
+var usersTable = new UsersTable(client, "users");
 
 // Format is applied automatically
-.Set(x => new UserUpdateModel { CreatedAt = DateTime.UtcNow })
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { CreatedAt = DateTime.UtcNow })
+    .UpdateAsync();
 ```
 
 ### 7. Test Update Expressions
 
-Verify generated expressions match expectations:
+Verify generated expressions match expectations. `ToUpdateItemRequest()` builds the request without sending it, so a unit test needs no DynamoDB connection:
 
-```csharp
-[Fact]
-public async Task Update_GeneratesCorrectExpression()
-{
-    // Arrange
-    var table = new UsersTable(client, "users");
-    
-    // Act
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set(x => new UserUpdateModel 
-        {
-            Name = "John",
-            LoginCount = x.LoginCount.Add(1)
-        })
-        .UpdateAsync();
-    
-    // Assert - verify the update was applied correctly
-    var response = await table.Get()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .UpdateAsync();
-    
-    Assert.Equal("John", response.Item.Name);
-}
+```csharp fixture=expression-updates
+// Act
+var request = usersTable.Update("user123")
+    .Set(x => new UserUpdateModel 
+    {
+        Name = "John",
+        LoginCount = x.LoginCount.Add(1)
+    })
+    .ToUpdateItemRequest();
+
+// Assert - inspect the translated expression and its placeholders
+Console.WriteLine(request.UpdateExpression);
+Console.WriteLine(string.Join(", ", request.ExpressionAttributeNames.Keys));
+Console.WriteLine(string.Join(", ", request.ExpressionAttributeValues.Keys));
 ```
 
 ---

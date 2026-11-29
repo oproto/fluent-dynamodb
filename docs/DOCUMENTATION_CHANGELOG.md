@@ -825,6 +825,155 @@ The sample `Order` sort key prefix is now `LINE` throughout (it was `META` in th
 **Reason:** An entity with a partition key and a sort key needs both key values in `Get`, so every example passes both and the comments show both resulting key values. Examples that declared the same local twice use distinct names. The signature listing is marked as an abridged listing of generated code with the real parameter names (`pk`, `sk`). The page now compiles against a `key-input-mode` validation fixture holding the three sample entities (`Order`, `SimpleEntity`, `MixedEntity`).
 
 ---
+### API Correction: Expression-Based Update Examples (batch 7)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/ExpressionBasedUpdates.md` and `docs/core-features/MixingUpdateExpressionApproaches.md` now compile against the current library and source generator. Three prose claims that contradicted the library were corrected.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md
+
+**Before:**
+```csharp
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+    .UpdateAsync();
+
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set($"SET {UserFields.Name} = {{0}}", "John Doe")
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { LoginCount = x.LoginCount.Add(1) })
+    .UpdateAsync();
+
+await usersTable.Update("user123")
+    .Set("SET #name = {0}", "John Doe")
+    .WithAttribute("#name", "name")
+    .UpdateAsync();
+```
+
+**Reason:** `table.Update()` without a type argument does not exist, and `UserFields`/`UserKeys` are not generated as top-level classes. Updates go through the generated table or entity accessor (`usersTable.Update(key)`). The page now defines one full `User` entity up front, and every example builds on it (validation fixture `expression-updates`). Examples that show a nullable or formatted property declare their own complete entity, including the partition key. Property-only fragments such as `LoginCount = x.LoginCount.Add(1)` became complete statements.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (property-to-property arithmetic)
+
+**Before:**
+```csharp
+TotalScore = x.BaseScore + x.BonusScore
+```
+"Supports property-to-property operations"
+
+**After:**
+```csharp
+var baseScore = 80;
+var bonusScore = 15;
+TotalScore = baseScore + bonusScore
+```
+"Only property-and-value arithmetic (no operator between two properties)"
+
+**Reason:** `UpdateExpressionProperty<T>` only defines `+` and `-` between a property and a value, so the two-property form fails with CS0019.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (field encryption)
+
+**Before:**
+> Implementation Deferred - Field-level encryption in expression-based updates is not yet implemented. Use string-based `Set()` for encrypted properties. A missing encryptor raises `EncryptionRequiredException`.
+
+**After:**
+> Properties marked `[Encrypted]` are encrypted when they are assigned in an expression-based update. `UpdateAsync()` encrypts the value with the table's `IFieldEncryptor`. Without a configured encryptor `UpdateAsync()` throws an `InvalidOperationException`.
+
+**Reason:** `UpdateExpressionTranslator.CaptureValue` marks parameters of encrypted properties and `UpdateItemRequestBuilder.EncryptParametersAsync` encrypts them before the request is sent (covered by `UpdateItemRequestBuilderTests`). A missing encryptor is reported there as `InvalidOperationException`; the private `ApplyEncryption` helper that throws `EncryptionRequiredException` is not called. The "Planned Implementation" section and the "Encrypted Property Not Encrypted" troubleshooting entry were rewritten accordingly. The string-based workaround that used `UserFields.SocialSecurityNumber` was removed.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (error handling)
+
+**Before:**
+```csharp
+.Set(x => new UserUpdateModel { UserId = "new-id" })        // expected InvalidUpdateOperationException
+.Set(x => new UserUpdateModel { NonExistentProperty = "v" })  // expected UnmappedPropertyException
+.Set(x => new UserUpdateModel { Name = x.Name.ToUpper() })    // expected UnsupportedExpressionException
+```
+
+**After:**
+```csharp
+// All three are compile errors: key properties and unmapped names are not generated on UserUpdateModel,
+// and x.Name is an UpdateExpressionProperty<string>, not a string.
+```
+
+**Reason:** The generator leaves key properties and properties without `[DynamoDbAttribute]` out of the update model, so these mistakes never reach the translator. The section now separates compile errors, translation exceptions (`ExpressionTranslationException` and subclasses) and the `InvalidOperationException` for a missing encryptor. The invented exception messages were removed.
+
+---
+
+### File: docs/core-features/ExpressionBasedUpdates.md (mixing approaches)
+
+**Before:**
+```csharp
+await table.Update()
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set(x => new UserUpdateModel { Name = "John Doe" })   // expression-based
+    .Set($"SET {UserFields.LegacyField} = {{0}}", "value") // string-based, same builder
+    .UpdateAsync();
+
+await table.Update()...
+    .Set($"SET ... ", ...)
+    .Set($"ADD {UserFields.LoginCount} {{0}}", 1)          // each Set() replaces the previous one
+    .Set($"REMOVE {UserFields.TempData}")
+    .UpdateAsync();
+```
+
+**After:**
+```csharp
+await usersTable.Update("user123")
+    .Set("SET #name = {0}, #status = {1} ADD login_count {2} REMOVE temp_data", "John Doe", "active", 1)
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
+    .UpdateAsync();
+
+// Expression-based and string-based updates each use their own builder
+await usersTable.Update("user123").Set(x => new UserUpdateModel { Name = "John Doe" }).UpdateAsync();
+await usersTable.Update("user123").Set("SET legacy_field = {0}", "value").UpdateAsync();
+```
+
+**Reason:** `UpdateItemRequestBuilder.SetUpdateExpression` throws `InvalidOperationException` when string-based and expression-based `Set()` are mixed on one builder, and a second `Set()` of the same kind replaces the first. The migration and best-practice examples showed both patterns as working. "Test Update Expressions" used `Get().WithKey(...).UpdateAsync()` and an xunit method; it now builds the request with `ToUpdateItemRequest()` and inspects `UpdateExpression`. The "Debugging" snippet that constructed `UpdateExpressionTranslator` with a `ConsoleLogger` now configures `FluentDynamoDbOptions.WithLogger(new MicrosoftExtensionsLoggingAdapter(logger))`.
+
+---
+
+### File: docs/core-features/MixingUpdateExpressionApproaches.md
+
+**Before:**
+```csharp
+builder
+    .Set("SET #lastLogin = :lastLogin")
+    .WithAttribute("#lastLogin", "last_login")
+    .WithValue(":lastLogin", DateTime.UtcNow);
+await table.Users.Update(userId)...
+```
+
+**After:**
+```csharp
+var builder = usersTable.Update(userId);
+
+builder
+    .Set("SET #updatedAt = :updatedAt")
+    .WithAttribute("#updatedAt", "updated_at")
+    .WithValue(":updatedAt", DateTime.UtcNow.ToString("o"));  // WithValue has no DateTime overload
+await usersTable.Update(userId)...
+```
+
+**Reason:** `builder` was never declared, `WithValue` has no `DateTime` overload, and `table.Users` is not part of the single-entity table the page uses. Each example now declares `builder` from `usersTable.Update(userId)`, and the sample properties were changed to ones that exist on the page's `User` entity (`UpdatedAt`, `Description`).
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
