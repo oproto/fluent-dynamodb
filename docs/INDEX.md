@@ -433,7 +433,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 
 **Queryable Attribute**
 - Reference: [Attribute Reference](reference/AttributeReference.md#queryable--deprecated)
-- Usage: [Entity Definition](core-features/EntityDefinition.md#queryable-attributes)
+- Replacement: [Entity Definition - Query Capabilities](core-features/EntityDefinition.md#query-capabilities)
 
 **Quick Reference**
 - Main README: [README](../README.md#quick-start)

@@ -617,6 +617,106 @@ var key = TestItem.Keys.Pk("test123");
 **Reason:** The generated table class is named after the table name, PascalCased per hyphen/underscore part, plus `Table`: `"test-table"` gives `TestTableTable`, `"test-items"` gives `TestItemsTable`. `Keys.Pk()` is generated only when the key has a prefix or `[Computed]`. The geospatial, blob storage and encryption examples now declare an entity so that the generated `LocationsTable`, `DocumentsTable` and `SecretsTable` exist. The logging adapter call is `loggerFactory.ToDynamoDbLogger<UsersTable>()`; `CreateLogger<T>().ToDynamoDbLogger()` on an `ILoggerFactory` does not compile.
 
 ---
+### API Correction: Basic Operations and Entity Definition Examples (batch 5)
+**Category:** API Correction
+**Summary:** Examples in `docs/core-features/BasicOperations.md` and `docs/core-features/EntityDefinition.md` now compile against the current library and source generator, except the ones listed in the batch report as open library issues (#236 and the record-type and enum-format cases).
+---
+### File: docs/core-features/BasicOperations.md
+**Before:**
+```csharp
+var response = await table.Users.Get("user123").GetItemAsync();
+if (response.Item != null) { Console.WriteLine(response.Item.Name); }
+
+var oldUser = UserMapper.FromAttributeMap(response.Attributes);
+
+var response = await DynamoDbBatch.Get.Add(table.Get(userIds[0])).ExecuteAsync();
+if (response.Responses.TryGetValue("users", out var items)) { ... UserMapper.FromAttributeMap(item) ... }
+
+await table.Update
+    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+    .Set($"SET {UserFields.FullName} = list_append({UserFields.FirstName}, {{0}})", " " + user.LastName)
+    .UpdateAsync();
+
+.Set(x => new UserUpdateModel { Tags = x.Tags.Add("premium", "verified") })   // Tags was documented as a set
+catch (ValidationException ex) { ... }
+```
+**After:**
+```csharp
+var user = await table.Users.Get("user123").GetItemAsync();   // User? (null when missing)
+if (user != null) { Console.WriteLine(user.Name); }
+
+var oldUser = User.FromDynamoDb<User>(response.Attributes);
+
+var response = await DynamoDbBatch.Get.Add(table.Get(userIds[0])).ExecuteAsync();
+var found = response.GetItem<User>(0);        // by the position the request was added at
+if (response.HasUnprocessedKeys) { ... }
+
+await table.Users.Update("user123")
+    .Set($"SET {User.Fields.Tags} = list_append({User.Fields.Tags}, {{0}})", new List<string> { "vip" })
+    .UpdateAsync();
+
+.Set(x => new UserUpdateModel { Categories = x.Categories.Add("premium", "verified") })   // set operations need a HashSet<T>
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException") { ... }
+```
+**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `Item`. The generator adds `User.FromDynamoDb<User>(...)` to the entity; there is no `UserMapper` class. `BatchGetResponse` has no `Responses` dictionary; items are read with `GetItem<T>(index)` and `HasUnprocessedKeys`. `UserFields`/`UserKeys` are not generated; the nested `User.Fields`/`User.Keys` are. DynamoDB has no string concatenation in update expressions, so the example now appends to a list. `Add(...)`/`Delete(...)` with several elements exist for `HashSet<T>` properties only; list properties use `ListAppend`/`ListPrepend` (or `Append`/`Prepend` for one element). The AWS SDK has no `ValidationException` type in `Amazon.DynamoDBv2.Model`; the error code is checked on `AmazonDynamoDBException`. The page's examples now use properties that exist on its sample `User` (`Count`, `Categories`, `Tags`, `MiddleName`) instead of undeclared `Credits`, `ViewCount`, `OldTags`, `History`, `RecentActivity` and `CachedValue`. Fragments that began with `.Where(...)` or `.WithProjection(...)` are complete statements, and the retry helper and the service example are complete. The `Where("attribute_not_exists({0})", User.Fields.UserId)` call in the service example passed a field name as a value; it is now `Where(x => x.UserId.AttributeNotExists())`.
+---
+### File: docs/core-features/EntityDefinition.md
+**Before:**
+```csharp
+// UserKeys.g.cs
+public static class UserKeys { public static string Pk(string userId) { return userId; } }
+
+var users = await table.Query
+    .UsingIndex(UserIndexes.EmailIndex)
+    .Where($"{UserFields.Email} = {{0}}", "john@example.com")
+    .ToListAsync();
+
+[DynamoDbTable("users")]
+public partial class User { }
+[DynamoDbTable("entities", EntityDiscriminator = "USER")]
+public partial class User { }
+
+[QueryableAttribute(SupportedOperations = new[] { DynamoDbOperation.Equals })]
+[DynamoDbAttribute("price")]
+public decimal Price { get; set; }
+
+[Computed("InvoiceNumber", Format = "...")]   // plain property used as the source of a named placeholder
+[Extracted(nameof(PartitionKey), 1, Separator = "#")]
+public string ExtractedOrderId { get; set; }  // on a [Computed("ORDER#{0}")] key
+public List<OrderItem> Items { get; set; }    // OrderItem without [DynamoDbEntity], Items without [DynamoDbMap]
+```
+**After:**
+```csharp
+// A key without Prefix or [Computed] has no generated Keys.Pk()/Keys.Sk(); pass the value directly:
+await table.Users.GetAsync("user123");
+// Prefixed and computed keys: User.Keys.Pk("user123") ("USER#user123"), nested in the entity.
+
+var users = await table.EmailIndex
+    .Query<User>(x => x.Email == "john@example.com")
+    .ToListAsync();
+
+[DynamoDbTable("users")]
+public partial class User { [PartitionKey] [DynamoDbAttribute("pk")] public string UserId { get; set; } = string.Empty; }
+[DynamoDbTable("entities", EntityDiscriminator = "USER")]
+public partial class User { [PartitionKey] [DynamoDbAttribute("pk")] public string UserId { get; set; } = string.Empty; }
+
+// [Queryable] has been removed. Key roles define the supported operations.
+
+[Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]   // placeholders name [Extracted] properties
+[Extracted("Sk", 0)] public string InvoiceNumber { get; set; }
+[Extracted(nameof(PartitionKey), 0)]                      // index = placeholder index
+[DynamoDbMap]
+[DynamoDbAttribute("items")]
+public List<OrderItem> Items { get; set; }                // OrderItem is [DynamoDbEntity]
+```
+**Reason:** The generator emits nested `Keys`, `Fields` and a `DynamoDbIndex` property per index on the generated table class (`UsersTable.EmailIndex`); there are no `UserKeys`, `UserFields` or `UserIndexes` classes, and `Keys.Pk()` exists only for prefixed or computed keys. Every entity needs a `[PartitionKey]` (DYNDB001), so the stub entities now declare one. `[Queryable]` was removed (see CHANGELOG, v0.9 deprecation); the "Queryable Attributes" section is now "Query Capabilities" and the matching best practice was dropped. Named `[Computed]` placeholders resolve against mapped or `[Extracted]` properties (FDDB092), and the index of `[Extracted]` on a computed key is the placeholder index. A nested list of entities needs `[DynamoDbMap]` and a `[DynamoDbEntity]` element type. A constant sort key is a read-only property (`{ get; } = "METADATA"`), not `[Computed(Format = "METADATA")]`. Fragments that put attributes outside a class or declared two properties named `Sk` are now complete entities.
+---
+### File: docs/INDEX.md
+**Before:** `[Entity Definition](core-features/EntityDefinition.md#queryable-attributes)`
+**After:** `[Entity Definition - Query Capabilities](core-features/EntityDefinition.md#query-capabilities)`
+**Reason:** The heading was renamed together with the removal of the `[Queryable]` section.
+
+---
 
 ## [2026-09-21]
 

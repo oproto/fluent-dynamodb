@@ -2868,139 +2868,9 @@
       "detail": "CS0103: The name 'environment' does not exist in the current context"
     },
     {
-      "key": "docs/core-features/BasicOperations.md|050a7c7e716c",
-      "line": 422,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|0e74cae24f77",
-      "line": 951,
-      "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'ViewCount'"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|0f3814a7b6e1",
-      "line": 650,
-      "detail": "CS1061: 'User' does not contain a definition for 'Item' and no accessible extension method 'Item' accepting a first argument of type 'User' could be found (are you missing a using directive or an asse..."
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|1da08f0be7fc",
-      "line": 1319,
-      "detail": "CS1061: 'BatchGetResponse' does not contain a definition for 'Responses' and no accessible extension method 'Responses' accepting a first argument of type 'BatchGetResponse' could be found (are you mi..."
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|2421e5fefc7b",
-      "line": 1504,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|2caf55e5e860",
-      "line": 1210,
-      "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|310832c96672",
-      "line": 1076,
-      "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|340d4d3bc1d7",
-      "line": 308,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|3dd4380bffb9",
-      "line": 825,
-      "detail": "CS1929: 'UpdateExpressionProperty<List<string>>' does not contain a definition for 'Add' and the best extension method overload 'UpdateExpressionPropertyExtensions.Add<string>(UpdateExpressionProperty..."
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|4962ee3d942d",
-      "line": 1161,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|518b7f66389e",
-      "line": 1388,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|51b7ad08bc7d",
-      "line": 1381,
-      "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|5e767479f9b7",
-      "line": 795,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|637979928d61",
-      "line": 38,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|674a96a33897",
-      "line": 51,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|6ebadac18c41",
-      "line": 500,
-      "detail": "CS0103: The name 'UserMapper' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|74235a5e7dec",
-      "line": 1355,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|8c835eed50ca",
-      "line": 611,
-      "detail": "CS1061: 'User' does not contain a definition for 'Item' and no accessible extension method 'Item' accepting a first argument of type 'User' could be found (are you missing a using directive or an asse..."
-    },
-    {
       "key": "docs/core-features/BasicOperations.md|9de4b48cac30",
-      "line": 1045,
+      "line": 1089,
       "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|9e53d8816ba4",
-      "line": 1420,
-      "detail": "CS0246: The type or namespace name 'ValidationException' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|a5649cf4e617",
-      "line": 1456,
-      "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|c8812931b9c9",
-      "line": 174,
-      "detail": "CS0117: 'User.Fields' does not contain a definition for 'ProfileType'"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|cf71d89a444c",
-      "line": 1364,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|d23a95868a72",
-      "line": 111,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|d8162ff91392",
-      "line": 870,
-      "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'Credits'"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|e1d2de39fd56",
-      "line": 911,
-      "detail": "CS0117: 'UserUpdateModel' does not contain a definition for 'CachedValue'"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|e43b2ae20240",
-      "line": 933,
-      "detail": "CS1929: 'UpdateExpressionProperty<List<string>>' does not contain a definition for 'Delete' and the best extension method overload 'UpdateExpressionPropertyExtensions.Delete<string>(UpdateExpressionPr..."
     },
     {
       "key": "docs/core-features/BatchOperations.md|092f9bc410ac",
@@ -3578,29 +3448,9 @@
       "detail": "CS1503: Argument 2: cannot convert from 'string' to 'Oproto.FluentDynamoDb.KeyCondition'"
     },
     {
-      "key": "docs/core-features/EntityDefinition.md|02b1a05c6eb5",
-      "line": 721,
-      "detail": "FDDB092: Named placeholder '{InvoiceNumber}' in [Computed] on property 'Sk' does not match any property on entity 'InvoiceLine'. Available properties: Pk, Sk, ExtractedInvoiceNumber, ExtractedLineNumb..."
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|06167e4f2818",
-      "line": 804,
-      "detail": "CS1002: ; expected"
-    },
-    {
       "key": "docs/core-features/EntityDefinition.md|0e09f25c31b5",
       "line": 176,
       "detail": "CS8852: [Transaction.g.cs] Init-only property or indexer 'Transaction.PartitionKey' can only be assigned in an object initializer, or on 'this' or 'base' in an instance constructor or an 'init' access..."
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|248c86b094b0",
-      "line": 237,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|452141372ad9",
-      "line": 653,
-      "detail": "DYNDB001: Entity 'Version' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|59a4c19bffc9",
@@ -3609,58 +3459,13 @@
     },
     {
       "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
-      "line": 463,
+      "line": 475,
       "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/core-features/EntityDefinition.md|6e63c975959c",
-      "line": 1100,
-      "detail": "CS0103: The name 'UserId' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|7fc403e1e5a6",
-      "line": 526,
-      "detail": "CS0119: 'DocsTable.Get<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|852534929063",
-      "line": 786,
-      "detail": "FDDB092: Named placeholder '{Date}' in [Computed] on property 'Pk' does not match any property on entity 'TimeEntry'. Available properties: Pk, Sk, ExtractedDate, ExtractedSequence"
-    },
-    {
       "key": "docs/core-features/EntityDefinition.md|88f58b672a4a",
-      "line": 622,
+      "line": 669,
       "detail": "CS0100: [LogsTable.g.cs] The parameter name 'timestamp' is a duplicate"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|8bf20c4f70da",
-      "line": 1166,
-      "detail": "CS0246: The type or namespace name 'QueryableAttributeAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|96c99665b8a3",
-      "line": 612,
-      "detail": "CS1001: Identifier expected"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|9b2c9336df34",
-      "line": 745,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Sk'"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|a40cd24a0d87",
-      "line": 1050,
-      "detail": "CS0246: The type or namespace name 'QueryableAttributeAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|a431becd1c3f",
-      "line": 1240,
-      "detail": "CS0246: The type or namespace name 'QueryableAttributeAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|b6c651b70385",
-      "line": 441,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'SensorReadings' and no accessible extension method 'SensorReadings' accepting a first argument of type 'DocsTable' could be found (are you missin..."
     },
     {
       "key": "docs/core-features/EntityDefinition.md|be408053958b",
@@ -3668,44 +3473,14 @@
       "detail": "DYNDB001: Entity 'Event' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/core-features/EntityDefinition.md|c468fc9af1d2",
-      "line": 258,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|daddc96a2125",
-      "line": 1180,
-      "detail": "CS7014: Attributes are not valid in this context."
-    },
-    {
       "key": "docs/core-features/EntityDefinition.md|decf97875cd4",
       "line": 50,
       "detail": "CS8852: [Product.g.cs] Init-only property or indexer 'Product.ProductId' can only be assigned in an object initializer, or on 'this' or 'base' in an instance constructor or an 'init' accessor."
     },
     {
-      "key": "docs/core-features/EntityDefinition.md|dfe0106ea622",
-      "line": 932,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
       "key": "docs/core-features/EntityDefinition.md|e2bed10e2055",
       "line": 156,
       "detail": "CS0592: Attribute 'DynamoDbTable' is not valid on this declaration type. It is only valid on 'class' declarations."
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|f13f739a8b9c",
-      "line": 963,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|f1fe4e51304d",
-      "line": 1151,
-      "detail": "CS0103: The name 'Timestamp' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|fc9e56cb5476",
-      "line": 694,
-      "detail": "CS0103: The name 'TenantId' does not exist in the current context"
     },
     {
       "key": "docs/core-features/ExpressionBasedUpdates.md|07892cc737b8",
