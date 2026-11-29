@@ -521,13 +521,13 @@ var products = await productsTable.Query<Product>()
 ```csharp
 await table.Users.PutAsync(user);
 
-var found = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();   // User? (null when missing)
+var found = await table.Users.Get("user123").GetItemAsync();   // User? (null when missing)
 if (found != null)
 {
     Console.WriteLine(found.Name);
 }
 
-var users = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123")).ToListAsync();   // List<User>
+var users = await table.Users.Query(x => x.UserId == "user123").ToListAsync();   // List<User>
 foreach (var u in users) { ... }
 
 var products = await productsTable.CategoryIndex
@@ -535,7 +535,7 @@ var products = await productsTable.CategoryIndex
     .ToListAsync();
 ```
 
-**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `IsSuccess`/`Item`. `ToListAsync()` returns `List<T>`, not an object with `Items`. The pages now show the lambda style first, then the format-string alternative, and query a GSI through the generated index property instead of `UsingIndex("...")`. The `Update` examples use `Set(x => new UserUpdateModel { ... })`. `SingleEntityTables.md` also gave the GSI partition key and sort key of the blog and product examples distinct attribute names (two properties mapped to the same attribute `name`/`authorId`).
+**Reason:** `GetItemAsync()` returns the entity (or `null`), not a response object with `IsSuccess`/`Item`. `ToListAsync()` returns `List<T>`, not an object with `Items`. The pages now show the lambda style first, then the format-string alternative, and query a GSI through the generated index property instead of `UsingIndex("...")`. The `Update` examples use `Set(x => new UserUpdateModel { ... })`. `QuickStart.md` uses the raw key value (`"user123"`) because its `User` has a bare `[PartitionKey]`, for which the generator emits no `Keys.Pk()`; `FirstEntity.md` and `SingleEntityTables.md` use `User.Keys.Pk(...)` because their `User` has `Prefix = "USER"`. `SingleEntityTables.md` also gave the GSI partition key and sort key of the blog and product examples distinct attribute names (two properties mapped to the same attribute `name`/`authorId`).
 
 ---
 

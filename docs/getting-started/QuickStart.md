@@ -169,8 +169,8 @@ Console.WriteLine("User created successfully!");
 ### Get (Retrieve Item)
 
 ```csharp fixture=getting-started
-// Get item by partition key using generated key builder (returns null when the item does not exist)
-var found = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
+// Get item by partition key (returns null when the item does not exist)
+var found = await table.Users.Get("user123").GetItemAsync();
 
 if (found != null)
 {
@@ -186,13 +186,13 @@ else
 
 ```csharp fixture=getting-started
 // Query items with a lambda key condition and filter (preferred)
-var activeUsers = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
+var activeUsers = await table.Users.Query(x => x.UserId == "user123")
     .WithFilter(x => x.Status == "active")
     .ToListAsync();
 
 // Same query with expression formatting
 var activeUsersAlt = await table.Query<User>()
-    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .Where($"{User.Fields.UserId} = {{0}}", "user123")
     .WithFilter($"{User.Fields.Status} = {{0}}", "active")
     .ToListAsync();
 
