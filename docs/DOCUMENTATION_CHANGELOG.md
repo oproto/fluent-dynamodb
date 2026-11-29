@@ -1230,6 +1230,64 @@ foreach (var collection in metric.Value)
 **Reason:** The quoted messages now match `UpdateItemRequestBuilder` and `TransactionWriteBuilder`. `FieldEncryptionException` exists in two namespaces (`Oproto.FluentDynamoDb.Mapping`, thrown by the transaction builder, and the KMS package), so the example qualifies it. `ItemCollectionMetrics` values are lists of SDK `ItemCollectionMetrics` objects, which have no `ItemCollectionKey` on the list. In `BatchOperations.md` the "Encryption Support" text now says the put builder serializes the entity with the table's `IFieldEncryptor` and quotes the generated mapper's message.
 
 ---
+### API Correction: Quick Reference Examples (batch 10, part 1)
+**Category:** API Correction
+**Summary:** `docs/QUICK_REFERENCE.md` was written against the pre-1.0 builder API. Its examples now compile against the current library and source generator. The page states which sample entities it uses (`User` and `Product` on single-entity tables, `Order`/`OrderLine` on a multi-entity table, `Invoice`/`InvoiceLine` for composite entities) and uses them throughout.
+---
+### File: docs/QUICK_REFERENCE.md (operations on generated tables)
+**Before:**
+```csharp
+await table.Put().WithItem(entity).PutAsync();
+var entity = await table.Get().WithKey(EntityFields.Id, EntityKeys.Pk("id123")).GetItemAsync();
+await table.Update().WithKey(EntityFields.Id, EntityKeys.Pk("id123")).Set(x => new EntityUpdateModel { ... }).UpdateAsync();
+var items = await table.Query().Where<Entity>(x => x.PartitionKey == pk).ToListAsync();
+var items = await table.Query().UsingIndex(EntityIndexes.IndexName).Where($"{EntityFields.GsiPartitionKey} = {{0}}", "value").ToListAsync();
+```
+**After:**
+```csharp
+await usersTable.Put(user).PutAsync();
+var found = await usersTable.Get(userId).GetItemAsync();
+await usersTable.Update(userId).Set(x => new UserUpdateModel { ... }).UpdateAsync();
+var items = await productsTable.Query(x => x.ProductId == pk).ToListAsync();
+var items = await productsTable.CategoryIndex.Query<Product>(x => x.Category == "electronics").ToListAsync();
+```
+**Reason:** `Put()`, `Get()`, `Update()`, `Delete()` and `Query()` without a key or entity do not exist on generated tables (or need a type argument), `Where<TEntity>()` does not exist on `QueryRequestBuilder<TEntity>` (use `Where(x => ...)`), `UsingIndex` was replaced by the generated index property, and the top-level `{Entity}Fields`, `{Entity}Keys` and `{Entity}Indexes` classes are never generated (`Entity.Keys` and `Entity.Fields` are nested). `DynamoDbTableBase` was removed in v1.0, so the "manual table class" setup option is gone. Format-string examples use plain attribute names instead of `$"{EntityFields.X} = {{0}}"`, and reserved words (`status`, `name`) are aliased with `#` and `WithAttribute`.
+---
+### File: docs/QUICK_REFERENCE.md (update, batch, transaction and error-handling examples)
+**Before:**
+```csharp
+TotalScore = x.BaseScore + x.BonusScore,  // Property-to-property
+.Add(table.ConditionCheck().WithKey(EntityFields.Id, EntityKeys.Pk("id789")).Where($"{EntityFields.Balance} >= {{0}}", 100))
+.Add(table.Entities.Get("id1"))
+var entity = await table.Get().WithClient(scopedClient).WithKey(...).GetItemAsync();
+```
+**After:**
+```csharp
+Score = x.Score + 10,
+.Add(usersTable.ConditionCheck("user789").Where(x => x.Balance >= 100))
+.Add(usersTable.Get("user1"))
+var found = await usersTable.Get(userId).WithClient(scopedClient).GetItemAsync();
+```
+**Reason:** Property-to-property arithmetic in an update expression does not compile (only `property op value` operators exist). Batch and transaction builders take the builders of the generated table (`usersTable.Get(...)`, `usersTable.Put(...)`); `table.Entities` is not a generated accessor. `WithClient` is a method of the generated builders (it takes the key through `Get(key)`).
+---
+### File: docs/QUICK_REFERENCE.md (entity definition, composite entities and blob storage)
+**Before:**
+```csharp
+[Computed(nameof(UserId), Format = "USER#{0}")]       // on a property that also holds the value
+[Extracted(nameof(PartitionKey), 1, Separator = "#")]
+[RelatedEntity("PREFERENCES")] public CustomerPreferences? Preferences { get; set; }
+[BlobReference(BlobProvider.S3, BucketName = "my-bucket")] public byte[] Data { get; set; }
+var item = await Entity.ToDynamoDbAsync(entity, blobProvider);
+```
+**After:**
+```csharp
+[Computed("USER#{UserId}")] public string Pk { get; set; }   // plus [Extracted("Pk", 0)] public string UserId
+[BlobStorage] public BlobData<byte[]> Data { get; set; }
+new FluentDynamoDbOptions().WithBlobStorage(new S3BlobProvider(s3Client, "my-bucket"))
+await attachmentsTable.Put(attachment).PutAsync();
+```
+**Reason:** A `[Computed]` property cannot name itself as a source (DYNDB034); the source properties are `[Extracted]` properties and placeholders are `{PropertyName}`. `[BlobReference]` is deprecated (DYNDB104) in favour of `[BlobStorage]` with `BlobData<T>` and a provider registered on `FluentDynamoDbOptions`. Discriminator examples declare a partition key (DYNDB001), the three discriminator forms are separate entities, and the nested-map and TTL examples are complete entities. The single-valued `[RelatedEntity]` property (`CustomerPreferences? Preferences`) was removed from the Related Entities example because the generator currently reports DYNDB009 for it (recorded as a library candidate, not a documentation claim).
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
