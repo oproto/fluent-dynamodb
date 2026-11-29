@@ -22,6 +22,7 @@ using Oproto.FluentDynamoDb.Attributes;
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; }
     
@@ -42,21 +43,15 @@ var product = new Product
     }
 };
 
-await productTable.Put
-    .WithItem(product)
-    .PutAsync();
+await table.Products.Put(product).PutAsync();
 
 // Query and update
-var loaded = await productTable.Get<Product>()
-    .WithKey("pk", "prod-001")
-    .GetItemAsync();
+var loaded = await table.Products.Get("prod-001").GetItemAsync();
 
-loaded.Item.Metadata["color"] = "red";
-loaded.Item.Metadata["updated"] = DateTime.UtcNow.ToString("O");
+loaded.Metadata["color"] = "red";
+loaded.Metadata["updated"] = DateTime.UtcNow.ToString("O");
 
-await productTable.Put
-    .WithItem(loaded.Item)
-    .PutAsync();
+await table.Products.Put(loaded).PutAsync();
 ```
 
 ### Nested Object Map
@@ -182,8 +177,10 @@ var product = new Product
 
 ```csharp
 [DynamoDbTable("articles")]
+[Scannable]
 public partial class Article
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ArticleId { get; set; }
     
@@ -216,27 +213,23 @@ var article = new Article
     }
 };
 
-await articleTable.Put
-    .WithItem(article)
-    .PutAsync();
+await table.Articles.Put(article).PutAsync();
 
 // Add tags using ADD operation
-var newTags = new HashSet<string> { "beginner", "guide" };
-await articleTable.Update
-    .WithKey("pk", "article-001")
-    .Set("ADD tags {0}", newTags)
+var newTags = new[] { "beginner", "guide" };
+await table.Articles.Update("article-001")
+    .Set(x => new ArticleUpdateModel { Tags = x.Tags.Add(newTags) })
     .UpdateAsync();
 
 // Remove tags using DELETE operation
-var removeTags = new HashSet<string> { "tutorial" };
-await articleTable.Update
-    .WithKey("pk", "article-001")
-    .Set("DELETE tags {0}", removeTags)
+var removeTags = new[] { "tutorial" };
+await table.Articles.Update("article-001")
+    .Set(x => new ArticleUpdateModel { Tags = x.Tags.Delete(removeTags) })
     .UpdateAsync();
 
-// Query articles with specific tag
-await articleTable.Query<Article>()
-    .Where("contains(tags, {0})", "dynamodb")
+// Find articles with a specific tag (a Scan with a filter; Article is [Scannable])
+await table.Articles.Scan()
+    .WithFilter("contains(tags, {0})", "dynamodb")
     .ToListAsync();
 ```
 
@@ -246,6 +239,7 @@ await articleTable.Query<Article>()
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; }
     
@@ -265,24 +259,26 @@ var user = new User
 };
 
 // Add follower
-await userTable.Update
-    .WithKey("pk", "user-001")
-    .Set("ADD follower_ids {0}", new HashSet<int> { 105 })
+await table.Users.Update("user-001")
+    .Set(x => new UserUpdateModel { FollowerIds = x.FollowerIds.Add(105) })
     .UpdateAsync();
 
 // Remove follower
-await userTable.Update
-    .WithKey("pk", "user-001")
-    .Set("DELETE follower_ids {0}", new HashSet<int> { 102 })
+await table.Users.Update("user-001")
+    .Set(x => new UserUpdateModel { FollowerIds = x.FollowerIds.Delete(102) })
     .UpdateAsync();
 ```
 
 ### Binary Set for Checksums
 
 ```csharp
+using System.Security.Cryptography;
+using System.Text;
+
 [DynamoDbTable("files")]
 public partial class FileRecord
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string FileId { get; set; }
     
@@ -302,9 +298,7 @@ var file = new FileRecord
     }
 };
 
-await fileTable.Put
-    .WithItem(file)
-    .PutAsync();
+await table.FileRecords.Put(file).PutAsync();
 ```
 
 ## List Examples
@@ -315,6 +309,7 @@ await fileTable.Put
 [DynamoDbTable("orders")]
 public partial class Order
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; }
     
@@ -337,19 +332,15 @@ var order = new Order
     Prices = new List<decimal> { 19.99m, 24.99m, 9.99m }
 };
 
-await orderTable.Put
-    .WithItem(order)
-    .PutAsync();
+await table.Orders.Put(order).PutAsync();
 
 // Calculate total
-var loaded = await orderTable.Get<Order>()
-    .WithKey("pk", "order-001")
-    .GetItemAsync();
+var loaded = await table.Orders.Get("order-001").GetItemAsync();
 
 decimal total = 0;
-for (int i = 0; i < loaded.Item.ItemIds.Count; i++)
+for (int i = 0; i < loaded.ItemIds.Count; i++)
 {
-    total += loaded.Item.Quantities[i] * loaded.Item.Prices[i];
+    total += loaded.Quantities[i] * loaded.Prices[i];
 }
 Console.WriteLine($"Order total: ${total}");
 ```
@@ -410,6 +401,7 @@ var workflow = new Workflow
 [DynamoDbTable("sessions")]
 public partial class Session
 {
+    [PartitionKey]
     [DynamoDbAttribute("session_id")]
     public string SessionId { get; set; }
     
@@ -437,14 +429,11 @@ var session = new Session
     ExpiresAt = DateTime.UtcNow.AddHours(1)
 };
 
-await sessionTable.Put
-    .WithItem(session)
-    .PutAsync();
+await table.Sessions.Put(session).PutAsync();
 
 // Extend session
-await sessionTable.Update
-    .WithKey("session_id", session.SessionId)
-    .Set("SET ttl = {0}", DateTime.UtcNow.AddHours(2))
+await table.Sessions.Update(session.SessionId)
+    .Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.AddHours(2) })
     .UpdateAsync();
 ```
 
@@ -454,6 +443,7 @@ await sessionTable.Update
 [DynamoDbTable("temp_data")]
 public partial class TempData
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string DataId { get; set; }
     
@@ -473,9 +463,7 @@ var tempData = new TempData
     ExpiresAt = DateTimeOffset.UtcNow.AddDays(1)
 };
 
-await tempTable.Put
-    .WithItem(tempData)
-    .PutAsync();
+await table.Put(tempData).PutAsync();
 ```
 
 ### Cache with Expiration
@@ -484,6 +472,7 @@ await tempTable.Put
 [DynamoDbTable("cache")]
 public partial class CacheEntry
 {
+    [PartitionKey]
     [DynamoDbAttribute("cache_key")]
     public string CacheKey { get; set; }
     
@@ -500,7 +489,7 @@ public partial class CacheEntry
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
-var cacheTable = new CacheTable(dynamoDbClient, "cache", options);
+var cacheTable = new CacheTable(client, "cache", options);
 
 // Cache with 5-minute expiration
 var cacheEntry = new CacheEntry
@@ -510,9 +499,7 @@ var cacheEntry = new CacheEntry
     ExpiresAt = DateTime.UtcNow.AddMinutes(5)
 };
 
-await cacheTable.Put
-    .WithItem(cacheEntry)
-    .PutAsync();
+await cacheTable.Put(cacheEntry).PutAsync();
 ```
 
 ## JSON Blob Examples
@@ -521,7 +508,20 @@ await cacheTable.Put
 
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.SystemTextJson
+using System.Text.Json;
 using Oproto.FluentDynamoDb.SystemTextJson;
+
+public class Address
+{
+    public string Street { get; set; }
+    public string City { get; set; }
+}
+
+public class PaymentInfo
+{
+    public string Method { get; set; }
+    public string Last4 { get; set; }
+}
 
 public class OrderDetails
 {
@@ -542,6 +542,7 @@ public class OrderItem
 [DynamoDbTable("orders")]
 public partial class Order
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; }
     
@@ -562,7 +563,7 @@ var customOptions = new FluentDynamoDbOptions()
         WriteIndented = false
     });
 
-var orderTable = new OrderTable(dynamoDbClient, "orders", options);
+var orderTable = new OrdersTable(client, "orders", options);
 
 // Usage
 var order = new Order
@@ -594,15 +595,14 @@ var order = new Order
     }
 };
 
-await orderTable.Put
-    .WithItem(order)
-    .PutAsync();
+await orderTable.Orders.Put(order).PutAsync();
 ```
 
 ### Configuration Storage
 
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.NewtonsoftJson
+using Newtonsoft.Json;
 using Oproto.FluentDynamoDb.NewtonsoftJson;
 
 public class AppConfiguration
@@ -615,6 +615,7 @@ public class AppConfiguration
 [DynamoDbTable("configurations")]
 public partial class Configuration
 {
+    [PartitionKey]
     [DynamoDbAttribute("config_id")]
     public string ConfigId { get; set; }
     
@@ -638,7 +639,7 @@ var customOptions = new FluentDynamoDbOptions()
         Formatting = Formatting.None
     });
 
-var configTable = new ConfigurationTable(dynamoDbClient, "configurations", options);
+var configTable = new ConfigurationsTable(client, "configurations", options);
 
 // Store configuration
 var config = new Configuration
@@ -665,84 +666,81 @@ var config = new Configuration
     }
 };
 
-await configTable.Put
-    .WithItem(config)
-    .PutAsync();
+await configTable.Configurations.Put(config).PutAsync();
 ```
 
 ## Blob Reference Examples
+
+These examples store large data in S3 and keep only a reference in DynamoDB, using `[BlobStorage]` with the `BlobData<T>` wrapper. The older `[BlobReference]` attribute is deprecated and the source generator no longer processes it; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
 
 ### File Storage with S3
 
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.BlobStorage.S3
+using Amazon.S3;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
 
 [DynamoDbTable("documents")]
 public partial class Document
 {
+    [PartitionKey]
     [DynamoDbAttribute("doc_id")]
-    public string DocumentId { get; set; }
+    public string DocumentId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("title")]
-    public string Title { get; set; }
+    public string Title { get; set; } = string.Empty;
     
+    [BlobStorage]
     [DynamoDbAttribute("content_ref")]
-    [BlobReference(BlobProvider.S3, BucketName = "my-documents", KeyPrefix = "docs")]
-    public byte[] Content { get; set; }
+    public BlobData<byte[]> Content { get; set; } = default!;
     
     [DynamoDbAttribute("size")]
     public long Size { get; set; }
 }
 
-// Setup
+// Setup: the bucket and key prefix belong to the blob provider
 var s3Client = new AmazonS3Client();
 var blobProvider = new S3BlobProvider(s3Client, "my-documents", "docs");
+var options = new FluentDynamoDbOptions()
+    .WithBlobStorage(blobProvider);
+var table = new DocumentsTable(client, "documents", options);
 
 // Save document
 var document = new Document
 {
     DocumentId = "doc-001",
     Title = "Important Document",
-    Content = File.ReadAllBytes("document.pdf"),
+    Content = BlobData<byte[]>.Create(File.ReadAllBytes("document.pdf")),
     Size = new FileInfo("document.pdf").Length
 };
 
-var item = await Document.ToDynamoDbAsync(document, blobProvider);
-await dynamoDbClient.PutItemAsync(new PutItemRequest
-{
-    TableName = "documents",
-    Item = item
-});
+await table.Documents.Put(document).PutAsync();
 
-// Load document
-var response = await dynamoDbClient.GetItemAsync(new GetItemRequest
-{
-    TableName = "documents",
-    Key = new Dictionary<string, AttributeValue>
-    {
-        ["doc_id"] = new AttributeValue { S = "doc-001" }
-    }
-});
-
-var loaded = await Document.FromDynamoDbAsync<Document>(response.Item, blobProvider);
-File.WriteAllBytes("downloaded.pdf", loaded.Content);
+// Load document - the eager-loaded content is available right away
+var loaded = await table.Documents.Get("doc-001").GetItemAsync();
+File.WriteAllBytes("downloaded.pdf", loaded.Content.Value);
 ```
 
 ### Image Storage
 
 ```csharp
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+
 [DynamoDbTable("images")]
 public partial class Image
 {
+    [PartitionKey]
     [DynamoDbAttribute("image_id")]
-    public string ImageId { get; set; }
+    public string ImageId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     
+    // Bucket "my-images" and key prefix "uploads" are set on the S3BlobProvider
+    [BlobStorage]
     [DynamoDbAttribute("data_ref")]
-    [BlobReference(BlobProvider.S3, BucketName = "my-images", KeyPrefix = "uploads")]
-    public byte[] Data { get; set; }
+    public BlobData<byte[]> Data { get; set; } = default!;
     
     [DynamoDbAttribute("metadata")]
     public Dictionary<string, string> Metadata { get; set; }
@@ -753,7 +751,7 @@ var image = new Image
 {
     ImageId = Guid.NewGuid().ToString(),
     Name = "profile.jpg",
-    Data = File.ReadAllBytes("profile.jpg"),
+    Data = BlobData<byte[]>.Create(File.ReadAllBytes("profile.jpg")),
     Metadata = new Dictionary<string, string>
     {
         ["content_type"] = "image/jpeg",
@@ -768,8 +766,16 @@ var image = new Image
 ### Large JSON Object in S3
 
 ```csharp
-using Oproto.FluentDynamoDb.SystemTextJson;
+using Amazon.S3;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
+public class ReportSection
+{
+    public string Heading { get; set; }
+    public string Body { get; set; }
+}
 
 public class DetailedReport
 {
@@ -782,16 +788,17 @@ public class DetailedReport
 [DynamoDbTable("reports")]
 public partial class Report
 {
+    [PartitionKey]
     [DynamoDbAttribute("report_id")]
-    public string ReportId { get; set; }
+    public string ReportId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
     
     [DynamoDbAttribute("data_ref")]
+    [BlobStorage]
     [JsonBlob]
-    [BlobReference(BlobProvider.S3, BucketName = "reports", KeyPrefix = "data")]
-    public DetailedReport Data { get; set; }
+    public BlobData<DetailedReport> Data { get; set; } = default!;
     
     [DynamoDbAttribute("ttl")]
     [TimeToLive]
@@ -804,32 +811,33 @@ var blobProvider = new S3BlobProvider(s3Client, "reports", "data");
 
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson()
-    .WithBlobStorageProvider(blobProvider);
+    .WithBlobStorage(blobProvider);
 
-var reportTable = new ReportTable(dynamoDbClient, "reports", options);
+var reportTable = new ReportsTable(client, "reports", options);
 
 // Create report that expires in 30 days
 var report = new Report
 {
     ReportId = "report-001",
     Name = "Monthly Sales Report",
-    Data = new DetailedReport
+    Data = BlobData<DetailedReport>.Create(new DetailedReport
     {
         Title = "Sales Report - January 2024",
         GeneratedAt = DateTime.UtcNow,
-        Sections = GenerateReportSections(),
+        Sections = new List<ReportSection>
+        {
+            new ReportSection { Heading = "Summary", Body = "Sales grew 12% over December" }
+        },
         Metadata = new Dictionary<string, object>
         {
             ["total_sales"] = 125000.50m,
             ["transaction_count"] = 1543
         }
-    },
+    }),
     ExpiresAt = DateTime.UtcNow.AddDays(30)
 };
 
-await reportTable.Put
-    .WithItem(report)
-    .PutAsync();
+await reportTable.Reports.Put(report).PutAsync();
 
 // The library will:
 // 1. Serialize Data to JSON using configured serializer
@@ -841,8 +849,16 @@ await reportTable.Put
 ### E-commerce Product with All Features
 
 ```csharp
-using Oproto.FluentDynamoDb.SystemTextJson;
+using Amazon.S3;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
+public class Review
+{
+    public int Rating { get; set; }
+    public string Comment { get; set; }
+}
 
 [DynamoDbEntity]
 public partial class ProductDetails
@@ -857,6 +873,7 @@ public partial class ProductDetails
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; }
     
@@ -887,8 +904,8 @@ public partial class Product
     
     // Blob reference for images
     [DynamoDbAttribute("image_ref")]
-    [BlobReference(BlobProvider.S3, BucketName = "product-images")]
-    public byte[] MainImage { get; set; }
+    [BlobStorage]
+    public BlobData<byte[]> MainImage { get; set; } = default!;
     
     // TTL for temporary products
     [DynamoDbAttribute("ttl")]
@@ -902,9 +919,9 @@ var blobProvider = new S3BlobProvider(s3Client, "product-images", "uploads");
 
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson()  // For [JsonBlob] properties
-    .WithBlobStorageProvider(blobProvider);  // For [BlobReference] properties
+    .WithBlobStorage(blobProvider);  // For [BlobStorage] properties
 
-var productTable = new ProductTable(dynamoDbClient, "products", options);
+var productTable = new ProductsTable(client, "products", options);
 
 // Complete example
 var product = new Product
@@ -932,13 +949,11 @@ var product = new Product
         new Review { Rating = 5, Comment = "Excellent!" },
         new Review { Rating = 4, Comment = "Good value" }
     },
-    MainImage = File.ReadAllBytes("product-image.jpg"),
+    MainImage = BlobData<byte[]>.Create(File.ReadAllBytes("product-image.jpg")),
     ExpiresAt = DateTime.UtcNow.AddDays(90) // Temporary listing
 };
 
-await productTable.Put
-    .WithItem(product)
-    .PutAsync();
+await productTable.Products.Put(product).PutAsync();
 ```
 
 ## See Also

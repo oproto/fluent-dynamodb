@@ -58,6 +58,13 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Corrected Behavior: field encryption types and configuration
+**Category:** API Correction
+**Affected pages:** `docs/core-features/encryption-guide.md`
+- `FieldEncryptionContext` has `ContextId`, `KeyAlias`, `CacheTtlSeconds`, `IsExternalBlob` and `EntityId`, not `EntityType`. A KMS encryptor that wants additional authenticated data reads `context.ContextId`.
+- `AwsEncryptionSdkOptions` has `DefaultKeyId`, `ContextKeyMap`, `EnableCaching` and `Algorithm`, not `KmsKeyId`, `CacheCapacity` or `MaxCacheAge`. `AwsEncryptionSdkFieldEncryptor` takes an `IKmsKeyResolver` first (`new AwsEncryptionSdkFieldEncryptor(new DefaultKmsKeyResolver(keyId), options)`). `EnableCaching` caches keyrings; the AWS Encryption SDK for .NET has no data key caching.
+- An encryptor is configured with `new FluentDynamoDbOptions().WithEncryption(encryptor)`, not through `new DynamoDbOperationContext { FieldEncryptor = ... }`. `DynamoDbOperationContext` is a static class; its `EncryptionContextId` sets the context id for the current async flow. `KmsFieldEncryptor` on the page is a sample implementation, not part of a package.
+---
 ### Corrected Behavior: client configuration properties and STS namespaces
 **Category:** API Correction
 **Affected pages:** `docs/advanced-topics/ClientConfiguration.md`, `docs/advanced-topics/ScopedSecurity.md`

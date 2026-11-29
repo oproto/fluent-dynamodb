@@ -22,7 +22,7 @@ This guide helps you diagnose and resolve common issues when using the DynamoDB 
 **Causes and Solutions:**
 
 #### 1. Missing `partial` Keyword
-```csharp
+```csharp skip
 // ❌ Wrong - missing partial keyword
 [DynamoDbTable("users")]
 public class User
@@ -31,7 +31,9 @@ public class User
     [DynamoDbAttribute("pk")]
     public string Id { get; set; }
 }
+```
 
+```csharp
 // ✅ Correct - class marked as partial
 [DynamoDbTable("users")]
 public partial class User
@@ -43,14 +45,16 @@ public partial class User
 ```
 
 #### 2. Missing DynamoDbTable Attribute
-```csharp
+```csharp skip
 // ❌ Wrong - no table attribute
 public partial class User
 {
     [PartitionKey]
     public string Id { get; set; }
 }
+```
 
+```csharp
 // ✅ Correct - table attribute present
 [DynamoDbTable("users")]
 public partial class User
@@ -126,7 +130,7 @@ If this works, gradually add complexity to identify the problematic configuratio
 CS0246: The type or namespace name 'UserFields' could not be found
 ```
 
-**Cause:** Source generator didn't run or generated code wasn't included in compilation.
+**Cause:** There is no top-level `UserFields` type. The generator emits the nested classes `User.Fields` and `User.Keys` inside the entity, so write `User.Fields.Id`. If `User.Fields` is missing too, the source generator didn't run or the generated code wasn't included in the compilation.
 
 **Solutions:**
 
@@ -164,26 +168,26 @@ dotnet build
 CS0103: The name 'UserKeys' does not exist in the current context
 ```
 
-**Cause:** Generated key builder class not found.
+**Cause:** There is no top-level `UserKeys` class. The generator emits the key builder as the nested class `User.Keys`, and only creates `Pk()` and `Sk()` for keys that have a `Prefix` or are `[Computed]`.
 
 **Solution:**
-Verify the entity has proper key attributes:
+Use `User.Keys` and verify the entity has prefixed key attributes:
 ```csharp
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]  // ✅ This generates UserKeys.Pk() method
+    [PartitionKey(Prefix = "USER")]  // ✅ This generates User.Keys.Pk() method
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
 
-    [SortKey]       // ✅ This generates UserKeys.Sk() method
+    [SortKey(Prefix = "PROFILE")]    // ✅ This generates User.Keys.Sk() method
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
 }
 
-// Generated UserKeys class will be available
-var pk = UserKeys.Pk("user123");
-var sk = UserKeys.Sk("profile");
+// Generated User.Keys class will be available
+var pk = User.Keys.Pk("user123");   // "USER#user123"
+var sk = User.Keys.Sk("main");      // "PROFILE#main"
 ```
 
 ### CS0534: Does Not Implement Interface Member
@@ -225,7 +229,9 @@ DynamoDbMappingException: Failed to map DynamoDB item to User. Property 'Name' n
 // ❌ Problem: Property marked as required but missing from DynamoDB
 [DynamoDbAttribute("name")]
 public string Name { get; set; } = string.Empty;
+```
 
+```csharp
 // ✅ Solution: Make property nullable if it might be missing
 [DynamoDbAttribute("name")]
 public string? Name { get; set; }
@@ -236,7 +242,9 @@ public string? Name { get; set; }
 // ❌ Problem: Attribute name doesn't match DynamoDB
 [DynamoDbAttribute("user_name")]  // DynamoDB has "name"
 public string Name { get; set; } = string.Empty;
+```
 
+```csharp
 // ✅ Solution: Use correct attribute name
 [DynamoDbAttribute("name")]       // Matches DynamoDB attribute
 public string Name { get; set; } = string.Empty;
@@ -247,7 +255,9 @@ public string Name { get; set; } = string.Empty;
 // ❌ Problem: Type mismatch
 [DynamoDbAttribute("created_at")]
 public DateTime CreatedAt { get; set; }  // DynamoDB stores as string
+```
 
+```csharp
 // ✅ Solution: Handle type conversion properly
 [DynamoDbAttribute("created_at")]
 public DateTime CreatedAt { get; set; }  // Generator handles ISO string conversion
@@ -263,7 +273,7 @@ InvalidOperationException: Entity 'User' has multiple partition keys defined
 **Cause:** More than one property marked with `[PartitionKey]`.
 
 **Solution:**
-```csharp
+```csharp skip
 // ❌ Wrong - multiple partition keys
 public partial class User
 {
@@ -273,8 +283,11 @@ public partial class User
     [PartitionKey]  // ❌ Second partition key
     public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Correct - use computed composite key
+[DynamoDbTable("users")]
 public partial class User
 {
     public string TenantId { get; set; } = string.Empty;
@@ -324,13 +337,12 @@ ConditionalCheckFailedException: The conditional request failed
 **Common Scenarios and Solutions:**
 
 #### 1. Item Already Exists
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Put
-        .WithItem(user)
-        .WithConditionExpression($"attribute_not_exists({UserFields.Id})")
-        .ExecuteAsync();
+    await _table.Users.Put(user)
+        .Where(x => x.Id.AttributeNotExists())
+        .PutAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -339,14 +351,13 @@ catch (ConditionalCheckFailedException)
 ```
 
 #### 2. Item Doesn't Exist for Update
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Update
-        .WithKey(UserFields.Id, UserKeys.Pk(userId))
-        .Set(UserFields.Name, newName)
-        .WithConditionExpression($"attribute_exists({UserFields.Id})")
-        .ExecuteAsync();
+    await _table.Users.Update(User.Keys.Pk(userId))
+        .Set(x => new UserUpdateModel { Name = newName })
+        .Where(x => x.Id.AttributeExists())
+        .UpdateAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -355,14 +366,13 @@ catch (ConditionalCheckFailedException)
 ```
 
 #### 3. Version Conflict (Optimistic Locking)
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Update
-        .WithKey(UserFields.Id, UserKeys.Pk(userId))
-        .Set($"SET {UserFields.Name} = {{0}}, {UserFields.Version} = {{1}}", newName, currentVersion + 1)
-        .Where($"{UserFields.Version} = {{0}}", currentVersion)
-        .ExecuteAsync();
+    await _table.Users.Update(User.Keys.Pk(userId))
+        .Set(x => new UserUpdateModel { Name = newName, Version = currentVersion + 1 })
+        .Where(x => x.Version == currentVersion)
+        .UpdateAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -381,12 +391,11 @@ catch (ConditionalCheckFailedException)
 **Diagnostic Steps:**
 
 #### 1. Enable Capacity Monitoring
-```csharp
-var query = _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+```csharp fixture=troubleshooting-guide
+var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .ReturnTotalConsumedCapacity();
 
-var users = await query.ToListAsync<User>();
+var users = await query.ToListAsync();
 
 // Access capacity via builder.Response
 Console.WriteLine($"Consumed RCU: {query.Response?.ConsumedCapacity?.ReadCapacityUnits}");
@@ -394,31 +403,27 @@ Console.WriteLine($"Items returned: {users.Count}");
 ```
 
 #### 2. Check Query Patterns
-```csharp
+```csharp fixture=troubleshooting-guide
 // ❌ Inefficient - scan operation (requires [Scannable] attribute)
-var users = await _table.Scan()
-    .WithFilter($"{UserFields.Status} = {{0}}", "active")
-    .ToListAsync<User>();
+var scannedUsers = await _table.Users.Scan()
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
 
 // ✅ Efficient - query with GSI
-var users = await _table.Query<User>()
-    .UsingIndex("StatusIndex")
-    .Where($"{User.Fields.Status} = {{0}}", "active")
+var activeUsers = await _table.StatusIndex.Query<User>(x => x.Status == "active")
     .ToListAsync();
 ```
 
 #### 3. Optimize Projections
-```csharp
+```csharp fixture=troubleshooting-guide
 // ❌ Inefficient - returns all attributes
-var users = await _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .ToListAsync<User>();
+var users = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .ToListAsync();
 
 // ✅ Efficient - project only needed attributes
-var userSummaries = await _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .WithProjectionExpression($"{UserFields.Id}, {UserFields.Name}, {UserFields.Email}")
-    .ExecuteAsync();
+var userSummaries = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .WithProjection($"{User.Fields.Id}, {User.Fields.Name}, {User.Fields.Email}")
+    .ToListAsync();
 ```
 
 ### Memory Usage Issues
@@ -430,7 +435,7 @@ var userSummaries = await _table.Query
 **Solutions:**
 
 #### 1. Use Pagination
-```csharp
+```csharp fixture=troubleshooting-guide
 public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 {
     var allUsers = new List<User>();
@@ -438,13 +443,12 @@ public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 
     do
     {
-        var query = _table.Query<User>()
-            .Where($"{User.Fields.TenantId} = {{0}}", tenantId)
+        var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
             .Take(100); // Process in batches
 
         if (lastEvaluatedKey != null)
         {
-            query = query.WithExclusiveStartKey(lastEvaluatedKey);
+            query = query.StartAt(lastEvaluatedKey);
         }
 
         var users = await query.ToListAsync();
@@ -460,20 +464,19 @@ public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 ```
 
 #### 2. Stream Processing
-```csharp
+```csharp fixture=troubleshooting-guide
 public async IAsyncEnumerable<User> GetUsersStreamAsync(string tenantId)
 {
     Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
 
     do
     {
-        var query = _table.Query<User>()
-            .Where($"{User.Fields.TenantId} = {{0}}", tenantId)
+        var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
             .Take(50);
 
         if (lastEvaluatedKey != null)
         {
-            query = query.WithExclusiveStartKey(lastEvaluatedKey);
+            query = query.StartAt(lastEvaluatedKey);
         }
 
         var users = await query.ToListAsync();
@@ -489,11 +492,15 @@ public async IAsyncEnumerable<User> GetUsersStreamAsync(string tenantId)
     } while (lastEvaluatedKey?.Count > 0);
 }
 
+
 // Usage
-await foreach (var user in GetUsersStreamAsync(tenantId))
+public async Task PrintUsersAsync(string tenantId)
 {
-    // Process one user at a time
-    ProcessUser(user);
+    await foreach (var user in GetUsersStreamAsync(tenantId))
+    {
+        // Process one user at a time
+        Console.WriteLine($"Processing {user.Name}");
+    }
 }
 ```
 
@@ -609,12 +616,21 @@ public string Status { get; set; } = string.Empty;
 [PartitionKey]
 [DynamoDbAttribute("pk")]
 public string Status { get; set; } = string.Empty;  // All items have same PK
+```
 
+```csharp
 // ✅ Better distribution
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-[Computed(nameof(TenantId), nameof(Status))]
-public string Pk { get; set; } = string.Empty;  // Distributed across tenants
+[DynamoDbTable("users")]
+public partial class User
+{
+    public string TenantId { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(TenantId), nameof(Status))]
+    public string Pk { get; set; } = string.Empty;  // Distributed across tenants
+}
 ```
 
 ### DYNDB010: Non-Partial Class
@@ -622,14 +638,26 @@ public string Pk { get; set; } = string.Empty;  // Distributed across tenants
 **Message:** `Class 'User' must be marked as partial for source generation`
 
 **Solution:**
-```csharp
+```csharp skip
 // ❌ Missing partial keyword
 [DynamoDbTable("users")]
-public class User { }
+public class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+```
 
+```csharp
 // ✅ Add partial keyword
 [DynamoDbTable("users")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
 ```
 
 ## Getting Help
@@ -658,7 +686,11 @@ When reporting issues, include:
 [DynamoDbTable("table-name")]
 public partial class YourEntity
 {
-    // All properties with attributes
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    // All other properties with attributes
 }
 ```
 

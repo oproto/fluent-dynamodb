@@ -358,96 +358,6 @@
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
-      "key": "docs/TroubleshootingGuide.md|13f81c325ea3",
-      "line": 330,
-      "detail": "CS0119: 'DocsTable.Put<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|1b39c391a21c",
-      "line": 464,
-      "detail": "CS0106: The modifier 'public' is not valid for this item"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|321a93960e40",
-      "line": 447,
-      "detail": "CS1061: 'QueryRequestBuilder<User>' does not contain a definition for 'WithExclusiveStartKey' and no accessible extension method 'WithExclusiveStartKey' accepting a first argument of type 'QueryReques..."
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|3e3cda3011d2",
-      "line": 385,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|4aa4b273bdef",
-      "line": 399,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Scan<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|4fd3ec30cf97",
-      "line": 185,
-      "detail": "CS0103: The name 'UserKeys' does not exist in the current context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|6a5ce61e6ddc",
-      "line": 231,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Name'"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|7dc7f3d8b8aa",
-      "line": 616,
-      "detail": "CS0103: The name 'TenantId' does not exist in the current context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|7fd003d5d10b",
-      "line": 28,
-      "detail": "DYNDB010: Entity class 'User' must be declared as 'partial' to support source generation"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|8f4aa493078c",
-      "line": 60,
-      "detail": "CS0102: The type 'User' already contains a definition for 'Id'"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|918fd64fa963",
-      "line": 628,
-      "detail": "DYNDB010: Entity class 'User' must be declared as 'partial' to support source generation"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|91a6acb1d5aa",
-      "line": 280,
-      "detail": "CS0102: The type 'User' already contains a definition for 'TenantId'"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|987654a932fe",
-      "line": 242,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Name'"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|b432d7f56224",
-      "line": 659,
-      "detail": "DYNDB001: Entity 'YourEntity' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|c98fc15b510e",
-      "line": 361,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|d0dc1a0c3cd8",
-      "line": 413,
-      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|d0fe90385ccb",
-      "line": 253,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'CreatedAt'"
-    },
-    {
-      "key": "docs/TroubleshootingGuide.md|d7abca48b6cf",
-      "line": 345,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
       "key": "docs/advanced-topics/AdvancedTypes.md|4eff469b9f5d",
       "line": 64,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
@@ -1498,86 +1408,6 @@
       "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|0c9ccc96ad12",
-      "line": 210,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|27fc7486bf81",
-      "line": 246,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|308f87580560",
-      "line": 402,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|3c87810fe029",
-      "line": 353,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Simple' and no accessible extension method 'Simple' accepting a first argument of type 'DocsTable' could be found (are you missing a using direct..."
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|3c9990f174bb",
-      "line": 96,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|3f99c892d995",
-      "line": 264,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|440b89035cde",
-      "line": 418,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|5c5128e2459c",
-      "line": 171,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|9468a19e14cd",
-      "line": 40,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|a2fd6264ed75",
-      "line": 286,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|a7e99a438649",
-      "line": 27,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|b478bb619ce4",
-      "line": 150,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|b7eaedd8f978",
-      "line": 228,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|cebc77a769fa",
-      "line": 114,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|cec0c8e5a2a7",
-      "line": 189,
-      "detail": "CS0246: The type or namespace name 'OrdersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/PutKeyPrefixBehavior.md|ff9dfdd3a7af",
-      "line": 131,
-      "detail": "CS0117: 'Order' does not contain a definition for 'Pk'"
-    },
-    {
       "key": "docs/core-features/StructuredLogging.md|176891de4a53",
       "line": 661,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
@@ -1636,81 +1466,6 @@
       "key": "docs/core-features/datetime-kind-guide.md|f70fdc194965",
       "line": 133,
       "detail": "CS0103: The name 'entity' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|21411e56a4ef",
-      "line": 497,
-      "detail": "CS0723: Cannot declare a variable of static type 'DynamoDbOperationContext'"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|4514fb45ea0d",
-      "line": 237,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|641c015e2801",
-      "line": 385,
-      "detail": "CS0246: The type or namespace name 'KmsFieldEncryptor' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|673eaa66a696",
-      "line": 267,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|6c89fb2d80d7",
-      "line": 60,
-      "detail": "CS1061: 'FieldEncryptionContext' does not contain a definition for 'EntityType' and no accessible extension method 'EntityType' accepting a first argument of type 'FieldEncryptionContext' could be fou..."
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|6dd6a31d387d",
-      "line": 348,
-      "detail": "CS0119: 'DocsTable.Update<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|7070a6c0a0fa",
-      "line": 159,
-      "detail": "CS0246: The type or namespace name 'KmsFieldEncryptor' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|725dccfb42ba",
-      "line": 403,
-      "detail": "CS0161: '__Members.EncryptAsync(byte[], string, FieldEncryptionContext, CancellationToken)': not all code paths return a value"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|748a051687de",
-      "line": 541,
-      "detail": "CS0246: The type or namespace name 'AmazonKeyManagementServiceClient' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|797044bc11eb",
-      "line": 365,
-      "detail": "CS0103: The name 'options' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|8b9165bd90d0",
-      "line": 597,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'GetItem' and no accessible extension method 'GetItem' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|a1a8841fcdbb",
-      "line": 457,
-      "detail": "CS0535: 'MonitoredFieldEncryptor' does not implement interface member 'IFieldEncryptor.DecryptAsync(byte[], string, FieldEncryptionContext, CancellationToken)'"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|bfa6931be23c",
-      "line": 567,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Scan<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|cec31350d54d",
-      "line": 317,
-      "detail": "CS0117: 'AwsEncryptionSdkOptions' does not contain a definition for 'KmsKeyId'"
-    },
-    {
-      "key": "docs/core-features/encryption-guide.md|effd609cec6f",
-      "line": 100,
-      "detail": "CS0117: 'AwsEncryptionSdkOptions' does not contain a definition for 'KmsKeyId'"
     },
     {
       "key": "docs/core-features/format-strings-guide.md|480de948439b",
@@ -2328,88 +2083,18 @@
       "detail": "CS0246: The type or namespace name 'SharedSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/examples/AdvancedTypesExamples.md|03d6cf19e287",
-      "line": 735,
-      "detail": "DYNDB001: Entity 'Image' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|0773e886a61a",
-      "line": 681,
-      "detail": "DYNDB001: Entity 'Document' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|2fb39ca25920",
-      "line": 778,
-      "detail": "CS0246: The type or namespace name 'ReportSection' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|323d6c91c77b",
-      "line": 531,
-      "detail": "CS0246: The type or namespace name 'PaymentInfo' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|4440d86018ac",
-      "line": 185,
-      "detail": "DYNDB001: Entity 'Article' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|5046e1e5c35a",
-      "line": 411,
-      "detail": "DYNDB001: Entity 'Session' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|51b0945afd90",
-      "line": 284,
-      "detail": "DYNDB001: Entity 'FileRecord' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|639abee9d1ec",
-      "line": 23,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|803d7b9cc905",
-      "line": 247,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/examples/AdvancedTypesExamples.md|881a3d8676a3",
-      "line": 374,
+      "line": 365,
       "detail": "DYNDB001: Entity 'Workflow' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/examples/AdvancedTypesExamples.md|91ebae7753a2",
-      "line": 616,
-      "detail": "DYNDB001: Entity 'Configuration' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/examples/AdvancedTypesExamples.md|933ed5cd10cd",
-      "line": 86,
+      "line": 81,
       "detail": "DYNDB001: Entity 'Customer' must have exactly one property marked with [PartitionKey]"
     },
     {
       "key": "docs/examples/AdvancedTypesExamples.md|9d66faa31cbe",
-      "line": 140,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|a1351a19d7e3",
-      "line": 455,
-      "detail": "DYNDB001: Entity 'TempData' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|cb7c95bab99b",
-      "line": 316,
-      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|d7876d0a4a45",
-      "line": 485,
-      "detail": "DYNDB001: Entity 'CacheEntry' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/AdvancedTypesExamples.md|f0531ceea16f",
-      "line": 858,
+      "line": 135,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
     },
     {
