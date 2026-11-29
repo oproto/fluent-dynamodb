@@ -54,6 +54,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Removed or Renamed: geospatial query pattern
+**Category:** API Correction
+**Affected pages:** `docs/advanced-topics/Geospatial.md`
+- `storeTable.Query.Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5)).ExecuteAsync()` is now `table.Stores.Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5)).ToListAsync()`. The same applies to `WithinDistanceMeters`, `WithinDistanceMiles` and `WithinBoundingBox`.
+- A GeoHash proximity query is a key condition: the partition key is matched exactly and the `GeoLocation` property is the sort key (or the sort key of a GSI). The entity examples now declare a `Region` partition key and the location as `[SortKey]`.
+- `SpatialQueryAsync` takes `locationSelector`, `spatialIndexType`, `precision`, `center`, `radiusKilometers` and a `queryBuilder`: `table.SpatialQueryAsync<Store>(locationSelector: s => s.Location, spatialIndexType: SpatialIndexType.S2, precision: 16, center: center, radiusKilometers: 5, queryBuilder: ...)`. The old `spatialAttributeName:` parameter is gone, and `TEntity` is given explicitly.
+- A GeoHash string is decoded with `GeoHashExtensions.FromGeoHash("9q8yy9r")` (namespace `Oproto.FluentDynamoDb.Geospatial.GeoHash`), not `GeoLocation.FromGeoHash`.
+- A custom geospatial provider implements `IGeospatialProvider` (bounding box creation, GeoHash range, S2 and H3 cell coverings, coordinate extraction) and is registered with `AddGeospatial(provider)`.
 ### Corrected Behavior: raw SDK requests, PartiQL response metadata and DynamicTable expressions
 **Category:** API Correction
 **Affected pages:** `docs/advanced-topics/DirectSdkRequests.md`, `docs/advanced-topics/PartiQL.md`, `docs/advanced-topics/DynamicTable.md`

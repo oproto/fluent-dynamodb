@@ -518,56 +518,6 @@
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
-      "key": "docs/advanced-topics/Geospatial.md|2a49f329b8c9",
-      "line": 202,
-      "detail": "CS0103: The name 'storeTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|62e7ac2039a3",
-      "line": 273,
-      "detail": "CS0103: The name 'storeTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|6db1ab91bb8c",
-      "line": 308,
-      "detail": "CS0246: The type or namespace name 'MyCustomGeospatialProvider' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|79340975cfef",
-      "line": 52,
-      "detail": "CS0246: The type or namespace name 'LocationsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|9c694ef6e662",
-      "line": 224,
-      "detail": "CS0103: The name 'storeTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|a3d98b7320e0",
-      "line": 178,
-      "detail": "CS0103: The name 'storeTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|b4927be47b77",
-      "line": 150,
-      "detail": "CS0117: 'GeoLocation' does not contain a definition for 'FromGeoHash'"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|c7e3fa6db7a8",
-      "line": 29,
-      "detail": "CS0246: The type or namespace name 'LocationsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|cfe673eaafb7",
-      "line": 162,
-      "detail": "CS0103: The name 'storeTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/Geospatial.md|e72f47a57bc0",
-      "line": 124,
-      "detail": "CS0246: The type or namespace name 'Store' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1608b19691a0",
       "line": 430,
       "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
@@ -588,56 +538,6 @@
       "detail": "CS0100: [EventsTable.g.cs] The parameter name 'timestamp' is a duplicate"
     },
     {
-      "key": "docs/advanced-topics/SchemaValidation.md|1dcf6f164dee",
-      "line": 461,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|232a5a1c8a72",
-      "line": 89,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|33bb8566498a",
-      "line": 76,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|4579b62a1856",
-      "line": 120,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|4b5d9719b313",
-      "line": 55,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|66c0818459a8",
-      "line": 221,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|bebd3a39db20",
-      "line": 434,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|bf8ae7a202f9",
-      "line": 373,
-      "detail": "CS0246: The type or namespace name 'ConsoleLogger' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|d1e330c76a31",
-      "line": 408,
-      "detail": "CS0246: The type or namespace name 'IServiceCollection' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/SchemaValidation.md|d58516ef56c3",
-      "line": 159,
-      "detail": "CS0104: 'SchemaValidationError' is an ambiguous reference between 'Oproto.FluentDynamoDb.FluentResults.SchemaValidationError' and 'Oproto.FluentDynamoDb.Validation.SchemaValidationError'"
-    },
-    {
       "key": "docs/advanced-topics/SchemaVersioning.md|1acc820bb4ed",
       "line": 227,
       "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
@@ -656,56 +556,6 @@
       "key": "docs/advanced-topics/ScopedSecurity.md|c70f277dd6fc",
       "line": 232,
       "detail": "CS0246: The type or namespace name 'ApiControllerAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|09aadf869a92",
-      "line": 413,
-      "detail": "CS0103: The name 'creator' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|441cf40a13a4",
-      "line": 197,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|5d08716e1dfa",
-      "line": 186,
-      "detail": "CS0106: The modifier 'public' is not valid for this item"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|7fcd9c5d13d2",
-      "line": 359,
-      "detail": "CS0103: The name 'creator' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|aba5a7471e96",
-      "line": 401,
-      "detail": "CS0103: The name '_tableName' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|cad729286321",
-      "line": 309,
-      "detail": "CS0246: The type or namespace name 'IAsyncLifetime' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|db15121bf348",
-      "line": 217,
-      "detail": "CS0246: The type or namespace name 'CollectionAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|e135e212a5bb",
-      "line": 434,
-      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|f65889e576bf",
-      "line": 160,
-      "detail": "CS0103: The name 'creator' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/TableCreation.md|faf5a92f2cb1",
-      "line": 116,
-      "detail": "CS0103: The name 'creator' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/runtime-logging-configuration.md|07cba4fc548b",
@@ -941,46 +791,6 @@
       "key": "docs/core-features/MapsAndLists.md|dda19e3af818",
       "line": 605,
       "detail": "CS1061: 'UpdateExpressionProperty<Metadata>' does not contain a definition for 'Keywords' and no accessible extension method 'Keywords' accepting a first argument of type 'UpdateExpressionProperty<Met..."
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|53c82d47fa45",
-      "line": 250,
-      "detail": "CS0246: The type or namespace name 'TenantDocumentsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|808e6f8d6861",
-      "line": 31,
-      "detail": "CS0246: The type or namespace name 'MediaTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|9362c6f5a62a",
-      "line": 113,
-      "detail": "CS0246: The type or namespace name 'DocumentMetadata' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|ad0d9becbb4a",
-      "line": 152,
-      "detail": "CS7014: Attributes are not valid in this context."
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|af7eed9a8b62",
-      "line": 229,
-      "detail": "CS1061: 'IServiceCollection' does not contain a definition for 'AddSingleton' and no accessible extension method 'AddSingleton' accepting a first argument of type 'IServiceCollection' could be found (..."
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|d8fa61d40bd3",
-      "line": 90,
-      "detail": "CS1503: Argument 1: cannot convert from 'Microsoft.Extensions.Logging.ILogger' to 'Oproto.FluentDynamoDb.Logging.IDynamoDbLogger?'"
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|ea1f14b78715",
-      "line": 142,
-      "detail": "CS7014: Attributes are not valid in this context."
-    },
-    {
-      "key": "docs/core-features/NamedBlobProviders.md|eabe22ef8c16",
-      "line": 221,
-      "detail": "CS0246: The type or namespace name 'AuditEntry' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/ProjectionModels.md|16e655ee53b1",
