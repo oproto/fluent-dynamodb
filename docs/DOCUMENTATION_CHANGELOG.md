@@ -1108,6 +1108,128 @@ DynamoDB expressions cannot execute C# methods with entity data. ...
 **Reason:** A search of the library source finds no `Encrypt`/`EncryptValue` method on any table class, and `EncryptionContext.Current` was replaced by `DynamoDbOperationContext.EncryptionContextId`/`WithEncryptionContext()`. The examples themselves are unchanged and stay on the validation allowlist until the intended replacement is decided.
 
 ---
+
+### API Correction: Batch and Transaction Examples (batch 9)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/BatchOperations.md` and `docs/core-features/Transactions.md` now compile against the current library and source generator. Both pages declare their entities once ("Example Entities") and use one table per entity (`UsersTable`, `OrdersTable`, `AccountsTable`, ...).
+
+---
+
+### File: docs/core-features/BatchOperations.md, docs/core-features/Transactions.md (limit errors)
+
+**Before:**
+```csharp
+catch (ValidationException ex)
+{
+    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch write. Consider chunking your operations."
+}
+```
+
+**After:**
+```csharp
+catch (InvalidOperationException ex)
+{
+    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch. Consider splitting your operations into multiple batches or using chunking logic."
+}
+```
+
+**Reason:** `BatchGetBuilder`, `BatchWriteBuilder`, `TransactionWriteBuilder` and `TransactionGetBuilder` throw `InvalidOperationException` when `ExecuteAsync()` finds more operations than DynamoDB allows. `ValidationException` is not a type in the AWS SDK for DynamoDB (the service reports it as `AmazonDynamoDBException` with `ErrorCode == "ValidationException"`). The quoted messages now match the library. In `Transactions.md` the "Missing client" example (`ExecuteAsync(null)` after adding a builder) was replaced by a description, because a builder added to the transaction supplies the client and nothing is thrown.
+
+---
+
+### File: docs/core-features/BatchOperations.md ("Retry Logic with Exponential Backoff")
+
+**Before:**
+```csharp
+public async Task<BatchGetResponse> BatchGetWithRetry(BatchGetBuilder builder, int maxRetries = 3)
+{
+    // ...
+    response = new BatchGetResponse(retryResponse, tableOrder);
+}
+```
+
+**After:**
+```csharp
+async Task<Dictionary<string, List<Dictionary<string, AttributeValue>>>> RetryUnprocessedKeys(
+    IAmazonDynamoDB dynamoDb, BatchGetResponse response, int maxRetries = 3)
+{
+    // resend response.UnprocessedKeys with dynamoDb.BatchGetItemAsync(new BatchGetItemRequest { RequestItems = ... })
+}
+```
+
+**Reason:** The `BatchGetResponse` constructor is internal and takes the requested keys, so it cannot be called from user code. The retry now works on the SDK response and returns the raw items.
+
+---
+
+### File: docs/core-features/BatchOperations.md, docs/core-features/Transactions.md (chunking helpers, entry points)
+
+**Before:**
+```csharp
+public async Task BatchWriteInChunks<T>(List<T> items, Func<T, PutItemRequestBuilder<T>> putBuilder, int chunkSize = 25)
+// ...
+.Add(orderTable.Get(orderId))
+.Add(orderTable.Update(pk, sk).Set(x => new { Status = "confirmed" }))
+.Set(x => new UpdateModel { Balance = x.Balance - amount })
+```
+
+**After:**
+```csharp
+async Task BatchWriteInChunks<T>(List<T> items, Func<T, PutItemRequestBuilder<T>> putBuilder, int chunkSize = 25)
+    where T : class, IDynamoDbEntity
+// ...
+.Add(orderTable.Get(customerId, orderId))
+.Add(orderTable.Update(customerId, orderId).Set(x => new OrderUpdateModel { Status = "confirmed" }))
+.Set(x => new AccountUpdateModel { Balance = x.Balance - amount })
+```
+
+**Reason:** `PutItemRequestBuilder<T>` requires `T : class, IDynamoDbEntity`. The `Order` entity has a partition and a sort key, so `Get`/`Update`/`Delete` take both values. Lambda `Set()` needs the generated `{Entity}UpdateModel` type, and an anonymous type or an undeclared `UpdateModel` does not compile. Best practice 3 in `BatchOperations.md` now chunks with `Enumerable.Chunk(25)`.
+
+---
+
+### File: docs/core-features/Transactions.md (string-based `Set()` and conditions)
+
+**Before:**
+```csharp
+.Add(userTable.Update(userId).Set("name = {0}, updatedAt = {1:o}", "Jane Doe", DateTime.UtcNow))
+.Add(userTable.Put(user).Where("attribute_not_exists(userId)"))
+```
+
+**After:**
+```csharp
+.Add(userTable.Update(userId)
+    .Set("SET #name = {0}, updatedAt = {1:o}", "Jane Doe", DateTime.UtcNow)
+    .WithAttribute("#name", "name"))
+.Add(userTable.Put(user).Where(x => x.UserId.AttributeNotExists()))
+```
+
+**Reason:** A string-based update expression must start with the `SET`/`ADD`/`REMOVE`/`DELETE` clause keyword, and `name` is a DynamoDB reserved word, so it needs an attribute-name alias. `userId` is the C# property name; the stored attribute is `pk`, so conditions are written with the lambda form (or the real attribute name). The `Update<T>().WithKey(...)` alternative in "Use Source-Generated Methods" now uses the string-based `Set()`, because the lambda `Set()` is only available on the builders returned by the generated `Update(...)` methods.
+
+---
+
+### File: docs/core-features/Transactions.md ("Encryption Support", "Return Item Collection Metrics")
+
+**Before:**
+```csharp
+// "Field encryption is required for property 'SocialSecurityNumber' but no IFieldEncryptor is configured."
+catch (FieldEncryptionException ex) { }
+Console.WriteLine($"Size: {metric.Value.ItemCollectionKey}");
+```
+
+**After:**
+```csharp
+// "Transaction execution failed: Field encryption is required for properties [SocialSecurityNumber] (DynamoDB attributes: [ssn]) but no IFieldEncryptor is configured. ..."
+catch (Oproto.FluentDynamoDb.Mapping.FieldEncryptionException ex) { }
+foreach (var collection in metric.Value)
+{
+    Console.WriteLine($"Size estimate (GB): {string.Join(" - ", collection.SizeEstimateRangeGB)}");
+}
+```
+
+**Reason:** The quoted messages now match `UpdateItemRequestBuilder` and `TransactionWriteBuilder`. `FieldEncryptionException` exists in two namespaces (`Oproto.FluentDynamoDb.Mapping`, thrown by the transaction builder, and the KMS package), so the example qualifies it. `ItemCollectionMetrics` values are lists of SDK `ItemCollectionMetrics` objects, which have no `ItemCollectionKey` on the list. In `BatchOperations.md` the "Encryption Support" text now says the put builder serializes the entity with the table's `IFieldEncryptor` and quotes the generated mapper's message.
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference
