@@ -1238,48 +1238,18 @@
       "detail": "CS0103: The name 'creator' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|073d5cdc0f97",
-      "line": 43,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/runtime-logging-configuration.md|07cba4fc548b",
-      "line": 82,
+      "line": 84,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|2c31c5a19f3d",
-      "line": 25,
-      "detail": "CS1503: Argument 1: cannot convert from 'Oproto.FluentDynamoDb.Logging.LogLevel' to 'Microsoft.Extensions.Logging.LogLevel'"
-    },
-    {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|388da8edb8b6",
-      "line": 57,
-      "detail": "CS0103: The name 'serviceProvider' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|6d1f3fc9c274",
-      "line": 136,
-      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/runtime-logging-configuration.md|9a6750ba4711",
-      "line": 124,
+      "line": 126,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|b671d8088e73",
-      "line": 13,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/runtime-logging-configuration.md|e45240adbc7e",
-      "line": 73,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/runtime-logging-configuration.md|f51536390486",
-      "line": 116,
+      "line": 118,
       "detail": "CS0103: The name 'environment' does not exist in the current context"
     },
     {
@@ -1603,99 +1573,29 @@
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
-      "key": "docs/core-features/LoggingConfiguration.md|01db780044c5",
-      "line": 434,
-      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|05953c27bc23",
-      "line": 65,
-      "detail": "CS0103: The name 'serviceProvider' does not exist in the current context"
-    },
-    {
       "key": "docs/core-features/LoggingConfiguration.md|26ffb95b3135",
-      "line": 170,
+      "line": 171,
       "detail": "CS0234: The type or namespace name 'Core' does not exist in the namespace 'Amazon.Lambda' (are you missing an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4322365f8601",
-      "line": 225,
+      "line": 226,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddConsole' and no accessible extension method 'AddConsole' accepting a first argument of type 'ILoggingBuilder' could be found (are you mi..."
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|4a0d7337acde",
-      "line": 375,
+      "line": 368,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|4a2765fdef0e",
-      "line": 464,
-      "detail": "CS0246: The type or namespace name 'FactAttribute' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|7177fbd73500",
-      "line": 147,
+      "line": 148,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|7e6ce2f393cf",
-      "line": 293,
-      "detail": "CS1002: ; expected"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|82e90713b709",
-      "line": 331,
-      "detail": "CS0103: The name 'item' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|8edda242ece5",
-      "line": 138,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|b49ce8715deb",
-      "line": 246,
-      "detail": "CS1503: Argument 1: cannot convert from 'Microsoft.Extensions.Logging.ILogger' to 'Oproto.FluentDynamoDb.Logging.IDynamoDbLogger?'"
     },
     {
       "key": "docs/core-features/LoggingConfiguration.md|b52c84e22f03",
-      "line": 363,
+      "line": 356,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|b9a273b170dc",
-      "line": 276,
-      "detail": "CS0246: The type or namespace name 'MyTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|ba9b86e3bf0c",
-      "line": 394,
-      "detail": "CS1503: Argument 1: cannot convert from 'Oproto.FluentDynamoDb.Logging.LogLevel' to 'Microsoft.Extensions.Logging.LogLevel'"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|cefe33e0ae13",
-      "line": 305,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|d6d5ed5e31ed",
-      "line": 80,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|dccc7578b4d1",
-      "line": 260,
-      "detail": "CS0246: The type or namespace name 'ILogger' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|f11ac8c386b6",
-      "line": 347,
-      "detail": "CS0103: The name 'invalidItem' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/LoggingConfiguration.md|fa4536c86d89",
-      "line": 417,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/core-features/MapsAndLists.md|6cf6587bfaae",
@@ -1864,38 +1764,13 @@
     },
     {
       "key": "docs/core-features/StructuredLogging.md|176891de4a53",
-      "line": 651,
+      "line": 661,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
-    },
-    {
-      "key": "docs/core-features/StructuredLogging.md|4ed7d6787944",
-      "line": 415,
-      "detail": "JSON001: '{' is invalid after a single JSON value. Expected end of data. LineNumber: 13 | BytePositionInLine: 0."
     },
     {
       "key": "docs/core-features/StructuredLogging.md|6f2e62583c77",
       "line": 238,
       "detail": "CS0246: The type or namespace name 'NLog' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/StructuredLogging.md|880ab69d490d",
-      "line": 561,
-      "detail": "CS1061: 'ILogger' does not contain a definition for 'LogDebug' and no accessible extension method 'LogDebug' accepting a first argument of type 'ILogger' could be found (are you missing a using direct..."
-    },
-    {
-      "key": "docs/core-features/StructuredLogging.md|9e350099a07b",
-      "line": 547,
-      "detail": "CS1061: 'ILogger' does not contain a definition for 'LogInformation' and no accessible extension method 'LogInformation' accepting a first argument of type 'ILogger' could be found (are you missing a ..."
-    },
-    {
-      "key": "docs/core-features/StructuredLogging.md|bfe7fbc0017e",
-      "line": 580,
-      "detail": "CS1002: ; expected"
-    },
-    {
-      "key": "docs/core-features/StructuredLogging.md|cdbf123c1d18",
-      "line": 625,
-      "detail": "CS0103: The name 'requestId' does not exist in the current context"
     },
     {
       "key": "docs/core-features/StructuredLogging.md|da8bd6ede7ee",
@@ -3013,119 +2888,49 @@
       "detail": "FDDB001: Table 'orders' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
-      "key": "docs/reference/LoggingTroubleshooting.md|0b0b05736213",
-      "line": 70,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|1b6e945a1ebd",
-      "line": 232,
-      "detail": "CS0111: Type '__Members' already defines a member called 'IsEnabled' with the same parameter types"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|1f240c46f35a",
-      "line": 347,
-      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'SetMinimumLevel' and no accessible extension method 'SetMinimumLevel' accepting a first argument of type 'ILoggingBuilder' could be found (..."
-    },
-    {
       "key": "docs/reference/LoggingTroubleshooting.md|2acb2bbf5ebc",
-      "line": 123,
+      "line": 125,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|2d3ef7634a37",
-      "line": 581,
+      "line": 614,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
-      "key": "docs/reference/LoggingTroubleshooting.md|487b49e97287",
-      "line": 590,
-      "detail": "CS0103: The name 'keys' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|4c3c564ba0d9",
-      "line": 29,
-      "detail": "CS0308: The non-generic method 'ILoggerFactory.CreateLogger(string)' cannot be used with type arguments"
-    },
-    {
       "key": "docs/reference/LoggingTroubleshooting.md|526cb756a4b5",
-      "line": 61,
+      "line": 63,
       "detail": "CS0103: The name 'Log' does not exist in the current context"
     },
     {
-      "key": "docs/reference/LoggingTroubleshooting.md|5b38c2435764",
-      "line": 173,
-      "detail": "CS0246: The type or namespace name 'HighVolumeTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/reference/LoggingTroubleshooting.md|5efd8b613129",
-      "line": 145,
+      "line": 147,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|641686aff17e",
-      "line": 495,
-      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'SetMinimumLevel' and no accessible extension method 'SetMinimumLevel' accepting a first argument of type 'ILoggingBuilder' could be found (..."
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|7859ae64d967",
-      "line": 156,
+      "line": 158,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|8024feb98037",
-      "line": 325,
-      "detail": "CS1729: 'JsonBlobAttribute' does not contain a constructor that takes 1 arguments"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|a8f8eaeb2e45",
-      "line": 40,
+      "line": 42,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
-      "key": "docs/reference/LoggingTroubleshooting.md|b5a1cd174dde",
-      "line": 100,
-      "detail": "CS0246: The type or namespace name 'ProductsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|cb355d627116",
-      "line": 188,
-      "detail": "CS0535: 'TestLogger' does not implement interface member 'IDynamoDbLogger.LogTrace(int, string, params object[])'"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|d4d4484f5a20",
-      "line": 502,
-      "detail": "CS1003: Syntax error, ',' expected"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|e235c3002b55",
-      "line": 239,
-      "detail": "CS0103: The name 'entity' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|e3e48b2d7747",
-      "line": 265,
-      "detail": "CS0103: The name 'item' does not exist in the current context"
-    },
-    {
       "key": "docs/reference/LoggingTroubleshooting.md|e48110ac04e6",
-      "line": 133,
+      "line": 135,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|eb32a17fb186",
-      "line": 254,
+      "line": 265,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|f594a3f9ef1d",
-      "line": 50,
+      "line": 52,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/LoggingTroubleshooting.md|fad429d5aac3",
-      "line": 381,
-      "detail": "CS8076: Missing close delimiter '}' for interpolated expression started with '{'."
     },
     {
       "key": "docs/reference/Troubleshooting.md|41c8c75d6e11",

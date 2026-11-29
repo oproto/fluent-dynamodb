@@ -58,6 +58,14 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### Corrected Behavior: logger, `[JsonBlob]` and table constructors on the logging pages
+**Category:** API Correction
+**Affected pages:** `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LoggingConfiguration.md`
+- The generated mapping methods take the options that carry the logger, not a logger: `Product.ToDynamoDb(entity, options)` and `Product.FromDynamoDb<Product>(item, options)` with `options = new FluentDynamoDbOptions().WithLogger(logger)`. Passing an `IDynamoDbLogger` directly (`ToDynamoDb(entity, logger)`) does not compile.
+- `[JsonBlob]` takes no serializer argument (`[JsonBlob(JsonSerializerType.SystemTextJson)]` does not exist). The serializer is chosen on the options: `new FluentDynamoDbOptions().WithSystemTextJson(MyJsonContext.Default)` for AOT.
+- The "Table Constructor Signature" section described a `DynamoDbTableBase` base class and hand-written table classes. The generated table class has the two constructors `(client, tableName)` and `(client, tableName, FluentDynamoDbOptions? options)`, and custom members go in a `partial` class.
+---
+
 ### Removed or Renamed: projection query pattern
 **Category:** API Correction
 **Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`
