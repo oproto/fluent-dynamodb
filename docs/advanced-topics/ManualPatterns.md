@@ -2,7 +2,7 @@
 title: "Manual Patterns"
 category: "advanced-topics"
 order: 5
-keywords: ["manual", "lower-level", "WithValue", "WithAttributeName", "DynamoDbTableBase", "dynamic"]
+keywords: ["manual", "lower-level", "WithValue", "WithAttribute", "DynamicTable", "dynamic"]
 related: ["../core-features/BasicOperations.md", "../core-features/QueryingData.md", "../core-features/ExpressionFormatting.md"]
 ---
 
@@ -39,25 +39,27 @@ For production code, **lambda expressions are preferred**, with **format strings
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 }
 
-await table.Query
-    .Where<User>(x => x.UserId == "user123")
-    .ExecuteAsync();
+var table = new UsersTable(client, "users");
+
+var users = await table.Users
+    .Query(x => x.UserId == User.Keys.Pk("user123"))
+    .ToListAsync();
 
 // ✅ ALTERNATIVE: Format strings - concise with placeholders
-var users = await table.Query
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+var usersByFormat = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
     .ToListAsync();
 
 // ⚠️ EXPLICIT CONTROL: Manual patterns - for specific scenarios (this guide)
-var users = await table.Query
+var usersByManual = await table.Users.Query()
     .Where("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", UserKeys.Pk("user123"))
+    .WithValue(":pk", User.Keys.Pk("user123"))
     .ToListAsync();
 ```
 
@@ -83,17 +85,18 @@ See [Basic Operations](../core-features/BasicOperations.md) and [Querying Data](
 
 ## Manual Table Pattern
 
-Use `DynamoDbTableBase` without source generation for dynamic scenarios:
+Use `DynamicTable` without source generation for dynamic scenarios. It replaces the removed `DynamoDbTableBase` for tables that have no entity class: items are `DynamicEntity` objects whose `DynamicFields` hold the raw `AttributeValue` map. See [DynamicTable](DynamicTable.md) for the full API.
 
 ### Basic Manual Table Usage
 
 ```csharp
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
 
 var client = new AmazonDynamoDBClient();
-var table = new DynamoDbTableBase(client, "users");
+var table = new DynamicTable(client, "users");
 
 // Manual item construction
 var item = new Dictionary<string, AttributeValue>
@@ -106,24 +109,20 @@ var item = new Dictionary<string, AttributeValue>
 };
 
 // Put item
-await table.Put
-    .WithItem(item)
-    .ExecuteAsync();
+await table.PutAsync(new DynamicEntity { DynamicFields = new DynamicFieldCollection(item) });
 
-// Get item
-var response = await table.Get
-    .WithKey("pk", "USER#user123")
-    .ExecuteAsync();
+// Get item (the partition key attribute is named "pk" unless you pass DynamicTableKeyOptions)
+var response = await table.GetAsync(new AttributeValue { S = "USER#user123" });
 
 // Manual deserialization
-if (response.Item != null)
+if (response != null)
 {
-    var userId = response.Item["pk"].S;
-    var email = response.Item["email"].S;
-    var name = response.Item["name"].S;
-    var age = int.Parse(response.Item["age"].N);
-    var isActive = response.Item["isActive"].BOOL;
-    
+    var userId = response.DynamicFields.GetRaw("pk")!.S;
+    var email = response.DynamicFields.GetRaw("email")!.S;
+    var name = response.DynamicFields.GetRaw("name")!.S;
+    var age = int.Parse(response.DynamicFields.GetRaw("age")!.N);
+    var isActive = response.DynamicFields.GetRaw("isActive")!.BOOL;
+
     Console.WriteLine($"User: {name}, Email: {email}, Age: {age}");
 }
 ```
@@ -131,23 +130,27 @@ if (response.Item != null)
 ### Dynamic Table Names
 
 ```csharp
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class MultiTenantService
 {
     private readonly IAmazonDynamoDB _client;
-    
-    public async Task<Dictionary<string, AttributeValue>?> GetUserAsync(
-        string tenantId, 
+
+    public MultiTenantService(IAmazonDynamoDB client)
+    {
+        _client = client;
+    }
+
+    public async Task<DynamicEntity?> GetUserAsync(
+        string tenantId,
         string userId)
     {
         // Table name determined at runtime
         var tableName = $"tenant-{tenantId}-users";
-        var table = new DynamoDbTableBase(_client, tableName);
-        
-        var response = await table.Get
-            .WithKey("pk", $"USER#{userId}")
-            .ExecuteAsync();
-        
-        return response.Item;
+        var table = new DynamicTable(_client, tableName);
+
+        return await table.GetAsync(new AttributeValue { S = $"USER#{userId}" });
     }
 }
 ```
@@ -178,6 +181,10 @@ var item = new Dictionary<string, AttributeValue>
 ### Manual Model Conversion
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class User
 {
     public string UserId { get; set; } = string.Empty;
@@ -200,7 +207,7 @@ public static class UserMapper
             ["isActive"] = new AttributeValue { BOOL = user.IsActive }
         };
     }
-    
+
     public static User FromAttributeMap(Dictionary<string, AttributeValue> item)
     {
         return new User
@@ -209,12 +216,14 @@ public static class UserMapper
             Email = item["email"].S,
             Name = item["name"].S,
             Age = int.Parse(item["age"].N),
-            IsActive = item["isActive"].BOOL
+            IsActive = item["isActive"].BOOL ?? false
         };
     }
 }
 
 // Usage
+var table = new DynamicTable(client, "users");
+
 var user = new User
 {
     UserId = "user123",
@@ -224,21 +233,21 @@ var user = new User
     IsActive = true
 };
 
-await table.Put
-    .WithItem(UserMapper.ToAttributeMap(user))
-    .ExecuteAsync();
+await table.PutAsync(new DynamicEntity
+{
+    DynamicFields = new DynamicFieldCollection(UserMapper.ToAttributeMap(user))
+});
 
-var response = await table.Get
-    .WithKey("pk", "USER#user123")
-    .ExecuteAsync();
+var response = await table.GetAsync(new AttributeValue { S = "USER#user123" });
 
-var retrievedUser = UserMapper.FromAttributeMap(response.Item);
+var retrievedUser = UserMapper.FromAttributeMap(
+    response!.DynamicFields.ToDictionary(field => field.Key, field => field.Value));
 ```
 
 
 ## Manual Scan Implementation
 
-For tables without source generation, you can manually implement `Scan()` methods:
+For tables without source generation, `DynamicTable` provides `Scan()`, and you can also build a `ScanRequestBuilder<DynamicEntity>` yourself:
 
 ### When to Use Manual Scan Implementation
 
@@ -246,29 +255,31 @@ Manual scan implementation is appropriate when:
 
 - **No source generation** - Working without the source generator
 - **Dynamic table scenarios** - Table names determined at runtime
-- **Custom table classes** - Extending `DynamoDbTableBase` with custom logic
+- **Custom table classes** - Wrapping `DynamicTable` with custom logic
 - **Legacy code** - Maintaining existing code without refactoring
 
 ### Basic Manual Scan Implementation
 
 ```csharp
-using Oproto.FluentDynamoDb.Storage;
+using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
+using Oproto.FluentDynamoDb.Storage;
 
-public class UsersTable : DynamoDbTableBase
+public class UsersTable
 {
-    public UsersTable(IAmazonDynamoDB client, string tableName) 
-        : base(client, tableName)
+    private readonly DynamicTable _table;
+
+    public UsersTable(IAmazonDynamoDB client, string tableName)
     {
+        _table = new DynamicTable(client, tableName);
     }
-    
+
     // Parameterless scan method
-    public ScanRequestBuilder Scan() => 
-        new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
-    
+    public ScanRequestBuilder<DynamicEntity> Scan() => _table.Scan();
+
     // Expression-based scan method with filter
-    public ScanRequestBuilder Scan(string filterExpression, params object[] values)
+    public ScanRequestBuilder<DynamicEntity> Scan(string filterExpression, params object[] values)
     {
         var builder = Scan();
         return WithFilterExpressionExtensions.WithFilter(builder, filterExpression, values);
@@ -280,33 +291,42 @@ var table = new UsersTable(client, "users");
 
 // Parameterless scan
 var allUsers = await table.Scan()
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Scan with filter
 var activeUsers = await table.Scan("status = {0}", "active")
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Scan with complex filter
 var recentUsers = await table.Scan()
-    .WithFilter("createdAt > {0} AND accountType = {1}", 
-        DateTime.UtcNow.AddDays(-30), 
+    .WithFilter("createdAt > {0} AND accountType = {1}",
+        DateTime.UtcNow.AddDays(-30),
         "PREMIUM")
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
-### Manual Scan with DynamoDbTableBase
+### Manual Scan with DynamicTable
 
-If you don't want to create a custom table class, use `DynamoDbTableBase` directly:
+If you don't want to create a custom table class, use `DynamicTable` directly, or construct the scan builder yourself:
 
 ```csharp
-var table = new DynamoDbTableBase(client, "users");
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Storage;
 
-// Create scan builder directly
-var scanBuilder = new ScanRequestBuilder(client, logger).ForTable("users");
+var table = new DynamicTable(client, "users");
 
-var response = await scanBuilder
+// Scan through the table
+var users = await table.Scan()
     .WithFilter("status = {0}", "active")
-    .ExecuteAsync();
+    .ToListAsync();
+
+// Create the scan builder directly
+var scanBuilder = new ScanRequestBuilder<DynamicEntity>(client).ForTable("users");
+
+var activeUsers = await scanBuilder
+    .WithFilter("status = {0}", "active")
+    .ToListAsync();
 ```
 
 ### When Manual Implementation is Appropriate
@@ -315,28 +335,41 @@ var response = await scanBuilder
 
 1. **Dynamic table names** - Table name varies at runtime
    ```csharp
-   public class MultiTenantTable : DynamoDbTableBase
+   public class MultiTenantTable
    {
-       public MultiTenantTable(IAmazonDynamoDB client, string tenantId) 
-           : base(client, $"tenant-{tenantId}-data")
+       private readonly DynamicTable _table;
+
+       public MultiTenantTable(IAmazonDynamoDB client, string tenantId)
        {
+           _table = new DynamicTable(client, $"tenant-{tenantId}-data");
        }
-       
-       public ScanRequestBuilder Scan() => 
-           new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
+
+       public ScanRequestBuilder<DynamicEntity> Scan() => _table.Scan();
    }
    ```
 
 2. **Custom table logic** - Adding business logic to table operations
    ```csharp
-   public class AuditedUsersTable : DynamoDbTableBase
+   public interface IAuditLogger
    {
+       void LogScanOperation(string tableName);
+   }
+
+   public class AuditedUsersTable
+   {
+       private readonly DynamicTable _table;
        private readonly IAuditLogger _auditLogger;
-       
-       public ScanRequestBuilder Scan()
+
+       public AuditedUsersTable(DynamicTable table, IAuditLogger auditLogger)
        {
-           _auditLogger.LogScanOperation(Name);
-           return new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
+           _table = table;
+           _auditLogger = auditLogger;
+       }
+
+       public ScanRequestBuilder<DynamicEntity> Scan()
+       {
+           _auditLogger.LogScanOperation(_table.Name);
+           return _table.Scan();
        }
    }
    ```
@@ -344,11 +377,17 @@ var response = await scanBuilder
 3. **Legacy code maintenance** - Existing code without source generation
    ```csharp
    // Existing table class without [Scannable] attribute
-   public class LegacyTable : DynamoDbTableBase
+   public class LegacyTable
    {
+       private readonly DynamicTable _table;
+
+       public LegacyTable(IAmazonDynamoDB client)
+       {
+           _table = new DynamicTable(client, "legacy");
+       }
+
        // Add scan support without refactoring to use source generation
-       public ScanRequestBuilder Scan() => 
-           new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
+       public ScanRequestBuilder<DynamicEntity> Scan() => _table.Scan();
    }
    ```
 
@@ -356,12 +395,18 @@ var response = await scanBuilder
 
 **Manual Implementation:**
 ```csharp
-public class UsersTable : DynamoDbTableBase
+public class UsersTable
 {
-    public ScanRequestBuilder Scan() => 
-        new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
-    
-    public ScanRequestBuilder Scan(string filterExpression, params object[] values)
+    private readonly DynamicTable _table;
+
+    public UsersTable(IAmazonDynamoDB client, string tableName)
+    {
+        _table = new DynamicTable(client, tableName);
+    }
+
+    public ScanRequestBuilder<DynamicEntity> Scan() => _table.Scan();
+
+    public ScanRequestBuilder<DynamicEntity> Scan(string filterExpression, params object[] values)
     {
         var builder = Scan();
         return WithFilterExpressionExtensions.WithFilter(builder, filterExpression, values);
@@ -373,10 +418,21 @@ public class UsersTable : DynamoDbTableBase
 ```csharp
 [DynamoDbTable("users")]
 [Scannable]
-public partial class UsersTable : DynamoDbTableBase
+public partial class User
 {
-    // Scan() methods generated automatically
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
 }
+
+// The generated table class (UsersTable) has a Users accessor with Scan() methods
+var table = new UsersTable(client, "users");
+var activeUsers = await table.Users.Scan()
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
 ```
 
 **Benefits of Source Generation:**
@@ -394,106 +450,113 @@ public partial class UsersTable : DynamoDbTableBase
 
 ## Manual Parameter Binding
 
-Use `.WithValue()` and `.WithAttributeName()` for manual parameter binding:
+Use `.WithValue()` and `.WithAttribute()` for manual parameter binding:
 
 ### Basic Parameter Binding
 
-```csharp
+```csharp fixture=manual-patterns
 // Manual parameter binding with .WithValue()
-var response = await table.Query
-    .Where("pk = :pk AND sk > :minDate")
+var response = await table.Users.Query()
+    .Where("pk = :pk")
+    .WithFilter("createdAt > :minDate")
     .WithValue(":pk", "USER#user123")
     .WithValue(":minDate", DateTime.UtcNow.AddDays(-7).ToString("o"))
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Compare with expression formatting (recommended)
-var users = await table.Query
-    .Where($"{UserFields.PartitionKey} = {{0}} AND {UserFields.SortKey} > {{1:o}}", 
-           UserKeys.Pk("user123"), 
-           DateTime.UtcNow.AddDays(-7))
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-7))
     .ToListAsync();
 ```
 
 ### Reserved Word Handling
 
-```csharp
+```csharp fixture=manual-patterns
 // Manual attribute name mapping for reserved words
-var response = await table.Query
-    .Where("#status = :status")
-    .WithAttributeName("#status", "status")  // "status" is a reserved word
+var response = await table.Users.Query()
+    .Where("pk = :pk")
+    .WithFilter("#status = :status")
+    .WithAttribute("#status", "status")  // "status" is a reserved word
+    .WithValue(":pk", "USER#user123")
     .WithValue(":status", "active")
-    .ExecuteAsync();
-
-// Compare with expression formatting (recommended)
-var users = await table.Query
-    .Where($"{UserFields.Status} = {{0}}", "active")
     .ToListAsync();
-// Expression formatting handles reserved words automatically
+
+// Compare with lambda expressions (preferred)
+var users = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
+// Lambda expressions alias attribute names automatically
+
+// Format strings do not alias attribute names: declare the alias yourself
+var usersByFormat = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter("#status = {0}", "active")
+    .WithAttribute("#status", User.Fields.Status)
+    .ToListAsync();
 ```
 
 ### Complex Filter Expressions
 
-```csharp
+```csharp fixture=manual-patterns
 // Manual: Complex filter with multiple parameters
-var response = await table.Query
+var response = await table.Users.Query()
     .Where("pk = :pk")
+    .WithFilter("#status = :status AND #age > :minAge AND contains(#email, :domain)")
+    .WithAttribute("#status", "status")
+    .WithAttribute("#age", "age")
+    .WithAttribute("#email", "email")
     .WithValue(":pk", "USER#user123")
-    .WithFilter("#status = :status AND #age > :minAge AND #email CONTAINS :domain")
-    .WithAttributeName("#status", "status")
-    .WithAttributeName("#age", "age")
-    .WithAttributeName("#email", "email")
     .WithValue(":status", "active")
     .WithValue(":minAge", 18)
     .WithValue(":domain", "@example.com")
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Compare with expression formatting (recommended)
-var users = await table.Query
-    .Where($"{UserFields.PartitionKey} = {{0}}", UserKeys.Pk("user123"))
-    .WithFilter($"{UserFields.Status} = {{0}} AND {UserFields.Age} > {{1}} AND contains({UserFields.Email}, {{2}})", 
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"#status = {{0}} AND {User.Fields.Age} > {{1}} AND contains({User.Fields.Email}, {{2}})",
                 "active", 18, "@example.com")
+    .WithAttribute("#status", User.Fields.Status)
     .ToListAsync();
 ```
 
 ### Update Expressions
 
-```csharp
+```csharp fixture=manual-patterns
 // Manual: Update expression
-await table.Update
-    .WithKey("pk", "USER#user123")
+await table.Users.Update(User.Keys.Pk("user123"))
     .Set("SET #name = :name, #age = :age, #updatedAt = :updatedAt")
-    .WithAttributeName("#name", "name")
-    .WithAttributeName("#age", "age")
-    .WithAttributeName("#updatedAt", "updatedAt")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#age", "age")
+    .WithAttribute("#updatedAt", "updatedAt")
     .WithValue(":name", "Jane Doe")
     .WithValue(":age", 31)
     .WithValue(":updatedAt", DateTime.UtcNow.ToString("o"))
-    .ExecuteAsync();
+    .UpdateAsync();
 
 // Compare with expression formatting (recommended)
-await table.Update
-    .WithKey(UserFields.PartitionKey, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.Age} = {{1}}, {UserFields.UpdatedAt} = {{2:o}}", 
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET #name = {{0}}, {User.Fields.Age} = {{1}}, {User.Fields.UpdatedAt} = {{2:o}}",
          "Jane Doe", 31, DateTime.UtcNow)
-    .ExecuteAsync();
+    .WithAttribute("#name", User.Fields.Name)
+    .UpdateAsync();
 ```
 
 ### Condition Expressions
 
-```csharp
+```csharp fixture=manual-patterns
 // Manual: Conditional put
-await table.Put
-    .WithItem(item)
+await table.Users.Put(user)
     .Where("attribute_not_exists(pk) OR #version < :newVersion")
-    .WithAttributeName("#version", "version")
+    .WithAttribute("#version", "version")
     .WithValue(":newVersion", 2)
-    .ExecuteAsync();
+    .PutAsync();
 
 // Compare with expression formatting (recommended)
-await table.Put
-    .WithItem(user)
-    .Where($"attribute_not_exists({UserFields.PartitionKey}) OR {UserFields.Version} < {{0}}", 2)
-    .ExecuteAsync();
+await table.Users.Put(user)
+    .Where($"attribute_not_exists({User.Fields.UserId}) OR {User.Fields.Version} < {{0}}", 2)
+    .PutAsync();
 ```
 
 ## When Manual Patterns Might Be Necessary
@@ -501,48 +564,60 @@ await table.Put
 ### Dynamic Query Building
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class DynamicQueryService
 {
-    public async Task<List<Dictionary<string, AttributeValue>>> SearchUsersAsync(
-        Dictionary<string, object> filters)
+    private readonly DynamicTable _table;
+
+    public DynamicQueryService(DynamicTable table)
     {
-        var query = table.Query
+        _table = table;
+    }
+
+    public async Task<List<DynamicEntity>> SearchUsersAsync(
+        Dictionary<string, AttributeValue> filters)
+    {
+        var query = _table.Query()
             .Where("pk = :pk")
             .WithValue(":pk", "USER#");
-        
+
         // Build filter expression dynamically
         var filterParts = new List<string>();
         var paramIndex = 0;
-        
+
         foreach (var (field, value) in filters)
         {
             var paramName = $":param{paramIndex}";
             var attrName = $"#attr{paramIndex}";
-            
+
             filterParts.Add($"{attrName} = {paramName}");
             query = query
-                .WithAttributeName(attrName, field)
-                .WithValue(paramName, value);
-            
+                .WithAttribute(attrName, field)
+                .WithValues(values => values[paramName] = value);
+
             paramIndex++;
         }
-        
+
         if (filterParts.Any())
         {
             query = query.WithFilter(string.Join(" AND ", filterParts));
         }
-        
-        var response = await query.ExecuteAsync();
-        return response.Items;
+
+        return await query.ToListAsync();
     }
 }
 
 // Usage
-var filters = new Dictionary<string, object>
+var service = new DynamicQueryService(new DynamicTable(client, "users"));
+
+var filters = new Dictionary<string, AttributeValue>
 {
-    ["status"] = "active",
-    ["age"] = 25,
-    ["country"] = "US"
+    ["status"] = new AttributeValue { S = "active" },
+    ["age"] = new AttributeValue { N = "25" },
+    ["country"] = new AttributeValue { S = "US" }
 };
 
 var results = await service.SearchUsersAsync(filters);
@@ -551,27 +626,39 @@ var results = await service.SearchUsersAsync(filters);
 ### Runtime Schema Discovery
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class SchemaDiscoveryService
 {
-    public async Task<Dictionary<string, AttributeValue>> GetItemAsync(
+    private readonly IAmazonDynamoDB _client;
+
+    public SchemaDiscoveryService(IAmazonDynamoDB client)
+    {
+        _client = client;
+    }
+
+    public async Task<DynamicEntity?> GetItemAsync(
         string tableName,
         Dictionary<string, string> keys)
     {
-        var table = new DynamoDbTableBase(_client, tableName);
-        var getBuilder = table.Get;
-        
+        var table = new DynamicTable(_client, tableName);
+
         // Add keys dynamically
+        var key = new Dictionary<string, AttributeValue>();
         foreach (var (keyName, keyValue) in keys)
         {
-            getBuilder = getBuilder.WithKey(keyName, keyValue);
+            key[keyName] = new AttributeValue { S = keyValue };
         }
-        
-        var response = await getBuilder.ExecuteAsync();
-        return response.Item;
+
+        return await table.GetAsync(new GetItemRequest { TableName = tableName, Key = key });
     }
 }
 
 // Usage
+var service = new SchemaDiscoveryService(client);
+
 var item = await service.GetItemAsync(
     "users",
     new Dictionary<string, string>
@@ -583,29 +670,35 @@ var item = await service.GetItemAsync(
 
 ### Migration Scenarios
 
-```csharp
+```csharp fixture=manual-patterns
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class MigrationService
 {
-    // Old approach (manual)
-    public async Task<Dictionary<string, AttributeValue>> GetUserOldWayAsync(string userId)
+    private readonly DynamicTable _dynamicTable;
+    private readonly UsersTable _table;
+
+    public MigrationService(DynamicTable dynamicTable, UsersTable table)
     {
-        var response = await table.Get
-            .WithKey("pk", $"USER#{userId}")
-            .ExecuteAsync();
-        
-        return response.Item;
+        _dynamicTable = dynamicTable;
+        _table = table;
     }
-    
+
+    // Old approach (manual)
+    public async Task<DynamicEntity?> GetUserOldWayAsync(string userId)
+    {
+        return await _dynamicTable.GetAsync(new AttributeValue { S = $"USER#{userId}" });
+    }
+
     // New approach (source generation)
     public async Task<User?> GetUserNewWayAsync(string userId)
     {
-        return await table.Get
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .GetItemAsync();
+        return await _table.Users.Get(User.Keys.Pk(userId)).GetItemAsync();
     }
-    
+
     // Gradual migration: Support both
-    public async Task<object> GetUserAsync(string userId, bool useNewApproach = true)
+    public async Task<object?> GetUserAsync(string userId, bool useNewApproach = true)
     {
         if (useNewApproach)
         {
@@ -625,50 +718,53 @@ public class MigrationService
 ### Example 1: Multi-Tenant Dynamic Tables
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class MultiTenantRepository
 {
     private readonly IAmazonDynamoDB _client;
-    
-    public async Task<Dictionary<string, AttributeValue>?> GetItemAsync(
+
+    public MultiTenantRepository(IAmazonDynamoDB client)
+    {
+        _client = client;
+    }
+
+    public async Task<DynamicEntity?> GetItemAsync(
         string tenantId,
         string entityType,
         string entityId)
     {
         // Table name varies by tenant
         var tableName = $"tenant-{tenantId}-data";
-        var table = new DynamoDbTableBase(_client, tableName);
-        
+        var table = new DynamicTable(_client, tableName);
+
         // Key format varies by entity type
         var pk = $"{entityType.ToUpper()}#{entityId}";
-        
-        var response = await table.Get
-            .WithKey("pk", pk)
-            .ExecuteAsync();
-        
-        return response.Item;
+
+        return await table.GetAsync(new AttributeValue { S = pk });
     }
-    
+
     public async Task PutItemAsync(
         string tenantId,
         string entityType,
         Dictionary<string, object> data)
     {
         var tableName = $"tenant-{tenantId}-data";
-        var table = new DynamoDbTableBase(_client, tableName);
-        
+        var table = new DynamicTable(_client, tableName);
+
         // Convert data to AttributeValue dictionary
         var item = new Dictionary<string, AttributeValue>();
-        
+
         foreach (var (key, value) in data)
         {
             item[key] = ConvertToAttributeValue(value);
         }
-        
-        await table.Put
-            .WithItem(item)
-            .ExecuteAsync();
+
+        await table.PutAsync(new DynamicEntity { DynamicFields = new DynamicFieldCollection(item) });
     }
-    
+
     private AttributeValue ConvertToAttributeValue(object value)
     {
         return value switch
@@ -689,15 +785,19 @@ public class MultiTenantRepository
 ### Example 2: Generic Repository Pattern
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class GenericDynamoDbRepository<T> where T : class
 {
-    private readonly DynamoDbTableBase _table;
+    private readonly DynamicTable _table;
     private readonly Func<T, Dictionary<string, AttributeValue>> _toAttributeMap;
     private readonly Func<Dictionary<string, AttributeValue>, T> _fromAttributeMap;
     private readonly Func<T, string> _getPartitionKey;
-    
+
     public GenericDynamoDbRepository(
-        DynamoDbTableBase table,
+        DynamicTable table,
         Func<T, Dictionary<string, AttributeValue>> toAttributeMap,
         Func<Dictionary<string, AttributeValue>, T> fromAttributeMap,
         Func<T, string> getPartitionKey)
@@ -707,39 +807,60 @@ public class GenericDynamoDbRepository<T> where T : class
         _fromAttributeMap = fromAttributeMap;
         _getPartitionKey = getPartitionKey;
     }
-    
+
     public async Task<T?> GetAsync(string partitionKey)
     {
-        var response = await _table.Get
-            .WithKey("pk", partitionKey)
-            .ExecuteAsync();
-        
-        return response.Item != null ? _fromAttributeMap(response.Item) : null;
+        var response = await _table.GetAsync(new AttributeValue { S = partitionKey });
+
+        return response != null ? _fromAttributeMap(ToAttributeMap(response)) : null;
     }
-    
+
     public async Task PutAsync(T entity)
     {
         var item = _toAttributeMap(entity);
-        
-        await _table.Put
-            .WithItem(item)
-            .ExecuteAsync();
+
+        await _table.PutAsync(new DynamicEntity { DynamicFields = new DynamicFieldCollection(item) });
     }
-    
+
     public async Task<List<T>> QueryAsync(string partitionKey)
     {
-        var response = await _table.Query
+        var response = await _table.Query()
             .Where("pk = :pk")
             .WithValue(":pk", partitionKey)
-            .ExecuteAsync();
-        
-        return response.Items.Select(_fromAttributeMap).ToList();
+            .ToListAsync();
+
+        return response.Select(item => _fromAttributeMap(ToAttributeMap(item))).ToList();
     }
+
+    private static Dictionary<string, AttributeValue> ToAttributeMap(DynamicEntity entity) =>
+        entity.DynamicFields.ToDictionary(field => field.Key, field => field.Value);
+}
+
+// The model and mapper from "Manual Model Conversion" above (shortened)
+public class User
+{
+    public string UserId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+}
+
+public static class UserMapper
+{
+    public static Dictionary<string, AttributeValue> ToAttributeMap(User user) => new()
+    {
+        ["pk"] = new AttributeValue { S = $"USER#{user.UserId}" },
+        ["name"] = new AttributeValue { S = user.Name }
+    };
+
+    public static User FromAttributeMap(Dictionary<string, AttributeValue> item) => new()
+    {
+        UserId = item["pk"].S.Replace("USER#", ""),
+        Name = item["name"].S
+    };
 }
 
 // Usage
 var userRepository = new GenericDynamoDbRepository<User>(
-    table,
+    new DynamicTable(client, "users"),
     UserMapper.ToAttributeMap,
     UserMapper.FromAttributeMap,
     user => $"USER#{user.UserId}");
@@ -750,30 +871,39 @@ var user = await userRepository.GetAsync("USER#user123");
 ### Example 3: Query Builder for User Input
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class UserInputQueryBuilder
 {
-    private readonly DynamoDbTableBase _table;
-    
-    public async Task<List<Dictionary<string, AttributeValue>>> SearchAsync(
+    private readonly DynamicTable _table;
+
+    public UserInputQueryBuilder(DynamicTable table)
+    {
+        _table = table;
+    }
+
+    public async Task<List<DynamicEntity>> SearchAsync(
         string partitionKey,
         List<FilterCriteria> filters,
         string? sortOrder = null)
     {
-        var query = _table.Query
+        var query = _table.Query()
             .Where("pk = :pk")
             .WithValue(":pk", partitionKey);
-        
+
         // Build filter expression from user input
         if (filters.Any())
         {
             var filterParts = new List<string>();
-            
+
             for (int i = 0; i < filters.Count; i++)
             {
                 var filter = filters[i];
                 var attrName = $"#attr{i}";
                 var paramName = $":val{i}";
-                
+
                 var expression = filter.Operator switch
                 {
                     "=" => $"{attrName} = {paramName}",
@@ -783,24 +913,23 @@ public class UserInputQueryBuilder
                     "begins_with" => $"begins_with({attrName}, {paramName})",
                     _ => throw new ArgumentException($"Unsupported operator: {filter.Operator}")
                 };
-                
+
                 filterParts.Add(expression);
                 query = query
-                    .WithAttributeName(attrName, filter.FieldName)
-                    .WithValue(paramName, filter.Value);
+                    .WithAttribute(attrName, filter.FieldName)
+                    .WithValues(values => values[paramName] = filter.Value);
             }
-            
+
             query = query.WithFilter(string.Join(" AND ", filterParts));
         }
-        
+
         // Apply sort order
         if (sortOrder == "desc")
         {
             query = query.ScanIndexForward(false);
         }
-        
-        var response = await query.ExecuteAsync();
-        return response.Items;
+
+        return await query.ToListAsync();
     }
 }
 
@@ -808,15 +937,17 @@ public class FilterCriteria
 {
     public string FieldName { get; set; } = string.Empty;
     public string Operator { get; set; } = "=";
-    public object Value { get; set; } = string.Empty;
+    public AttributeValue Value { get; set; } = new AttributeValue { S = string.Empty };
 }
 
 // Usage
+var builder = new UserInputQueryBuilder(new DynamicTable(client, "users"));
+
 var filters = new List<FilterCriteria>
 {
-    new() { FieldName = "status", Operator = "=", Value = "active" },
-    new() { FieldName = "age", Operator = ">", Value = 18 },
-    new() { FieldName = "email", Operator = "contains", Value = "@example.com" }
+    new() { FieldName = "status", Operator = "=", Value = new AttributeValue { S = "active" } },
+    new() { FieldName = "age", Operator = ">", Value = new AttributeValue { N = "18" } },
+    new() { FieldName = "email", Operator = "contains", Value = new AttributeValue { S = "@example.com" } }
 };
 
 var results = await builder.SearchAsync("USER#", filters, "desc");
@@ -833,29 +964,31 @@ You can mix all three API styles in the same codebase. Here's how they compare:
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
 }
 
+var table = new UsersTable(client, "users");
+
 // 1. PREFERRED: Lambda expression - type-safe with IntelliSense
-var response = await table.Query
-    .Where<User>(x => x.UserId == "user123")
-    .ExecuteAsync();
+var response = await table.Users
+    .Query(x => x.UserId == User.Keys.Pk("user123"))
+    .ToListAsync();
 
 // 2. ALTERNATIVE: Format string - concise with placeholders
-var users = await table.Query
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
     .ToListAsync();
 
 // 3. EXPLICIT CONTROL: Manual - for complex scenarios
-var users = await table.Query
+var usersByManual = await table.Users.Query()
     .Where("#pk = :pk")
     .WithAttribute("#pk", "pk")
-    .WithValue(":pk", UserKeys.Pk("user123"))
+    .WithValue(":pk", User.Keys.Pk("user123"))
     .ToListAsync();
 ```
 
@@ -865,49 +998,56 @@ When you don't have source generation, format strings are the preferred alternat
 
 ```csharp
 // Manual table (no entity class)
-var table = new DynamoDbTableBase(client, "dynamic-table");
+var table = new DynamicTable(client, "dynamic-table");
 
 // Use format strings with manual field names (preferred for manual tables)
 const string PK = "pk";
 const string Status = "status";
 const string CreatedAt = "createdAt";
 
-var response = await table.Query
-    .Where($"{PK} = {{0}} AND {CreatedAt} > {{1:o}}", 
-           "USER#user123", 
-           DateTime.UtcNow.AddDays(-7))
-    .WithFilter($"{Status} = {{0}}", "active")
-    .ExecuteAsync();
+var response = await table.Query()
+    .Where($"{PK} = {{0}}", "USER#user123")
+    .WithFilter($"{CreatedAt} > {{0:o}} AND #status = {{1}}",
+           DateTime.UtcNow.AddDays(-7),
+           "active")
+    .WithAttribute("#status", Status)
+    .ToListAsync();
 ```
 
 ### Scenario 3: Gradual Migration
 
-```csharp
+```csharp fixture=manual-patterns
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
 public class HybridUserService
 {
-    // Legacy method (manual)
-    public async Task<Dictionary<string, AttributeValue>> GetUserLegacyAsync(string userId)
+    private readonly DynamicTable _dynamicTable;
+    private readonly UsersTable _table;
+
+    public HybridUserService(DynamicTable dynamicTable, UsersTable table)
     {
-        var response = await table.Get
-            .WithKey("pk", $"USER#{userId}")
-            .ExecuteAsync();
-        
-        return response.Item;
+        _dynamicTable = dynamicTable;
+        _table = table;
     }
-    
+
+    // Legacy method (manual)
+    public async Task<DynamicEntity?> GetUserLegacyAsync(string userId)
+    {
+        return await _dynamicTable.GetAsync(new AttributeValue { S = $"USER#{userId}" });
+    }
+
     // New method (source generation)
     public async Task<User?> GetUserAsync(string userId)
     {
-        return await table.Get
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .GetItemAsync();
+        return await _table.Users.Get(User.Keys.Pk(userId)).GetItemAsync();
     }
-    
+
     // Wrapper for gradual migration
-    public async Task<object> GetUserFlexibleAsync(string userId, bool useNewApproach)
+    public async Task<object?> GetUserFlexibleAsync(string userId, bool useNewApproach)
     {
-        return useNewApproach 
-            ? await GetUserAsync(userId) 
+        return useNewApproach
+            ? await GetUserAsync(userId)
             : await GetUserLegacyAsync(userId);
     }
 }
@@ -942,30 +1082,37 @@ public class HybridUserService
 ### Optimization Tips for Manual Patterns
 
 ```csharp
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
+var table = new DynamicTable(client, "users");
+
 // ✅ Good: Reuse AttributeValue objects
 var activeStatus = new AttributeValue { S = "active" };
 
 for (int i = 0; i < 1000; i++)
 {
-    await table.Put
-        .WithItem(new Dictionary<string, AttributeValue>
+    await table.PutAsync(new DynamicEntity
+    {
+        DynamicFields = new DynamicFieldCollection(new Dictionary<string, AttributeValue>
         {
             ["pk"] = new AttributeValue { S = $"USER#{i}" },
             ["status"] = activeStatus  // Reuse
         })
-        .ExecuteAsync();
+    });
 }
 
 // ❌ Avoid: Creating new objects repeatedly
 for (int i = 0; i < 1000; i++)
 {
-    await table.Put
-        .WithItem(new Dictionary<string, AttributeValue>
+    await table.PutAsync(new DynamicEntity
+    {
+        DynamicFields = new DynamicFieldCollection(new Dictionary<string, AttributeValue>
         {
             ["pk"] = new AttributeValue { S = $"USER#{i}" },
             ["status"] = new AttributeValue { S = "active" }  // New object each time
         })
-        .ExecuteAsync();
+    });
 }
 ```
 
@@ -975,18 +1122,28 @@ for (int i = 0; i < 1000; i++)
 
 ```csharp
 // ✅ PREFERRED: Lambda expressions - type-safe with IntelliSense
-await table.Query
-    .Where<User>(x => x.UserId == "user123")
-    .ExecuteAsync();
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+}
+
+var table = new UsersTable(client, "users");
+
+await table.Users
+    .Query(x => x.UserId == User.Keys.Pk("user123"))
+    .ToListAsync();
 
 // ✅ ALTERNATIVE: Format strings - concise with placeholders
-var users = await table.Query
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
     .ToListAsync();
 
 // ⚠️ EXPLICIT CONTROL: Manual patterns - use only when necessary
-var table = new DynamoDbTableBase(client, "dynamic-table");
-var users = await table.Query
+var dynamicTable = new DynamicTable(client, "dynamic-table");
+var dynamicUsers = await dynamicTable.Query()
     .Where("#pk = :pk")
     .WithAttribute("#pk", "pk")
     .WithValue(":pk", "USER#user123")
@@ -996,6 +1153,9 @@ var users = await table.Query
 ### 2. Use Constants for Field Names
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Storage;
+
 // ✅ Good: Constants prevent typos
 public static class Fields
 {
@@ -1003,66 +1163,92 @@ public static class Fields
     public const string Email = "email";
 }
 
-var response = await table.Get
-    .WithKey(Fields.PartitionKey, "USER#user123")
-    .ExecuteAsync();
+var keyOptions = new DynamicTableKeyOptions
+{
+    PartitionKeyName = Fields.PartitionKey,
+    PartitionKeyType = ScalarAttributeType.S
+};
+var table = new DynamicTable(client, "users", keyOptions);
+var response = await table.GetAsync("USER#user123");
 
 // ❌ Avoid: String literals
-var response = await table.Get
-    .WithKey("pk", "USER#user123")  // Typo-prone
-    .ExecuteAsync();
+var literalKeyOptions = new DynamicTableKeyOptions
+{
+    PartitionKeyName = "pk",  // Typo-prone
+    PartitionKeyType = ScalarAttributeType.S
+};
 ```
 
 ### 3. Validate User Input
 
 ```csharp
-// ✅ Good: Validate and sanitize
-public async Task<List<Dictionary<string, AttributeValue>>> SearchAsync(
-    string fieldName,
-    string value)
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
+public class UserSearchService
 {
-    // Validate field name against whitelist
-    var allowedFields = new[] { "status", "age", "email" };
-    if (!allowedFields.Contains(fieldName))
+    private readonly DynamicTable _table;
+
+    public UserSearchService(DynamicTable table)
     {
-        throw new ArgumentException($"Invalid field name: {fieldName}");
+        _table = table;
     }
-    
-    // Sanitize value
-    value = value.Trim();
-    
-    var response = await table.Query
-        .Where("pk = :pk")
-        .WithValue(":pk", "USER#")
-        .WithFilter($"#{fieldName} = :value")
-        .WithAttributeName($"#{fieldName}", fieldName)
-        .WithValue(":value", value)
-        .ExecuteAsync();
-    
-    return response.Items;
+
+    // ✅ Good: Validate and sanitize
+    public async Task<List<DynamicEntity>> SearchAsync(
+        string fieldName,
+        string value)
+    {
+        // Validate field name against whitelist
+        var allowedFields = new[] { "status", "age", "email" };
+        if (!allowedFields.Contains(fieldName))
+        {
+            throw new ArgumentException($"Invalid field name: {fieldName}");
+        }
+
+        // Sanitize value
+        value = value.Trim();
+
+        return await _table.Query()
+            .Where("pk = :pk")
+            .WithValue(":pk", "USER#")
+            .WithFilter($"#{fieldName} = :value")
+            .WithAttribute($"#{fieldName}", fieldName)
+            .WithValue(":value", value)
+            .ToListAsync();
+    }
 }
 ```
 
 ### 4. Document Manual Patterns
 
 ```csharp
-// ✅ Good: Document why manual pattern is used
-/// <summary>
-/// Uses manual pattern because table name is determined at runtime
-/// based on tenant ID. Source generation not applicable here.
-/// </summary>
-public async Task<Dictionary<string, AttributeValue>?> GetTenantDataAsync(
-    string tenantId,
-    string dataId)
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Storage;
+
+public class TenantDataService
 {
-    var tableName = $"tenant-{tenantId}-data";
-    var table = new DynamoDbTableBase(_client, tableName);
-    
-    var response = await table.Get
-        .WithKey("pk", dataId)
-        .ExecuteAsync();
-    
-    return response.Item;
+    private readonly IAmazonDynamoDB _client;
+
+    public TenantDataService(IAmazonDynamoDB client)
+    {
+        _client = client;
+    }
+
+    // ✅ Good: Document why manual pattern is used
+    /// <summary>
+    /// Uses manual pattern because table name is determined at runtime
+    /// based on tenant ID. Source generation not applicable here.
+    /// </summary>
+    public async Task<DynamicEntity?> GetTenantDataAsync(
+        string tenantId,
+        string dataId)
+    {
+        var tableName = $"tenant-{tenantId}-data";
+        var table = new DynamicTable(_client, tableName);
+
+        return await table.GetAsync(new AttributeValue { S = dataId });
+    }
 }
 ```
 

@@ -27,21 +27,23 @@ Expression formatting uses placeholders like `{0}`, `{1:format}` in your express
 ### Before and After
 
 **Manual Parameter Binding (Still Supported):**
-```csharp
-await table.Query
-    .Where("pk = :pk AND created > :date")
+
+```csharp fixture=expression-formatting
+await table.Users.Query()
+    .Where("pk = :pk")
+    .WithFilter("created_at > :date")
     .WithValue(":pk", "USER#123")
-    .WithValue(":date", DateTime.UtcNow.AddDays(-7))
-    .ExecuteAsync();
+    .WithValue(":date", DateTime.UtcNow.AddDays(-7).ToString("o"))
+    .ToListAsync();
 ```
 
 **Expression Formatting (Recommended):**
-```csharp
-await table.Query
-    .Where($"pk = {{0}} AND created > {{1:o}}", 
-           "USER#123", 
-           DateTime.UtcNow.AddDays(-7))
-    .ExecuteAsync();
+
+```csharp fixture=expression-formatting
+await table.Users.Query()
+    .Where($"pk = {{0}}", "USER#123")
+    .WithFilter($"created_at > {{0:o}}", DateTime.UtcNow.AddDays(-7))
+    .ToListAsync();
 ```
 
 ## Benefits
@@ -54,171 +56,199 @@ await table.Query
 
 ## Basic Usage
 
+The examples on this page use the entity accessors of the generated table (`table.Users`, `table.Orders`, and so on). `Where` takes the key condition of a query, and `WithFilter` takes conditions on other attributes. The `User.Fields`, `Order.Fields` and similar constants and the `User.Keys.Pk(...)` builders are generated for each entity.
+
 ### Simple Value Substitution
 
-```csharp
+```csharp fixture=expression-formatting
 // Single parameter
-await table.Query
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .ToListAsync();
 
 // Multiple parameters
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.Status} = {{1}}", 
-           OrderKeys.Pk("customer123"),
-           "pending")
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.Status} = {{0}}", "pending")
+    .ToListAsync();
 ```
 
 **Important:** Use double braces `{{` and `}}` in interpolated strings to escape them, or use regular strings with single braces.
 
-```csharp
+```csharp fixture=expression-formatting
 // With string interpolation (double braces)
-.Where($"{UserFields.Status} = {{0}}", "active")
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+    .ToListAsync();
 
 // Without string interpolation (single braces)
-.Where(UserFields.Status + " = {0}", "active")
+await table.Users.Query()
+    .Where(User.Fields.UserId + " = {0}", User.Keys.Pk("user123"))
+    .WithFilter(User.Fields.Status + " = {0}", "active")
+    .ToListAsync();
 ```
 
 ### Format Specifiers
 
 Add format specifiers after a colon to control value formatting:
 
-```csharp
+```csharp fixture=expression-formatting
 // DateTime with ISO 8601 format
-.Where($"{UserFields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
 
-// Decimal with 2 decimal places
-.Where($"{ProductFields.Price} > {{0:F2}}", 19.99m)
+// Decimal with 2 decimal places (sent as a DynamoDB number)
+await table.Products.Query()
+    .Where($"{Product.Fields.ProductId} = {{0}}", Product.Keys.Pk("prod123"))
+    .WithFilter($"{Product.Fields.Price} > {{0:F2}}", 19.99m)
+    .ToListAsync();
 
-// Integer with zero-padding
-.Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", 42)
+// Integer with zero-padding: numbers are sent as numbers, so pad the value yourself
+// when the attribute is a string
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", 42.ToString("D10"))
+    .UpdateAsync();
 ```
 
 ## DateTime Formatting
 
-DateTime formatting is crucial for sortable date comparisons in DynamoDB.
+DateTime formatting is crucial for sortable date comparisons in DynamoDB. The library formats values with the invariant culture, so the output does not depend on the culture of the machine.
 
 ### ISO 8601 Formats (Recommended)
 
-```csharp
+```csharp fixture=expression-formatting
 // Round-trip format (most precise)
-await table.Query
-    .Where($"{EventFields.Timestamp} > {{0:o}}", DateTime.UtcNow.AddHours(-1))
-    .ExecuteAsync();
+await table.Events.Query()
+    .Where($"{Event.Fields.EventId} = {{0}}", Event.Keys.Pk("event123"))
+    .WithFilter($"{Event.Fields.Timestamp} > {{0:o}}", DateTime.UtcNow.AddHours(-1))
+    .ToListAsync();
 // Result: "2024-01-15T10:30:00.0000000Z"
 
 // Sortable format (no fractional seconds)
-await table.Query
-    .Where($"{EventFields.Timestamp} > {{0:s}}", DateTime.UtcNow.AddHours(-1))
-    .ExecuteAsync();
+await table.Events.Query()
+    .Where($"{Event.Fields.EventId} = {{0}}", Event.Keys.Pk("event123"))
+    .WithFilter($"{Event.Fields.Timestamp} > {{0:s}}", DateTime.UtcNow.AddHours(-1))
+    .ToListAsync();
 // Result: "2024-01-15T10:30:00"
 
 // Universal sortable
-await table.Query
-    .Where($"{EventFields.Timestamp} > {{0:u}}", DateTime.UtcNow.AddHours(-1))
-    .ExecuteAsync();
+await table.Events.Query()
+    .Where($"{Event.Fields.EventId} = {{0}}", Event.Keys.Pk("event123"))
+    .WithFilter($"{Event.Fields.Timestamp} > {{0:u}}", DateTime.UtcNow.AddHours(-1))
+    .ToListAsync();
 // Result: "2024-01-15 10:30:00Z"
 ```
 
 ### Date Range Queries
 
-```csharp
+```csharp fixture=expression-formatting
 var startDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 var endDate = new DateTime(2024, 12, 31, 23, 59, 59, DateTimeKind.Utc);
 
-// Query items within date range
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}}", 
-           OrderKeys.Pk("customer123"),
-           startDate,
-           endDate)
-    .ExecuteAsync();
+// Query items within date range (the date range is a filter, because
+// the sort key of Order is the order id)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}}",
+                startDate,
+                endDate)
+    .ToListAsync();
 ```
 
 ### Custom Date Formats
 
-```csharp
+```csharp fixture=expression-formatting
 // Date only (for partitioning by day)
-await table.Update
-    .WithKey(EventFields.EventId, EventKeys.Pk("event123"))
-    .Set($"SET {EventFields.DateKey} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
-    .ExecuteAsync();
+await table.Events.Update(Event.Keys.Pk("event123"))
+    .Set($"SET {Event.Fields.DateKey} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
+    .UpdateAsync();
 // Result: "2024-01-15"
 
 // Year-month (for partitioning by month)
-await table.Update
-    .WithKey(EventFields.EventId, EventKeys.Pk("event123"))
-    .Set($"SET {EventFields.MonthKey} = {{0:yyyy-MM}}", DateTime.UtcNow)
-    .ExecuteAsync();
+await table.Events.Update(Event.Keys.Pk("event123"))
+    .Set($"SET {Event.Fields.MonthKey} = {{0:yyyy-MM}}", DateTime.UtcNow)
+    .UpdateAsync();
 // Result: "2024-01"
 
 // Custom format
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.LastSeen} = {{0:MMM dd, yyyy HH:mm:ss}}", DateTime.UtcNow)
-    .ExecuteAsync();
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.LastSeen} = {{0:MMM dd, yyyy HH:mm:ss}}", DateTime.UtcNow)
+    .UpdateAsync();
 // Result: "Jan 15, 2024 10:30:00"
 ```
 
 ### DateTime Best Practices
 
-```csharp
+```csharp fixture=expression-formatting
 // ✅ Good - ISO 8601 for sortable comparisons
-.Where($"{OrderFields.CreatedAt} > {{0:o}}", DateTime.UtcNow)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow)
+    .ToListAsync();
 
 // ✅ Good - custom format for display/partitioning
-.Set($"SET {OrderFields.DisplayDate} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.DisplayDate} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
+    .UpdateAsync();
 
-// ❌ Avoid - locale-dependent format (not sortable)
-.Where($"{OrderFields.CreatedAt} > {{0:d}}", DateTime.UtcNow)  // "1/15/2024"
+// ❌ Avoid - locale-style format (not sortable)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} > {{0:d}}", DateTime.UtcNow)  // "01/15/2024"
+    .ToListAsync();
 
 // ❌ Avoid - ambiguous format
-.Where($"{OrderFields.CreatedAt} > {{0:MM/dd/yyyy}}", DateTime.UtcNow)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} > {{0:MM/dd/yyyy}}", DateTime.UtcNow)
+    .ToListAsync();
 ```
 
 ## Numeric Formatting
 
+Numeric values (`int`, `long`, `decimal`, `double`, and so on) are sent to DynamoDB as the Number type, and the formatted text becomes the number. Use specifiers that produce a plain decimal number (`D`, `F`, `F0`, `F4`). DynamoDB trims leading zeros from a number, so padding such as `D10` has no effect on a stored number. Specifiers that add separators, symbols or letters (`N`, `C`, `P`, `X`) produce a value that is not a valid number. When you need that text, format the value yourself with `ToString(...)` and pass the resulting string, as in the examples below. See the [Format Specifiers Reference](../reference/FormatSpecifiers.md) for the full list.
+
 ### Decimal Precision
 
-```csharp
+```csharp fixture=expression-formatting
 // Fixed-point with 2 decimal places (for prices)
-await table.Update
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
-    .Set($"SET {ProductFields.Price} = {{0:F2}}", 19.99m)
-    .ExecuteAsync();
-// Result: "19.99"
+await table.Products.Update(Product.Keys.Pk("prod123"))
+    .Set($"SET {Product.Fields.Price} = {{0:F2}}", 19.99m)
+    .UpdateAsync();
+// Result: the number 19.99
 
 // Fixed-point with 4 decimal places (for precise measurements)
-await table.Update
-    .WithKey(SensorFields.SensorId, SensorKeys.Pk("sensor123"))
-    .Set($"SET {SensorFields.Reading} = {{0:F4}}", 98.7654m)
-    .ExecuteAsync();
-// Result: "98.7654"
+await table.Sensors.Update(Sensor.Keys.Pk("sensor123"))
+    .Set($"SET {Sensor.Fields.Reading} = {{0:F4}}", 98.7654m)
+    .UpdateAsync();
+// Result: the number 98.7654
 
 // No decimal places
-await table.Update
-    .WithKey(ProductFields.ProductId, ProductKeys.Pk("prod123"))
-    .Set($"SET {ProductFields.Quantity} = {{0:F0}}", 42.7)
-    .ExecuteAsync();
-// Result: "43" (rounded)
+await table.Products.Update(Product.Keys.Pk("prod123"))
+    .Set($"SET {Product.Fields.Quantity} = {{0:F0}}", 42.7)
+    .UpdateAsync();
+// Result: the number 43 (rounded)
 ```
 
 ### Zero-Padding for Sortable Numbers
 
-```csharp
-// Pad to 10 digits (for sequence numbers)
-await table.Update
-    .WithKey(OrderFields.OrderId, OrderKeys.Pk("order123"))
-    .Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", 42)
-    .ExecuteAsync();
+DynamoDB sorts a Number numerically and trims its leading zeros, so `{0:D10}` on a number changes nothing. When the attribute is a string that must sort lexicographically, pad the value yourself and pass the text:
+
+```csharp fixture=expression-formatting
+// Pad to 10 digits (for sequence numbers stored as strings)
+var sequenceKey = sequenceNumber.ToString("D10");
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceKey)
+    .UpdateAsync();
 // Result: "0000000042"
 
 // Pad to 5 digits
-await table.Update
-    .WithKey(InvoiceFields.InvoiceId, InvoiceKeys.Pk("inv123"))
-    .Set($"SET {InvoiceFields.InvoiceNumber} = {{0:D5}}", 123)
-    .ExecuteAsync();
+await table.Invoices.Update(Invoice.Keys.Pk("inv123"))
+    .Set($"SET {Invoice.Fields.InvoiceNumber} = {{0}}", 123.ToString("D5"))
+    .UpdateAsync();
 // Result: "00123"
 ```
 
@@ -226,56 +256,65 @@ await table.Update
 
 ### Number Formatting with Separators
 
-```csharp
+Separators are text, so format the number yourself:
+
+```csharp fixture=expression-formatting
+using System.Globalization;
+
 // Thousands separator
-await table.Update
-    .WithKey(AccountFields.AccountId, AccountKeys.Pk("acct123"))
-    .Set($"SET {AccountFields.BalanceDisplay} = {{0:N0}}", 1234567)
-    .ExecuteAsync();
+await table.Accounts.Update(Account.Keys.Pk("acct123"))
+    .Set($"SET {Account.Fields.BalanceDisplay} = {{0}}", 1234567.ToString("N0", CultureInfo.InvariantCulture))
+    .UpdateAsync();
 // Result: "1,234,567"
 
 // With decimal places
-await table.Update
-    .WithKey(AccountFields.AccountId, AccountKeys.Pk("acct123"))
-    .Set($"SET {AccountFields.BalanceDisplay} = {{0:N2}}", 1234567.89m)
-    .ExecuteAsync();
+await table.Accounts.Update(Account.Keys.Pk("acct123"))
+    .Set($"SET {Account.Fields.BalanceDisplay} = {{0}}", 1234567.89m.ToString("N2", CultureInfo.InvariantCulture))
+    .UpdateAsync();
 // Result: "1,234,567.89"
 ```
 
 ### Currency Formatting
 
-```csharp
-// Currency format (locale-dependent)
-await table.Update
-    .WithKey(OrderFields.OrderId, OrderKeys.Pk("order123"))
-    .Set($"SET {OrderFields.TotalDisplay} = {{0:C}}", 1234.56m)
-    .ExecuteAsync();
-// Result: "$1,234.56" (in US locale)
+```csharp fixture=expression-formatting
+using System.Globalization;
+
+// Currency format (culture-dependent, so pass the culture you want)
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.TotalDisplay} = {{0}}", 1234.56m.ToString("C", CultureInfo.GetCultureInfo("en-US")))
+    .UpdateAsync();
+// Result: "$1,234.56"
 ```
 
 ### Percentage Formatting
 
-```csharp
-// Percentage (multiplies by 100 and adds %)
-await table.Update
-    .WithKey(MetricFields.MetricId, MetricKeys.Pk("metric123"))
-    .Set($"SET {MetricFields.SuccessRate} = {{0:P}}", 0.9567m)
-    .ExecuteAsync();
-// Result: "95.67%"
+```csharp fixture=expression-formatting
+using System.Globalization;
 
-// Percentage with custom precision
-await table.Update
-    .WithKey(MetricFields.MetricId, MetricKeys.Pk("metric123"))
-    .Set($"SET {MetricFields.SuccessRate} = {{0:P0}}", 0.9567m)
-    .ExecuteAsync();
-// Result: "96%" (rounded)
+// Store the fraction as a number
+await table.Metrics.Update(Metric.Keys.Pk("metric123"))
+    .Set($"SET {Metric.Fields.SuccessRate} = {{0:F4}}", 0.9567m)
+    .UpdateAsync();
+// Result: the number 0.9567
+
+// Percentage text: format the value yourself (multiplies by 100 and adds %)
+await table.Metrics.Update(Metric.Keys.Pk("metric123"))
+    .Set($"SET {Metric.Fields.SuccessRateDisplay} = {{0}}", 0.9567m.ToString("P2", CultureInfo.InvariantCulture))
+    .UpdateAsync();
+// Result: "95.67 %"
+
+// Percentage with no decimals
+await table.Metrics.Update(Metric.Keys.Pk("metric123"))
+    .Set($"SET {Metric.Fields.SuccessRateDisplay} = {{0}}", 0.9567m.ToString("P0", CultureInfo.InvariantCulture))
+    .UpdateAsync();
+// Result: "96 %" (rounded)
 ```
 
 ## Enum Handling
 
 Enums are converted to their string representation:
 
-```csharp
+```csharp fixture=expression-formatting
 public enum OrderStatus
 {
     Pending,
@@ -286,48 +325,56 @@ public enum OrderStatus
 }
 
 // Enum to string
-await table.Query
-    .Where($"{OrderFields.Status} = {{0}}", OrderStatus.Shipped)
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.Status} = {{0}}", OrderStatus.Shipped)
+    .ToListAsync();
 // Result: "Shipped"
 
 // Multiple enum values
-await table.Query
-    .Where($"{OrderFields.Status} IN ({{0}}, {{1}}, {{2}})", 
-           OrderStatus.Processing,
-           OrderStatus.Shipped,
-           OrderStatus.Delivered)
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.Status} IN ({{0}}, {{1}}, {{2}})",
+                OrderStatus.Processing,
+                OrderStatus.Shipped,
+                OrderStatus.Delivered)
+    .ToListAsync();
 ```
 
 **Note:** Enums don't support format specifiers. To use numeric values, cast to int first:
 
-```csharp
-// ❌ Invalid - enums don't support format specifiers
-.Where($"{OrderFields.StatusCode} = {{0:D}}", OrderStatus.Shipped)
+```csharp fixture=expression-formatting
+// ❌ Invalid - enums don't support format specifiers (throws FormatException)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.StatusCode} = {{0:D}}", OrderStatus.Shipped)
+    .ToListAsync();
 
 // ✅ Valid - cast to int for numeric value
-.Where($"{OrderFields.StatusCode} = {{0}}", (int)OrderStatus.Shipped)
-// Result: "2"
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.StatusCode} = {{0}}", (int)OrderStatus.Shipped)
+    .ToListAsync();
+// Result: the number 2
 ```
 
 ## Boolean Values
 
-Booleans are converted to lowercase strings:
+Booleans are sent as DynamoDB `BOOL` values:
 
-```csharp
-// Boolean to string
-await table.Query
-    .Where($"{UserFields.IsActive} = {{0}}", true)
-    .ExecuteAsync();
-// Result: "true"
+```csharp fixture=expression-formatting
+// Boolean value
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.IsActive} = {{0}}", true)
+    .ToListAsync();
+// Result: BOOL true
 
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.IsVerified} = {{0}}, {UserFields.IsActive} = {{1}}", 
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.IsVerified} = {{0}}, {User.Fields.IsActive} = {{1}}",
          true, false)
-    .ExecuteAsync();
-// Results: "true", "false"
+    .UpdateAsync();
+// Results: BOOL true, BOOL false
 ```
 
 **Note:** Booleans don't support format specifiers.
@@ -336,23 +383,25 @@ await table.Update
 
 Combine expression formatting with attribute name placeholders for reserved DynamoDB words:
 
-```csharp
+```csharp fixture=expression-formatting
 // "status" is a reserved word in DynamoDB
-await table.Query
-    .Where($"#status = {{0}} AND {UserFields.CreatedAt} > {{1:o}}", 
-           "active",
-           DateTime.UtcNow.AddDays(-30))
-    .WithAttributeName("#status", UserFields.Status)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"#status = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}",
+                "active",
+                DateTime.UtcNow.AddDays(-30))
+    .WithAttribute("#status", "status")
+    .ToListAsync();
 
 // Multiple reserved words
-await table.Query
-    .Where($"#status = {{0}} AND #name = {{1}} AND #data = {{2}}", 
-           "active", "John", "metadata")
-    .WithAttributeName("#status", UserFields.Status)
-    .WithAttributeName("#name", UserFields.Name)
-    .WithAttributeName("#data", UserFields.Data)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"#status = {{0}} AND #name = {{1}} AND #data = {{2}}",
+                "active", "John", "metadata")
+    .WithAttribute("#status", "status")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#data", "data")
+    .ToListAsync();
 ```
 
 **Common Reserved Words:** `status`, `name`, `data`, `timestamp`, `date`, `year`, `month`, `day`, `value`, `size`, `type`, `order`, `comment`, `group`, `user`
@@ -363,79 +412,76 @@ See [DynamoDB Reserved Words](https://docs.aws.amazon.com/amazondynamodb/latest/
 
 ### Multiple Parameters with Different Types
 
-```csharp
+```csharp fixture=expression-formatting
 // Mix of string, DateTime, and numeric parameters
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND " +
-           $"{OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}} AND " +
-           $"{OrderFields.Total} > {{3:F2}}", 
-           OrderKeys.Pk("customer123"),
-           startDate,
-           endDate,
-           100.00m)
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}} AND " +
+                $"{Order.Fields.Total} > {{2:F2}}",
+                startDate,
+                endDate,
+                100.00m)
+    .ToListAsync();
 ```
 
 ### Conditional Expressions
 
-```csharp
+```csharp fixture=expression-formatting
 // Optimistic locking with version check
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, " +
-         $"{UserFields.Version} = {UserFields.Version} + {{1}}, " +
-         $"{UserFields.UpdatedAt} = {{2:o}}", 
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.Name} = {{0}}, " +
+         $"{User.Fields.Version} = {User.Fields.Version} + {{1}}, " +
+         $"{User.Fields.UpdatedAt} = {{2:o}}",
          "Jane Doe",
          1,
          DateTime.UtcNow)
-    .Where($"{UserFields.Version} = {{0}}", currentVersion)
-    .ExecuteAsync();
+    .Where($"{User.Fields.Version} = {{0}}", currentVersion)
+    .UpdateAsync();
 ```
 
 ### Filter Expressions
 
-```csharp
+```csharp fixture=expression-formatting
 // Complex filter with multiple conditions
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"({OrderFields.Status} = {{0}} OR {OrderFields.Status} = {{1}}) AND " +
-                $"{OrderFields.Total} BETWEEN {{2:F2}} AND {{3:F2}} AND " +
-                $"{OrderFields.CreatedAt} > {{4:o}}", 
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"({Order.Fields.Status} = {{0}} OR {Order.Fields.Status} = {{1}}) AND " +
+                $"{Order.Fields.Total} BETWEEN {{2:F2}} AND {{3:F2}} AND " +
+                $"{Order.Fields.CreatedAt} > {{4:o}}",
                 "pending",
                 "processing",
                 50.00m,
                 500.00m,
                 DateTime.UtcNow.AddDays(-30))
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ### DynamoDB Functions
 
-```csharp
+```csharp fixture=expression-formatting
 // begins_with function
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND begins_with({OrderFields.OrderId}, {{1}})", 
-           OrderKeys.Pk("customer123"),
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}} AND begins_with({Order.Fields.OrderId}, {{1}})",
+           Order.Keys.Pk("customer123"),
            "ORDER#2024")
-    .ExecuteAsync();
+    .ToListAsync();
 
 // contains function
-await table.Query
-    .Where($"{ProductFields.ProductId} = {{0}}", ProductKeys.Pk("prod123"))
-    .WithFilter($"contains({ProductFields.Tags}, {{0}})", "premium")
-    .ExecuteAsync();
+await table.Products.Query()
+    .Where($"{Product.Fields.ProductId} = {{0}}", Product.Keys.Pk("prod123"))
+    .WithFilter($"contains({Product.Fields.Tags}, {{0}})", "premium")
+    .ToListAsync();
 
-// attribute_exists function
-await table.Put
-    .WithItem(user)
-    .Where($"attribute_not_exists({UserFields.UserId})")
-    .ExecuteAsync();
+// attribute_not_exists function
+await table.Users.Put(user)
+    .Where($"attribute_not_exists({User.Fields.UserId})")
+    .PutAsync();
 
 // size function
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}}", OrderKeys.Pk("customer123"))
-    .WithFilter($"size({OrderFields.Items}) > {{0}}", 5)
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"size({Order.Fields.Items}) > {{0}}", 5)
+    .ToListAsync();
 ```
 
 ## Update Expressions
@@ -444,52 +490,47 @@ Expression formatting works in update expressions too:
 
 ### SET Operations
 
-```csharp
+```csharp fixture=expression-formatting
 // Simple SET
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.UpdatedAt} = {{1:o}}", 
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}",
          "Jane Doe",
          DateTime.UtcNow)
-    .ExecuteAsync();
+    .UpdateAsync();
 
 // SET with if_not_exists
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = if_not_exists({UserFields.Name}, {{0}})", 
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.Name} = if_not_exists({User.Fields.Name}, {{0}})",
          "Default Name")
-    .ExecuteAsync();
+    .UpdateAsync();
 ```
 
 ### ADD Operations
 
-```csharp
+```csharp fixture=expression-formatting
 // Increment counter
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"ADD {UserFields.LoginCount} {{0}}", 1)
-    .ExecuteAsync();
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"ADD {User.Fields.LoginCount} {{0}}", 1)
+    .UpdateAsync();
 
 // Add to set
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"ADD {UserFields.Tags} {{0}}", new HashSet<string> { "premium", "verified" })
-    .ExecuteAsync();
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"ADD {User.Fields.Tags} {{0}}", new HashSet<string> { "premium", "verified" })
+    .UpdateAsync();
 ```
 
 ### Combined Operations
 
-```csharp
+```csharp fixture=expression-formatting
 // SET, ADD, and REMOVE in one expression
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.UpdatedAt} = {{1:o}} " +
-         $"ADD {UserFields.LoginCount} {{2}} " +
-         $"REMOVE {UserFields.TempData}",
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}} " +
+         $"ADD {User.Fields.LoginCount} {{2}} " +
+         $"REMOVE {User.Fields.TempData}",
          "Jane Doe",
          DateTime.UtcNow,
          1)
-    .ExecuteAsync();
+    .UpdateAsync();
 ```
 
 ## Error Handling and Debugging
@@ -498,78 +539,106 @@ await table.Update
 
 #### Missing Arguments
 
-```csharp
-// ❌ Error: references {2} but only provides 2 arguments
-.Where($"{UserFields.Status} = {{0}} AND {UserFields.Type} = {{1}} AND {UserFields.Level} = {{2}}", 
-       "active", "premium")
+```csharp fixture=expression-formatting
+// ❌ Error: references {2} but only provides 2 arguments (throws ArgumentException)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.Type} = {{1}} AND {User.Fields.Level} = {{2}}",
+                "active", "premium")
+    .ToListAsync();
 
 // ✅ Correct: provide all arguments
-.Where($"{UserFields.Status} = {{0}} AND {UserFields.Type} = {{1}} AND {UserFields.Level} = {{2}}", 
-       "active", "premium", "gold")
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.Type} = {{1}} AND {User.Fields.Level} = {{2}}",
+                "active", "premium", "gold")
+    .ToListAsync();
 ```
 
 #### Invalid Format Specifier
 
-```csharp
-// ❌ Error: booleans don't support format specifiers
-.Where($"{UserFields.IsActive} = {{0:D}}", true)
+```csharp fixture=expression-formatting
+// ❌ Error: booleans don't support format specifiers (throws FormatException)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.IsActive} = {{0:D}}", true)
+    .ToListAsync();
 
 // ✅ Correct: no format specifier for booleans
-.Where($"{UserFields.IsActive} = {{0}}", true)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.IsActive} = {{0}}", true)
+    .ToListAsync();
 ```
 
 #### Unmatched Braces
 
-```csharp
-// ❌ Error: missing closing brace
-.Where($"{UserFields.Status} = {{0", "active")
+```csharp fixture=expression-formatting
+// ❌ Error: missing closing brace (throws FormatException)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0", "active")
+    .ToListAsync();
 
 // ✅ Correct: properly closed braces
-.Where($"{UserFields.Status} = {{0}}", "active")
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+    .ToListAsync();
 ```
 
 ### Debugging Tips
 
 1. **Log the Generated Expression:**
-```csharp
-var request = table.Query
-    .Where($"{UserFields.Status} = {{0}}", "active")
+
+```csharp fixture=expression-formatting
+var request = table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
     .ToQueryRequest();
 
-Console.WriteLine($"Expression: {request.KeyConditionExpression}");
+Console.WriteLine($"Key condition: {request.KeyConditionExpression}");
+Console.WriteLine($"Filter: {request.FilterExpression}");
 Console.WriteLine($"Values: {string.Join(", ", request.ExpressionAttributeValues.Select(kv => $"{kv.Key}={kv.Value.S}"))}");
 ```
 
 2. **Test Format Specifiers Separately:**
-```csharp
+
+```csharp fixture=expression-formatting
 var date = DateTime.UtcNow;
 Console.WriteLine($"Formatted: {date:o}");  // Test the format first
 ```
 
 3. **Use Simple Expressions First:**
-```csharp
+
+```csharp fixture=expression-formatting
 // Start simple
-.Where($"{UserFields.Status} = {{0}}", "active")
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+    .ToListAsync();
 
 // Then add complexity
-.Where($"{UserFields.Status} = {{0}} AND {UserFields.CreatedAt} > {{1:o}}", 
-       "active", DateTime.UtcNow.AddDays(-30))
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}",
+                "active", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
 ```
 
 ## Mixing with Manual Parameters
 
 You can combine expression formatting with manual parameter binding:
 
-```csharp
+```csharp fixture=expression-formatting
 // Mix both approaches
-await table.Query
-    .Where($"{OrderFields.CustomerId} = {{0}} AND " +
-           $"{OrderFields.CreatedAt} > {{1:o}} AND " +
-           $"{OrderFields.Status} = :status",
-           OrderKeys.Pk("customer123"),
-           DateTime.UtcNow.AddDays(-30))
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} > {{0:o}} AND " +
+                $"{Order.Fields.Status} = :status",
+                DateTime.UtcNow.AddDays(-30))
     .WithValue(":status", "pending")
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 **When to Mix:**
@@ -596,61 +665,86 @@ Expression formatting has minimal performance impact:
 
 ### 1. Use ISO 8601 for Dates
 
-```csharp
+```csharp fixture=expression-formatting
 // ✅ Recommended
-.Where($"{UserFields.CreatedAt} > {{0:o}}", DateTime.UtcNow)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow)
+    .ToListAsync();
 
 // ❌ Avoid
-.Where($"{UserFields.CreatedAt} > {{0:d}}", DateTime.UtcNow)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:d}}", DateTime.UtcNow)
+    .ToListAsync();
 ```
 
 ### 2. Specify Decimal Precision for Money
 
-```csharp
+```csharp fixture=expression-formatting
 // ✅ Recommended
-.Set($"SET {OrderFields.Total} = {{0:F2}}", 19.99m)
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.Total} = {{0:F2}}", 19.99m)
+    .UpdateAsync();
 
 // ❌ Avoid
-.Set($"SET {OrderFields.Total} = {{0}}", 19.99m)
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.Total} = {{0}}", 19.99m)
+    .UpdateAsync();
 ```
 
-### 3. Use Zero-Padding for Sortable Numbers
+### 3. Pad Numbers Yourself When a String Must Sort
 
-```csharp
-// ✅ Recommended
-.Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", sequenceNumber)
+```csharp fixture=expression-formatting
+// ✅ Recommended - pad before sending, so the string sorts correctly
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceNumber.ToString("D10"))
+    .UpdateAsync();
 
-// ❌ Avoid
-.Set($"SET {OrderFields.SequenceKey} = {{0}}", sequenceNumber)
+// ❌ Avoid - an unpadded number sent as a string sorts incorrectly ("1", "10", "2")
+await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
+    .Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceNumber.ToString())
+    .UpdateAsync();
 ```
 
 ### 4. Handle Reserved Words
 
-```csharp
+```csharp fixture=expression-formatting
 // ✅ Recommended
-.Where($"#status = {{0}}", "active")
-.WithAttributeName("#status", UserFields.Status)
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"#status = {{0}}", "active")
+    .WithAttribute("#status", "status")
+    .ToListAsync();
 
-// ❌ Avoid (may fail if "status" is reserved)
-.Where($"{UserFields.Status} = {{0}}", "active")
+// ❌ Avoid (may fail if the attribute name is a reserved word such as "status")
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+    .ToListAsync();
 ```
 
 ### 5. Keep Expressions Readable
 
-```csharp
+```csharp fixture=expression-formatting
 // ✅ Recommended - split long expressions
-.Where($"{OrderFields.CustomerId} = {{0}} AND " +
-       $"{OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}} AND " +
-       $"{OrderFields.Total} > {{3:F2}}", 
-       customerId, startDate, endDate, minTotal)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk(customerId))
+    .WithFilter($"{Order.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}} AND " +
+                $"{Order.Fields.Total} > {{2:F2}}",
+                startDate, endDate, minTotal)
+    .ToListAsync();
 
 // ❌ Avoid - hard to read
-.Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}} AND {OrderFields.Total} > {{3:F2}}", customerId, startDate, endDate, minTotal)
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk(customerId))
+    .WithFilter($"{Order.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}} AND {Order.Fields.Total} > {{2:F2}}", startDate, endDate, minTotal)
+    .ToListAsync();
 ```
 
 ### 6. Use Constants for Common Formats
 
-```csharp
+```csharp fixture=expression-formatting
 public static class DateFormats
 {
     public const string Timestamp = "o";
@@ -659,14 +753,17 @@ public static class DateFormats
 }
 
 // Usage
-.Where($"{EventFields.Timestamp} > {{{0}:{DateFormats.Timestamp}}}", DateTime.UtcNow)
+await table.Events.Query()
+    .Where($"{Event.Fields.EventId} = {{0}}", Event.Keys.Pk("event123"))
+    .WithFilter($"{Event.Fields.Timestamp} > {{{0}:{DateFormats.Timestamp}}}", DateTime.UtcNow)
+    .ToListAsync();
 ```
 
 ## Complete Example
 
-Here's a comprehensive example using expression formatting:
+Here's a comprehensive example using expression formatting. `OrderStatus` is the enum from the [Enum Handling](#enum-handling) section:
 
-```csharp
+```csharp fixture=expression-formatting
 public async Task<List<Order>> GetCustomerOrders(
     string customerId,
     DateTime? startDate = null,
@@ -676,49 +773,45 @@ public async Task<List<Order>> GetCustomerOrders(
     int pageSize = 25)
 {
     // Build key condition
-    var keyCondition = $"{OrderFields.CustomerId} = {{0}}";
-    var parameters = new List<object> { OrderKeys.Pk(customerId) };
-    
+    var keyCondition = $"{Order.Fields.CustomerId} = {{0}}";
+    var parameters = new List<object> { Order.Keys.Pk(customerId) };
+
+    // Build query
+    var query = table.Orders.Query()
+        .Where(keyCondition, parameters.ToArray())
+        .ScanIndexForward(false)
+        .Take(pageSize);
+
+    // Add filters if provided
+    var filters = new List<string>();
+
     // Add date range if provided
     if (startDate.HasValue && endDate.HasValue)
     {
-        keyCondition += $" AND {OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}}";
+        filters.Add($"{Order.Fields.CreatedAt} BETWEEN {{{parameters.Count}:o}} AND {{{parameters.Count + 1}:o}}");
         parameters.Add(startDate.Value);
         parameters.Add(endDate.Value);
     }
-    
-    // Build query
-    var query = table.Query
-        .Where(keyCondition, parameters.ToArray())
-        .OrderDescending()
-        .Take(pageSize);
-    
-    // Add filters if provided
-    var filters = new List<string>();
+
     if (status.HasValue)
     {
-        filters.Add($"{OrderFields.Status} = {{{parameters.Count}}}");
+        filters.Add($"{Order.Fields.Status} = {{{parameters.Count}}}");
         parameters.Add(status.Value);
     }
-    
+
     if (minTotal.HasValue)
     {
-        filters.Add($"{OrderFields.Total} > {{{parameters.Count}:F2}}");
+        filters.Add($"{Order.Fields.Total} > {{{parameters.Count}:F2}}");
         parameters.Add(minTotal.Value);
     }
-    
+
     if (filters.Count > 0)
     {
         query = query.WithFilter(string.Join(" AND ", filters), parameters.ToArray());
     }
-    
-    // Execute query
-    var response = await query.ExecuteAsync();
-    
-    // Map results
-    return response.Items
-        .Select(OrderMapper.FromAttributeMap)
-        .ToList();
+
+    // Execute query and map the results to Order entities
+    return await query.ToListAsync();
 }
 ```
 
@@ -726,13 +819,14 @@ public async Task<List<Order>> GetCustomerOrders(
 
 For scenarios where you need more control, you can use manual parameter binding:
 
-```csharp
+```csharp fixture=expression-formatting
 // Manual approach
-await table.Query
-    .Where($"{OrderFields.CustomerId} = :pk AND {OrderFields.CreatedAt} > :date")
-    .WithValue(":pk", OrderKeys.Pk("customer123"))
-    .WithValue(":date", DateTime.UtcNow.AddDays(-30))
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = :pk")
+    .WithFilter($"{Order.Fields.CreatedAt} > :date")
+    .WithValue(":pk", Order.Keys.Pk("customer123"))
+    .WithValue(":date", DateTime.UtcNow.AddDays(-30).ToString("o"))
+    .ToListAsync();
 ```
 
 See [Manual Patterns](../advanced-topics/ManualPatterns.md) for more details on lower-level approaches.

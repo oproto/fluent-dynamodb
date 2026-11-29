@@ -58,6 +58,201 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+### API Correction: Expression Formatting and Manual Patterns Examples (batch 15)
+
+**Category:** API Correction
+
+**Summary:** `docs/core-features/ExpressionFormatting.md` (39 failing examples) and `docs/advanced-topics/ManualPatterns.md` (30) now compile against the current library and source generator; all 69 are fixed. Both pages used the pre-1.0 table API (`table.Query`, `table.Update.WithKey(...)`, `table.Put.WithItem(...)`, `DynamoDbTableBase`). New `expression-formatting` and `manual-patterns` fixtures in `tools/docs-validate`.
+
+---
+
+### File: docs/core-features/ExpressionFormatting.md (builders and key access)
+
+**Before:**
+```csharp
+await table.Query
+    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
+    .ExecuteAsync();
+
+await table.Update
+    .WithKey(EventFields.EventId, EventKeys.Pk("event123"))
+    .Set($"SET {EventFields.DateKey} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
+    .ExecuteAsync();
+
+await table.Put.WithItem(user).Where($"attribute_not_exists({UserFields.UserId})").ExecuteAsync();
+
+.WithAttributeName("#status", UserFields.Status)
+.OrderDescending()
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .ToListAsync();
+
+await table.Events.Update(Event.Keys.Pk("event123"))
+    .Set($"SET {Event.Fields.DateKey} = {{0:yyyy-MM-dd}}", DateTime.UtcNow)
+    .UpdateAsync();
+
+await table.Users.Put(user).Where($"attribute_not_exists({User.Fields.UserId})").PutAsync();
+
+.WithAttribute("#status", "status")
+.ScanIndexForward(false)
+```
+
+**Reason:** `table.Query`, `table.Update` and `table.Put` are generic methods, not properties, so entity-typed code goes through the entity accessor (`table.Users`). Updates take the key value (`Update(key)`), not `WithKey(name, value)`. Terminal methods are `ToListAsync()`, `UpdateAsync()` and `PutAsync()` (there is no `ExecuteAsync()` on these builders). `UserFields`/`UserKeys` are never generated at top level (use `User.Fields`/`User.Keys`). `WithAttributeName` is `WithAttribute`, and descending order is `ScanIndexForward(false)`.
+
+---
+
+### File: docs/core-features/ExpressionFormatting.md (fragments and key conditions)
+
+**Before:**
+```csharp
+.Where($"{UserFields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+
+await table.Query
+    .Where($"{OrderFields.CustomerId} = {{0}} AND {OrderFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}}",
+           OrderKeys.Pk("customer123"), startDate, endDate)
+    .ExecuteAsync();
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
+
+await table.Orders.Query()
+    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
+    .WithFilter($"{Order.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}}", startDate, endDate)
+    .ToListAsync();
+```
+
+**Reason:** A bare `.Where(...)` chain is not a statement. Each fragment is now a full query. `Where` is the key condition of a query, so conditions on non-key attributes (`CreatedAt`, `Status`, `Total`) are `WithFilter` conditions, and the key condition is the partition key.
+
+---
+
+### File: docs/core-features/ExpressionFormatting.md (numeric, boolean and enum values)
+
+**Before:**
+```csharp
+.Set($"SET {OrderFields.SequenceKey} = {{0:D10}}", 42)            // Result: "0000000042"
+.Set($"SET {AccountFields.BalanceDisplay} = {{0:N0}}", 1234567)   // Result: "1,234,567"
+.Set($"SET {OrderFields.TotalDisplay} = {{0:C}}", 1234.56m)       // Result: "$1,234.56"
+.Set($"SET {MetricFields.SuccessRate} = {{0:P}}", 0.9567m)        // Result: "95.67%"
+.Where($"{UserFields.IsActive} = {{0}}", true)                    // Result: "true"
+.Where($"{OrderFields.StatusCode} = {{0}}", (int)OrderStatus.Shipped)  // Result: "2"
+```
+
+**After:**
+```csharp
+.Set($"SET {Order.Fields.SequenceKey} = {{0}}", sequenceNumber.ToString("D10"))   // Result: "0000000042"
+.Set($"SET {Account.Fields.BalanceDisplay} = {{0}}", 1234567.ToString("N0", CultureInfo.InvariantCulture))
+.Set($"SET {Order.Fields.TotalDisplay} = {{0}}", 1234.56m.ToString("C", CultureInfo.GetCultureInfo("en-US")))
+.Set($"SET {Metric.Fields.SuccessRate} = {{0:F4}}", 0.9567m)                      // the number 0.9567
+.WithFilter($"{User.Fields.IsActive} = {{0}}", true)                              // BOOL true
+.WithFilter($"{Order.Fields.StatusCode} = {{0}}", (int)OrderStatus.Shipped)       // the number 2
+```
+
+**Reason:** Numeric values are sent to DynamoDB as the Number type, so padding (`D10`) is trimmed and separators, currency and percent symbols (`N`, `C`, `P`) produce text that is not a valid number. Text results are formatted with `ToString(...)` before they are passed. Booleans are sent as `BOOL`, not as the string `"true"`. Culture-dependent outputs are shown for the invariant culture (`{0:d}` is `01/15/2024`). This matches the corrections made to `docs/reference/FormatSpecifiers.md` in batch 12.
+
+---
+
+### File: docs/core-features/ExpressionFormatting.md (Complete Example)
+
+**Before:**
+```csharp
+var query = table.Query.Where(keyCondition, parameters.ToArray()).OrderDescending().Take(pageSize);
+var response = await query.ExecuteAsync();
+return response.Items.Select(OrderMapper.FromAttributeMap).ToList();
+```
+
+**After:**
+```csharp
+var query = table.Orders.Query().Where(keyCondition, parameters.ToArray()).ScanIndexForward(false).Take(pageSize);
+return await query.ToListAsync();
+```
+
+**Reason:** `ToListAsync()` returns the mapped `Order` entities, so no hand-written mapper is needed. The date range moved from the key condition into the filters because `Order` is keyed by customer and order id.
+
+---
+
+### File: docs/advanced-topics/ManualPatterns.md (DynamoDbTableBase)
+
+**Before:**
+```csharp
+var table = new DynamoDbTableBase(client, "users");
+await table.Put.WithItem(item).ExecuteAsync();
+var response = await table.Get.WithKey("pk", "USER#user123").ExecuteAsync();
+var email = response.Item["email"].S;
+
+public class UsersTable : DynamoDbTableBase
+{
+    public ScanRequestBuilder Scan() => new ScanRequestBuilder(DynamoDbClient, Logger).ForTable(Name);
+}
+
+[DynamoDbTable("users")]
+[Scannable]
+public partial class UsersTable : DynamoDbTableBase { }
+```
+
+**After:**
+```csharp
+var table = new DynamicTable(client, "users");
+await table.PutAsync(new DynamicEntity { DynamicFields = new DynamicFieldCollection(item) });
+var response = await table.GetAsync(new AttributeValue { S = "USER#user123" });
+var email = response!.DynamicFields.GetRaw("email")!.S;
+
+public class UsersTable
+{
+    private readonly DynamicTable _table;
+    public ScanRequestBuilder<DynamicEntity> Scan() => _table.Scan();
+}
+
+[DynamoDbTable("users")]
+[Scannable]
+public partial class User { /* keys + attributes */ }   // generated UsersTable.Users.Scan()
+```
+
+**Reason:** `DynamoDbTableBase` was removed in v1.0. `DynamicTable` is the table type for tables without entity classes, and it returns `DynamicEntity` objects holding the raw attribute map. A table class has no base class to extend, so custom table logic wraps a `DynamicTable`. `[DynamoDbTable]` and `[Scannable]` belong on the entity, not on the table class. The other dynamic examples (multi-tenant table names, schema discovery, generic repository, query builder for user input) use `DynamicTable`, `GetAsync(GetItemRequest)` and `WithValues(...)` for `AttributeValue` parameters instead of `table.Get.WithKey(...)`/`ExecuteAsync()`.
+
+---
+
+### File: docs/advanced-topics/ManualPatterns.md (manual expressions)
+
+**Before:**
+```csharp
+var response = await table.Query
+    .Where("pk = :pk AND sk > :minDate")
+    .WithValue(":pk", "USER#user123")
+    .WithAttributeName("#status", "status")
+    .WithFilter("#status = :status AND #email CONTAINS :domain")
+    .ExecuteAsync();
+
+var users = await table.Query.Where($"{UserFields.Status} = {{0}}", "active").ToListAsync();
+// Expression formatting handles reserved words automatically
+```
+
+**After:**
+```csharp
+var response = await table.Users.Query()
+    .Where("pk = :pk")
+    .WithFilter("#status = :status AND #age > :minAge AND contains(#email, :domain)")
+    .WithAttribute("#status", "status")
+    .WithValue(":pk", "USER#user123")
+    .ToListAsync();
+
+var users = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
+// Lambda expressions alias attribute names automatically; format strings need WithAttribute("#status", ...)
+```
+
+**Reason:** Manual expressions go through the entity accessor (`table.Users.Query()`), `WithAttributeName` is `WithAttribute`, and `WithValue` has no `DateTime` or `object` overload (pass `DateTime.UtcNow.ToString("o")`, or `WithValues(...)` for `AttributeValue`). `CONTAINS` is the function `contains(#email, :domain)`. `Where` is the key condition, so a condition on `createdAt` is a filter. Lambda expressions alias attribute names automatically, but format strings only substitute values (`FormatStringProcessor`), so reserved words in a format string need `WithAttribute`; the old comment claimed otherwise.
+
+---
 
 ### API Correction: Composite Entities and Global Secondary Indexes Examples (batch 14)
 
