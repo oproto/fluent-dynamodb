@@ -341,6 +341,85 @@ var transactions = await _table.DateIndex
 
 **Reason:** Example 17 (Analytics Dashboard). A GSI partition key only supports an equality condition, so the range query was replaced by one query per day. Projection results are read with `ToListAsync<TEntity, TProjection>()`.
 
+### File: README.md, docs/README.md, docs/INDEX.md, docs/QUICK_REFERENCE.md, docs/CodeExamples.md, docs/DeveloperGuide.md, docs/advanced-topics/Discriminators.md, docs/advanced-topics/GlobalSecondaryIndexes.md, docs/advanced-topics/PerformanceOptimization.md
+
+**Before:**
+```markdown
+[STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
+[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+```
+
+**After:**
+```markdown
+[Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+```
+
+**Reason:** `docs/advanced-topics/STSIntegration.md` was split into `ClientConfiguration.md` (table-level client, DynamoDB Local, timeouts, regions, proxies) and `ScopedSecurity.md` (per-request `WithClient()` and STS-scoped credentials). Links about custom clients, multi-region and timeouts now point to `ClientConfiguration.md`. Links about `WithClient()`, STS and multi-tenancy now point to `ScopedSecurity.md`. The previous/next navigation of `GlobalSecondaryIndexes.md` and `PerformanceOptimization.md` follows the page order of the two new documents.
+
+---
+
+### File: docs/INDEX.md, docs/QUICK_REFERENCE.md, docs/advanced-topics/SchemaVersioning.md, docs/getting-started/FirstEntity.md, docs/reference/Troubleshooting.md
+
+**Before:**
+```markdown
+[Attribute Reference](reference/AttributeReference.md#sortkey-attribute)
+[Querying Data](core-features/QueryingData.md#basic-queries)
+[Error Handling](reference/ErrorHandling.md#throughput-exceptions)
+```
+
+**After:**
+```markdown
+[Attribute Reference](reference/AttributeReference.md#sortkey)
+[Querying Data](core-features/QueryingData.md#basic-query-operations)
+[Error Handling](reference/ErrorHandling.md#provisionedthroughputexceededexception)
+```
+
+**Reason:** About 55 anchors pointed at headings that were renamed. Each link now points at the current heading of the same topic (`AttributeReference.md`, `BasicOperations.md`, `QueryingData.md`, `ExpressionFormatting.md`, `FirstEntity.md`, `SingleEntityTables.md`, `MultiEntityTables.md`, `GlobalSecondaryIndexes.md`, `ErrorHandling.md`, `FormatSpecifiers.md`, `Troubleshooting.md`, `EntityDefinition.md`, `LinqExpressions.md`, `SchemaVersioning.md`, root `README.md`). Where a topic has no section of its own (the INDEX entries for `[GenerateAccessors]`, `[GenerateEntityProperty]` and `[Encrypted]`), the link points at the page that documents it: `TableGenerationCustomization.md` and `FieldLevelSecurity.md`.
+
+---
+
+### File: docs/reference/ApiReference.md, docs/core-features/datetime-kind-guide.md, docs/core-features/format-strings-guide.md, docs/core-features/encryption-guide.md
+
+**Before:**
+```markdown
+[BatchOperations.md](../advanced-topics/BatchOperations.md)
+[DynamoDbAttribute API Reference](../reference/dynamodb-attribute.md)
+[Sensitive Attribute Guide](sensitive-attribute-guide.md)
+```
+
+**After:**
+```markdown
+[BatchOperations.md](../core-features/BatchOperations.md)
+[DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute)
+[Sensitive Attribute Guide](../advanced-topics/FieldLevelSecurity.md#logging-redaction)
+```
+
+**Reason:** The linked pages never existed at those paths. `BatchOperations.md` and `Transactions.md` live in `docs/core-features/`. `[DynamoDbAttribute]` is documented in `AttributeReference.md`. `[Sensitive]` log redaction is documented in `FieldLevelSecurity.md`. The KMS package link now points at the package README (`Oproto.FluentDynamoDb.Encryption.Kms/README.md`).
+
+---
+
+### File: docs/core-features/ProjectionModels.md, docs/examples/ProjectionModelsExamples.md
+
+**Before:**
+```markdown
+- [Manual Projection Configuration Examples](../../Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs)
+```
+
+**After:** the entries are removed from "See Also".
+
+**Reason:** `Oproto.FluentDynamoDb/Examples/` does not exist in the repository, so the three "See Also" links (`ManualProjectionConfiguration.cs`, `ProjectionPrecedenceRules.cs`, `PROJECTION_CONFIGURATION_README.md`) were dead.
+
+---
+
+### File: docs/templates/README.md
+
+**Before:** the example document was opened with a three-backtick `markdown` fence and contained nested three-backtick `csharp` fences.
+
+**After:** the example document is wrapped in a four-backtick `markdown` fence.
+
+**Reason:** The nested fences closed the outer fence early, so the rest of the example (its `csharp` block and "See Also" links) rendered as live documentation and the template's relative links were checked as real links. The sample code inside the quoted example still shows pre-1.0 builder calls (`table.Put.WithItem(...)`); the example is a page-layout template and its code was not changed.
+
 ---
 
 ## [2026-09-21]

@@ -197,7 +197,7 @@ Access via `DynamoDbBatch.Write`
 
 **Limits:** BatchGet supports up to 100 items, BatchWrite supports up to 25 items.
 
-**Detailed docs:** [BatchOperations.md](../advanced-topics/BatchOperations.md)
+**Detailed docs:** [BatchOperations.md](../core-features/BatchOperations.md)
 
 ---
 
@@ -248,7 +248,7 @@ Access via `DynamoDbTransactions.Get`
 
 **Limits:** Transactions support up to 100 operations.
 
-**Detailed docs:** [Transactions.md](../advanced-topics/Transactions.md)
+**Detailed docs:** [Transactions.md](../core-features/Transactions.md)
 
 ---
 

@@ -878,7 +878,5 @@ public class AnalyticsService
 ## See Also
 
 - [Projection Models Guide](../core-features/ProjectionModels.md)
-- [Manual Projection Configuration](../../Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs)
-- [Projection Precedence Rules](../../Oproto.FluentDynamoDb/Examples/ProjectionPrecedenceRules.cs)
 - [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)
 - [Discriminators](../advanced-topics/Discriminators.md)

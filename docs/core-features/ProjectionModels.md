@@ -716,9 +716,6 @@ var orders = await table.StatusIndex.Query
 
 ## See Also
 
-- [Manual Projection Configuration Examples](../../Oproto.FluentDynamoDb/Examples/ManualProjectionConfiguration.cs)
-- [Projection Precedence Rules](../../Oproto.FluentDynamoDb/Examples/ProjectionPrecedenceRules.cs)
-- [Projection Configuration Guide](../../Oproto.FluentDynamoDb/Examples/PROJECTION_CONFIGURATION_README.md)
 - [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)
 - [Discriminators](../advanced-topics/Discriminators.md)
 - [Source Generator Guide](../SourceGeneratorGuide.md)

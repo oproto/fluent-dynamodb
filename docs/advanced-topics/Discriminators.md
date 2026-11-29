@@ -10,7 +10,7 @@ related: ["CompositeEntities.md", "../core-features/EntityDefinition.md", "../re
 
 # Discriminators
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
 
 ---
 
@@ -1293,7 +1293,7 @@ DiscriminatorPattern = "USER#*"  // Matches "USER#123"
 
 ---
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
 
 **See Also:**
 - [Entity Definition](../core-features/EntityDefinition.md)

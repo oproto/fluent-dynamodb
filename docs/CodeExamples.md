@@ -1115,7 +1115,7 @@ await table.CancelOrderAsync(orderId);
 - [Querying Data](core-features/QueryingData.md) - Query and scan examples
 - [Composite Entities](advanced-topics/CompositeEntities.md) - Multi-item entity patterns
 - [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md) - GSI usage patterns
-- [STS Integration](advanced-topics/STSIntegration.md) - Multi-tenant patterns
+- [Scoped Security](advanced-topics/ScopedSecurity.md) - Multi-tenant patterns
 
 > **Note**: All examples use the recommended source generation approach with expression formatting. For manual patterns, see [Manual Patterns](advanced-topics/ManualPatterns.md).
 

@@ -684,7 +684,7 @@
     },
     {
       "key": "docs/README.md|852b91ef1055",
-      "line": 177,
+      "line": 178,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
@@ -7921,11 +7921,6 @@
       "key": "docs/reference/Troubleshooting.md|f9acfa957552",
       "line": 770,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/templates/README.md|e74204e0a9dc",
-      "line": 157,
-      "detail": "CS0119: 'DocsTable.Get<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/templates/code-example-template.md|96bdaf792d6c",

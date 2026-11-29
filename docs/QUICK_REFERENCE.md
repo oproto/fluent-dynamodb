@@ -459,7 +459,7 @@ var items = await table.Query()
     .ToListAsync();
 ```
 
-**Details:** [Querying Data](core-features/QueryingData.md#three-approaches-to-writing-queries)
+**Details:** [Querying Data](core-features/QueryingData.md#three-api-styles)
 
 ### Basic Query
 
@@ -491,7 +491,7 @@ var items = await table.Query()
     .ToListAsync();
 ```
 
-**Details:** [Querying Data](core-features/QueryingData.md#basic-queries)
+**Details:** [Querying Data](core-features/QueryingData.md#basic-query-operations)
 
 ### Query with Filter
 
@@ -543,7 +543,7 @@ var items = await table.Query()
     .ToListAsync();
 ```
 
-**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis)
+**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis-with-expression-formatting)
 
 ### Scan (Use Sparingly)
 
@@ -857,7 +857,7 @@ var items = await table.Query()
     .ToListAsync();
 ```
 
-**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis)
+**Details:** [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md#querying-gsis-with-expression-formatting)
 
 ---
 
@@ -1004,7 +1004,7 @@ var scopedClient = new AmazonDynamoDBClient(
 );
 ```
 
-**Details:** [STS Integration](advanced-topics/STSIntegration.md#creating-custom-dynamodb-client)
+**Details:** [Client Configuration](advanced-topics/ClientConfiguration.md#custom-client-settings)
 
 ### Use Custom Client
 
@@ -1015,7 +1015,7 @@ var entity = await table.Get()
     .GetItemAsync();
 ```
 
-**Details:** [STS Integration](advanced-topics/STSIntegration.md#using-withclient-in-operations)
+**Details:** [Scoped Security](advanced-topics/ScopedSecurity.md#using-withclient-in-operations)
 
 ---
 

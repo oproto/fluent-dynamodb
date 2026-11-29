@@ -10,7 +10,7 @@ related: ["GlobalSecondaryIndexes.md", "CompositeEntities.md", "../core-features
 
 # Performance Optimization
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Manual Patterns](ManualPatterns.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Manual Patterns](ManualPatterns.md)
 
 ---
 
@@ -877,7 +877,7 @@ _cache.Set(cacheKey, response.Item, TimeSpan.FromMinutes(5));
 
 ---
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Manual Patterns](ManualPatterns.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Manual Patterns](ManualPatterns.md)
 
 **See Also:**
 - [Expression Formatting](../core-features/ExpressionFormatting.md)

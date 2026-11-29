@@ -432,5 +432,5 @@ The overhead is negligible compared to DynamoDB network latency (typically 1-10 
 ## See Also
 
 - [Format Strings Guide](format-strings-guide.md) - Control DateTime string representation
-- [DynamoDbAttribute API Reference](../reference/dynamodb-attribute.md) - Complete attribute documentation
+- [DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute) - Complete attribute documentation
 - [.NET DateTime Best Practices](https://learn.microsoft.com/en-us/dotnet/standard/datetime/choosing-between-datetime) - Official .NET guidance

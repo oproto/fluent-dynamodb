@@ -428,7 +428,7 @@ Each table instance has its own configuration, providing excellent test isolatio
 > **Detailed Guides**: 
 > - [Composite Entities](advanced-topics/CompositeEntities.md) - Multi-item and related entities
 > - [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
-> - [STS Integration](advanced-topics/STSIntegration.md) - Multi-tenant patterns
+> - [Scoped Security](advanced-topics/ScopedSecurity.md) - Multi-tenant patterns
 > - [Performance Optimization](advanced-topics/PerformanceOptimization.md) - Performance tuning
 > - [Configuration Guide](core-features/Configuration.md) - FluentDynamoDbOptions configuration
 

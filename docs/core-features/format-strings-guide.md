@@ -422,5 +422,5 @@ The source generator validates format strings at compile time where possible, bu
 
 - [Computed Field Format Specifiers](ComputedFieldFormatSpecifiers.md) - Detailed coverage of format specifiers in computed keys
 - [DateTime Kind Guide](datetime-kind-guide.md) - Timezone handling for DateTime properties
-- [DynamoDbAttribute API Reference](../reference/dynamodb-attribute.md) - Complete attribute documentation
+- [DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute) - Complete attribute documentation
 - [.NET Format Strings](https://learn.microsoft.com/en-us/dotnet/standard/base-types/formatting-types) - Official .NET formatting documentation

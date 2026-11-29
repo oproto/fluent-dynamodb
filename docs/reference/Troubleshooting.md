@@ -125,7 +125,7 @@ public partial class User
 ```
 
 **See Also:**
-- [Entity Definition](../core-features/EntityDefinition.md#partial-classes)
+- [First Entity Guide](../getting-started/FirstEntity.md#the-partial-keyword)
 
 ### Missing Partition Key Error
 
@@ -646,7 +646,7 @@ var filtered = response.Items
 ```
 
 **See Also:**
-- [LINQ Expressions Guide](../core-features/LinqExpressions.md#when-to-use-string-based)
+- [LINQ Expressions Guide](../core-features/LinqExpressions.md#when-to-keep-string-based)
 - [Expression Formatting Guide](../core-features/ExpressionFormatting.md)
 
 ### Reserved Word Errors
@@ -686,7 +686,7 @@ var users = await table.Query
 
 **See Also:**
 - [AWS DynamoDB Reserved Words](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html)
-- [Expression Formatting](../core-features/ExpressionFormatting.md#reserved-words)
+- [Expression Formatting](../core-features/ExpressionFormatting.md#reserved-word-handling)
 
 ## Performance Issues
 

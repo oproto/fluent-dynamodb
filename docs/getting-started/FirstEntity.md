@@ -652,5 +652,5 @@ See [Troubleshooting Guide](../reference/Troubleshooting.md) for more help.
 **See Also:**
 - [Quick Start](QuickStart.md)
 - [Attribute Reference](../reference/AttributeReference.md)
-- [Computed Keys](../core-features/EntityDefinition.md#computed-keys)
+- [Computed Keys](../core-features/EntityDefinition.md#computed-keys-with-format-strings)
 - [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)

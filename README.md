@@ -371,7 +371,8 @@ Explore advanced patterns and optimizations.
 - [Composite Entities](docs/advanced-topics/CompositeEntities.md) - Multi-item and related entities
 - [Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
 - [Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md) - Encryption and sensitivity
-- [STS Integration](docs/advanced-topics/STSIntegration.md) - Custom client configurations
+- [Client Configuration](docs/advanced-topics/ClientConfiguration.md) - Custom client configurations
+- [Scoped Security](docs/advanced-topics/ScopedSecurity.md) - Per-request clients and STS-scoped credentials
 - [Performance Optimization](docs/advanced-topics/PerformanceOptimization.md) - Tuning tips
 
 ### 📚 [Reference](docs/reference/README.md)
