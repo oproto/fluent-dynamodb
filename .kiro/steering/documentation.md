@@ -197,6 +197,52 @@ In addition to the repository `CHANGELOG.md`, a separate **Documentation Changel
 - When user feedback indicates confusion
 - Quarterly documentation audits
 
+## Documentation Validation
+
+`tools/docs-validate` compiles the C# snippets in `docs/**`, `README.md` and `.kiro/steering/*.md` against the real library and source generator, checks the documentation for banned (removed) API patterns, and checks internal links. See [tools/docs-validate/README.md](../../tools/docs-validate/README.md) for the full reference.
+
+```bash
+dotnet run --project tools/docs-validate -c Release -- all
+```
+
+The run takes about 40 seconds. It MUST pass before a change is merged when the change touches:
+
+- `docs/**`, `README.md` or `.kiro/steering/**`
+- the public API, or generator output, that the documentation shows
+
+### Fence Flags
+
+A `csharp` fence compiles against the standard harness by default. Two flags change that:
+
+````markdown skip
+```csharp skip
+// Not compiled
+```
+```csharp fixture=computed-keys
+// Compiled against tools/docs-validate/Fixtures/computed-keys
+```
+````
+
+- `skip` is legitimate for deliberately wrong (❌) examples, abridged generated listings and pseudo-code.
+- `skip` is not a way to hide a snippet that is meant to be valid. Fix that snippet.
+- `fixture=<name>` selects a shared harness from `tools/docs-validate/Fixtures`.
+
+### Allowlists
+
+Known failures are recorded in `tools/docs-validate/allowlist/*.json`, and only new failures fail the run.
+
+- Never edit the allowlist files by hand. Regenerate them with `--update-allowlist`, as described in the tool README.
+- Allowlists never grow. A pull request MUST NOT add allowlist keys.
+- If a snippet fails because of a library bug, do not rewrite it to work around the bug. File a GitHub issue, leave the snippet on the allowlist, and mention the issue number in the pull request.
+
+### Writing Examples
+
+- Follow the API Style Priority above: lambda expression first, then format string, then manual.
+- Do not add a sentence saying that a setting or API does not exist, except in troubleshooting entries and migration pages.
+- Do not invent helper classes only to wrap a trivial call.
+- The concept-level changelog policy in "Documentation Changelog Requirements" applies to these changes.
+- New public API or changed behavior also needs the documentation, `fluentdynamodb.md` and `ApiConsistencyTests` updates described in "Steering Document Synchronization" below.
+
 ## Agent Hook Decision
 
 ### Decision: Manual Documentation Updates (No Automatic Hooks)
