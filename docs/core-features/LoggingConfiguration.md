@@ -321,7 +321,8 @@ await table.Query<Product>("pk = {0}", "product-123").ToListAsync();
 ### Mapping-Level Logging
 
 ```csharp fixture=logging
-var product = Product.FromDynamoDb<Product>(item);
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+var product = Product.FromDynamoDb<Product>(item, options);
 
 // Logs:
 // [Trace] Starting FromDynamoDb mapping for Product with 8 attributes
@@ -335,9 +336,10 @@ var product = Product.FromDynamoDb<Product>(item);
 ### Error Logging
 
 ```csharp fixture=logging
+var options = new FluentDynamoDbOptions().WithLogger(logger);
 try
 {
-    var product = Product.FromDynamoDb<Product>(invalidItem);
+    var product = Product.FromDynamoDb<Product>(invalidItem, options);
 }
 catch (DynamoDbMappingException ex)
 {

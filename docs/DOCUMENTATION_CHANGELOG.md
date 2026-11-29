@@ -58,33 +58,52 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+
 ### Corrected Behavior: field encryption types and configuration
+
 **Category:** API Correction
+
 **Affected pages:** `docs/core-features/encryption-guide.md`
+
 - `FieldEncryptionContext` has `ContextId`, `KeyAlias`, `CacheTtlSeconds`, `IsExternalBlob` and `EntityId`, not `EntityType`. A KMS encryptor that wants additional authenticated data reads `context.ContextId`.
 - `AwsEncryptionSdkOptions` has `DefaultKeyId`, `ContextKeyMap`, `EnableCaching` and `Algorithm`, not `KmsKeyId`, `CacheCapacity` or `MaxCacheAge`. `AwsEncryptionSdkFieldEncryptor` takes an `IKmsKeyResolver` first (`new AwsEncryptionSdkFieldEncryptor(new DefaultKmsKeyResolver(keyId), options)`). `EnableCaching` caches keyrings; the AWS Encryption SDK for .NET has no data key caching.
 - An encryptor is configured with `new FluentDynamoDbOptions().WithEncryption(encryptor)`, not through `new DynamoDbOperationContext { FieldEncryptor = ... }`. `DynamoDbOperationContext` is a static class; its `EncryptionContextId` sets the context id for the current async flow. `KmsFieldEncryptor` on the page is a sample implementation, not part of a package.
+
 ---
+
 ### Corrected Behavior: client configuration properties and STS namespaces
+
 **Category:** API Correction
+
 **Affected pages:** `docs/advanced-topics/ClientConfiguration.md`, `docs/advanced-topics/ScopedSecurity.md`
+
 - `AmazonDynamoDBConfig` (AWSSDK v4) has no `ReadWriteTimeout`, `ConnectionTimeout` or `ProxyBypassOnLocal`. `Timeout` is the overall request timeout, `ConnectTimeout` replaces `ConnectionTimeout`, and a proxy bypass needs your own `HttpClient` through `HttpClientFactory` with `WebProxy.BypassProxyOnLocal`. `MaxConnectionsPerServer` is unset by default (it is not 50).
 - The AWS STS types live in `Amazon.SecurityToken` and `Amazon.SecurityToken.Model`, not `Amazon.SecurityTokenService`. `Credentials.Expiration` is a `DateTime?`.
+
 ---
+
 ### Corrected Behavior: logger, `[JsonBlob]` and table constructors on the logging pages
+
 **Category:** API Correction
+
 **Affected pages:** `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LoggingConfiguration.md`
+
 - The generated mapping methods take the options that carry the logger, not a logger: `Product.ToDynamoDb(entity, options)` and `Product.FromDynamoDb<Product>(item, options)` with `options = new FluentDynamoDbOptions().WithLogger(logger)`. Passing an `IDynamoDbLogger` directly (`ToDynamoDb(entity, logger)`) does not compile.
 - `[JsonBlob]` takes no serializer argument (`[JsonBlob(JsonSerializerType.SystemTextJson)]` does not exist). The serializer is chosen on the options: `new FluentDynamoDbOptions().WithSystemTextJson(MyJsonContext.Default)` for AOT.
 - The "Table Constructor Signature" section described a `DynamoDbTableBase` base class and hand-written table classes. The generated table class has the two constructors `(client, tableName)` and `(client, tableName, FluentDynamoDbOptions? options)`, and custom members go in a `partial` class.
+
 ---
 
 ### Removed or Renamed: projection query pattern
+
 **Category:** API Correction
+
 **Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`
+
 - Projection models are read through the entity accessor or an index method, not through the table: `table.Query.Where(...).ToListAsync<TProjection>()` and `table.StatusIndex.Query.Where(...)` (a property) do not exist. Use `table.Transactions.Query(x => ...).ToListAsync<Transaction, TransactionSummary>()` and `table.StatusIndex.Query<Transaction>(x => ...).ToListAsync<Transaction, TransactionSummary>()`. `ToListAsync<TProjection>()` is only valid on a builder whose entity type is the projection (`Query<TransactionSummary>(...)`).
 - A hand-written index with a manual projection expression is declared in a `partial` class of the generated table class (`new DynamoDbIndex(this, "StatusIndex", "id, amount, status")` or `DynamoDbIndex<TProjection>`), not in a `DynamoDbTableBase` subclass.
 - A projection and its source entity must be in the same project (FDDB060 otherwise), and the key property of a source entity needs `[DynamoDbAttribute]` (DYNDB007).
+
 ---
 
 ### Corrected Behavior: `[GenerateAccessors]` shape and generated accessor operations
