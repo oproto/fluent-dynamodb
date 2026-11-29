@@ -253,74 +253,9 @@
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|06da5fe767a0",
-      "line": 211,
-      "detail": "CS1002: ; expected"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|0b89f2d15270",
-      "line": 83,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|0fd0a162875b",
-      "line": 231,
-      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|1bf9cd5e6d40",
-      "line": 291,
-      "detail": "CS0103: The name 'status' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|39a54e829297",
-      "line": 197,
-      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|567fe81fea8d",
-      "line": 305,
-      "detail": "CS0103: The name 'status' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|6405c9401f2f",
-      "line": 221,
-      "detail": "CS1002: ; expected"
-    },
-    {
       "key": "docs/BREAKING_CHANGES_v1.0.md|6b262a8b9587",
       "line": 36,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'EmailIndex' and no accessible extension method 'EmailIndex' accepting a first argument of type 'DocsTable' could be found (are you missing a usin..."
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|71668f5e24e3",
-      "line": 131,
-      "detail": "CS0246: The type or namespace name 'UserEntityAccessor' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|80c57f03d6ff",
-      "line": 164,
-      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|a3a2f5e0f0bb",
-      "line": 95,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|b7e1ad7ab1d1",
-      "line": 179,
-      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|c01a21504be2",
-      "line": 322,
-      "detail": "CS0103: The name 'skipAll' does not exist in the current context"
-    },
-    {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|c74358956530",
-      "line": 59,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/CodeExamples.md|35b109171ea2",
@@ -2158,198 +2093,53 @@
       "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
-      "key": "docs/reference/AdoptionGuide.md|15ec431d42c8",
-      "line": 364,
-      "detail": "CS0103: The name '_table' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|1de944cfb9c9",
-      "line": 74,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|434668484ef1",
-      "line": 55,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|498e73237746",
-      "line": 179,
-      "detail": "CS0106: The modifier 'public' is not valid for this item"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|4f316018eb09",
-      "line": 423,
-      "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|5471bccc256d",
-      "line": 473,
-      "detail": "CS0260: Missing partial modifier on declaration of type 'Product'; another partial declaration of this type exists"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|547bd5c1098d",
-      "line": 340,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Get<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|6cce347bb17a",
-      "line": 413,
-      "detail": "CS0103: The name 'UserKeys' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|7eeff0d476f1",
-      "line": 152,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Get<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|9e65f6fa4d17",
-      "line": 304,
-      "detail": "CS0117: 'Product.Fields' does not contain a definition for 'Status'"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|c37de0b1e561",
-      "line": 260,
-      "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|e6c2d10b90e5",
-      "line": 318,
-      "detail": "CS0260: Missing partial modifier on declaration of type 'User'; another partial declaration of this type exists"
-    },
-    {
-      "key": "docs/reference/AdoptionGuide.md|f74aaf7d9bbd",
-      "line": 239,
-      "detail": "CS0119: 'DocsTable.Get<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|075bae0442a0",
-      "line": 177,
-      "detail": "CS0825: The contextual keyword 'var' may only appear within a local variable declaration or in script code"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|0b1be6f8a81f",
-      "line": 96,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'ExpiresAt'"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|1ededfa09006",
-      "line": 285,
-      "detail": "DYNDB001: Entity 'Session' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|331178f16a49",
-      "line": 227,
-      "detail": "CS0117: 'Product' does not contain a definition for 'Tags'"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|349868521a66",
-      "line": 309,
-      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/reference/AdvancedTypesQuickReference.md|3a0c1fe0316c",
-      "line": 132,
-      "detail": "CS0128: A local variable or function named 'options' is already defined in this scope"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|8bcc1fce9327",
-      "line": 203,
-      "detail": "CS0411: The type arguments for method 'DocsTable.Update<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|b4661864d6e5",
-      "line": 36,
-      "detail": "CS1061: [Address.g.cs] 'Address' does not contain a definition for 'Street' and no accessible extension method 'Street' accepting a first argument of type 'Address' could be found (are you missing a u..."
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|d33b85e63302",
-      "line": 118,
-      "detail": "CS0246: The type or namespace name 'ComplexObject' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|da56c78cea09",
-      "line": 336,
-      "detail": "DYNDB001: Entity 'Document' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|e8e2f5ec86b5",
-      "line": 193,
-      "detail": "CS0246: The type or namespace name 'ComplexObject' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/reference/AdvancedTypesQuickReference.md|f28f9e13efd2",
-      "line": 158,
+      "line": 142,
       "detail": "CS0128: A local variable or function named 'options' is already defined in this scope"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|113d8f297bd3",
-      "line": 288,
+      "line": 304,
       "detail": "CS0103: The name 'ssn' does not exist in the current context"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|1a9a68aa9694",
-      "line": 445,
+      "line": 461,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
-      "key": "docs/reference/ApiImprovementsMigration.md|2e10a90e720e",
-      "line": 177,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|319ccb527448",
-      "line": 84,
-      "detail": "CS0103: The name 'txId' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|4f12e0f80f3e",
-      "line": 230,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/reference/ApiImprovementsMigration.md|4f2791cb731b",
-      "line": 390,
+      "line": 406,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|76a476fb025c",
-      "line": 315,
+      "line": 331,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|7746585b5df0",
-      "line": 556,
+      "line": 572,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
-      "key": "docs/reference/ApiImprovementsMigration.md|97edb7a51ab1",
-      "line": 106,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'CreatedAt'"
-    },
-    {
       "key": "docs/reference/ApiImprovementsMigration.md|a9d79f95b706",
-      "line": 407,
+      "line": 423,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
     },
     {
-      "key": "docs/reference/ApiImprovementsMigration.md|c727000107cf",
-      "line": 54,
-      "detail": "CS0103: The name 'TransactionFields' does not exist in the current context"
-    },
-    {
       "key": "docs/reference/ApiImprovementsMigration.md|cdf59bf31d72",
-      "line": 353,
+      "line": 369,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|e7a6c50c33a8",
-      "line": 359,
+      "line": 375,
       "detail": "CS0103: The name 'ManuallyEncrypt' does not exist in the current context"
     },
     {
       "key": "docs/reference/ApiImprovementsMigration.md|f682d11283aa",
-      "line": 510,
+      "line": 526,
       "detail": "CS0103: The name 'cardNumber' does not exist in the current context"
     },
     {
@@ -2374,47 +2164,47 @@
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|2acb2bbf5ebc",
-      "line": 125,
+      "line": 114,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|2d3ef7634a37",
-      "line": 614,
+      "line": 603,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|526cb756a4b5",
-      "line": 63,
+      "line": 52,
       "detail": "CS0103: The name 'Log' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|5efd8b613129",
-      "line": 147,
+      "line": 136,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|7859ae64d967",
-      "line": 158,
+      "line": 147,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|a8f8eaeb2e45",
-      "line": 42,
+      "line": 31,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|e48110ac04e6",
-      "line": 135,
+      "line": 124,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|eb32a17fb186",
-      "line": 265,
+      "line": 254,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|f594a3f9ef1d",
-      "line": 52,
+      "line": 41,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {

@@ -54,15 +54,19 @@ Only code that directly references `DynamoDbTableBase` as a type needs to change
 
 **Scenario 1: Method parameters accepting DynamoDbTableBase**
 
-```csharp
-// Before (no longer compiles)
+Before (no longer compiles):
+
+```csharp skip
 public void ProcessTable(DynamoDbTableBase table)
 {
     var client = table.DynamoDbClient;
     // ...
 }
+```
 
-// After: Use the concrete generated table type
+After: use the concrete generated table type:
+
+```csharp fixture=getting-started
 public void ProcessTable(UsersTable table)
 {
     var client = table.DynamoDbClient;
@@ -78,25 +82,37 @@ public void ProcessTable<TTable>(TTable table) where TTable : class
 
 **Scenario 2: Variables typed as DynamoDbTableBase**
 
-```csharp
-// Before (no longer compiles)
-DynamoDbTableBase table = new UsersTable(client, "users");
+Before (no longer compiles):
 
-// After: Use the concrete type or var
+```csharp skip
+DynamoDbTableBase table = new UsersTable(client, "users");
+```
+
+After: use the concrete type:
+
+```csharp fixture=getting-started
 UsersTable table = new UsersTable(client, "users");
-// Or
+```
+
+Or `var`:
+
+```csharp fixture=getting-started
 var table = new UsersTable(client, "users");
 ```
 
 **Scenario 3: Collections of tables**
 
-```csharp
-// Before (no longer compiles)
+Before (no longer compiles):
+
+```csharp skip
 List<DynamoDbTableBase> tables = new();
 tables.Add(new UsersTable(client, "users"));
 tables.Add(new OrdersTable(client, "orders"));
+```
 
-// After: Use object or a custom interface
+After: use `object` or a custom interface:
+
+```csharp fixture=getting-started
 List<object> tables = new();
 tables.Add(new UsersTable(client, "users"));
 tables.Add(new OrdersTable(client, "orders"));
@@ -112,7 +128,7 @@ tables.Add(new OrdersTable(client, "orders"));
 
 Generated table classes now include all functionality directly:
 
-```csharp
+```csharp skip
 // Generated code (simplified)
 public partial class UsersTable
 {
@@ -158,6 +174,8 @@ In conditional update expressions, `null` in the false branch now consistently s
 
 ```csharp
 // In v0.x: null in false branch SKIPPED the update
+var shouldUpdate = false;
+
 await table.Users.Update(userId)
     .Set(x => new UserUpdateModel 
     {
@@ -173,6 +191,8 @@ await table.Users.Update(userId)
 
 ```csharp
 // In v1.0: null in false branch SETS NULL
+var shouldUpdate = false;
+
 await table.Users.Update(userId)
     .Set(x => new UserUpdateModel 
     {
@@ -191,6 +211,8 @@ Replace `null` with `x.Property.NoUpdate()` to preserve the skip behavior:
 
 ```csharp
 // Migrated code: Use NoUpdate() to skip
+var shouldUpdate = false;
+
 await table.Users.Update(userId)
     .Set(x => new UserUpdateModel 
     {
@@ -208,40 +230,72 @@ await table.Users.Update(userId)
 
 ```csharp
 // Before (v0.x)
-Name = newName != null ? newName : null
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Name = newName != null ? newName : null
+    })
+    .UpdateAsync();
 
 // After (v1.0)
-Name = newName != null ? newName : x.Name.NoUpdate()
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Name = newName != null ? newName : x.Name.NoUpdate()
+    })
+    .UpdateAsync();
 ```
 
 **Pattern 2: Feature flag updates**
 
 ```csharp
+var enableFeature = true;
+
 // Before (v0.x)
-Score = enableFeature ? x.Score.Add(10) : null
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Count = enableFeature ? x.Count.Add(10) : null
+    })
+    .UpdateAsync();
 
 // After (v1.0)
-Score = enableFeature ? x.Score.Add(10) : x.Score.NoUpdate()
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Count = enableFeature ? x.Count.Add(10) : x.Count.NoUpdate()
+    })
+    .UpdateAsync();
 ```
 
 **Pattern 3: Multiple conditional fields**
 
 ```csharp
+var updateName = true;
+var updateEmail = false;
+var updateStatus = true;
+var newEmail = "new@example.com";
+var newStatus = "active";
+
 // Before (v0.x)
-.Set(x => new UserUpdateModel 
-{
-    Name = updateName ? newName : null,
-    Email = updateEmail ? newEmail : null,
-    Status = updateStatus ? newStatus : null
-})
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Name = updateName ? newName : null,
+        Email = updateEmail ? newEmail : null,
+        Status = updateStatus ? newStatus : null
+    })
+    .UpdateAsync();
 
 // After (v1.0)
-.Set(x => new UserUpdateModel 
-{
-    Name = updateName ? newName : x.Name.NoUpdate(),
-    Email = updateEmail ? newEmail : x.Email.NoUpdate(),
-    Status = updateStatus ? newStatus : x.Status.NoUpdate()
-})
+await table.Users.Update(userId)
+    .Set(x => new UserUpdateModel
+    {
+        Name = updateName ? newName : x.Name.NoUpdate(),
+        Email = updateEmail ? newEmail : x.Email.NoUpdate(),
+        Status = updateStatus ? newStatus : x.Status.NoUpdate()
+    })
+    .UpdateAsync();
 ```
 
 ### Null vs NoUpdate() vs Remove()
@@ -286,6 +340,9 @@ Conditional filter/condition expressions that resolve to all-skip conditions (wh
 
 ```csharp
 // In v0.x: All-skip conditionals caused DynamoDB error
+string? status = null;
+string? category = null;
+
 var orders = await table.Orders.Query(x => x.CustomerId == customerId)
     .WithFilter(x => 
         (string.IsNullOrWhiteSpace(status) || x.Status == status) &&
@@ -300,6 +357,9 @@ var orders = await table.Orders.Query(x => x.CustomerId == customerId)
 
 ```csharp
 // In v1.0: All-skip conditionals execute without filter
+string? status = null;
+string? category = null;
+
 var orders = await table.Orders.Query(x => x.CustomerId == customerId)
     .WithFilter(x => 
         (string.IsNullOrWhiteSpace(status) || x.Status == status) &&
@@ -316,6 +376,9 @@ var orders = await table.Orders.Query(x => x.CustomerId == customerId)
 
 ```csharp
 // Before (v0.x): Catching the error
+var skipAll = false;
+var status = "pending";
+
 try
 {
     var orders = await table.Orders.Query(x => x.CustomerId == customerId)

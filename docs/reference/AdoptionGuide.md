@@ -40,7 +40,7 @@ Oproto.FluentDynamoDb supports multiple approaches, allowing you to choose the r
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 
@@ -48,12 +48,15 @@ public partial class User
     public string Name { get; set; } = string.Empty;
 }
 
-// Usage with generated code and expression formatting
-await table.Put().WithItem(user).PutAsync();
+var table = new UsersTable(client, "users");
+var user = new User { UserId = "user123", Name = "Jane Doe" };
 
-var response = await table.Query()
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
-    .ToListAsync<User>();
+// Usage with generated code and expression formatting
+await table.Users.Put(user).PutAsync();
+
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .ToListAsync();
 ```
 
 ### Alternative: Manual Patterns
@@ -68,18 +71,14 @@ var response = await table.Query()
 
 **Example**:
 ```csharp
-// Manual table pattern
+// Manual table pattern: DynamicTable needs no entity class
 public class UserRepository
 {
-    private readonly DynamoDbTableBase _table;
-    
-    public async Task<Dictionary<string, AttributeValue>?> GetUserAsync(string userId)
+    private readonly DynamicTable _table;
+
+    public async Task<DynamicEntity?> GetUserAsync(string userId)
     {
-        var response = await _table.Get()
-            .WithKey("pk", userId)
-            .GetItemAsync();
-        
-        return response.Item;
+        return await _table.GetAsync(userId);
     }
 }
 ```
@@ -134,7 +133,7 @@ See [Manual Patterns](../advanced-topics/ManualPatterns.md) for detailed documen
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 
@@ -145,29 +144,32 @@ public partial class User
     public string Name { get; set; } = string.Empty;
 }
 
+var table = new UsersTable(client, "users");
+var user = new User { UserId = "user123", Email = "jane@example.com", Name = "Jane Doe" };
+
 // Create
-await table.Put().WithItem(user).PutAsync();
+await table.Users.Put(user).PutAsync();
 
 // Read
-var response = await table.Get()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync<User>();
+var loaded = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
 
 // Update with expression formatting
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}", "New Name")
+await table.Users.Update(User.Keys.Pk("user123"))
+    .Set("SET #name = {0}", "New Name")
+    .WithAttribute("#name", User.Fields.Name)
     .UpdateAsync();
 
 // Query with expression formatting
-var users = await table.Query()
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
-    .ToListAsync<User>();
+var users = await table.Users.Query()
+    .Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+    .ToListAsync();
 ```
 
 #### Manual Approach
 ```csharp
-// No entity definition needed, but manual mapping required
+using Amazon.DynamoDBv2.Model;
+
+// No entity attributes needed, but manual mapping required
 public class User
 {
     public string UserId { get; set; } = string.Empty;
@@ -176,39 +178,55 @@ public class User
 }
 
 // Manual mapping methods
-public static Dictionary<string, AttributeValue> ToDynamoDb(User user)
+public static class UserMapper
 {
-    return new Dictionary<string, AttributeValue>
+    public static Dictionary<string, AttributeValue> ToDynamoDb(User user)
     {
-        ["pk"] = new AttributeValue { S = user.UserId },
-        ["email"] = new AttributeValue { S = user.Email },
-        ["name"] = new AttributeValue { S = user.Name }
-    };
+        return new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new AttributeValue { S = user.UserId },
+            ["email"] = new AttributeValue { S = user.Email },
+            ["name"] = new AttributeValue { S = user.Name }
+        };
+    }
+
+    public static User FromDynamoDb(DynamicEntity entity)
+    {
+        return new User
+        {
+            UserId = entity.DynamicFields.GetRaw("pk")!.S,
+            Email = entity.DynamicFields.GetRaw("email")!.S,
+            Name = entity.DynamicFields.GetRaw("name")!.S
+        };
+    }
 }
 
+var table = new DynamicTable(client, "users");
+var user = new User { UserId = "user123", Email = "jane@example.com", Name = "Jane Doe" };
+
 // Create
-await table.Put().WithItem(ToDynamoDb(user)).PutAsync();
+await table.PutAsync(new DynamicEntity
+{
+    DynamicFields = new DynamicFieldCollection(UserMapper.ToDynamoDb(user))
+});
 
 // Read
-var response = await table.Get()
-    .WithKey("pk", "user123")
-    .GetItemAsync();
+var entity = await table.GetAsync("user123");
 
-if (response.Item != null)
+if (entity != null)
 {
-    var user = FromDynamoDb(response.Item);
+    var loaded = UserMapper.FromDynamoDb(entity);
 }
 
 // Update with manual parameters
-await table.Update()
-    .WithKey("pk", "user123")
+await table.Update("user123")
     .Set("SET #name = :name")
-    .WithAttributeName("#name", "name")
+    .WithAttribute("#name", "name")
     .WithValue(":name", "New Name")
     .UpdateAsync();
 
 // Query with manual parameters
-var response = await table.Query()
+var items = await table.Query()
     .Where("pk = :pk")
     .WithValue(":pk", "user123")
     .ToListAsync();
@@ -222,7 +240,10 @@ var response = await table.Query()
 public partial class Order
 {
     // Source properties
+    [Extracted("Pk", 0)]
     public string TenantId { get; set; } = string.Empty;
+
+    [Extracted("Pk", 1)]
     public string OrderId { get; set; } = string.Empty;
 
     // Computed composite key
@@ -235,10 +256,10 @@ public partial class Order
     public decimal Total { get; set; }
 }
 
+var table = new OrdersTable(client, "orders");
+
 // Usage - key builder generated automatically
-var order = await table.Get
-    .WithKey(OrderFields.Pk, OrderKeys.Pk("tenant123", "order456"))
-    .GetItemAsync<Order>();
+var order = await table.Orders.Get(Order.Keys.Pk("tenant123", "order456")).GetItemAsync();
 ```
 
 #### Manual Approach
@@ -251,15 +272,14 @@ public class Order
 }
 
 // Manual key builder
-public static string BuildPartitionKey(string tenantId, string orderId)
+string BuildPartitionKey(string tenantId, string orderId)
 {
     return $"{tenantId}#{orderId}";
 }
 
 // Usage
-var item = await table.Get()
-    .WithKey("pk", BuildPartitionKey("tenant123", "order456"))
-    .GetItemAsync();
+var table = new DynamicTable(client, "orders");
+var item = await table.GetAsync(BuildPartitionKey("tenant123", "order456"));
 ```
 
 ### Global Secondary Indexes
@@ -301,7 +321,7 @@ public static class ProductFields
 // Query GSI with manual constants
 var products = await table.Query<Product>()
     .UsingIndex("StatusIndex")
-    .Where($"{Product.Fields.Status} = :status")
+    .Where($"{ProductFields.Status} = :status")
     .WithValue(":status", "active")
     .ToListAsync();
 ```
@@ -313,15 +333,19 @@ var products = await table.Query<Product>()
 Migrate entities one at a time while keeping existing code working.
 
 **Step 1**: Add attributes to one entity
+Before:
+
 ```csharp
-// Before
 public class User
 {
     public string UserId { get; set; }
     public string Name { get; set; }
 }
+```
 
-// After - mark as partial and add attributes
+After: mark the class as `partial` and add attributes:
+
+```csharp
 [DynamoDbTable("users")]
 public partial class User
 {
@@ -335,14 +359,13 @@ public partial class User
 ```
 
 **Step 2**: Update usage gradually
-```csharp
+```csharp fixture=getting-started
 // Old code continues to work
-var response = await table.Get().WithKey("pk", "user123").GetItemAsync();
+var legacyTable = new DynamicTable(client, "users");
+var legacyUser = await legacyTable.GetAsync("USER#user123");
 
 // New code uses generated constants
-var response = await table.Get()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync<User>();
+var response = await table.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
 ```
 
 **Step 3**: Remove manual mapping code when ready
@@ -355,23 +378,22 @@ var response = await table.Get()
 
 Run both approaches side-by-side during transition.
 
-```csharp
+```csharp fixture=getting-started
 public class UserService
 {
+    private readonly DynamicTable _legacyTable;
+    private readonly UsersTable _table;
+
     // Legacy method (keep for now)
-    public async Task<User> GetUserLegacyAsync(string userId)
+    public async Task<DynamicEntity?> GetUserLegacyAsync(string userId)
     {
-        var response = await _table.Get().WithKey("pk", userId).GetItemAsync();
-        return UserMapper.FromDynamoDb(response.Item);
+        return await _legacyTable.GetAsync(userId);
     }
 
     // New method using source generation
     public async Task<User?> GetUserAsync(string userId)
     {
-        var response = await _table.Get()
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .GetItemAsync<User>();
-        return response.Item;
+        return await _table.Users.Get(User.Keys.Pk(userId)).GetItemAsync();
     }
 
     // Gradually replace calls to GetUserLegacyAsync with GetUserAsync
@@ -399,25 +421,31 @@ You can mix source generation and manual patterns in the same application.
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
 
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
 }
 
+var table = new UsersTable(client, "users");
+
 // Use generated mapping but manual query parameters
-var response = await table.Query()
+var response = await table.Users.Query()
     .Where("pk = :pk AND begins_with(sk, :prefix)")
-    .WithValue(":pk", UserKeys.Pk("user123"))
+    .WithValue(":pk", User.Keys.Pk("user123"))
     .WithValue(":prefix", "profile#")
-    .ToListAsync<User>(); // Still uses generated mapping
+    .ToListAsync(); // Still uses generated mapping
 ```
 
 ### Use Case 2: Generated Entities with Manual Client Management
 
-```csharp
+```csharp skip
 // Use source generation for entities
 [DynamoDbTable("orders")]
 public partial class Order { ... }
@@ -426,13 +454,10 @@ public partial class Order { ... }
 public async Task<Order?> GetOrderAsync(string tenantId, string orderId)
 {
     var scopedClient = await _stsService.CreateClientForTenantAsync(tenantId);
-    
-    var response = await _table.Get()
+
+    return await _table.Orders.Get(Order.Keys.Pk(orderId))
         .WithClient(scopedClient) // Manual client
-        .WithKey(OrderFields.OrderId, OrderKeys.Pk(orderId)) // Generated constants
-        .GetItemAsync<Order>(); // Generated mapping
-    
-    return response.Item;
+        .GetItemAsync(); // Generated mapping
 }
 ```
 
@@ -468,16 +493,20 @@ public async Task<Order?> GetOrderAsync(string tenantId, string orderId)
 ## Common Migration Patterns
 
 ### Pattern 1: Simple Entity
+Before:
+
 ```csharp
-// Before
 public class Product
 {
     public string ProductId { get; set; }
     public string Name { get; set; }
     public decimal Price { get; set; }
 }
+```
 
-// After
+After:
+
+```csharp
 [DynamoDbTable("products")]
 public partial class Product
 {
@@ -529,7 +558,7 @@ public string Status { get; set; } = string.Empty;
 [DynamoDbAttribute("created_date")]
 public DateTime CreatedDate { get; set; }
 
-// Usage: ProductFields.StatusIndex.Status (generated)
+// Usage: Product.Fields.StatusIndex.PartitionKey and Product.Fields.StatusIndex.SortKey (generated)
 ```
 
 ## Troubleshooting Migration

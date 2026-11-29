@@ -38,12 +38,20 @@ public Dictionary<string, AttributeValue> Attributes { get; set; }
 public partial class Address
 {
     [DynamoDbAttribute("street")]
-    public string Street { get; set; }
+    public string Street { get; set; } = string.Empty;
 }
 
-[DynamoDbAttribute("address")]
-[DynamoDbMap]
-public Address ShippingAddress { get; set; }
+[DynamoDbTable("customers")]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("address")]
+    [DynamoDbMap]
+    public Address ShippingAddress { get; set; } = new();
+}
 ```
 
 ## Sets
@@ -88,9 +96,11 @@ public List<decimal> Prices { get; set; }
 [DynamoDbAttribute("ttl")]
 [TimeToLive]
 public DateTime? ExpiresAt { get; set; }
+```
 
-// OR
+OR
 
+```csharp
 [DynamoDbAttribute("ttl")]
 [TimeToLive]
 public DateTimeOffset? ExpiresAt { get; set; }
@@ -105,7 +115,7 @@ public DateTimeOffset? ExpiresAt { get; set; }
 JSON serialization is configured at runtime via `FluentDynamoDbOptions`.
 
 ### Entity Definition
-```csharp
+```csharp fixture=advanced-types
 [DynamoDbTable("documents")]
 public partial class Document
 {
@@ -115,7 +125,7 @@ public partial class Document
     
     [DynamoDbAttribute("content")]
     [JsonBlob]
-    public ComplexObject Content { get; set; } = new();
+    public ComplexContent Content { get; set; } = new();
 }
 ```
 
@@ -146,7 +156,7 @@ var table = new DocumentTable(dynamoDbClient, "documents", options);
 ```
 
 ### Newtonsoft.Json
-```csharp
+```csharp fixture=advanced-types
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.NewtonsoftJson;
 
@@ -154,98 +164,127 @@ using Oproto.FluentDynamoDb.NewtonsoftJson;
 var options = new FluentDynamoDbOptions()
     .WithNewtonsoftJson();
 
-// Custom settings
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
+```
+
+Custom settings:
+
+```csharp fixture=advanced-types
+using Newtonsoft.Json;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.NewtonsoftJson;
+
 var options = new FluentDynamoDbOptions()
     .WithNewtonsoftJson(new JsonSerializerSettings 
     { 
         NullValueHandling = NullValueHandling.Include 
     });
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 ```
 
 **Note**: If no JSON serializer is configured, a clear runtime exception is thrown explaining the requirement.
 
-## Blob References (S3)
+## Blob Storage (S3)
+
+Large data is stored in S3 with `[BlobStorage]` and the `BlobData<T>` wrapper; DynamoDB keeps only the reference. The older `[BlobReference]` attribute is deprecated and the source generator no longer processes it; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
 
 ```csharp
-[DynamoDbAttribute("data_ref")]
-[BlobReference(BlobProvider.S3, BucketName = "my-bucket", KeyPrefix = "uploads")]
-public byte[] Data { get; set; }
+using Amazon.S3;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
 
-// Setup
+[DynamoDbTable("attachments")]
+public partial class Attachment
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AttachmentId { get; set; } = string.Empty;
+
+    [BlobStorage]
+    [DynamoDbAttribute("data_ref")]
+    public BlobData<byte[]> Data { get; set; } = default!;
+}
+
+// Setup: the bucket and key prefix belong to the blob provider
 var s3Client = new AmazonS3Client();
 var blobProvider = new S3BlobProvider(s3Client, "my-bucket", "uploads");
+var options = new FluentDynamoDbOptions()
+    .WithBlobStorage(blobProvider);
+var table = new AttachmentsTable(client, "attachments", options);
 
 // Save
-var item = await Entity.ToDynamoDbAsync(entity, blobProvider);
+var attachment = new Attachment
+{
+    AttachmentId = "att-001",
+    Data = BlobData<byte[]>.Create(File.ReadAllBytes("report.pdf"))
+};
+await table.Attachments.Put(attachment).PutAsync();
 
 // Load
-var loaded = await Entity.FromDynamoDbAsync<Entity>(item, blobProvider);
+var loaded = await table.Attachments.Get("att-001").GetItemAsync();
+var bytes = loaded.Data.Value;
 ```
 
 ## Combined JSON + Blob
 
-```csharp
+```csharp fixture=advanced-types
 [DynamoDbAttribute("content_ref")]
+[BlobStorage]
 [JsonBlob]
-[BlobReference(BlobProvider.S3, BucketName = "large-docs")]
-public ComplexObject Content { get; set; }
+public BlobData<ComplexContent> Content { get; set; } = default!;
 ```
 
 ## Format String Support
 
-```csharp
+```csharp fixture=advanced-types
 // Collections in expressions
 var metadata = new Dictionary<string, string> { ["key"] = "value" };
 var tags = new HashSet<string> { "tag1", "tag2" };
 
-await table.Update()
-    .WithKey("pk", id)
+await table.Products.Update(productId)
     .Set("SET metadata = {0}, tags = {1}", metadata, tags)
     .UpdateAsync();
 
 // TTL in expressions
-await table.Update()
-    .WithKey("pk", id)
+await table.Products.Update(productId)
     .Set("SET expires_at = {0}", DateTime.UtcNow.AddDays(7))
     .UpdateAsync();
 
 // Set operations
-await table.Update()
-    .WithKey("pk", id)
+await table.Products.Update(productId)
     .Set("ADD tags {0}", new HashSet<string> { "new-tag" })
     .UpdateAsync();
 ```
 
 ## Empty Collection Handling
 
-```csharp
+```csharp fixture=advanced-types
 // Empty collections are automatically omitted
-var product = new Product
+var newProduct = new Product
 {
     Tags = new HashSet<string>() // Empty - will be omitted
 };
 
 // Format strings validate empty collections
 var emptyTags = new HashSet<string>();
-// This throws ArgumentException:
-await table.Query().Where("tags = {0}", emptyTags).ToListAsync();
+
+await table.Products.Query().Where("tags = {0}", emptyTags).ToListAsync();
 
 // Best practice: Check before using
+var tags = newProduct.Tags;
+
 if (tags != null && tags.Count > 0)
 {
-    await table.Update()
-        .WithKey("pk", id)
+    await table.Products.Update(productId)
         .Set("SET tags = {0}", tags)
         .UpdateAsync();
 }
 else
 {
     // Remove attribute if empty
-    await table.Update()
-        .WithKey("pk", id)
-        .Remove("REMOVE tags")
+    await table.Products.Update(productId)
+        .Set("REMOVE tags")
         .UpdateAsync();
 }
 ```
@@ -284,6 +323,7 @@ else
 [DynamoDbTable("sessions")]
 public partial class Session
 {
+    [PartitionKey]
     [DynamoDbAttribute("session_id")]
     public string SessionId { get; set; }
     
@@ -308,6 +348,7 @@ var session = new Session
 [DynamoDbTable("products")]
 public partial class Product
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; }
     
@@ -331,28 +372,35 @@ var product = new Product
 ```
 
 ### Document with Large Content
-```csharp
+```csharp fixture=advanced-types
+using Amazon.S3;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+
 [DynamoDbTable("documents")]
 public partial class Document
 {
+    [PartitionKey]
     [DynamoDbAttribute("doc_id")]
-    public string DocumentId { get; set; }
+    public string DocumentId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("content_ref")]
+    [BlobStorage]
     [JsonBlob]
-    [BlobReference(BlobProvider.S3, BucketName = "docs")]
-    public ComplexContent Content { get; set; }
+    public BlobData<ComplexContent> Content { get; set; } = default!;
     
     [DynamoDbAttribute("ttl")]
     [TimeToLive]
     public DateTime? ExpiresAt { get; set; }
 }
 
-// Configure JSON serializer for [JsonBlob] properties
+// Configure the JSON serializer for [JsonBlob] properties and the blob provider for [BlobStorage] properties
+var blobProvider = new S3BlobProvider(new AmazonS3Client(), "docs", "content");
 var options = new FluentDynamoDbOptions()
-    .WithSystemTextJson();
+    .WithSystemTextJson()
+    .WithBlobStorage(blobProvider);
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(dynamoDbClient, "documents", options);
 ```
 
 ## See Also

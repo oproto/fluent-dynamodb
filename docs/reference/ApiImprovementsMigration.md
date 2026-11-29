@@ -49,15 +49,19 @@ public partial class Transaction
     public decimal Amount { get; set; }
 }
 
-// Format specified in every query
-await table.Query()
-    .Where($"{TransactionFields.TransactionId} = {{0}} AND " +
-           $"{TransactionFields.CreatedAt} > {{0:o}}", txId, date)
-    .ExecuteAsync();
+var txId = "tx-123";
+var date = DateTime.UtcNow.AddDays(-7);
 
-await table.Query()
-    .Where($"{TransactionFields.Amount} > {{0:F2}}", 100.00m)
-    .ExecuteAsync();
+// Format specified in every query
+await table.Query<Transaction>()
+    .Where($"{Transaction.Fields.TransactionId} = {{0}} AND " +
+           $"{Transaction.Fields.CreatedAt} > {{1:o}}", txId, date)
+    .ToListAsync();
+
+await table.Query<Transaction>()
+    .Where($"{Transaction.Fields.TransactionId} = {{0}}", txId)
+    .WithFilter($"{Transaction.Fields.Amount} > {{0:F2}}", 100.00m)
+    .ToListAsync();
 ```
 
 ### After
@@ -79,6 +83,9 @@ public partial class Transaction
     public decimal Amount { get; set; }
 }
 
+var txId = "tx-123";
+var date = DateTime.UtcNow.AddDays(-7);
+
 // Format applied automatically in LINQ expressions
 await table.Query<Transaction>()
     .Where(x => x.TransactionId == txId && x.CreatedAt > date)
@@ -96,12 +103,17 @@ await table.Query<Transaction>()
    - Common candidates: DateTime, decimal, int (for sequences)
 
 2. **Add Format Property**
+
+   Before:
+
    ```csharp
-   // Before
    [DynamoDbAttribute("created_at")]
    public DateTime CreatedAt { get; set; }
-   
-   // After
+   ```
+
+   After:
+
+   ```csharp
    [DynamoDbAttribute("created_at", Format = "o")]
    public DateTime CreatedAt { get; set; }
    ```
@@ -173,10 +185,10 @@ public partial class User
 }
 
 // Query logs showed sensitive values
-await table.Query()
-    .Where($"{UserFields.UserId} = {{0}}", userId)
-    .WithFilter($"{UserFields.Email} = {{0}}", "user@example.com")
-    .ExecuteAsync();
+await table.Query<User>()
+    .Where($"{User.Fields.UserId} = {{0}}", userId)
+    .WithFilter($"{User.Fields.Email} = {{0}}", "user@example.com")
+    .ToListAsync();
 
 // Log output:
 // Filter: email = :p0
@@ -229,6 +241,10 @@ await table.Query<User>()
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;  // Not redacted
     
