@@ -55,6 +55,19 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-11-29]
 
+### Removed or Renamed: one-time migration documents
+
+**Category:** Clarification
+
+**Affected pages:** `docs/reference/README.md`, `docs/core-features/LinqExpressions.md`, `RELEASE_NOTES.md`
+
+- `docs/BREAKING_CHANGES_v1.0.md` was removed. It was a one-time guide for the v1.0.0 release. Remove it from derived documentation as well. `RELEASE_NOTES.md` links to the copy at the `v1.0.0` tag.
+- `docs/reference/ApiImprovementsMigration.md` was removed. Its before/after pages for the `Format` property, `[Sensitive]` redaction in lambda expressions and manual query encryption are covered by `docs/reference/FormatSpecifiers.md` (Format Property on DynamoDbAttribute), `docs/reference/AttributeReference.md` (Format Property), `docs/advanced-topics/FieldLevelSecurity.md` (Logging Redaction, Manual Encryption in Queries) and `docs/core-features/LinqExpressions.md`.
+- The `null`, `NoUpdate()` and `Remove()` semantics of update expressions stay documented in `docs/core-features/ExpressionBasedUpdates.md`.
+- Newly documented in `docs/core-features/LinqExpressions.md` ("When Every Clause Is Skipped"): when every clause of a conditional filter or write condition is skipped, the library omits the expression and the request runs without it. DynamoDB no longer rejects an empty `FilterExpression`. Code that relied on that error must check its local conditions first.
+
+---
+
 ### Removed or Renamed: geospatial query pattern
 
 **Category:** API Correction

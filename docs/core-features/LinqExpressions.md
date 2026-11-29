@@ -800,6 +800,26 @@ await table.Orders.Query()
 // (Only status filter applied, date filter skipped)
 ```
 
+### When Every Clause Is Skipped
+
+If every clause of the expression is skipped, the expression is empty and the library leaves it out of the request. The query or scan runs without a filter and returns every item that matches the key condition. A write condition is left out the same way. DynamoDB is never sent an empty `FilterExpression` or `ConditionExpression`, so no `Invalid FilterExpression: The expression can not be empty` error occurs. This lets you pass optional search parameters straight into `WithFilter()` without checking them first:
+
+```csharp fixture=linq-expressions
+string? status = null;
+var filterByDate = false;
+var minDate = DateTime.UtcNow.AddDays(-30);
+
+// Both clauses are skipped, so the query has no filter and returns all orders of the customer
+var orders = await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x =>
+        (string.IsNullOrWhiteSpace(status) || x.Status == status) &&
+        (!filterByDate || x.CreatedDate > minDate))
+    .ToListAsync();
+```
+
+If your code needs to know that no filter was applied (for example to reject a search with no criteria), check the local conditions before you run the query. The empty-filter error no longer signals that case.
+
 ### Negated Conditions
 
 Use negation for more readable expressions:

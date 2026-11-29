@@ -253,11 +253,6 @@
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
-      "key": "docs/BREAKING_CHANGES_v1.0.md|6b262a8b9587",
-      "line": 36,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'EmailIndex' and no accessible extension method 'EmailIndex' accepting a first argument of type 'DocsTable' could be found (are you missing a usin..."
-    },
-    {
       "key": "docs/CodeExamples.md|35b109171ea2",
       "line": 672,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
@@ -669,27 +664,27 @@
     },
     {
       "key": "docs/core-features/LinqExpressions.md|5935c8df2421",
-      "line": 1425,
+      "line": 1445,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LinqExpressions.md|6ccd2d8dc063",
-      "line": 1478,
+      "line": 1498,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LinqExpressions.md|951a8f46682c",
-      "line": 1460,
+      "line": 1480,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LinqExpressions.md|a9d79f95b706",
-      "line": 1501,
+      "line": 1521,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
     },
     {
       "key": "docs/core-features/LinqExpressions.md|b39533f1ec6d",
-      "line": 1441,
+      "line": 1461,
       "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
@@ -1491,51 +1486,6 @@
       "key": "docs/reference/AdvancedTypesQuickReference.md|3a0c1fe0316c",
       "line": 142,
       "detail": "CS0128: A local variable or function named 'options' is already defined in this scope"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|113d8f297bd3",
-      "line": 304,
-      "detail": "CS0103: The name 'ssn' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|1a9a68aa9694",
-      "line": 461,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|4f2791cb731b",
-      "line": 406,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|76a476fb025c",
-      "line": 331,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|7746585b5df0",
-      "line": 572,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|a9d79f95b706",
-      "line": 423,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|cdf59bf31d72",
-      "line": 369,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|e7a6c50c33a8",
-      "line": 375,
-      "detail": "CS0103: The name 'ManuallyEncrypt' does not exist in the current context"
-    },
-    {
-      "key": "docs/reference/ApiImprovementsMigration.md|f682d11283aa",
-      "line": 526,
-      "detail": "CS0103: The name 'cardNumber' does not exist in the current context"
     },
     {
       "key": "docs/reference/AttributeReference.md|06a8fa5afc8f",
