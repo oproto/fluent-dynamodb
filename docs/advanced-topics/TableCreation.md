@@ -95,6 +95,9 @@ await client.CreateTableAsync(request);
 Configure table creation behavior with `TableCreationOptions`:
 
 ```csharp
+var creator = new TableCreator();
+var metadata = User.GetEntityMetadata();
+
 var options = new TableCreationOptions
 {
     // Billing mode (default: PAY_PER_REQUEST)
@@ -157,6 +160,10 @@ var options = new TableCreationOptions
 The `CreateAsync` method returns a `TableCreationResult` with information about the created table:
 
 ```csharp
+var creator = new TableCreator();
+var metadata = User.GetEntityMetadata();
+var options = new TableCreationOptions { WaitForActive = true };
+
 var result = await creator.CreateAsync(client, "my-table", metadata, options);
 
 // Table information
@@ -181,7 +188,7 @@ Console.WriteLine($"TTL Enabled: {result.TtlEnabled}");
 
 The source generator creates a static `CreateTableAsync` method on generated table classes:
 
-```csharp
+```csharp skip
 // Generated method signature
 public static async Task<TableCreationResult> CreateTableAsync(
     IAmazonDynamoDB client,
@@ -192,14 +199,14 @@ public static async Task<TableCreationResult> CreateTableAsync(
 
 ### Usage
 
-```csharp
+```csharp fixture=table-creation
 // Create table using generated static method
 var result = await UsersTable.CreateTableAsync(
     client,
     "test-users-table");
 
 // With options
-var result = await UsersTable.CreateTableAsync(
+var resultWithTtl = await UsersTable.CreateTableAsync(
     client,
     "test-users-table",
     new TableCreationOptions { EnableTtl = true });
@@ -213,7 +220,9 @@ var result = await UsersTable.CreateTableAsync(
 
 A complete example for integration testing with DynamoDB Local:
 
-```csharp
+```csharp fixture=table-creation
+using Xunit;
+
 [Collection("DynamoDB Local")]
 public class UserRepositoryTests : IAsyncLifetime
 {
@@ -278,8 +287,8 @@ public class UserRepositoryTests : IAsyncLifetime
         var retrieved = await _table.Users.GetAsync("user-123");
         
         // Assert
-        retrieved.Should().NotBeNull();
-        retrieved!.Name.Should().Be("John Doe");
+        Assert.NotNull(retrieved);
+        Assert.Equal("John Doe", retrieved.Name);
     }
     
     [Fact]
@@ -296,7 +305,7 @@ public class UserRepositoryTests : IAsyncLifetime
             .ToListAsync();
         
         // Assert
-        activeUsers.Should().HaveCount(2);
+        Assert.Equal(2, activeUsers.Count);
     }
 }
 ```
@@ -305,7 +314,9 @@ public class UserRepositoryTests : IAsyncLifetime
 
 For multiple test classes sharing the same table:
 
-```csharp
+```csharp fixture=table-creation
+using Xunit;
+
 public class DynamoDbLocalFixture : IAsyncLifetime
 {
     public IAmazonDynamoDB Client { get; private set; } = null!;
@@ -354,6 +365,11 @@ public class DynamoDbLocalCollection : ICollectionFixture<DynamoDbLocalFixture> 
 ### Example Error Handling
 
 ```csharp
+var creator = new TableCreator();
+var metadata = User.GetEntityMetadata();
+var options = new TableCreationOptions();
+var tableName = $"users_test_{Guid.NewGuid():N}";
+
 try
 {
     var result = await creator.CreateAsync(client, tableName, metadata, options);
@@ -394,6 +410,9 @@ var tableName = $"users_test_{Guid.NewGuid():N}";
 Delete tables after tests to avoid resource accumulation:
 
 ```csharp
+private readonly IAmazonDynamoDB _client = new AmazonDynamoDBClient();
+private readonly string _tableName = $"users_test_{Guid.NewGuid():N}";
+
 public async Task DisposeAsync()
 {
     try
@@ -409,6 +428,10 @@ public async Task DisposeAsync()
 On-demand billing is simpler for testing and avoids throughput configuration:
 
 ```csharp
+var creator = new TableCreator();
+var metadata = User.GetEntityMetadata();
+var tableName = $"users_test_{Guid.NewGuid():N}";
+
 // Default is PAY_PER_REQUEST - no configuration needed
 var result = await creator.CreateAsync(client, tableName, metadata);
 ```
@@ -429,7 +452,9 @@ var options = new TableCreationOptions
 
 For production tables, use `ValidateSchemaAsync` instead of creating tables:
 
-```csharp
+```csharp fixture=table-creation
+var testTableName = $"users_test_{Guid.NewGuid():N}";
+
 // Production: Validate existing table
 var result = await UsersTable.ValidateSchemaAsync(client);
 result.ThrowOnError();

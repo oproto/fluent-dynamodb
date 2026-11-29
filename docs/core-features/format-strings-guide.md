@@ -105,6 +105,18 @@ public class Order
 ### DateTime Formatting
 
 ```csharp
+public class Event
+{
+    [DynamoDbAttribute("created_at", Format = "o")]
+    public DateTime CreatedAt { get; set; }
+
+    [DynamoDbAttribute("event_date", Format = "yyyy-MM-dd")]
+    public DateTime EventDate { get; set; }
+
+    [DynamoDbAttribute("scheduled", Format = "yyyy-MM-dd HH:mm:ss")]
+    public DateTime ScheduledTime { get; set; }
+}
+
 var entity = new Event
 {
     CreatedAt = new DateTime(2024, 3, 15, 14, 30, 0, DateTimeKind.Utc),
@@ -121,6 +133,18 @@ var entity = new Event
 ### Decimal Formatting
 
 ```csharp
+public class Product
+{
+    [DynamoDbAttribute("price", Format = "F2")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("tax_rate", Format = "F4")]
+    public decimal TaxRate { get; set; }
+
+    [DynamoDbAttribute("total", Format = "N2")]
+    public decimal Total { get; set; }
+}
+
 var product = new Product
 {
     Price = 19.99m,
@@ -137,6 +161,18 @@ var product = new Product
 ### Integer Formatting
 
 ```csharp
+public class Order
+{
+    [DynamoDbAttribute("order_id", Format = "D8")]
+    public int OrderId { get; set; }
+
+    [DynamoDbAttribute("sequence", Format = "D5")]
+    public int SequenceNumber { get; set; }
+
+    [DynamoDbAttribute("flags", Format = "X2")]
+    public int Flags { get; set; }
+}
+
 var order = new Order
 {
     OrderId = 1234,
@@ -172,15 +208,28 @@ public class Audit
 Format strings are automatically applied in update expressions, ensuring consistency across all operations:
 
 ```csharp
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price", Format = "F2")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("updated_at", Format = "o")]
+    public DateTime UpdatedAt { get; set; }
+}
+
 // Format is applied automatically
-await table.Update
-    .WithKey("pk", productId)
-    .Set(x => new ProductUpdateModel 
-    { 
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
         Price = 29.99m,  // Formatted as "29.99" (F2)
         UpdatedAt = DateTime.UtcNow  // Formatted as ISO 8601 (o)
     })
-    .ExecuteAsync();
+    .UpdateAsync();
 ```
 
 ## Performance Considerations
@@ -257,39 +306,58 @@ If you're adding format strings to existing properties with data already in Dyna
 ### Option 1: Gradual Migration
 
 ```csharp
-// Add format string but handle both formats during deserialization
-[DynamoDbAttribute("price", Format = "F2")]
-public decimal Price { get; set; }
-
-// Custom deserialization logic to handle old format
-public static User FromDynamoDb(Dictionary<string, AttributeValue> item)
+[DynamoDbTable("products")]
+public partial class Product
 {
-    var user = UserMapper.FromDynamoDb(item);
-    
-    // Handle old format if needed
-    if (item.TryGetValue("price", out var priceAttr))
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    // Add format string but handle both formats during deserialization
+    [DynamoDbAttribute("price", Format = "F2")]
+    public decimal Price { get; set; }
+
+    // Custom deserialization logic to handle old format
+    public static Product FromDynamoDbWithMigration(Dictionary<string, AttributeValue> item)
     {
-        if (decimal.TryParse(priceAttr.S, out var price))
+        var product = FromDynamoDb<Product>(item);
+
+        // Handle old format if needed
+        if (item.TryGetValue("price", out var priceAttr))
         {
-            user.Price = price;
+            if (decimal.TryParse(priceAttr.S, out var price))
+            {
+                product.Price = price;
+            }
         }
+
+        return product;
     }
-    
-    return user;
 }
 ```
 
 ### Option 2: Data Migration Script
 
 ```csharp
+[DynamoDbTable("products")]
+[Scannable]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price", Format = "F2")]
+    public decimal Price { get; set; }
+}
+
 // Scan all items and update with new format
-var items = await table.Scan().ToListAsync();
+var items = await table.Products.Scan().ToListAsync();
 foreach (var item in items)
 {
-    await table.Update()
-        .WithKey("pk", item.PartitionKey)
-        .Set(x => new UpdateModel 
-        { 
+    await table.Products.Update(item.ProductId)
+        .Set(x => new ProductUpdateModel
+        {
             Price = item.Price  // Will be reformatted automatically
         })
         .UpdateAsync();
@@ -404,6 +472,8 @@ Currently, only `CultureInfo.InvariantCulture` is supported. Custom format provi
 Format strings are applied unconditionally. For conditional formatting, use computed properties:
 
 ```csharp
+using System.Globalization;
+
 public class Product
 {
     [DynamoDbAttribute("price_display")]

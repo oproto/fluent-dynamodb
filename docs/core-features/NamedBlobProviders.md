@@ -18,7 +18,7 @@ Named Blob Providers lets you map each blob property to its appropriate backend 
 
 ## Quick Start
 
-```csharp
+```csharp fixture=named-blob-providers
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 
@@ -85,9 +85,13 @@ var options = new FluentDynamoDbOptions()
 
 Both registration methods support fluent chaining and can be combined freely:
 
-```csharp
+```csharp fixture=named-blob-providers
+var defaultProvider = new S3BlobProvider(s3Client, "default-bucket");
+var imageProvider = new S3BlobProvider(s3Client, "images-bucket");
+var documentProvider = new S3BlobProvider(s3Client, "docs-bucket");
+
 var options = new FluentDynamoDbOptions()
-    .WithLogger(logger)
+    .WithLogger(loggerFactory.ToDynamoDbLogger<MediaTable>())
     .WithBlobStorage(defaultProvider)                      // Default
     .WithBlobStorage("images", imageProvider)              // Named
     .WithBlobStorage("documents", documentProvider)        // Named
@@ -102,7 +106,7 @@ Each call returns a new `FluentDynamoDbOptions` instance following the existing 
 
 Existing `[BlobStorage]` attributes work exactly as before. When no `Provider` is specified, the default provider is used:
 
-```csharp
+```csharp fixture=named-blob-providers
 [BlobStorage]
 [DynamoDbAttribute("content")]
 public BlobData<byte[]> Content { get; set; }
@@ -140,7 +144,12 @@ When `GetBlobProvider` is called with `null` or an empty string, it returns the 
 ```csharp
 // These properties resolve to the default provider:
 [BlobStorage]                    // Provider is null → GetBlobProvider(null) → default
+[DynamoDbAttribute("image")]
+public BlobData<byte[]> Image { get; set; }
+
 [BlobStorage(Provider = null)]   // Explicit null → same behavior
+[DynamoDbAttribute("video")]
+public BlobData<byte[]> Video { get; set; }
 ```
 
 ### Named Resolution
@@ -150,6 +159,8 @@ When `GetBlobProvider` is called with a non-empty name, it looks up the provider
 ```csharp
 // This property resolves to the "images" named provider:
 [BlobStorage(Provider = "images")]  // → GetBlobProvider("images") → named "images" provider
+[DynamoDbAttribute("banner")]
+public BlobData<byte[]> Banner { get; set; }
 ```
 
 ### Error Messages
@@ -184,7 +195,7 @@ This end-to-end example shows a multi-tenant document management system where di
 
 ### Entity Definition
 
-```csharp
+```csharp fixture=named-blob-providers
 [DynamoDbTable("TenantDocuments")]
 public partial class TenantDocument
 {
@@ -224,7 +235,11 @@ public partial class TenantDocument
 
 ### Configuration and DI Registration
 
-```csharp
+```csharp fixture=named-blob-providers
+using Amazon.S3;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
 // In your service configuration (e.g., Startup.cs or Program.cs)
 services.AddSingleton(sp =>
 {
@@ -244,7 +259,7 @@ services.AddSingleton(sp =>
 
 ### Usage
 
-```csharp
+```csharp fixture=named-blob-providers
 public class DocumentService
 {
     private readonly TenantDocumentsTable _table;

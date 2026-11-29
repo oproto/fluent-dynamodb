@@ -55,6 +55,69 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-11-29]
 
+### Removed or Renamed: one-time migration documents
+
+**Category:** Clarification
+
+**Affected pages:** `docs/reference/README.md`, `docs/core-features/LinqExpressions.md`, `RELEASE_NOTES.md`
+
+- `docs/BREAKING_CHANGES_v1.0.md` was removed. It was a one-time guide for the v1.0.0 release. Remove it from derived documentation as well. `RELEASE_NOTES.md` links to the copy at the `v1.0.0` tag.
+- `docs/reference/ApiImprovementsMigration.md` was removed. Its before/after pages for the `Format` property, `[Sensitive]` redaction in lambda expressions and manual query encryption are covered by `docs/reference/FormatSpecifiers.md` (Format Property on DynamoDbAttribute), `docs/reference/AttributeReference.md` (Format Property), `docs/advanced-topics/FieldLevelSecurity.md` (Logging Redaction, Manual Encryption in Queries) and `docs/core-features/LinqExpressions.md`.
+- The `null`, `NoUpdate()` and `Remove()` semantics of update expressions stay documented in `docs/core-features/ExpressionBasedUpdates.md`.
+- Newly documented in `docs/core-features/LinqExpressions.md` ("When Every Clause Is Skipped"): when every clause of a conditional filter or write condition is skipped, the library omits the expression and the request runs without it. DynamoDB no longer rejects an empty `FilterExpression`. Code that relied on that error must check its local conditions first.
+
+---
+
+### Removed or Renamed: geospatial query pattern
+
+**Category:** API Correction
+
+**Affected pages:** `docs/advanced-topics/Geospatial.md`
+
+- `storeTable.Query.Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5)).ExecuteAsync()` is now `table.Stores.Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5)).ToListAsync()`. The same applies to `WithinDistanceMeters`, `WithinDistanceMiles` and `WithinBoundingBox`.
+- A GeoHash proximity query is a key condition: the partition key is matched exactly and the `GeoLocation` property is the sort key (or the sort key of a GSI). The entity examples now declare a `Region` partition key and the location as `[SortKey]`.
+- `SpatialQueryAsync` takes `locationSelector`, `spatialIndexType`, `precision`, `center`, `radiusKilometers` and a `queryBuilder`: `table.SpatialQueryAsync<Store>(locationSelector: s => s.Location, spatialIndexType: SpatialIndexType.S2, precision: 16, center: center, radiusKilometers: 5, queryBuilder: ...)`. The old `spatialAttributeName:` parameter is gone, and `TEntity` is given explicitly.
+- A GeoHash string is decoded with `GeoHashExtensions.FromGeoHash("9q8yy9r")` (namespace `Oproto.FluentDynamoDb.Geospatial.GeoHash`), not `GeoLocation.FromGeoHash`.
+- A custom geospatial provider implements `IGeospatialProvider` (bounding box creation, GeoHash range, S2 and H3 cell coverings, coordinate extraction) and is registered with `AddGeospatial(provider)`.
+
+---
+
+### Corrected Behavior: raw SDK requests, PartiQL response metadata and DynamicTable expressions
+
+**Category:** API Correction
+
+**Affected pages:** `docs/advanced-topics/DirectSdkRequests.md`, `docs/advanced-topics/PartiQL.md`, `docs/advanced-topics/DynamicTable.md`
+
+- Pre-built SDK requests are passed to the table, not to an entity accessor: `table.Get<User>(request)`, `table.Query<Order>(request)`, `table.Scan<User>(request)`, `table.Put<User>(request)`, `table.Update<User>(request)`, `table.Delete<User>(request)` return builders, and `table.GetAsync<User>(request)`, `QueryAsync<T>` and `ScanAsync<T>` execute directly. `WithRequest(...)` on an operation without a key is `table.Get<User>().WithRequest(request)` (likewise `Update<T>()` and `Delete<T>()`); `table.Users.Get()` takes the key. `Scan` is generated only for `[Scannable]` entities.
+- Response metadata of a PartiQL statement is read from the builder: `builder.ResponseMetadata`, `builder.ConsumedCapacity` and `builder.NextToken`. `PartiQLRequestBuilder` has no `Response` property.
+- Lambda expressions on `DynamicEntity` cover `==`, `!=`, the numeric comparisons, `DynamicFields.Exists(...)` and `DynamicFields.NotExists(...)`. `begins_with` and `contains` are written as format strings (`Where("pk = {0} AND begins_with(sk, {1})", ...)`, `WithFilter("contains(#name, {0})", ...).WithAttribute("#name", "name")`); the documented `x.DynamicFields["sk"].BeginsWith(...)` and `.Contains(...)` have no counterpart on `DynamicFieldValue`.
+- Field names of a `DynamicFieldCollection` are `FieldNames` (not `Keys`). The `DynamicFields["name"]` indexer works only inside expression trees; copy a field with `SetRaw(name, GetRaw(name))`. A scan has no `ToAsyncEnumerable()`; page with `Take(n)`, `StartAt(lastKey)` and `scan.Response?.LastEvaluatedKey`.
+
+---
+
+### Corrected Behavior: source property `Format` on computed keys
+
+**Category:** Example Fix
+
+**Affected pages:** `docs/core-features/ComputedFieldFormatSpecifiers.md`
+
+- A source property that supplies the fallback `Format` for a computed key placeholder (`[DynamoDbAttribute("date", Format = "yyyy-MM-dd")]`) is a standalone attribute-mapped property. It must not also be `[Extracted]`: the generator reports FDDB124 for a property that has both. The page showed the combination. The other source property (`Category`) can stay `[Extracted]`.
+
+---
+
+### Corrected Behavior: STS client reuse and caching
+
+**Category:** Pattern Update
+
+**Affected pages:** `docs/advanced-topics/ScopedSecurity.md`
+
+- Caching the STS-assumed `AmazonDynamoDBClient` for every tenant was presented as the way to avoid repeated `AssumeRole` calls, with unconditional benefits. The page now recommends reusing the client within a request first (a scoped service that assumes the role once per request and disposes the client), treats a cross-request cache as optional and worthwhile only when the same tenants make repeated calls, and points to `AssumeRoleAWSCredentials` for long-lived clients.
+- A cross-request cache must be bounded (`SizeLimit` with `Size` on every entry), expire entries before the credentials expire, and dispose evicted clients itself. `Microsoft.Extensions.Caching.Memory` 8.0.1 never disposes cached values on expiration, removal, replacement, compaction or when the cache is disposed, and a new entry is rejected when the cache is full. `GetOrCreateAsync` does not serialize concurrent factory calls.
+- Clients with the same configuration share one HTTP client by default (`CacheHttpClient` is `true` in `AWSSDK.Core` 4.1.1.2), so cached clients do not each add a connection pool.
+- `AssumeRoleAWSCredentials` starts a background refresh once the credentials are within `PreemptExpiryTime` (15 minutes by default) of expiring and keeps using the current credentials until the new ones arrive.
+
+---
+
 ### Corrected Behavior: field encryption types and configuration
 
 **Category:** API Correction
@@ -119,7 +182,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 **Category:** API Correction
 
-**Affected pages:** `docs/CodeExamples.md`, `docs/SourceGeneratorGuide.md`, `docs/DeveloperGuide.md`, `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/PerformanceOptimization.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/core-features/Configuration.md`, `docs/core-features/ExpressionFormatting.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/AttributeReference.md`
+**Affected pages:** `docs/CodeExamples.md`, `docs/SourceGeneratorGuide.md`, `docs/DeveloperGuide.md`, `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/PerformanceOptimization.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/core-features/Configuration.md`, `docs/core-features/ExpressionFormatting.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/AttributeReference.md`, `docs/reference/AdoptionGuide.md`, `docs/reference/AdvancedTypesQuickReference.md`, `docs/reference/ApiImprovementsMigration.md`, `docs/advanced-topics/InternalArchitecture.md`
 
 - **Table classes:** `DynamoDbTableBase` and hand-written table classes (`class MyTable : DynamoDbTableBase`) are gone. Table classes are generated from `[DynamoDbTable("name")]` (`<TableName>Table : IDynamoDbTable`) and extended with a `partial` class. Tables without entity classes use `DynamicTable` and `DynamicEntity` (see `docs/advanced-topics/DynamicTable.md`). `[DynamoDbEntity("name")]` takes no argument and is only for nested types.
 - **Entity accessors:** `table.Query()`, `table.Get()`, `table.Put()` and `table.Update()` without an entity are no longer documented. Use the entity accessor (`table.Users.Query(...)`, `.Get(key)`, `.Put(entity).PutAsync()`, `.Update(key)...UpdateAsync()`). The accessor name is the class name plus `s` unless `[GenerateEntityProperty(Name = "...")]` renames it. `.ExecuteAsync()` on these builders does not exist (use `GetItemAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()`, `ToListAsync()`), and `ToListAsync()` and `GetItemAsync()` return mapped entities, not a response with `.Items`/`.Item`. `WithKey(name, value)` and `WithItem(...)` still exist on the typed builders.

@@ -17,12 +17,12 @@ DynamicTable and DynamicEntity provide this flexibility while maintaining the fl
 
 ### Creating a DynamicTable
 
-```csharp
+```csharp fixture=dynamic-table
 using Oproto.FluentDynamoDb.Storage;
 using Oproto.FluentDynamoDb.Entities;
 
 // Basic DynamicTable - requires AttributeValue keys for all operations
-var table = new DynamicTable(client, "my-table");
+var basicTable = new DynamicTable(client, "my-table");
 
 // With key configuration - enables typed key methods
 var keyOptions = new DynamicTableKeyOptions
@@ -37,12 +37,12 @@ var table = new DynamicTable(client, "my-table", keyOptions);
 // With FluentDynamoDbOptions
 var options = new FluentDynamoDbOptions()
     .WithLogger(logger);
-var table = new DynamicTable(client, "my-table", keyOptions, options);
+var tableWithOptions = new DynamicTable(client, "my-table", keyOptions, options);
 ```
 
 ### Reading Items
 
-```csharp
+```csharp fixture=dynamic-table
 // With typed keys (requires key configuration)
 var item = await table.GetAsync("USER#123", "PROFILE");
 
@@ -58,12 +58,12 @@ if (item != null)
 // With AttributeValue keys (always available)
 var pk = new AttributeValue { S = "USER#123" };
 var sk = new AttributeValue { S = "PROFILE" };
-var item = await table.GetAsync(pk, sk);
+var itemByAttributeKeys = await table.GetAsync(pk, sk);
 ```
 
 ### Writing Items
 
-```csharp
+```csharp fixture=dynamic-table
 // Create a DynamicEntity
 var entity = new DynamicEntity();
 entity.DynamicFields.SetString("pk", "USER#456");
@@ -79,20 +79,19 @@ await table.PutAsync(entity);
 
 ### Querying
 
-```csharp
+```csharp fixture=dynamic-table
 // Query with lambda expressions
 var items = await table.Query()
     .Where(x => x.DynamicFields["pk"] == "USER#123")
     .ToListAsync();
 
-// Query with sort key condition
-var items = await table.Query()
-    .Where(x => x.DynamicFields["pk"] == "TENANT#A" 
-             && x.DynamicFields["sk"].BeginsWith("ORDER#"))
+// Query with sort key condition (format string)
+var orderItems = await table.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", "TENANT#A", "ORDER#")
     .ToListAsync();
 
 // Query with filter
-var items = await table.Query()
+var activeItems = await table.Query()
     .Where(x => x.DynamicFields["pk"] == "TENANT#A")
     .WithFilter(x => x.DynamicFields["status"] == "active")
     .ToListAsync();
@@ -100,7 +99,7 @@ var items = await table.Query()
 
 ### Scanning
 
-```csharp
+```csharp fixture=dynamic-table
 // Scan all items
 var allItems = await table.Scan().ToListAsync();
 
@@ -112,7 +111,7 @@ var activeItems = await table.Scan()
 
 ### Updating Items
 
-```csharp
+```csharp fixture=dynamic-table
 // Update with typed keys
 await table.Update("USER#123", "PROFILE")
     .Set("name", new AttributeValue { S = "Jane Smith" })
@@ -129,7 +128,7 @@ await table.Update(pk, sk)
 
 ### Deleting Items
 
-```csharp
+```csharp fixture=dynamic-table
 // Delete with typed keys
 await table.DeleteAsync("USER#123", "PROFILE");
 
@@ -254,24 +253,28 @@ var fieldType = entity.DynamicFields.GetFieldType("name"); // DynamicFieldType.S
 
 DynamicEntity supports lambda expressions in queries and filters:
 
-```csharp
+```csharp fixture=dynamic-table
 // Equality
-.Where(x => x.DynamicFields["pk"] == "value")
+var byPartitionKey = table.Query()
+    .Where(x => x.DynamicFields["pk"] == "value");
 
 // Comparison operators
-.WithFilter(x => x.DynamicFields["age"] > 18)
-.WithFilter(x => x.DynamicFields["score"] >= 90)
-.WithFilter(x => x.DynamicFields["price"] < 100)
-.WithFilter(x => x.DynamicFields["count"] <= 10)
-.WithFilter(x => x.DynamicFields["status"] != "deleted")
+var adults = table.Scan().WithFilter(x => x.DynamicFields["age"] > 18);
+var topScores = table.Scan().WithFilter(x => x.DynamicFields["score"] >= 90);
+var affordable = table.Scan().WithFilter(x => x.DynamicFields["price"] < 100);
+var smallCounts = table.Scan().WithFilter(x => x.DynamicFields["count"] <= 10);
+var notDeleted = table.Scan().WithFilter(x => x.DynamicFields["status"] != "deleted");
 
-// String operations
-.Where(x => x.DynamicFields["sk"].BeginsWith("ORDER#"))
-.WithFilter(x => x.DynamicFields["name"].Contains("John"))
+// String operations (format strings)
+var orders = table.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", "TENANT#A", "ORDER#");
+var johns = table.Scan()
+    .WithFilter("contains(#name, {0})", "John")
+    .WithAttribute("#name", "name");
 
 // Existence checks
-.WithFilter(x => x.DynamicFields.Exists("optional_field"))
-.WithFilter(x => x.DynamicFields.NotExists("deleted_at"))
+var withOptionalField = table.Scan().WithFilter(x => x.DynamicFields.Exists("optional_field"));
+var neverDeleted = table.Scan().WithFilter(x => x.DynamicFields.NotExists("deleted_at"));
 ```
 
 ## Use Cases
@@ -291,7 +294,7 @@ var sample = await table.Scan()
 foreach (var item in sample)
 {
     Console.WriteLine("Item attributes:");
-    foreach (var key in item.DynamicFields.Keys)
+    foreach (var key in item.DynamicFields.FieldNames)
     {
         var type = item.DynamicFields.GetFieldType(key);
         Console.WriteLine($"  {key}: {type}");
@@ -302,28 +305,52 @@ foreach (var item in sample)
 ### Data Migration
 
 ```csharp
+using Amazon;
+
 // Copy data between tables with transformation
+var sourceClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
+var targetClient = new AmazonDynamoDBClient(RegionEndpoint.USWest2);
+var targetKeyOptions = new DynamicTableKeyOptions
+{
+    PartitionKeyName = "pk",
+    SortKeyName = "sk"
+};
+
 var sourceTable = new DynamicTable(sourceClient, "old-table");
 var targetTable = new DynamicTable(targetClient, "new-table", targetKeyOptions);
 
-await foreach (var item in sourceTable.Scan().ToAsyncEnumerable())
+// Read the source table one page at a time
+Dictionary<string, AttributeValue>? lastKey = null;
+do
 {
-    // Transform the item
-    var newItem = new DynamicEntity();
-    newItem.DynamicFields.SetString("pk", item.DynamicFields.GetString("old_pk"));
-    newItem.DynamicFields.SetString("sk", item.DynamicFields.GetString("old_sk"));
-    
-    // Copy other fields
-    foreach (var key in item.DynamicFields.Keys)
+    var scan = sourceTable.Scan().Take(100);
+    if (lastKey != null)
     {
-        if (key != "old_pk" && key != "old_sk")
-        {
-            newItem.DynamicFields[key] = item.DynamicFields[key];
-        }
+        scan = scan.StartAt(lastKey);
     }
-    
-    await targetTable.PutAsync(newItem);
-}
+    var page = await scan.ToListAsync();
+
+    foreach (var item in page)
+    {
+        // Transform the item
+        var newItem = new DynamicEntity();
+        newItem.DynamicFields.SetString("pk", item.DynamicFields.GetString("old_pk"));
+        newItem.DynamicFields.SetString("sk", item.DynamicFields.GetString("old_sk"));
+
+        // Copy other fields
+        foreach (var key in item.DynamicFields.FieldNames)
+        {
+            if (key != "old_pk" && key != "old_sk")
+            {
+                newItem.DynamicFields.SetRaw(key, item.DynamicFields.GetRaw(key));
+            }
+        }
+
+        await targetTable.PutAsync(newItem);
+    }
+
+    lastKey = scan.Response?.LastEvaluatedKey;
+} while (lastKey is { Count: > 0 });
 ```
 
 ### Admin Utilities

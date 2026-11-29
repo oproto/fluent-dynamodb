@@ -81,7 +81,7 @@ The property must:
 
 The following patterns are **not** detected as constant keys:
 
-```csharp
+```csharp skip
 // ❌ Has a setter — not constant
 public string Sk { get; set; } = "PROFILE";
 
@@ -110,11 +110,23 @@ When a key is constant, the generated Keys class changes:
 Instead of a parameterized method, the Keys class provides a parameterless static property:
 
 ```csharp
+[DynamoDbTable("Customers")]
+public partial class Customer
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk => "PROFILE";
+}
+
 // Generated for constant sort key:
-Customer.Keys.Sk       // Returns "PROFILE" (parameterless property)
+var sk = Customer.Keys.Sk;       // Returns "PROFILE" (parameterless property)
 
 // Compare with a variable key:
-Customer.Keys.Pk("123")  // Returns "CUSTOMER#123" (parameterized method)
+var pk = Customer.Keys.Pk("123");  // Returns "CUSTOMER#123" (parameterized method)
 ```
 
 Use `Pk()` and `Sk` independently to construct key values:
@@ -124,17 +136,34 @@ Use `Pk()` and `Sk` independently to construct key values:
 Generated `Get`, `Delete`, and `Update` methods omit parameters for constant keys:
 
 ```csharp
+[DynamoDbTable("Customers")]
+public partial class Customer
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk => "PROFILE";
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+}
+
 // Variable PK + Constant SK → single parameter methods
 var customer = await table.Customers.Get(customerId).GetItemAsync();
 await table.Customers.Delete(customerId).DeleteAsync();
-await table.Customers.Update(customerId).Set(...).UpdateAsync();
+await table.Customers.Update(customerId)
+    .Set(x => new CustomerUpdateModel { Name = "New Name" })
+    .UpdateAsync();
 
 // Convenience async methods also simplified:
-var customer = await table.Customers.GetAsync(customerId);
+var sameCustomer = await table.Customers.GetAsync(customerId);
 await table.Customers.DeleteAsync(customerId);
 
 // Table-level methods follow the same pattern:
-var customer = await table.Get<Customer>(customerId).GetItemAsync();
+var tableLevelCustomer = await table.Get(customerId).GetItemAsync();
 ```
 
 The constant sort key value `"PROFILE"` is injected internally when constructing the DynamoDB request — you never need to pass it.
@@ -144,8 +173,20 @@ The constant sort key value `"PROFILE"` is injected internally when constructing
 When both partition key and sort key are constant, methods become parameterless:
 
 ```csharp
-var config = await table.AppConfig.Get().GetItemAsync();
-await table.AppConfig.Delete().DeleteAsync();
+[DynamoDbTable("Config")]
+public partial class AppConfig
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; } = "APP_CONFIG";
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; } = "SETTINGS";
+}
+
+var config = await table.AppConfigs.Get().GetItemAsync();
+await table.AppConfigs.Delete().DeleteAsync();
 ```
 
 ## Serialization Behavior
@@ -156,6 +197,7 @@ The generated `ToDynamoDb` method emits the constant value directly without read
 
 ```csharp
 // Generated serialization for constant SK:
+var item = new Dictionary<string, AttributeValue>();
 item["sk"] = new AttributeValue { S = "PROFILE" };
 // The property value is NOT read from the entity — it may not have a setter
 ```
@@ -265,7 +307,7 @@ public string ProfileType { get; set; } = string.Empty;
 
 ### FDDB123 — Empty Constant Key Value
 
-```csharp
+```csharp skip
 // ❌ Error: Property 'Sk' has empty constant key value
 [SortKey]
 [DynamoDbAttribute("sk")]

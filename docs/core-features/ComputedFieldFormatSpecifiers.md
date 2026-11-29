@@ -130,8 +130,20 @@ public partial class Event
 **Positional equivalent:**
 
 ```csharp
-[Computed(nameof(EventDate), nameof(Category), Format = "{0:yyyy-MM-dd}#{1}")]
-public string Pk { get; set; } = string.Empty;
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(EventDate), nameof(Category), Format = "{0:yyyy-MM-dd}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted(nameof(Pk), 0)]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
 ```
 
 ### Integer with Zero-Padding
@@ -142,6 +154,10 @@ public string Pk { get; set; } = string.Empty;
 [DynamoDbTable("Tasks")]
 public partial class TaskItem
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("{Priority:D4}#{Name}")]
@@ -161,8 +177,24 @@ public partial class TaskItem
 **Positional equivalent:**
 
 ```csharp
-[Computed(nameof(Priority), nameof(Name), Format = "{0:D4}#{1}")]
-public string Sk { get; set; } = string.Empty;
+[DynamoDbTable("Tasks")]
+public partial class TaskItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed(nameof(Priority), nameof(Name), Format = "{0:D4}#{1}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted(nameof(Sk), 0)]
+    public int Priority { get; set; }
+
+    [Extracted(nameof(Sk), 1)]
+    public string Name { get; set; } = string.Empty;
+}
 ```
 
 ### Enum with General Format
@@ -180,6 +212,10 @@ public enum OrderStatus
 [DynamoDbTable("Orders")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [GsiPartitionKey("status-index")]
     [DynamoDbAttribute("gsi1pk")]
     [Computed("{Status:G}#{Id}")]
@@ -199,8 +235,31 @@ public partial class Order
 **Positional equivalent:**
 
 ```csharp
-[Computed(nameof(Status), nameof(Id), Format = "{0:G}#{1}")]
-public string Gsi1Pk { get; set; } = string.Empty;
+public enum OrderStatus
+{
+    Pending,
+    Active,
+    Completed
+}
+
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [GsiPartitionKey("status-index")]
+    [DynamoDbAttribute("gsi1pk")]
+    [Computed(nameof(Status), nameof(Id), Format = "{0:G}#{1}")]
+    public string Gsi1Pk { get; set; } = string.Empty;
+
+    [Extracted(nameof(Gsi1Pk), 0)]
+    public OrderStatus Status { get; set; }
+
+    [Extracted(nameof(Gsi1Pk), 1)]
+    public string Id { get; set; } = string.Empty;
+}
 ```
 
 ---
@@ -252,7 +311,6 @@ public partial class Event
 
     // Source property with its own Format — injected into the placeholder automatically
     [DynamoDbAttribute("date", Format = "yyyy-MM-dd")]
-    [Extracted(nameof(Pk), 0)]
     public DateOnly EventDate { get; set; }
 
     [Extracted(nameof(Pk), 1)]
@@ -263,8 +321,21 @@ public partial class Event
 **Positional equivalent:**
 
 ```csharp
-[Computed(nameof(EventDate), nameof(Category))]  // No explicit Format
-public string Pk { get; set; } = string.Empty;
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(EventDate), nameof(Category))]  // No explicit Format
+    public string Pk { get; set; } = string.Empty;
+
+    // Source property with its own Format — injected into the placeholder automatically
+    [DynamoDbAttribute("date", Format = "yyyy-MM-dd")]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
 ```
 
 In both cases, the source generator produces an effective format string of `{0:yyyy-MM-dd}#{1}` — the source property's format is injected into the placeholder automatically. The resulting key value is identical to specifying the format explicitly in the `[Computed]` attribute.
@@ -274,19 +345,43 @@ In both cases, the source generator produces an effective format string of `{0:y
 If both are present, the explicit specifier in the computed format wins:
 
 ```csharp
-// Named — explicit format specifier takes precedence over source property Format
-[Computed("{EventDate:MM/dd/yyyy}#{Category}")]
-public string Pk { get; set; } = string.Empty;
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("{EventDate:MM/dd/yyyy}#{Category}")]  // Named — explicit format specifier takes precedence
+    public string Pk { get; set; } = string.Empty;
 
-// Positional equivalent
-[Computed(nameof(EventDate), nameof(Category), Format = "{0:MM/dd/yyyy}#{1}")]
-public string Pk { get; set; } = string.Empty;
+    // Source property Format "yyyy-MM-dd" is ignored for this computed field
+    [DynamoDbAttribute("date", Format = "yyyy-MM-dd")]
+    public DateOnly EventDate { get; set; }
 
-// Source property Format "yyyy-MM-dd" is ignored for this computed field
-[DynamoDbAttribute("date", Format = "yyyy-MM-dd")]
-public DateOnly EventDate { get; set; }
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
 
 // Result uses MM/dd/yyyy: "03/15/2024#electronics"
+```
+
+The positional equivalent:
+
+```csharp
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(EventDate), nameof(Category), Format = "{0:MM/dd/yyyy}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+
+    // Source property Format "yyyy-MM-dd" is ignored for this computed field
+    [DynamoDbAttribute("date", Format = "yyyy-MM-dd")]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
 ```
 
 ---
@@ -325,13 +420,39 @@ Format specifier behavior activates when a placeholder contains a colon followed
 Named placeholders make the format string self-documenting — no need to cross-reference positional indices with property names:
 
 ```csharp
-// ✅ Clear — property names visible inline in the format string
-[Computed("{EventDate:yyyy-MM-dd}#{Category}")]
-public string Pk { get; set; } = string.Empty;
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("{EventDate:yyyy-MM-dd}#{Category}")]  // ✅ Clear — property names visible inline in the format string
+    public string Pk { get; set; } = string.Empty;
 
-// Also supported — positional with explicit format
-[Computed(nameof(EventDate), nameof(Category), Format = "{0:yyyy-MM-dd}#{1}")]
-public string Pk { get; set; } = string.Empty;
+    [Extracted(nameof(Pk), 0)]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
+```
+
+Positional placeholders with an explicit format are also supported:
+
+```csharp
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(EventDate), nameof(Category), Format = "{0:yyyy-MM-dd}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted(nameof(Pk), 0)]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
 ```
 
 ### 2. Use Source Property Format for Consistency
@@ -360,8 +481,32 @@ Stick to well-known .NET format strings for predictable behavior:
 Verify that computed keys produce expected values, especially when using format specifiers with dates or locale-sensitive types:
 
 ```csharp
-var pk = Event.Keys.Pk(new DateOnly(2024, 3, 15), "electronics");
-Assert.Equal("2024-03-15#electronics", pk);
+using Xunit;
+
+[DynamoDbTable("Events")]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("{EventDate:yyyy-MM-dd}#{Category}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted(nameof(Pk), 0)]
+    public DateOnly EventDate { get; set; }
+
+    [Extracted(nameof(Pk), 1)]
+    public string Category { get; set; } = string.Empty;
+}
+
+public class EventKeyTests
+{
+    [Fact]
+    public void Pk_formats_the_date_with_the_invariant_culture()
+    {
+        var pk = Event.Keys.Pk(new DateOnly(2024, 3, 15), "electronics");
+        Assert.Equal("2024-03-15#electronics", pk);
+    }
+}
 ```
 
 ---
