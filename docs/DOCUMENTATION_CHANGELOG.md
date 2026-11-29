@@ -974,6 +974,140 @@ await usersTable.Update(userId)...
 **Reason:** `builder` was never declared, `WithValue` has no `DateTime` overload, and `table.Users` is not part of the single-entity table the page uses. Each example now declares `builder` from `usersTable.Update(userId)`, and the sample properties were changed to ones that exist on the page's `User` entity (`UpdatedAt`, `Description`).
 
 ---
+
+### API Correction: LINQ Expression Examples (batch 8)
+
+**Category:** API Correction
+
+**Summary:** Examples in `docs/core-features/LinqExpressions.md` now compile against the current library and source generator. Prose that contradicted the library was corrected in five places.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (entry point and generic arguments)
+
+**Before:**
+```csharp
+await table.Query()
+    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ExecuteAsync();
+
+await table.Put(newUser)
+    .WithCondition<User>(x => x.Id.AttributeNotExists())
+    .PutAsync();
+
+var users = await table.Query()
+    .OnIndex("RegionIndex")
+    .Where<User>(x => x.Region == region)
+    .ExecuteAsync();
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
+
+await table.Users.Put(newUser)
+    .Where(x => x.PartitionKey.AttributeNotExists())
+    .PutAsync();
+
+var users = await table.RegionIndex.Query<User>(x => x.Region == region)
+    .ToListAsync();
+```
+
+**Reason:** `table.Query()` without an entity accessor, `Where<T>()`, `WithFilter<T>()`, `WithCondition<T>()`, `OnIndex()` and `ExecuteAsync()` on a query builder do not exist. The expression type comes from the entity accessor (`table.Users`), `Where()` is the condition method on Put, Update and Delete builders, a GSI is queried through its generated property, and a query is executed with `ToListAsync()`. The page now defines its `User`, `Order` and `Product` entities once ("Example Entities") and every example builds on them (validation fixture `linq-expressions`). Order dates are string sort keys, so range examples use `CompareTo()`/`Between()` with ISO date strings, and filters on dates use the `CreatedDate` property.
+
+---
+
+### File: docs/core-features/LinqExpressions.md ("Local Function Evaluation")
+
+**Before:**
+```csharp
+int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
+
+await table.Query()
+    .Where<User>(x => x.PartitionKey == tenantId)
+    .WithFilter<User>(x => x.Score > GetMinScore())
+    .ExecuteAsync();
+```
+
+**After:**
+```csharp
+await table.Users.Query()
+    .Where(x => x.PartitionKey == tenantId)
+    .WithFilter(x => x.Score > QueryDefaults.GetMinScore())
+    .ToListAsync();
+
+public static class QueryDefaults
+{
+    public static int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
+}
+```
+
+**Reason:** C# does not allow a local function inside an expression tree (compiler error CS8110), and the translator does not handle delegate invocations. Methods that do not reference the entity parameter work when they are static methods or methods of a captured object (the library's `ExpressionTranslatorLocalFunctionTests` use exactly those). The section is now "Method Evaluation". The "AOT Safety Note" no longer claims that no dynamic code is used: captured values are evaluated by compiling a small value-only expression.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (OR between entity conditions)
+
+**Before:**
+```text
+OR between two entity conditions throws UnsupportedExpressionException
+x => x.Status == "ACTIVE" || x.Status == "PENDING"
+// Error: "OR operator between two entity property conditions is not supported in DynamoDB expressions."
+```
+
+**After:**
+```text
+OR between two entity conditions is supported in WithFilter() and rejected in key conditions (Where() on a query)
+// Error (key condition only): "OR operator between two entity property conditions is not supported in
+//         DynamoDB key expressions. Use separate queries or restructure your data model."
+```
+
+**Reason:** `ExpressionTranslator` throws only when the validation mode is key-only. The same page already shows `x.Type == "A" || x.Type == "B"` in a filter. A condition that uses an entity property (`x.Active || ...`) is not a local condition; it becomes a normal OR in the filter. `.kiro/steering/fluentdynamodb.md` carries the same incorrect rule and is not changed here.
+
+---
+
+### File: docs/core-features/LinqExpressions.md (exception messages)
+
+**Before:**
+```text
+Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
+Use WithFilter() instead.
+
+Method 'ToUpper' cannot be used on entity properties in DynamoDB expressions.
+```
+
+**After:**
+```text
+Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
+Use WithFilter() to filter on non-key attributes.
+
+Method 'ToUpper' cannot reference the entity parameter or its properties. 
+DynamoDB expressions cannot execute C# methods with entity data. ...
+```
+
+**Reason:** The messages quoted in the Troubleshooting section now match `InvalidKeyExpressionException`, `UnmappedPropertyException` and `ExpressionTranslator.VisitMethodCall`.
+
+---
+
+### File: docs/core-features/LinqExpressions.md ("Manual Encryption in Queries")
+
+**Before:**
+```text
+(no note: the section presented table.Encrypt() and table.EncryptValue() as available)
+```
+
+**After:**
+```text
+> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. ...
+```
+
+**Reason:** A search of the library source finds no `Encrypt`/`EncryptValue` method on any table class, and `EncryptionContext.Current` was replaced by `DynamoDbOperationContext.EncryptionContextId`/`WithEncryptionContext()`. The examples themselves are unchanged and stay on the validation allowlist until the intended replacement is decided.
+
+---
 ## [2026-09-21]
 
 ### New Feature Documentation: Bare `[RelatedEntity]` Inference

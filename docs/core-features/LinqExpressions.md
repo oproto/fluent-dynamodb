@@ -13,25 +13,145 @@ FluentDynamoDb provides LINQ-style expression support, allowing you to write typ
 - **Better Errors**: Clear, actionable error messages guide you to correct usage
 - **AOT Compatible**: Works seamlessly in Native AOT environments
 
-### Quick Example
+### Example Entities
+
+The examples on this page use these three entities, which share one table. `table.Users`, `table.Orders` and `table.Products` are the generated entity accessors. Expressions are always written against the entity type of the accessor, so no type argument is needed on `Where()` or `WithFilter()`.
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
+public enum OrderPriority { Low, Normal, High }
+
+[DynamoDbTable("app", IsDefault = true)]
+[Scannable] // required for table.Users.Scan()
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string PartitionKey { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string SortKey { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    [Sensitive]
+    public string Email { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("ssn")]
+    [Sensitive]
+    public string SocialSecurityNumber { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("phoneNumber")]
+    public string? PhoneNumber { get; set; }
+
+    [DynamoDbAttribute("age")]
+    public int Age { get; set; }
+
+    [DynamoDbAttribute("score")]
+    public int Score { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [GsiPartitionKey("region-index")]
+    [DynamoDbAttribute("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("active")]
+    public bool Active { get; set; }
+
+    [DynamoDbAttribute("premium")]
+    public bool Premium { get; set; }
+
+    [DynamoDbAttribute("deleted")]
+    public bool Deleted { get; set; }
+
+    [DynamoDbAttribute("emailVerified")]
+    public bool EmailVerified { get; set; }
+
+    [DynamoDbAttribute("deletedAt")]
+    public DateTime? DeletedAt { get; set; }
+
+    [DynamoDbAttribute("items")]
+    public List<string> Items { get; set; } = new();
+}
+
+[DynamoDbTable("app")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    // ISO dates such as "2024-05-17" sort correctly as strings
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderDate { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("orderId")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("priority")]
+    public OrderPriority Priority { get; set; }
+
+    [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+
+    [DynamoDbAttribute("items")]
+    public List<string> Items { get; set; } = new();
+
+    [DynamoDbAttribute("createdDate")]
+    public DateTime CreatedDate { get; set; }
+
+    [DynamoDbAttribute("archived")]
+    public bool Archived { get; set; }
+}
+
+[DynamoDbTable("app")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CategoryId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string ProductId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+}
+```
+
+### Quick Example
+
+```csharp fixture=linq-expressions
 // Expression-based (type-safe, recommended)
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
-    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
 
 // String-based equivalent (format strings)
-await table.Query()
+await table.Users.Query()
     .Where("pk = {0} AND begins_with(sk, {1})", userId, "ORDER#")
     .WithFilter("#status = {0} AND #age >= {1}", "ACTIVE", 18)
     .WithAttribute("#status", "status")
     .WithAttribute("#age", "age")
-    .ExecuteAsync();
+    .ToListAsync();
 
 // String-based equivalent (manual parameters)
-await table.Query()
+await table.Users.Query()
     .Where("pk = :pk AND begins_with(sk, :prefix)")
     .WithValue(":pk", userId)
     .WithValue(":prefix", "ORDER#")
@@ -40,7 +160,7 @@ await table.Query()
     .WithAttribute("#age", "age")
     .WithValue(":status", "ACTIVE")
     .WithValue(":age", 18)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ## Supported Operators
@@ -49,29 +169,29 @@ await table.Query()
 
 All standard comparison operators are supported:
 
-```csharp
+```csharp fixture=linq-expressions
 // Equality
-table.Query().Where<User>(x => x.Id == userId);
+table.Users.Query().Where(x => x.PartitionKey == userId);
 // Translates to: #attr0 = :p0
 
 // Inequality
-table.Query().WithFilter<User>(x => x.Status != "DELETED");
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Status != "DELETED");
 // Translates to: #attr0 <> :p0
 
 // Less than
-table.Query().WithFilter<User>(x => x.Age < 65);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Age < 65);
 // Translates to: #attr0 < :p0
 
 // Greater than
-table.Query().WithFilter<User>(x => x.Score > 100);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Score > 100);
 // Translates to: #attr0 > :p0
 
 // Less than or equal
-table.Query().WithFilter<User>(x => x.Age <= 18);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Age <= 18);
 // Translates to: #attr0 <= :p0
 
 // Greater than or equal
-table.Query().WithFilter<User>(x => x.Score >= 50);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Score >= 50);
 // Translates to: #attr0 >= :p0
 ```
 
@@ -79,25 +199,25 @@ table.Query().WithFilter<User>(x => x.Score >= 50);
 
 C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `CompareTo()` for string range comparisons:
 
-```csharp
+```csharp fixture=linq-expressions
 // String greater than
-table.Query().Where<Order>(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-01-01") > 0);
+table.Orders.Query().Where(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-01-01") > 0);
 // Translates to: #attr0 = :p0 AND #attr1 > :p1
 
 // String greater than or equal
-table.Query().Where<Order>(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-01-01") >= 0);
+table.Orders.Query().Where(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-01-01") >= 0);
 // Translates to: #attr0 = :p0 AND #attr1 >= :p1
 
 // String less than
-table.Query().Where<Order>(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-12-31") < 0);
+table.Orders.Query().Where(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-12-31") < 0);
 // Translates to: #attr0 = :p0 AND #attr1 < :p1
 
 // String less than or equal
-table.Query().Where<Order>(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-12-31") <= 0);
+table.Orders.Query().Where(x => x.CustomerId == customerId && x.OrderDate.CompareTo("2024-12-31") <= 0);
 // Translates to: #attr0 = :p0 AND #attr1 <= :p1
 
 // String range query (alternative to Between for strings)
-table.Query().Where<Order>(x => 
+table.Orders.Query().Where(x => 
     x.CustomerId == customerId && 
     x.OrderDate.CompareTo("2024-01-01") >= 0 && 
     x.OrderDate.CompareTo("2024-12-31") <= 0);
@@ -116,30 +236,30 @@ table.Query().Where<Order>(x =>
 | `.CompareTo(val) != 0` | `attr <> val` | Not equal (prefer `!=` directly) |
 
 **Tip:** For inclusive string ranges, consider using the `Between()` extension method instead:
-```csharp
+```csharp fixture=linq-expressions
 // Equivalent to CompareTo >= and <= combined
-table.Query().Where<Order>(x => x.CustomerId == customerId && x.OrderDate.Between("2024-01-01", "2024-12-31"));
+table.Orders.Query().Where(x => x.CustomerId == customerId && x.OrderDate.Between("2024-01-01", "2024-12-31"));
 ```
 
 ### Logical Operators
 
 Combine conditions with logical operators:
 
-```csharp
+```csharp fixture=linq-expressions
 // AND
-table.Query().Where<User>(x => x.PartitionKey == userId && x.SortKey == sortKey);
+table.Users.Query().Where(x => x.PartitionKey == userId && x.SortKey == "PROFILE");
 // Translates to: (#attr0 = :p0) AND (#attr1 = :p1)
 
 // OR
-table.Query().WithFilter<User>(x => x.Type == "A" || x.Type == "B");
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Type == "A" || x.Type == "B");
 // Translates to: (#attr0 = :p0) OR (#attr0 = :p1)
 
 // NOT
-table.Query().WithFilter<User>(x => !x.Deleted);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => !x.Deleted);
 // Translates to: NOT (#attr0)
 
 // Complex combinations with parentheses
-table.Query().WithFilter<User>(x => 
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => 
     (x.Active && x.Score > 50) || x.Premium);
 // Translates to: ((#attr0) AND (#attr1 > :p0)) OR (#attr2)
 ```
@@ -150,10 +270,10 @@ table.Query().WithFilter<User>(x =>
 
 Use `string.StartsWith()` for prefix matching on sort keys:
 
-```csharp
-table.Query()
-    .Where<Order>(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Orders.Query()
+    .Where(x => x.CustomerId == customerId && x.OrderId.StartsWith("ORDER#"))
+    .ToListAsync();
 // Translates to: #attr0 = :p0 AND begins_with(#attr1, :p1)
 ```
 
@@ -161,10 +281,10 @@ table.Query()
 
 Use `string.Contains()` for substring matching:
 
-```csharp
-table.Query()
-    .WithFilter<User>(x => x.Email.Contains("@example.com"))
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Email.Contains("@example.com"))
+    .ToListAsync();
 // Translates to: contains(#attr0, :p0)
 ```
 
@@ -172,10 +292,10 @@ table.Query()
 
 Use the `Between()` extension method for range queries:
 
-```csharp
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.SortKey.Between("2024-01", "2024-12"))
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.Between("2024-01", "2024-12"))
+    .ToListAsync();
 // Translates to: #attr0 = :p0 AND #attr1 BETWEEN :p1 AND :p2
 ```
 
@@ -183,10 +303,10 @@ table.Query()
 
 Check if an attribute exists:
 
-```csharp
-table.Query()
-    .WithFilter<User>(x => x.PhoneNumber.AttributeExists())
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.PhoneNumber.AttributeExists())
+    .ToListAsync();
 // Translates to: attribute_exists(#attr0)
 ```
 
@@ -194,10 +314,10 @@ table.Query()
 
 Check if an attribute does not exist:
 
-```csharp
-table.Scan()
-    .WithFilter<User>(x => x.DeletedAt.AttributeNotExists())
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Users.Scan()
+    .WithFilter(x => x.DeletedAt.AttributeNotExists())
+    .ToListAsync();
 // Translates to: attribute_not_exists(#attr0)
 ```
 
@@ -205,10 +325,10 @@ table.Scan()
 
 Get the size of a collection attribute:
 
-```csharp
-table.Query()
-    .WithFilter<User>(x => x.Items.Size() > 5)
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Items.Size() > 5)
+    .ToListAsync();
 // Translates to: size(#attr0) > :p0
 ```
 
@@ -218,70 +338,71 @@ table.Query()
 
 Direct constant values are automatically captured:
 
-```csharp
+```csharp fixture=linq-expressions
 // String constant
-table.Query().Where<User>(x => x.Id == "USER#123");
+table.Users.Query().Where(x => x.PartitionKey == "USER#123");
 
 // Numeric constant
-table.Query().WithFilter<User>(x => x.Age >= 18);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Age >= 18);
 
 // Boolean constant
-table.Query().WithFilter<User>(x => x.Active == true);
+table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Active == true);
 
 // Enum constant
-table.Query().WithFilter<Order>(x => x.Status == OrderStatus.Pending);
+table.Orders.Query(x => x.CustomerId == customerId).WithFilter(x => x.Priority == OrderPriority.High);
 ```
 
 ### Local Variables
 
 Variables from the surrounding scope are captured:
 
-```csharp
+```csharp fixture=linq-expressions
 var userId = "USER#123";
 var minAge = 18;
 var status = "ACTIVE";
 
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Age >= minAge && x.Status == status)
-    .ExecuteAsync();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Age >= minAge && x.Status == status)
+    .ToListAsync();
 ```
 
 ### Closure Captures
 
 Properties from captured objects are evaluated:
 
-```csharp
-var user = GetCurrentUser();
-var config = GetConfiguration();
+```csharp fixture=linq-expressions
+// Objects loaded earlier, for example from authentication and configuration
+var currentCustomer = new { Id = "CUSTOMER#123" };
+var config = new { MinOrderAmount = 50m };
 
-table.Query()
-    .Where<Order>(x => x.CustomerId == user.Id)
-    .WithFilter<Order>(x => x.Total > config.MinOrderAmount)
-    .ExecuteAsync();
+await table.Orders.Query()
+    .Where(x => x.CustomerId == currentCustomer.Id)
+    .WithFilter(x => x.Total > config.MinOrderAmount)
+    .ToListAsync();
 ```
 
 ### Method Calls on Captured Values
 
 You can call methods on captured values (but not on entity properties):
 
-```csharp
+```csharp fixture=linq-expressions
 // ✓ Valid: Method call on captured value
-var userId = GetUserId();
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId.ToString())
-    .ExecuteAsync();
+var userGuid = Guid.NewGuid();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userGuid.ToString())
+    .ToListAsync();
 
 // ✓ Valid: Complex expression on captured value
 var date = DateTime.Now;
-table.Query()
-    .WithFilter<Order>(x => x.CreatedDate > date.AddDays(-30))
-    .ExecuteAsync();
+table.Orders.Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.CreatedDate > date.AddDays(-30))
+    .ToListAsync();
 
 // ✗ Invalid: Method call on entity property
-table.Query()
-    .WithFilter<User>(x => x.Name.ToUpper() == "JOHN") // Error!
-    .ExecuteAsync();
+table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Name.ToUpper() == "JOHN") // Error!
+    .ToListAsync();
 ```
 
 ## Query vs Filter Expressions
@@ -292,11 +413,11 @@ Understanding the difference between `Where()` and `WithFilter()` is crucial for
 
 Use `Where()` for partition key and sort key conditions. These are applied **before** reading items from DynamoDB:
 
-```csharp
+```csharp fixture=linq-expressions
 // Efficient: Only reads matching items
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
-    .ExecuteAsync();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .ToListAsync();
 ```
 
 **Restrictions:**
@@ -308,12 +429,12 @@ table.Query()
 
 Use `WithFilter()` for non-key attributes. These are applied **after** reading items:
 
-```csharp
+```csharp fixture=linq-expressions
 // Less efficient: Reads all items for userId, then filters
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Status == "ACTIVE")
-    .ExecuteAsync();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Status == "ACTIVE")
+    .ToListAsync();
 ```
 
 **Characteristics:**
@@ -324,20 +445,20 @@ table.Query()
 
 ### Common Mistake
 
-```csharp
+```csharp fixture=linq-expressions
 // ✗ Error: Non-key property in Where()
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.Status == "ACTIVE")
-    .ExecuteAsync();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.Status == "ACTIVE")
+    .ToListAsync();
 // Throws: InvalidKeyExpressionException
 // "Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
 //  Use WithFilter() instead."
 
 // ✓ Correct: Move non-key condition to WithFilter()
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Status == "ACTIVE")
-    .ExecuteAsync();
+table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Status == "ACTIVE")
+    .ToListAsync();
 ```
 
 ## Three Approaches Comparison
@@ -348,11 +469,11 @@ FluentDynamoDb supports three approaches for writing queries. Choose based on yo
 
 **Best for:** Type-safe queries with known properties
 
-```csharp
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
-    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
 ```
 
 **Advantages:**
@@ -370,13 +491,13 @@ await table.Query()
 
 **Best for:** Simpler than manual parameters, more flexible than expressions
 
-```csharp
-await table.Query()
+```csharp fixture=linq-expressions
+await table.Users.Query()
     .Where("pk = {0} AND begins_with(sk, {1})", userId, "ORDER#")
     .WithFilter("#status = {0} AND #age >= {1}", "ACTIVE", 18)
     .WithAttribute("#status", "status")
     .WithAttribute("#age", "age")
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 **Advantages:**
@@ -392,8 +513,8 @@ await table.Query()
 
 **Best for:** Maximum control and complex scenarios
 
-```csharp
-await table.Query()
+```csharp fixture=linq-expressions
+await table.Users.Query()
     .Where("pk = :pk AND begins_with(sk, :prefix)")
     .WithValue(":pk", userId)
     .WithValue(":prefix", "ORDER#")
@@ -402,7 +523,7 @@ await table.Query()
     .WithAttribute("#age", "age")
     .WithValue(":status", "ACTIVE")
     .WithValue(":age", 18)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 **Advantages:**
@@ -419,9 +540,9 @@ await table.Query()
 
 ### From Manual Parameters to Expressions
 
-```csharp
+```csharp fixture=linq-expressions
 // Before: Manual parameters (most verbose)
-await table.Query()
+await table.Users.Query()
     .Where("pk = :pk AND begins_with(sk, :prefix)")
     .WithFilter("#status = :status AND #age >= :minAge")
     .WithAttribute("#status", "status")
@@ -430,16 +551,16 @@ await table.Query()
     .WithValue(":prefix", "ORDER#")
     .WithValue(":status", "ACTIVE")
     .WithValue(":minAge", 18)
-    .ExecuteAsync();
+    .ToListAsync();
 
 // After: Expression-based (type-safe, concise)
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
-    .WithFilter<User>(x => x.Status == "ACTIVE" && x.Age >= 18)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.SortKey.StartsWith("ORDER#"))
+    .WithFilter(x => x.Status == "ACTIVE" && x.Age >= 18)
+    .ToListAsync();
 
 // Benefits:
-// - 60% less code
+// - Less code
 // - No manual parameter naming
 // - No manual attribute mapping
 // - Compile-time type checking
@@ -450,19 +571,19 @@ await table.Query()
 
 You can mix approaches in the same query:
 
-```csharp
+```csharp fixture=linq-expressions
 // Step 1: Migrate Where() to expression-based
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
     .WithFilter("#status = {0}", "ACTIVE")
     .WithAttribute("#status", "status")
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Step 2: Migrate WithFilter() to expression-based
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Status == "ACTIVE")
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Status == "ACTIVE")
+    .ToListAsync();
 ```
 
 ### When to Keep String-Based
@@ -470,24 +591,34 @@ await table.Query()
 Keep string-based expressions for:
 
 1. **Dynamic queries built at runtime**
-```csharp
+```csharp fixture=linq-expressions
+var includeActive = true;
 var conditions = new List<string>();
 var values = new List<object>();
-if (includeActive) 
+
+if (includeActive)
 {
     conditions.Add($"#status = {{{values.Count}}}");
     values.Add("ACTIVE");
 }
-var expression = string.Join(" AND ", conditions);
-table.Query().Where(expression, values.ToArray());
+
+var query = table.Users.Query(x => x.PartitionKey == userId);
+if (conditions.Count > 0)
+{
+    query = query
+        .WithFilter(string.Join(" AND ", conditions), values.ToArray())
+        .WithAttribute("#status", "status");
+}
+
+var users = await query.ToListAsync();
 ```
 
 2. **Complex expressions not yet supported**
-```csharp
-table.Query()
-    .Where("attribute_type(#data, {0})", "S")
+```csharp fixture=linq-expressions
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter("attribute_type(#data, {0})", "S")
     .WithAttribute("#data", "data")
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 3. **Existing code that works well**
@@ -502,16 +633,16 @@ Conditional expressions (ternary operators) allow you to dynamically include or 
 
 Use a ternary expression to conditionally apply a filter:
 
-```csharp
+```csharp fixture=linq-expressions
 var includeStatusFilter = true;
 var status = "ACTIVE";
 
 // When includeStatusFilter is true, applies the status filter
 // When false, the filter is omitted entirely
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => includeStatusFilter ? x.Status == status : true)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => includeStatusFilter ? x.Status == status : true)
+    .ToListAsync();
 ```
 
 **How It Works:**
@@ -523,16 +654,16 @@ await table.Query()
 
 Combine conditional expressions with other conditions:
 
-```csharp
+```csharp fixture=linq-expressions
 var filterByAge = false;
 var minAge = 18;
 
-await table.Query()
-    .Where<User>(x => x.PartitionKey == tenantId)
-    .WithFilter<User>(x => 
+await table.Users.Query()
+    .Where(x => x.PartitionKey == tenantId)
+    .WithFilter(x => 
         x.Active && 
         (filterByAge ? x.Age >= minAge : true))
-    .ExecuteAsync();
+    .ToListAsync();
 
 // When filterByAge is false:
 // Filter: #active
@@ -546,18 +677,18 @@ await table.Query()
 
 Chain multiple conditional filters:
 
-```csharp
+```csharp fixture=linq-expressions
 var filterByStatus = true;
 var filterByRegion = false;
 var status = "ACTIVE";
 var region = "US-WEST";
 
-await table.Query()
-    .Where<User>(x => x.PartitionKey == tenantId)
-    .WithFilter<User>(x => 
+await table.Users.Query()
+    .Where(x => x.PartitionKey == tenantId)
+    .WithFilter(x => 
         (filterByStatus ? x.Status == status : true) &&
         (filterByRegion ? x.Region == region : true))
-    .ExecuteAsync();
+    .ToListAsync();
 
 // Only the status filter is applied (filterByRegion is false)
 // Filter: #status = :p0
@@ -566,25 +697,34 @@ await table.Query()
 ### Important Rules for Conditional Expressions
 
 1. **Condition must not reference entity properties**
-   ```csharp
-   // ✗ Invalid: Condition references entity property
-   x => x.IsAdmin ? x.Status == "ACTIVE" : true
-   
+   ```csharp fixture=linq-expressions
+   using System.Linq.Expressions;
+
+   // ✗ Invalid: Condition references entity property (fails when the expression is translated)
+   Expression<Func<User, bool>> invalid = x => x.Premium ? x.Status == "ACTIVE" : true;
+
    // ✓ Valid: Condition uses captured variable
-   var isAdmin = GetCurrentUserIsAdmin();
-   x => isAdmin ? x.Status == "ACTIVE" : true
+   var isPremium = true;
+   Expression<Func<User, bool>> valid = x => isPremium ? x.Status == "ACTIVE" : true;
    ```
 
 2. **Use `true` as the false branch to omit the filter**
-   ```csharp
+   ```csharp fixture=linq-expressions
+   using System.Linq.Expressions;
+
    // ✓ Correct: Filter omitted when flag is false
-   x => flag ? x.Field == value : true
+   var flag = false;
+   var region = "US-WEST";
+   Expression<Func<User, bool>> filter = x => flag ? x.Region == region : true;
    ```
 
 3. **Constant `false` throws an exception**
-   ```csharp
+   ```csharp fixture=linq-expressions
+   using System.Linq.Expressions;
+
    // ✗ Throws UnsupportedExpressionException
-   x => false ? x.Field == value : false
+   var region = "US-WEST";
+   Expression<Func<User, bool>> filter = x => false ? x.Region == region : false;
    // Error: "Filter expression evaluates to constant false, 
    //         which would return no results."
    ```
@@ -606,14 +746,14 @@ In addition to ternary expressions, you can use natural `||` and `&&` operators 
 
 Use `||` when you want to skip a filter when a local condition is true:
 
-```csharp
+```csharp fixture=linq-expressions
 var status = "ACTIVE";
 
 // When status is null/empty, skip the filter entirely
 // When status has a value, apply the filter
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => string.IsNullOrWhiteSpace(status) || x.Status == status)
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => string.IsNullOrWhiteSpace(status) || x.Status == status)
     .ToListAsync();
 
 // If status is empty: No filter applied (returns all orders for customer)
@@ -624,35 +764,35 @@ await table.Query()
 
 Use `&&` when you want to include a filter only when a local condition is true:
 
-```csharp
+```csharp fixture=linq-expressions
 var enableDateFilter = true;
 var minDate = DateTime.UtcNow.AddDays(-30);
 
 // Only apply date filter when enableDateFilter is true
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => enableDateFilter && x.OrderDate > minDate)
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => enableDateFilter && x.CreatedDate > minDate)
     .ToListAsync();
 
 // If enableDateFilter is false: No filter applied
-// If enableDateFilter is true: Filter: #orderDate > :p0
+// If enableDateFilter is true: Filter: #createdDate > :p0
 ```
 
 ### Multiple Optional Filters
 
 Combine multiple conditional filters in a single expression:
 
-```csharp
+```csharp fixture=linq-expressions
 var skipStatusFilter = false;
 var skipDateFilter = true;
 var status = "SHIPPED";
 var minDate = DateTime.UtcNow.AddDays(-7);
 
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => 
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => 
         (skipStatusFilter || x.Status == status) && 
-        (skipDateFilter || x.OrderDate > minDate))
+        (skipDateFilter || x.CreatedDate > minDate))
     .ToListAsync();
 
 // skipStatusFilter=false, skipDateFilter=true:
@@ -664,12 +804,12 @@ await table.Query()
 
 Use negation for more readable expressions:
 
-```csharp
+```csharp fixture=linq-expressions
 var excludeArchived = true;
 
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => !excludeArchived || x.Archived == false)
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => !excludeArchived || x.Archived == false)
     .ToListAsync();
 
 // If excludeArchived is true: Filter: #archived = :p0 (false)
@@ -680,12 +820,12 @@ await table.Query()
 
 Local conditions can include method calls that don't reference the entity:
 
-```csharp
+```csharp fixture=linq-expressions
 var searchTerm = "   ";  // Whitespace only
 
-await table.Query()
-    .Where<Product>(x => x.CategoryId == categoryId)
-    .WithFilter<Product>(x => string.IsNullOrWhiteSpace(searchTerm) || x.Name.Contains(searchTerm.Trim()))
+await table.Products.Query()
+    .Where(x => x.CategoryId == categoryId)
+    .WithFilter(x => string.IsNullOrWhiteSpace(searchTerm) || x.Name.Contains(searchTerm.Trim()))
     .ToListAsync();
 
 // string.IsNullOrWhiteSpace("   ") returns true
@@ -696,51 +836,63 @@ await table.Query()
 
 Local conditions can be compound boolean expressions:
 
-```csharp
+```csharp fixture=linq-expressions
 var hasStatusFilter = true;
 var hasDateFilter = false;
 var status = "ACTIVE";
 var minDate = DateTime.UtcNow.AddDays(-30);
 
 // Compound condition: both flags must be true to apply both filters
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => 
-        ((hasStatusFilter && hasDateFilter) && (x.Status == status && x.OrderDate > minDate)) ||
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => 
+        ((hasStatusFilter && hasDateFilter) && (x.Status == status && x.CreatedDate > minDate)) ||
         (hasStatusFilter && !hasDateFilter && x.Status == status) ||
-        (!hasStatusFilter && hasDateFilter && x.OrderDate > minDate) ||
+        (!hasStatusFilter && hasDateFilter && x.CreatedDate > minDate) ||
         (!hasStatusFilter && !hasDateFilter))
     .ToListAsync();
 
 // Simpler approach - use separate conditional patterns:
-await table.Query()
-    .Where<Order>(x => x.CustomerId == customerId)
-    .WithFilter<Order>(x => 
+await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId)
+    .WithFilter(x => 
         (!hasStatusFilter || x.Status == status) && 
-        (!hasDateFilter || x.OrderDate > minDate))
+        (!hasDateFilter || x.CreatedDate > minDate))
     .ToListAsync();
 ```
 
 ### Important Rules for Conditional Filter Patterns
 
-1. **Local condition must not reference the entity parameter**
-   ```csharp
-   // ✗ Invalid: Condition references entity property
-   x => x.IsActive || x.Status == "PENDING"
-   
-   // ✓ Valid: Condition uses captured variable
+1. **A local condition must not reference the entity parameter**
+
+   A condition is only treated as a local condition when it is evaluated from captured values. A condition that uses the entity (`x.Active || ...`) is not skipped. It becomes an ordinary OR between two entity conditions in the filter.
+
+   ```csharp fixture=linq-expressions
+   using System.Linq.Expressions;
+
+   // Condition uses a captured variable: evaluated at translation time, the filter is skipped when true
    var skipFilter = true;
-   x => skipFilter || x.Status == "PENDING"
+   Expression<Func<User, bool>> local = x => skipFilter || x.Status == "PENDING";
+
+   // Condition uses an entity property: both sides become part of the filter
+   // Translates to: (#attr0) OR (#attr1 = :p0)
+   Expression<Func<User, bool>> entityOr = x => x.Active || x.Status == "PENDING";
    ```
 
-2. **OR between two entity conditions throws an exception**
-   ```csharp
-   // ✗ Throws UnsupportedExpressionException
-   x => x.Status == "ACTIVE" || x.Status == "PENDING"
-   // Error: "OR operator between two entity property conditions 
-   //         is not supported in DynamoDB expressions."
-   
-   // ✓ Use IN operator or separate queries instead
+2. **OR between two entity conditions is supported in filters, not in key conditions**
+
+   ```csharp fixture=linq-expressions
+   // ✓ Filter expression: OR between two entity conditions is translated
+   await table.Users.Query(x => x.PartitionKey == userId)
+       .WithFilter(x => x.Status == "ACTIVE" || x.Status == "PENDING")
+       .ToListAsync();
+
+   // ✗ Key condition: throws UnsupportedExpressionException when the expression is translated
+   // Error: "OR operator between two entity property conditions is not supported in
+   //         DynamoDB key expressions. Use separate queries or restructure your data model."
+   await table.Users.Query()
+       .Where(x => x.PartitionKey == userId || x.PartitionKey == "USER#456")
+       .ToListAsync();
    ```
 
 3. **Local conditions are evaluated at translation time**
@@ -752,15 +904,20 @@ await table.Query()
 
 Both approaches achieve the same result. Choose based on readability:
 
-```csharp
-// Ternary pattern (existing)
-x => hasFilter ? x.Status == status : true
+```csharp fixture=linq-expressions
+using System.Linq.Expressions;
 
-// OR pattern (new) - more natural for "skip when true"
-x => !hasFilter || x.Status == status
+var hasFilter = true;
+var status = "ACTIVE";
 
-// AND pattern (new) - more natural for "include when true"
-x => hasFilter && x.Status == status
+// Ternary pattern
+Expression<Func<User, bool>> ternary = x => hasFilter ? x.Status == status : true;
+
+// OR pattern - more natural for "skip when true"
+Expression<Func<User, bool>> skipWhenTrue = x => !hasFilter || x.Status == status;
+
+// AND pattern - more natural for "include when true"
+Expression<Func<User, bool>> includeWhenTrue = x => hasFilter && x.Status == status;
 ```
 
 **When to use each:**
@@ -768,120 +925,174 @@ x => hasFilter && x.Status == status
 - **OR pattern**: When you want to skip a filter when a condition is true
 - **AND pattern**: When you want to include a filter only when a condition is true
 
-## Local Function Evaluation
+## Method Evaluation
 
-Local functions that don't reference the entity parameter are evaluated at translation time:
+Methods that don't reference the entity parameter are evaluated at translation time and their result is captured as a value. Use static methods, or methods on a captured object:
 
-```csharp
-// Local function that computes a value
-int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
-
-await table.Query()
-    .Where<User>(x => x.PartitionKey == tenantId)
-    .WithFilter<User>(x => x.Score > GetMinScore())
-    .ExecuteAsync();
+```csharp fixture=linq-expressions
+await table.Users.Query()
+    .Where(x => x.PartitionKey == tenantId)
+    .WithFilter(x => x.Score > QueryDefaults.GetMinScore())
+    .ToListAsync();
 
 // GetMinScore() is called once at translation time
 // The result is captured as a constant value
+
+public static class QueryDefaults
+{
+    public static int GetMinScore() => DateTime.Now.Hour > 12 ? 100 : 50;
+}
 ```
 
-### Valid Local Function Patterns
+C# does not allow local functions inside expression trees (compiler error CS8110), and the library does not translate delegate invocations (`Func<>` variables). Move the logic into a static method or a method of a captured object.
 
-```csharp
-// ✓ Valid: Function doesn't reference entity
-string GetPrefix() => "USER#";
-x => x.SortKey.StartsWith(GetPrefix())
+### Valid Method Patterns
 
-// ✓ Valid: Function with parameters from captured scope
-int ComputeThreshold(int base) => base * 2;
+```csharp fixture=linq-expressions
+using System.Linq.Expressions;
+
+// ✓ Valid: Static method that doesn't reference the entity
+Expression<Func<User, bool>> byPrefix = x => x.SortKey.StartsWith(FilterHelpers.GetPrefix());
+
+// ✓ Valid: Static method with arguments from the captured scope
 var baseValue = 50;
-x => x.Score > ComputeThreshold(baseValue)
+Expression<Func<User, bool>> byScore = x => x.Score > FilterHelpers.ComputeThreshold(baseValue);
 
-// ✓ Valid: Method on captured object
-var config = GetConfiguration();
-x => x.Total > config.GetMinimumOrder()
+// ✓ Valid: Method on a captured object
+var settings = new OrderSettings();
+Expression<Func<Order, bool>> byTotal = x => x.Total > settings.GetMinimumOrder();
+
+public static class FilterHelpers
+{
+    public static string GetPrefix() => "USER#";
+    public static int ComputeThreshold(int baseValue) => baseValue * 2;
+}
+
+public class OrderSettings
+{
+    public decimal GetMinimumOrder() => 50m;
+}
 ```
 
-### Invalid Local Function Patterns
+### Invalid Method Patterns
 
-```csharp
-// ✗ Invalid: Function references entity parameter
-bool IsHighValue(User u) => u.Total > 1000;
-x => IsHighValue(x)
-// Error: "Method 'IsHighValue' cannot reference the entity parameter"
+```csharp skip
+// ✗ Invalid: Method references the entity parameter
+static bool IsHighValue(Order o) => o.Total > 1000;
+Expression<Func<Order, bool>> filter = x => IsHighValue(x);
+// Error: "Method 'IsHighValue' cannot reference the entity parameter or its properties."
 
-// ✗ Invalid: Lambda referencing entity
-Func<User, bool> filter = u => u.Active;
-x => filter(x)
-// Error: Cannot invoke delegates with entity parameter
+// ✗ Invalid: Local function inside an expression tree
+int GetMinScore() => 100;
+Expression<Func<User, bool>> localFunction = x => x.Score > GetMinScore();
+// Compiler error CS8110: An expression tree may not contain a reference to a local function
+
+// ✗ Invalid: Delegate invocation with the entity parameter
+Func<User, bool> isActive = u => u.Active;
+Expression<Func<User, bool>> delegateCall = x => isActive(x);
 ```
 
 ### AOT Safety Note
 
-Local function evaluation is AOT-safe because:
-- Functions are evaluated at translation time, not at runtime
-- Results are captured as constant values in the expression
-- No dynamic code generation or reflection is used
+The entity expression is inspected, never executed. Captured values and method results are computed once, at translation time, by evaluating a small value-only expression with `Expression.Compile()`. The entity property access itself is never compiled or run, and nothing is evaluated per item on the DynamoDB side.
 
 ## Valid vs Invalid Patterns
 
 ### ✓ Valid Patterns
 
-```csharp
+```csharp fixture=linq-expressions
+using System.Linq.Expressions;
+
+var userId = "USER#123";
+var user = new User { PartitionKey = "USER#123" };
+var date = DateTime.UtcNow;
+
 // Property access
-x => x.PropertyName
+Expression<Func<User, bool>> active = x => x.Active;
 
 // Constant values
-x => x.Id == "USER#123"
+Expression<Func<User, bool>> constant = x => x.PartitionKey == "USER#123";
 
 // Local variables
-x => x.Id == userId
+Expression<Func<User, bool>> local = x => x.PartitionKey == userId;
 
 // Closure captures
-x => x.Id == user.Id
+Expression<Func<User, bool>> closure = x => x.PartitionKey == user.PartitionKey;
 
 // Method calls on captured values
-x => x.Id == userId.ToString()
-x => x.CreatedDate > date.AddDays(-30)
+Expression<Func<User, bool>> methodOnCapture = x => x.PartitionKey == userId.ToString();
+Expression<Func<Order, bool>> dateMath = x => x.CreatedDate > date.AddDays(-30);
 
 // Complex conditions
-x => (x.Active && x.Score > 50) || x.Premium
+Expression<Func<User, bool>> complex = x => (x.Active && x.Score > 50) || x.Premium;
 
 // DynamoDB functions
-x => x.Name.StartsWith("John")
-x => x.Age.Between(18, 65)
-x => x.Email.AttributeExists()
-x => x.Items.Size() > 0
+Expression<Func<User, bool>> startsWith = x => x.Name.StartsWith("John");
+Expression<Func<User, bool>> between = x => x.Age.Between(18, 65);
+Expression<Func<User, bool>> exists = x => x.Email.AttributeExists();
+Expression<Func<User, bool>> size = x => x.Items.Size() > 0;
 ```
 
 ### ✗ Invalid Patterns
 
-```csharp
-// Assignment (use == for comparison)
-x => x.Id = "123" // ✗ Error
-x => x.Id == "123" // ✓ Correct
+These compile, except where noted, and fail when the expression is translated:
+
+```csharp fixture=linq-expressions
+using System.Linq.Expressions;
 
 // Method calls on entity properties
-x => x.Name.ToUpper() == "JOHN" // ✗ Error
-var upperName = "JOHN";
-x => x.Name == upperName // ✓ Correct
+Expression<Func<User, bool>> upper = x => x.Name.ToUpper() == "JOHN"; // ✗ Error
 
-// Methods referencing entity parameter
-x => x.Id == MyFunction(x) // ✗ Error
-var computedId = MyFunction(someValue);
-x => x.Id == computedId // ✓ Correct
+// Methods referencing the entity parameter
+Expression<Func<User, bool>> usesEntity = x => x.PartitionKey == Helpers.Describe(x); // ✗ Error
 
 // LINQ operations on entity properties
-x => x.Items.Select(i => i.Name).Contains("test") // ✗ Error
-x => x.Items.Contains("test") // ✓ Correct (if Items is a collection)
+Expression<Func<User, bool>> linq = x => x.Items.Select(i => i.ToUpper()).Contains("TEST"); // ✗ Error
 
 // Unsupported operators
-x => x.Age % 2 == 0 // ✗ Error (modulo not supported)
+Expression<Func<User, bool>> modulo = x => x.Age % 2 == 0; // ✗ Error (modulo not supported)
 // Filter in application code after retrieval instead
 
 // Complex transformations
-x => x.Items.Where(i => i.Active).Count() > 0 // ✗ Error
-x => x.Items.Size() > 0 // ✓ Correct
+Expression<Func<User, bool>> count = x => x.Items.Where(i => i.StartsWith("A")).Count() > 0; // ✗ Error
+
+public static class Helpers
+{
+    public static string Describe(User u) => u.PartitionKey;
+}
+```
+
+Assignment inside an expression is a compiler error, so there is nothing to translate:
+
+```csharp skip
+Expression<Func<User, bool>> assignment = x => x.PartitionKey = "123"; // ✗ CS0832: An expression tree may not contain an assignment operator
+```
+
+The corrected versions:
+
+```csharp fixture=linq-expressions
+using System.Linq.Expressions;
+
+// Compare with ==
+Expression<Func<User, bool>> equals = x => x.PartitionKey == "123"; // ✓ Correct
+
+// Transform the value before the query instead of the property
+var upperName = "JOHN";
+Expression<Func<User, bool>> byName = x => x.Name == upperName; // ✓ Correct
+
+// Evaluate the method before the query
+var user = new User { PartitionKey = "USER#123" };
+var computedId = Helpers.Describe(user);
+Expression<Func<User, bool>> byId = x => x.PartitionKey == computedId; // ✓ Correct
+
+// Use Contains and Size on collection properties
+Expression<Func<User, bool>> contains = x => x.Items.Contains("test"); // ✓ Correct
+Expression<Func<User, bool>> notEmpty = x => x.Items.Size() > 0; // ✓ Correct
+
+public static class Helpers
+{
+    public static string Describe(User u) => u.PartitionKey;
+}
 ```
 
 ## Troubleshooting Common Issues
@@ -891,27 +1102,31 @@ x => x.Items.Size() > 0 // ✓ Correct
 **Error:**
 ```
 Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
-Use WithFilter() instead.
+Use WithFilter() to filter on non-key attributes.
 ```
 
 **Solution:**
 Move non-key properties to `WithFilter()`:
 
-```csharp
-// ✗ Wrong
-table.Query().Where<User>(x => x.PartitionKey == userId && x.Status == "ACTIVE");
+```csharp fixture=linq-expressions
+// ✗ Wrong: Status is not a key attribute
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.Status == "ACTIVE")
+    .ToListAsync();
 
 // ✓ Correct
-table.Query()
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Status == "ACTIVE");
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Status == "ACTIVE")
+    .ToListAsync();
 ```
 
 ### Issue: UnmappedPropertyException
 
 **Error:**
 ```
-Property 'Email' on type 'User' does not map to a DynamoDB attribute.
+Property 'Email' on type 'User' does not map to a DynamoDB attribute. 
+Ensure the property has a [DynamoDbAttribute] or is included in entity configuration.
 ```
 
 **Solution:**
@@ -921,8 +1136,12 @@ Add `[DynamoDbAttribute]` to the property:
 [DynamoDbTable("users")]
 public partial class User
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("email")] // Add this
-    public string Email { get; set; }
+    public string Email { get; set; } = string.Empty;
 }
 ```
 
@@ -930,38 +1149,55 @@ public partial class User
 
 **Error:**
 ```
-Method 'ToUpper' cannot be used on entity properties in DynamoDB expressions.
+Method 'ToUpper' cannot reference the entity parameter or its properties. 
+DynamoDB expressions cannot execute C# methods with entity data. ...
 ```
 
 **Solution:**
 Transform values before the query:
 
-```csharp
+```csharp fixture=linq-expressions
 // ✗ Wrong
-table.Query().WithFilter<User>(x => x.Name.ToUpper() == "JOHN");
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Name.ToUpper() == "JOHN")
+    .ToListAsync();
 
 // ✓ Correct
 var upperName = "JOHN";
-table.Query().WithFilter<User>(x => x.Name == upperName);
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Name == upperName)
+    .ToListAsync();
 ```
 
 ### Issue: Method References Entity Parameter
 
 **Error:**
 ```
-Method 'myFunction' cannot reference the entity parameter or its properties.
+Method 'MyFunction' cannot reference the entity parameter or its properties.
 ```
 
 **Solution:**
 Evaluate the method before the query:
 
-```csharp
+```csharp fixture=linq-expressions
+var someValue = "abc";
+
 // ✗ Wrong
-table.Query().Where<User>(x => x.Id == myFunction(x));
+await table.Users.Query()
+    .Where(x => x.PartitionKey == MyFunctions.Compute(x))
+    .ToListAsync();
 
 // ✓ Correct
-var computedId = myFunction(someValue);
-table.Query().Where<User>(x => x.Id == computedId);
+var computedId = MyFunctions.Compute(someValue);
+await table.Users.Query()
+    .Where(x => x.PartitionKey == computedId)
+    .ToListAsync();
+
+public static class MyFunctions
+{
+    public static string Compute(User user) => user.PartitionKey;
+    public static string Compute(string value) => "USER#" + value;
+}
 ```
 
 ## Performance Considerations
@@ -970,16 +1206,19 @@ table.Query().Where<User>(x => x.Id == computedId);
 
 Expression translation is cached automatically:
 
-```csharp
+```csharp fixture=linq-expressions
+var userId1 = "USER#1";
+var userId2 = "USER#2";
+
 // First call - translates and caches
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId1)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId1)
+    .ToListAsync();
 
 // Second call - uses cached translation
-await table.Query()
-    .Where<User>(x => x.PartitionKey == userId2)
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId2)
+    .ToListAsync();
 // Same expression structure, different value
 // Translation is cached, only parameter values differ
 ```
@@ -1003,63 +1242,66 @@ For performance-critical paths:
 
 ### E-commerce Order Query
 
-```csharp
+```csharp fixture=linq-expressions
 var customerId = "CUSTOMER#123";
-var thirtyDaysAgo = DateTime.UtcNow.AddDays(-30);
+// The sort key holds ISO dates, so the range bounds are strings
+var from = DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-dd");
+var to = DateTime.UtcNow.ToString("yyyy-MM-dd");
 var minAmount = 50.00m;
 
-var orders = await table.Query()
-    .Where<Order>(x => 
+var orders = await table.Orders.Query()
+    .Where(x => 
         x.CustomerId == customerId && 
-        x.OrderDate.Between(thirtyDaysAgo, DateTime.UtcNow))
-    .WithFilter<Order>(x => 
+        x.OrderDate.Between(from, to))
+    .WithFilter(x => 
         x.Status == "SHIPPED" && 
         x.Total >= minAmount && 
         x.Items.Size() > 0)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ### User Search with Multiple Criteria
 
-```csharp
+```csharp fixture=linq-expressions
 var region = "US-WEST";
 var minAge = 18;
 
-var users = await table.Query()
-    .OnIndex("RegionIndex")
-    .Where<User>(x => x.Region == region)
-    .WithFilter<User>(x => 
+// Region is the partition key of the "region-index" GSI declared on User
+var users = await table.RegionIndex.Query<User>(x => x.Region == region)
+    .WithFilter(x => 
         x.Active && 
         x.Age >= minAge && 
         x.Email.AttributeExists() && 
         x.EmailVerified)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ### Conditional Put
 
-```csharp
-var newUser = new User 
-{ 
-    Id = "USER#123", 
-    Name = "John Doe" 
+```csharp fixture=linq-expressions
+var newUser = new User
+{
+    PartitionKey = "USER#123",
+    SortKey = "PROFILE",
+    Name = "John Doe"
 };
 
-await table.Put(newUser)
-    .WithCondition<User>(x => x.Id.AttributeNotExists())
+// Condition expression: only create the item when it does not exist yet
+await table.Users.Put(newUser)
+    .Where(x => x.PartitionKey.AttributeNotExists())
     .PutAsync();
 ```
 
 ### Scan with Complex Filter
 
-```csharp
+```csharp fixture=linq-expressions
 var minScore = 1000;
 
-var users = await table.Scan()
-    .WithFilter<User>(x => 
+var users = await table.Users.Scan()
+    .WithFilter(x => 
         x.Premium || 
         (x.Score >= minScore && x.Active))
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ## Additional Resources
@@ -1102,13 +1344,13 @@ public partial class User
 
 When logging is enabled, sensitive values are replaced with `[REDACTED]`:
 
-```csharp
+```csharp fixture=linq-expressions
 var email = "user@example.com";
 var ssn = "123-45-6789";
 
-await table.Query<User>()
+await table.Users.Query()
     .Where(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Email == email && x.SocialSecurityNumber == ssn)
+    .WithFilter(x => x.Email == email && x.SocialSecurityNumber == ssn)
     .ToListAsync();
 
 // Log output:
@@ -1119,10 +1361,10 @@ await table.Query<User>()
 
 ### Mixed Sensitive and Non-Sensitive Properties
 
-```csharp
-await table.Query<User>()
+```csharp fixture=linq-expressions
+await table.Users.Query()
     .Where(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => 
+    .WithFilter(x => 
         x.Name == "John Doe" &&           // Not sensitive - logged normally
         x.Email == "user@example.com" &&  // Sensitive - redacted
         x.Age >= 18)                      // Not sensitive - logged normally
@@ -1138,11 +1380,13 @@ await table.Query<User>()
 - Redaction only affects logging, not actual query values sent to DynamoDB
 - Property names are preserved for debugging
 - No performance impact when logging is disabled
-- Works with all LINQ expression types (Where, WithFilter, WithCondition)
+- Works with all LINQ expression types (`Where()` on queries and writes, `WithFilter()`)
 
 ## Manual Encryption in Queries
 
 ### Overview
+
+> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. Use `WithEncryptionContext()` for the encryption context of Put, Get, Query and Update operations (see the [Field-Level Security Guide](../advanced-topics/FieldLevelSecurity.md)). This section is kept until the intended way to query encrypted equality values is decided.
 
 For properties marked with `[Encrypted]`, you can manually encrypt query parameters using the `table.Encrypt()` method or `table.EncryptValue()` helper. This is necessary because automatic encryption would break non-equality operations like range queries and `begins_with`.
 
@@ -1280,8 +1524,8 @@ catch (InvalidOperationException ex)
 
 LINQ expression support provides a type-safe, intuitive way to write DynamoDB queries:
 
-- Use `Where<T>()` for key conditions (partition key and sort key)
-- Use `WithFilter<T>()` for non-key attributes
+- Use `Where()` for key conditions (partition key and sort key)
+- Use `WithFilter()` for non-key attributes
 - Supported operators: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, `!`
 - Supported functions: `StartsWith`, `Contains`, `Between`, `AttributeExists`, `AttributeNotExists`, `Size`
 - Value capture works for constants, variables, closures, and method calls on captured values
