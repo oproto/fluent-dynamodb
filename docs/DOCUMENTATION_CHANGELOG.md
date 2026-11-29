@@ -58,6 +58,147 @@ Entries may be categorized as:
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-11-29]
+
+### API Correction: Developer Guide, Code Examples, Source Generator Guide and Attribute Reference Examples (batch 18)
+
+**Category:** API Correction
+
+**Summary:** `docs/DeveloperGuide.md` (15 of 17 failing examples fixed), `docs/CodeExamples.md` (5 of 9), `docs/SourceGeneratorGuide.md` (11 of 12) and `docs/reference/AttributeReference.md` (16 of 20) now compile against the current library and source generator. The remaining examples need single-valued `[RelatedEntity]` properties (rejected by the generator with DYNDB009), use the removed `[Queryable]` or `[BlobReference]` attributes, or depend on those; they and the five banned `[GlobalSecondaryIndex]` hits in `CodeExamples.md` are unchanged.
+
+---
+
+### File: docs/DeveloperGuide.md, docs/SourceGeneratorGuide.md, docs/reference/AttributeReference.md (generated Fields and Keys classes)
+
+**Before:**
+```csharp
+// Generated: UserFields.cs
+public static partial class UserFields { public const string UserId = "pk"; }
+// Generated: UserKeys.cs
+public static partial class UserKeys { public static string Pk(string userId) => userId; }
+var key = UserKeys.Pk("user123");
+```
+
+**After:**
+```csharp
+// Nested in the entity: User.Fields.UserId, User.Keys.Pk(...)
+public partial class User
+{
+    public static partial class Fields { public const string UserId = "pk"; }
+    public static partial class Keys { public static string Pk(string userId) => $"USER#{userId}"; }  // only for prefixed or [Computed] keys
+}
+var key = User.Keys.Pk("user123");
+```
+
+**Reason:** The generator nests `Fields` and `Keys` in the entity. `Keys.Pk()`/`Sk()` exist only for keys with a prefix or a `[Computed]` format; a plain `[PartitionKey]` takes the raw value. The listings are abridged generated code, so they are marked `skip`. GSI constants are `Fields.<Index>.PartitionKey`/`SortKey`; there is no `UserIndexes` class (index properties are on the table class).
+
+---
+
+### File: docs/DeveloperGuide.md (usage examples)
+
+**Before:**
+```csharp
+var response = await table.Query()
+    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123")).ToListAsync<User>();
+await table.Update().WithKey(UserFields.UserId, UserKeys.Pk("user123")).Set($"SET {UserFields.Name} = {{0}}", "Jane Doe").UpdateAsync();
+var productsByStatus = await table.Query<Product>().UsingIndex("StatusIndex").Where($"{Product.Fields.Status} = {{0}}", "active").ToListAsync();
+await table.Put().WithItem(user).WithConditionExpression($"attribute_not_exists({UserFields.UserId})").PutAsync();
+var response = await table.Query().Where($"{UserFields.UserId} = :pk", new { pk = ... })
+    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL).ToListAsync<User>();
+[QueryableAttribute(AvailableInIndexes = new[] { "StatusIndex" })]
+```
+
+**After:**
+```csharp
+var users = await table.Users.Query($"{User.Fields.UserId} = {{0}}", "user123").ToListAsync();
+await table.Users.Update("user123").Set($"SET #name = {{0}}", "Jane Doe").WithAttribute("#name", User.Fields.Name).UpdateAsync();
+var productsByStatus = await productsTable.StatusIndex.Query<Product>(x => x.Status == "active").ToListAsync();
+await table.Users.Put(user).Where(x => x.UserId.AttributeNotExists()).PutAsync();
+var query = table.Users.Query(x => x.UserId == "user123").ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+var users = await query.ToListAsync();   // query.Response?.ConsumedCapacity
+[GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
+```
+
+**Reason:** `UserFields`/`UserKeys` and `table.Query()`/`Update()`/`Put()` without an entity accessor do not exist; `WithConditionExpression` and `WithReturnConsumedCapacity` are not builder methods. `name` is a DynamoDB reserved word, so format-string updates alias it. The date-range query puts `CreatedAt` in a filter (it is not a key) and the range example queries the `StatusIndex` sort key. `[Queryable]` was removed; the index-projection tip now shows `ProjectionType.KeysOnly`. The multi-item example declares `LedgerEntry` and uses a bare `[RelatedEntity]` list with `ToCompositeEntityAsync<T>()`; the configuration examples use `loggerFactory.ToDynamoDbLogger<T>()` and unique variable names; the entity-definition sample, the Best Practices fragments and the batch example declare what they use.
+
+---
+
+### File: docs/SourceGeneratorGuide.md (usage, queries, STS, FluentResults)
+
+**Before:**
+```csharp
+public class TransactionsTableManual : DynamoDbTableBase { ... }
+var table = new TransactionsTableManual(dynamoDbClient, "transactions");
+var response = await table.Get<Transaction>().WithKey(TransactionFields.TenantId, TransactionKeys.Pk("tenant123")).GetItemAsync();
+var transactions = await table.Query<Transaction>().Where($"{TransactionFields.TenantId} = :pk", new { pk = ... }).ToListAsync();
+var result = await table.Get<Transaction>().WithKey(...).GetItemAsync();   // FluentResults
+```
+
+**After:**
+```csharp
+var table = new TransactionsTable(client, "transactions");
+var loaded = await table.Transactions.Get("tenant123", "txn456").GetItemAsync();
+var transactions = await table.Transactions.Query(x => x.TenantId == "tenant123").ToListAsync();
+var result = await table.Transactions.Get("tenant123", "txn456").GetItemAsyncResult();
+```
+
+**Reason:** `DynamoDbTableBase` and hand-written table classes were removed (the section heading no longer says "Manual Pattern"). Plain keys have no `Keys.Pk()`; the FluentResults example uses `GetItemAsyncResult()`. The multi-entity example gives `Order` and `OrderLine` partition and sort keys and calls `ecommerceTable.Get(Order.Keys.Pk(...), Order.Keys.Sk(...))`. The multi-item entity uses `[RelatedEntity]` on `List<LedgerEntry>`; the string-based `[DynamoDbTable("orders")]` example is its own block (a body of `...` does not compile). The STS example declares its own `IStsTokenService` and uses `_table.Transactions.Get(...).WithClient(scopedClient)`. The `ToDynamoDb` mapper excerpt and the encrypted-field mapper excerpt are abridged generated code and are marked `skip`.
+
+---
+
+### File: docs/CodeExamples.md (service classes and repository pattern)
+
+**Before:**
+```csharp
+private readonly DynamoDbTableBase _table;
+_table = new DynamoDbTableBase(dynamoDb, "metrics");
+await _table.Put().WithItem(metric).ExecuteAsync();
+return await _table.Query().Where($"{MetricDataFields.Pk} = {{0}} AND {MetricDataFields.Sk} BETWEEN {{1}} AND {{2}}", ...).ToListAsync<MetricData>();
+var response = await _table.Get().WithClient(scopedClient).WithKey(TenantResourceFields.Pk, ...).GetItemAsync<TenantResource>();
+[DynamoDbEntity("users")]
+public partial class UsersTable : DynamoDbTableBase { ... }
+[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Private)]
+.Set(x => new { Status = "inactive" }).ExecuteAsync();
+```
+
+**After:**
+```csharp
+private readonly MetricsTable _table;
+_table = new MetricsTable(dynamoDb, "metrics");
+await _table.Put(metric).PutAsync();
+return await _table.Query(x => x.Pk == MetricData.Keys.Pk(serviceName, metricName) && x.Sk.Between(startKey, endKey)).ToListAsync();
+return await _table.Get(TenantResource.Keys.Pk(tenantId, resourceType), TenantResource.Keys.Sk(resourceId)).WithClient(scopedClient).GetItemAsync();
+[DynamoDbTable("users")]               // the generator creates UsersTable; custom methods go in a partial UsersTable
+[GenerateAccessors(Operations = TableOperation.All, Modifier = AccessModifier.Internal)]   // on the entity
+.Set(x => new UserUpdateModel { Status = "inactive" }).UpdateAsync();
+```
+
+**Reason:** `DynamoDbTableBase` and hand-written table classes were removed; table classes are generated from `[DynamoDbTable]` and extended with a `partial` class. `[DynamoDbEntity("...")]` has no argument and is for nested types only. `[GenerateAccessors]` goes on the entity; with `AccessModifier.Private` the generated table class does not compile (the generated table methods call the accessor), so the examples use `Internal` (blocked from other assemblies only). "All active users" scans with a filter (`[Scannable]`), and the mixed-visibility `Order` reads by customer through a `customer-index` GSI because `Query()` needs a key condition. Update models are the generated `<Entity>UpdateModel`, terminal `UpdateAsync()`; descending order is `ScanIndexForward(false)`. The e-commerce and CMS sections (entity listings and their two service classes) are unchanged: they depend on single-valued `[RelatedEntity]` properties, which the generator rejects.
+
+---
+
+### File: docs/reference/AttributeReference.md (examples)
+
+**Before:**
+```csharp
+// one block with three entities named User, plus Order, Product ...
+var users = await table.Query<User>().Where(x => x.PartitionKey == userId && x.CreatedAt > ...).ToListAsync();
+table.Query().Where($"{UserFields.CreatedAt} > {{0:o}}", date)
+await DynamoDbTransactions.Write().Put(table.Transactions, transaction).ExecuteAsync();
+var options = ...; var options = ...;   // five times, in one block
+```
+
+**After:**
+```csharp
+// one block per entity, each with a [PartitionKey]
+var users = await usersTable.Users.Query(x => x.UserId == userId, x => x.CreatedAt > date).ToListAsync();
+usersTable.Users.Query(x => x.UserId == userId).WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", date)
+await DynamoDbTransactions.Write.Add(table.Transactions.Put(transaction)).ExecuteAsync();
+var options = ...; var customOptions = ...; var aotOptions = ...;
+```
+
+**Reason:** Entities need a `[PartitionKey]`; several entities with the same name and fragments that declare the same member twice are separate blocks. `DynamoDbBatch.Write` and `DynamoDbTransactions.Write` are properties, and builders take `.Add(table.Entity.Put(...))`. The `Format` examples filter on `CreatedAt`/`Price` (not key properties). The AOT JSON example takes a `JsonSerializerContext` variable because the harness does not run the System.Text.Json source generator. The `[Queryable] DEPRECATED` section and the `[BlobReference]` example are unchanged (see below).
+
+**Not changed (record):** the `[Queryable]` section header still says "deprecated, will be removed in v1.0" but `[Queryable]` no longer exists (CHANGELOG). `[BlobReference]` on a `byte[]` makes the generator emit invalid code.
 ### API Correction: Performance Optimization, Configuration and Computed Key Overloads Examples (batch 17)
 
 **Category:** API Correction

@@ -323,18 +323,8 @@
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/CodeExamples.md|06c09a3c965a",
-      "line": 853,
-      "detail": "CS1729: 'DynamoDbEntityAttribute' does not contain a constructor that takes 1 arguments"
-    },
-    {
-      "key": "docs/CodeExamples.md|06e694f28ed6",
-      "line": 353,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/CodeExamples.md|35b109171ea2",
-      "line": 670,
+      "line": 672,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -349,108 +339,18 @@
     },
     {
       "key": "docs/CodeExamples.md|97dd4723a3d4",
-      "line": 618,
+      "line": 620,
       "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
     },
     {
-      "key": "docs/CodeExamples.md|9c00e42393a4",
-      "line": 487,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/CodeExamples.md|ca2c0c3363b1",
-      "line": 1035,
-      "detail": "DYNDB001: Entity 'OrdersTable' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/CodeExamples.md|fe92e9ec7d74",
-      "line": 923,
-      "detail": "CS1729: 'DynamoDbEntityAttribute' does not contain a constructor that takes 1 arguments"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|08463c49501d",
-      "line": 548,
-      "detail": "CS0103: The name 'TenantId' does not exist in the current context"
-    },
-    {
       "key": "docs/DeveloperGuide.md|09619fe0ce10",
-      "line": 569,
+      "line": 587,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
-    },
-    {
-      "key": "docs/DeveloperGuide.md|1645cdaf28f9",
-      "line": 367,
-      "detail": "CS0103: The name 'ProductFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|2a0819de7d4b",
-      "line": 352,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|2d960b324acb",
-      "line": 615,
-      "detail": "CS1061: 'PutItemRequestBuilder<User>' does not contain a definition for 'WithConditionExpression' and no accessible extension method 'WithConditionExpression' accepting a first argument of type 'PutIt..."
-    },
-    {
-      "key": "docs/DeveloperGuide.md|3c8d17227c88",
-      "line": 592,
-      "detail": "CS0246: The type or namespace name 'QueryableAttributeAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|96540856cd25",
-      "line": 96,
-      "detail": "DYNDB001: Entity 'MyEntity' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|abe64a8bbe96",
-      "line": 360,
-      "detail": "CS0117: 'Product.Fields' does not contain a definition for 'Status'"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|ad50813119f4",
-      "line": 403,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|b0b6db7d4e75",
-      "line": 512,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|b827207a4103",
-      "line": 532,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|d09c635eb32f",
-      "line": 455,
-      "detail": "CS0246: The type or namespace name 'LedgerEntry' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|d0b8eb732a69",
-      "line": 303,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/DeveloperGuide.md|d649fbffef48",
-      "line": 487,
+      "line": 503,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
-    },
-    {
-      "key": "docs/DeveloperGuide.md|d73b9950422d",
-      "line": 600,
-      "detail": "CS0103: The name 'users' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|f1c3a11cf3b5",
-      "line": 662,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
-    },
-    {
-      "key": "docs/DeveloperGuide.md|f8050d248cb3",
-      "line": 276,
-      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
       "key": "docs/QUICK_REFERENCE.md|7a2bb3fbd8df",
@@ -458,63 +358,8 @@
       "detail": "CS0234: The type or namespace name 'SecurityToken' does not exist in the namespace 'Amazon' (are you missing an assembly reference?)"
     },
     {
-      "key": "docs/SourceGeneratorGuide.md|0a7e3864bf7c",
-      "line": 686,
-      "detail": "CS0246: The type or namespace name 'CustomerData' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|1d1653e58b22",
-      "line": 421,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|230a1c165554",
-      "line": 181,
-      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|24d6309f9f1e",
-      "line": 486,
-      "detail": "CS0246: The type or namespace name 'MethodImplAttribute' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|3391c8c37edd",
-      "line": 238,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|505252578bfa",
-      "line": 143,
-      "detail": "CS0246: The type or namespace name 'TransactionsTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|63dd77802810",
-      "line": 345,
-      "detail": "CS0246: The type or namespace name 'LedgerEntry' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|730345224b96",
-      "line": 389,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|cd073bf6d94a",
-      "line": 214,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|f14ef63b7ce9",
-      "line": 252,
-      "detail": "CS0246: The type or namespace name 'Transaction' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/SourceGeneratorGuide.md|f7d73f850890",
-      "line": 318,
-      "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
       "key": "docs/SourceGeneratorGuide.md|f8efee09e619",
-      "line": 374,
+      "line": 410,
       "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
     },
     {
@@ -3503,104 +3348,24 @@
       "detail": "CS0103: The name 'cardNumber' does not exist in the current context"
     },
     {
-      "key": "docs/reference/AttributeReference.md|032ca2ce24bd",
-      "line": 853,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Sk'"
-    },
-    {
       "key": "docs/reference/AttributeReference.md|06a8fa5afc8f",
-      "line": 1146,
+      "line": 1222,
       "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/reference/AttributeReference.md|150b09353bc9",
-      "line": 1234,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Lines'"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|26e639b96f13",
-      "line": 1587,
-      "detail": "DYNDB001: Entity 'Session' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|5158960cd650",
-      "line": 140,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|563c3e460880",
-      "line": 1409,
-      "detail": "CS0103: The name 'transaction' does not exist in the current context"
-    },
-    {
       "key": "docs/reference/AttributeReference.md|66760d49ee3e",
-      "line": 1805,
+      "line": 1903,
       "detail": "DYNDB001: Entity 'FileMetadata' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/reference/AttributeReference.md|763c1841a09d",
-      "line": 890,
-      "detail": "CS0102: The type '__Members' already contains a definition for 'Pk'"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|7a3bdf010329",
-      "line": 1734,
-      "detail": "DYNDB001: Entity 'Document' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/reference/AttributeReference.md|84f4c00a5276",
-      "line": 1510,
+      "line": 1592,
       "detail": "CS0616: 'Queryable' is not an attribute class"
     },
     {
-      "key": "docs/reference/AttributeReference.md|854e437e551c",
-      "line": 309,
-      "detail": "CS1002: ; expected"
-    },
-    {
       "key": "docs/reference/AttributeReference.md|98b0574aa1cb",
-      "line": 1162,
+      "line": 1238,
       "detail": "FDDB001: Table 'orders' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|9f11152e6ceb",
-      "line": 821,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|a63a5e97fb7f",
-      "line": 282,
-      "detail": "CS1061: 'User' does not contain a definition for 'PartitionKey' and no accessible extension method 'PartitionKey' accepting a first argument of type 'User' could be found (are you missing a using dire..."
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|c468fc9af1d2",
-      "line": 61,
-      "detail": "DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|cc11a1c00377",
-      "line": 1647,
-      "detail": "DYNDB001: Entity 'Customer' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|cebe39bf20b5",
-      "line": 1700,
-      "detail": "CS0128: A local variable or function named 'options' is already defined in this scope"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|dd7fb13a6989",
-      "line": 358,
-      "detail": "CS0579: Duplicate 'DynamoDbTable' attribute"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|f15751936253",
-      "line": 551,
-      "detail": "CS0579: Duplicate 'DynamoDbTable' attribute"
-    },
-    {
-      "key": "docs/reference/AttributeReference.md|fd3a822531b8",
-      "line": 730,
-      "detail": "CS0103: The name 'OrdersTable' does not exist in the current context"
     },
     {
       "key": "docs/reference/LoggingTroubleshooting.md|0b0b05736213",

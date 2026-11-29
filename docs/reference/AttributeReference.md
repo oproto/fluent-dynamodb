@@ -56,14 +56,25 @@ Use a dedicated attribute to store entity type:
 
 ```csharp
 [DynamoDbTable("entities",
+    IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER")]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 ```
 
 **DynamoDB Item:**
@@ -139,26 +150,45 @@ public partial class User
 [DynamoDbTable("users")]
 public partial class User
 {
-    // Properties...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
+```
 
+Custom namespace for the generated table class:
+
+```csharp fixture=computed-key-overloads
 // Custom namespace for generated table class
 [DynamoDbTable("users", Namespace = "MyApp.Data.Tables")]
 public partial class User
 {
     // Entity stays in its declared namespace
     // Generated UsersTable class is in MyApp.Data.Tables namespace
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
+```
 
+Attribute-based discriminator:
+
+```csharp
 // Attribute-based discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
 public partial class User
 {
-    // Properties...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 }
+```
 
+Sort key pattern discriminator:
+
+```csharp
 // Sort key pattern discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
@@ -168,12 +198,16 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string TenantId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
 }
+```
 
+Legacy discriminator:
+
+```csharp
 // Legacy (deprecated but still supported)
 [DynamoDbTable("entities", EntityDiscriminator = "USER")]
 public partial class LegacyUser
@@ -181,6 +215,9 @@ public partial class LegacyUser
     // Equivalent to:
     // DiscriminatorProperty = "entity_type"
     // DiscriminatorValue = "USER"
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 }
 ```
 
@@ -276,16 +313,16 @@ public double Weight { get; set; }
 
 When you use a property with a Format in a LINQ expression, the format is automatically applied:
 
-```csharp
+```csharp fixture=attribute-reference
 // Format "o" is automatically applied to CreatedAt
-var users = await table.Query<User>()
-    .Where(x => x.PartitionKey == userId && x.CreatedAt > DateTime.UtcNow.AddDays(-30))
+var users = await usersTable.Users
+    .Query(x => x.UserId == userId, x => x.CreatedAt > DateTime.UtcNow.AddDays(-30))
     .ToListAsync();
 // Generates: created_at > "2024-01-15T10:30:00.0000000Z"
 
 // Format "F2" is automatically applied to Price
-var products = await table.Query<Product>()
-    .Where(x => x.Category == "Electronics" && x.Price > 99.99m)
+var products = await productsTable.Products
+    .Query(x => x.ProductId == "prod456" && x.Category == "Electronics", x => x.Price > 99.99m)
     .ToListAsync();
 // Generates: price > "99.99"
 ```
@@ -304,12 +341,19 @@ The Format property is applied:
 // Using Format property (recommended for consistency)
 [DynamoDbAttribute("created_at", Format = "o")]
 public DateTime CreatedAt { get; set; }
+```
 
+```csharp fixture=attribute-reference
 // LINQ expression - format applied automatically
-table.Query<User>().Where(x => x.CreatedAt > date)
+var viaLambda = await usersTable.Users
+    .Query(x => x.UserId == userId, x => x.CreatedAt > date)
+    .ToListAsync();
 
 // String expression - use format specifier
-table.Query().Where($"{UserFields.CreatedAt} > {{0:o}}", date)
+var viaFormatString = await usersTable.Users
+    .Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", date)
+    .ToListAsync();
 ```
 
 ### Best Practices
@@ -353,7 +397,9 @@ public partial class User
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // With prefix for key namespacing
 [DynamoDbTable("entities")]
 public partial class User
@@ -361,10 +407,12 @@ public partial class User
     [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     // Stored in DynamoDB as: "USER#user123"
 }
+```
 
+```csharp
 // Custom separator
 [DynamoDbTable("entities")]
 public partial class Product
@@ -372,24 +420,27 @@ public partial class Product
     [PartitionKey(Prefix = "PRODUCT", Separator = "|")]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
-    
+
     // Stored in DynamoDB as: "PRODUCT|prod456"
 }
 ```
 
 ### Generated Code
 
-The source generator creates a key builder method:
+The source generator creates a key builder method in a `Keys` class nested in the entity. The abridged output below is not code you write:
 
-```csharp
-// Generated for User class
-public static class UserKeys
+```csharp skip
+// Generated for the User class with [PartitionKey(Prefix = "USER")]
+public partial class User
 {
-    public static string Pk(string userId) => $"USER#{userId}";
+    public static partial class Keys
+    {
+        public static string Pk(string userId) => $"USER#{userId}";
+    }
 }
 
 // Usage
-var key = UserKeys.Pk("user123"); // Returns "USER#user123"
+var key = User.Keys.Pk("user123"); // Returns "USER#user123"
 ```
 
 
@@ -459,17 +510,20 @@ public partial class Event
 
 ### Generated Code
 
-```csharp
-// Generated for OrderItem class
-public static class OrderItemKeys
+```csharp skip
+// Generated for the OrderItem class (abridged, nested in the entity)
+public partial class OrderItem
 {
-    public static string Pk(string orderId) => $"ORDER#{orderId}";
-    public static string Sk(string itemId) => $"ITEM#{itemId}";
+    public static partial class Keys
+    {
+        public static string Pk(string orderId) => $"ORDER#{orderId}";
+        public static string Sk(string itemId) => $"ITEM#{itemId}";
+    }
 }
 
 // Usage
-var partitionKey = OrderItemKeys.Pk("order123");
-var sortKey = OrderItemKeys.Sk("item456");
+var partitionKey = OrderItem.Keys.Pk("order123");
+var sortKey = OrderItem.Keys.Sk("item456");
 ```
 
 
@@ -506,26 +560,30 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string Username { get; set; } = string.Empty;
-    
+
     // GSI for querying by email
     [GsiPartitionKey("email-index")]
     [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
-    
+
     // GSI for querying by status and created date
     [GsiPartitionKey("status-index")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     [GsiSortKey("status-index")]
     [DynamoDbAttribute("created_at")]
     public DateTime CreatedAt { get; set; }
 }
+```
 
+A GSI partition key built from several source properties:
+
+```csharp
 // Composite GSI key with format
 [DynamoDbTable("products")]
 public partial class Product
@@ -533,20 +591,24 @@ public partial class Product
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("subcategory")]
     public string Subcategory { get; set; } = string.Empty;
-    
+
     // Composite GSI key: "Electronics#Laptops"
     [GsiPartitionKey("category-index")]
     [Computed(nameof(Category), nameof(Subcategory))]
     [DynamoDbAttribute("category_sk")]
     public string CategoryKey { get; set; } = string.Empty;
 }
+```
 
+A GSI with its own discriminator:
+
+```csharp
 // GSI-specific discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
@@ -556,18 +618,18 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string TenantId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
-    
+
     // GSI uses different discriminator pattern
     [GsiPartitionKey("StatusIndex",
         DiscriminatorProperty = "GSI1SK",
         DiscriminatorPattern = "USER#*")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("gsi1sk")]
     public string StatusSortKey { get; set; } = string.Empty;
@@ -576,21 +638,28 @@ public partial class User
 
 ### Generated Code
 
-```csharp
-// Generated GSI field constants
-public static class UserFields
+```csharp skip
+// Generated GSI field constants (abridged, nested in the entity)
+public partial class User
 {
-    public const string Email = "email";
-    public const string Status = "status";
-    public const string CreatedAt = "created_at";
+    public static partial class Fields
+    {
+        public static partial class EmailIndex
+        {
+            public const string PartitionKey = "email";
+        }
+
+        public static partial class StatusIndex
+        {
+            public const string PartitionKey = "status";
+            public const string SortKey = "created_at";
+        }
+    }
 }
 
-// Generated GSI metadata
-public static class UserIndexes
-{
-    public const string EmailIndex = "email-index";
-    public const string StatusIndex = "status-index";
-}
+// Generated index properties (abridged, on the generated UsersTable)
+public DynamoDbIndex EmailIndex { get; }
+public DynamoDbIndex StatusIndex { get; }
 ```
 
 ### See Also
@@ -726,7 +795,7 @@ new IndexMetadata
 
 LSIs are validated during schema validation:
 
-```csharp
+```csharp fixture=attribute-reference
 var result = await OrdersTable.ValidateSchemaAsync(client);
 
 // Validation checks:
@@ -827,6 +896,7 @@ public partial class User
     public string LastName { get; set; } = string.Empty;
     
     // Computed: "John#Doe" (using default # separator)
+    [PartitionKey]
     [Computed(nameof(FirstName), nameof(LastName))]
     [DynamoDbAttribute("full_name_key")]
     public string FullNameKey { get; set; } = string.Empty;
@@ -846,7 +916,9 @@ Provide a single format string argument containing `{PropertyName}` tokens:
 [Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]
 [DynamoDbAttribute("sk")]
 public string Sk { get; set; } = string.Empty;
+```
 
+```csharp
 // Equivalent positional syntax — same generated output
 [Computed("InvoiceNumber", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
 [DynamoDbAttribute("sk")]
@@ -883,12 +955,16 @@ Named placeholders support .NET format specifiers using `{PropertyName:format}` 
 [Computed("ENTRY#{Date:yyyy-MM-dd}")]
 [DynamoDbAttribute("pk")]
 public string Pk { get; set; } = string.Empty;
+```
 
+```csharp
 // Equivalent positional form
 [Computed("Date", Format = "ENTRY#{0:yyyy-MM-dd}")]
 [DynamoDbAttribute("pk")]
 public string Pk { get; set; } = string.Empty;
+```
 
+```csharp
 // Multiple placeholders with mixed specifiers
 [Computed("SEQ#{Sequence:D4}#DATE#{Date:yyyy-MM-dd}")]
 [DynamoDbAttribute("sk")]
@@ -1224,11 +1300,13 @@ var order = await table.Query
 
 Sort key patterns support `{PropertyName}` tokens to reference entity properties by name. When named placeholders are used, the source generator resolves each token against the entity's declared properties at compile time and infers the source properties from the pattern — no separate `SourceProperties` parameter is needed.
 
-```csharp
+```csharp fixture=composite-entities
 // Named placeholder in sort key pattern
 [RelatedEntity("{OrderId}#LINE#*")]
 public List<OrderLine> Lines { get; set; } = new();
+```
 
+```csharp fixture=composite-entities
 // Equivalent wildcard-only pattern (existing syntax)
 [RelatedEntity("*#LINE#*")]
 public List<OrderLine> Lines { get; set; } = new();
@@ -1396,15 +1474,19 @@ public partial class Transaction
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string AccountId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string TransactionId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
 }
+```
 
+Writes outside a transaction are rejected, writes inside a transaction are allowed:
+
+```csharp fixture=attribute-reference
 // ❌ This throws InvalidOperationException:
 await table.Transactions.Put(transaction).PutAsync();
 // Error: "Entity 'Transaction' is marked with [RequireWriteTransaction] and cannot be 
@@ -1416,21 +1498,21 @@ await table.Transactions.Update(accountId, transactionId)
     .UpdateAsync();
 
 // ❌ BatchWrite throws:
-await DynamoDbBatch.Write()
-    .Put(table.Transactions, transaction)
+await DynamoDbBatch.Write
+    .Add(table.Transactions.Put(transaction))
     .ExecuteAsync();
 
 // ✅ TransactWrite is allowed:
-await DynamoDbTransactions.Write()
-    .Put(table.Transactions, transaction)
+await DynamoDbTransactions.Write
+    .Add(table.Transactions.Put(transaction))
     .ExecuteAsync();
 
 // ✅ Multiple operations in a transaction:
-await DynamoDbTransactions.Write()
-    .Put(table.Transactions, debitTransaction)
-    .Put(table.Transactions, creditTransaction)
-    .Update(table.Accounts, accountId)
-        .Set(x => new AccountUpdateModel { Balance = newBalance })
+await DynamoDbTransactions.Write
+    .Add(table.Transactions.Put(debitTransaction))
+    .Add(table.Transactions.Put(creditTransaction))
+    .Add(table.Accounts.Update(accountId, "BALANCE")
+        .Set(x => new AccountUpdateModel { Balance = newBalance }))
     .ExecuteAsync();
 ```
 
@@ -1586,8 +1668,9 @@ None
 [DynamoDbTable("sessions")]
 public partial class Session
 {
+    [PartitionKey]
     [DynamoDbAttribute("session_id")]
-    public string SessionId { get; set; }
+    public string SessionId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("ttl")]
     [TimeToLive]
@@ -1646,8 +1729,9 @@ public partial class Address
 [DynamoDbTable("customers")]
 public partial class Customer
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string CustomerId { get; set; }
+    public string CustomerId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("address")]
     [DynamoDbMap]
@@ -1692,12 +1776,16 @@ None
 JSON serialization is configured at runtime via `FluentDynamoDbOptions`:
 
 ```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Newtonsoft.Json;
+
 // Using System.Text.Json (recommended for AOT)
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
 // With custom options
-var options = new FluentDynamoDbOptions()
+var customOptions = new FluentDynamoDbOptions()
     .WithSystemTextJson(new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -1705,15 +1793,17 @@ var options = new FluentDynamoDbOptions()
     });
 
 // For AOT scenarios with JsonSerializerContext
-var options = new FluentDynamoDbOptions()
-    .WithSystemTextJson(MyJsonContext.Default);
+// (context is your source-generated context, for example MyJsonContext.Default)
+JsonSerializerContext context = null!;
+var aotOptions = new FluentDynamoDbOptions()
+    .WithSystemTextJson(context);
 
 // Using Newtonsoft.Json
-var options = new FluentDynamoDbOptions()
+var newtonsoftOptions = new FluentDynamoDbOptions()
     .WithNewtonsoftJson();
 
 // With custom settings
-var options = new FluentDynamoDbOptions()
+var newtonsoftCustomOptions = new FluentDynamoDbOptions()
     .WithNewtonsoftJson(new JsonSerializerSettings
     {
         NullValueHandling = NullValueHandling.Ignore
@@ -1725,27 +1815,35 @@ var options = new FluentDynamoDbOptions()
 ```csharp
 public class DocumentContent
 {
-    public string Title { get; set; }
-    public string Body { get; set; }
-    public Dictionary<string, string> Metadata { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public Dictionary<string, string> Metadata { get; set; } = new();
 }
 
 [DynamoDbTable("documents")]
 public partial class Document
 {
+    [PartitionKey]
     [DynamoDbAttribute("doc_id")]
-    public string DocumentId { get; set; }
-    
+    public string DocumentId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("content")]
     [JsonBlob]
-    public DocumentContent Content { get; set; }
+    public DocumentContent Content { get; set; } = new();
 }
 
 // Usage with configured options
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(client, "documents", options);
+
+var document = new Document
+{
+    DocumentId = "doc-1",
+    Content = new DocumentContent { Title = "Quarterly report", Body = "..." }
+};
+var documentId = document.DocumentId;
 
 // Save document - JSON serialization happens automatically
 await table.Documents.Put(document).PutAsync();
