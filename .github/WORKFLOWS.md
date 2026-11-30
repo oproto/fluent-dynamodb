@@ -89,6 +89,15 @@ The following status checks are configured in the workflows:
 
 These status check names must be added to branch protection rules for enforcement.
 
+## Unit Tests
+
+The `unit-tests` job in `test.yml` runs on `ubuntu-latest`, `windows-latest` and `macos-latest`. It builds the solution in Release and then runs `dotnet test --no-build` once per test project.
+
+- **Selection:** every project of `Oproto.FluentDynamoDb.sln` whose file name ends in `Tests.csproj`, except `Oproto.FluentDynamoDb.IntegrationTests` (own job, needs DynamoDB Local) and `Oproto.FluentDynamoDb.AotTests` (console app, not a test host). A new test project is picked up automatically. There is no `Category` filter.
+- **Exception:** `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` takes about 3.5 minutes. It runs in full on Linux. On Windows and macOS it keeps `--filter "Category=Unit"`.
+- **Results:** one trx file per project (`<project name>.trx`) in the `unit-test-results-<os>` artifact. The step runs every project even if one fails, then fails at the end. `test-summary` adds up all trx files.
+- **Coverage:** the step does not pass `--collect` or `coverlet.runsettings`, because coverage is broken and slow ([#273](https://github.com/oproto/fluent-dynamodb/issues/273)). The `unit-coverage-<os>` artifact is still uploaded and stays empty until that issue is fixed.
+
 ## Docs Validation
 
 `docs-validation.yml` runs `tools/docs-validate` on one `ubuntu-latest` job. See [tools/docs-validate/README.md](../tools/docs-validate/README.md).

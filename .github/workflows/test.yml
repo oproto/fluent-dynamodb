@@ -49,9 +49,42 @@ jobs:
       - name: Build solution
         run: dotnet build --configuration Release --no-restore /maxcpucount:1
       
-      - name: Run Unit Tests with Coverage
-        run: dotnet test --configuration Release --filter "Category=Unit" --logger "trx;LogFileName=unit-test-results.trx" --results-directory ./TestResults/Unit --collect:"XPlat Code Coverage" --settings coverlet.runsettings
-        continue-on-error: false
+      - name: Run Unit Tests
+        shell: bash
+        # No --collect or --settings coverlet.runsettings here: coverage is broken and slow (#273).
+        # Re-enable both once #273 is fixed.
+        run: |
+          mkdir -p ./TestResults/Unit
+          failed=0
+          # Every test project in the solution except two that are not unit-test hosts:
+          #   IntegrationTests: needs DynamoDB Local and has its own job.
+          #   AotTests: console app without a test framework, `dotnet test` on it does nothing.
+          # Selecting by solution membership picks up new test projects automatically.
+          # `tr` normalises the Windows output of `dotnet sln list` (CRLF, backslashes).
+          projects=$(dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+            | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests)\.csproj$') || true
+          if [ -z "$projects" ]; then
+            echo "::error::No test projects found in the solution"
+            exit 1
+          fi
+          for proj in $projects; do
+            name=$(basename "$proj" .csproj)
+            filter=()
+            # The full SourceGenerator.UnitTests run takes about 3.5 min, so it runs in full on Linux only.
+            # Windows and macOS keep the Category=Unit selection for it.
+            if [ "$name" = "Oproto.FluentDynamoDb.SourceGenerator.UnitTests" ] && [ "$RUNNER_OS" != "Linux" ]; then
+              filter=(--filter "Category=Unit")
+            fi
+            echo "::group::$name"
+            # Keep going after a failing project so one run reports every failure.
+            dotnet test "$proj" --configuration Release --no-build ${filter[@]+"${filter[@]}"} \
+              --logger "trx;LogFileName=$name.trx" --results-directory ./TestResults/Unit || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
+      # Optional, not enabled: run the AOT smoke program (passes locally, no workflow runs it today)
+      # - name: Run AOT compatibility tests
+      #   run: dotnet run --project Oproto.FluentDynamoDb.AotTests --configuration Release --no-build
       
       - name: Upload Unit Test Results
         if: always()
@@ -322,6 +355,8 @@ jobs:
           echo "# 📊 Test Results Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
+          # The trx files use a default XML namespace, so xmlstarlet needs it registered
+          TRX_NS="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
           # Initialize counters
           total_unit_tests=0
           total_unit_passed=0
@@ -340,11 +375,14 @@ jobs:
               echo "Processing: $trx_file"
               
               # Extract test counts using xmlstarlet
-              total=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@total" "$trx_file" 2>/dev/null || echo "0")
-              passed=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@passed" "$trx_file" 2>/dev/null || echo "0")
-              failed=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@failed" "$trx_file" 2>/dev/null || echo "0")
-              skipped=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@notExecuted" "$trx_file" 2>/dev/null || echo "0")
+              total=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@total" "$trx_file" 2>/dev/null || echo "0")
+              passed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@passed" "$trx_file" 2>/dev/null || echo "0")
+              failed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@failed" "$trx_file" 2>/dev/null || echo "0")
+              executed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@executed" "$trx_file" 2>/dev/null || echo "0")
+              # xunit skipped tests count in total but not in executed (notExecuted stays 0)
+              skipped=$((${total:-0} - ${executed:-0}))
               
+              echo "  total=$total passed=$passed failed=$failed skipped=$skipped"
               total_unit_tests=$((total_unit_tests + total))
               total_unit_passed=$((total_unit_passed + passed))
               total_unit_failed=$((total_unit_failed + failed))
@@ -358,11 +396,14 @@ jobs:
             if [ -f "$trx_file" ]; then
               echo "Processing: $trx_file"
               
-              total=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@total" "$trx_file" 2>/dev/null || echo "0")
-              passed=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@passed" "$trx_file" 2>/dev/null || echo "0")
-              failed=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@failed" "$trx_file" 2>/dev/null || echo "0")
-              skipped=$(xmlstarlet sel -t -v "//TestRun/ResultSummary/Counters/@notExecuted" "$trx_file" 2>/dev/null || echo "0")
+              total=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@total" "$trx_file" 2>/dev/null || echo "0")
+              passed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@passed" "$trx_file" 2>/dev/null || echo "0")
+              failed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@failed" "$trx_file" 2>/dev/null || echo "0")
+              executed=$(xmlstarlet sel -N t="$TRX_NS" -t -v "//t:TestRun/t:ResultSummary/t:Counters/@executed" "$trx_file" 2>/dev/null || echo "0")
+              # xunit skipped tests count in total but not in executed (notExecuted stays 0)
+              skipped=$((${total:-0} - ${executed:-0}))
               
+              echo "  total=$total passed=$passed failed=$failed skipped=$skipped"
               total_integration_tests=$((total_integration_tests + total))
               total_integration_passed=$((total_integration_passed + passed))
               total_integration_failed=$((total_integration_failed + failed))
