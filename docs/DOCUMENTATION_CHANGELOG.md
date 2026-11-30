@@ -55,6 +55,18 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-11-29]
 
+
+### Corrected Behavior: `ChangesOnly(...)` inside a `Set` lambda
+
+**Category:** API Correction
+
+**Affected pages:** `docs/core-features/DynamicFields.md`
+
+- `DynamicFieldCollection` now has a parameterless `ChangesOnly()` overload next to `ChangesOnly(bool resetTracking)`. `ChangesOnly()` resets change tracking, exactly as `ChangesOnly(true)`. Before, `ChangesOnly()` was `ChangesOnly(bool resetTracking = true)`, and the compiler rejected it inside `Set(x => new XUpdateModel { ... })` (CS0854).
+- Inside a `Set` lambda, pass the retry argument by position: `ChangesOnly(resetTracking: false)` is now `ChangesOnly(false)`. A named argument cannot appear in an expression tree (CS0853). Outside a lambda both forms compile.
+
+---
+
 ### Removed or Renamed: one-time migration documents
 
 **Category:** Clarification
