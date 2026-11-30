@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Xunit;
 
 namespace ConsumerApp;
@@ -81,4 +83,20 @@ public class GeneratedCodeWithoutUsingsTests
         Assert.Equal("order-1", keys.GetPartitionKey());
         Assert.Equal("META", keys.GetSortKey());
     }
+
+    // Issue #250: the KeysOnly record must be queryable like a hand-written projection. Compile-only:
+    // the method is never called, a CS0311 here would fail the build of this project.
+    private static System.Threading.Tasks.Task<List<OrdersTable.StatusIndexKeysProjection>> QueryKeysOnlyRecord(OrdersTable table) =>
+        table.StatusIndex.Query<OrdersTable.StatusIndexKeysProjection>("status = {0}", "open").ToListAsync();
+
+    [Fact]
+    public void KeysOnlyRecord_IsAProjectionModel_WithKeyProjectionExpression()
+    {
+        Assert.Equal("status, pk, sk", OrdersTable.StatusIndexKeysProjection.ProjectionExpression);
+        Assert.Equal("open", Hydrate<OrdersTable.StatusIndexKeysProjection>(
+            new Dictionary<string, AttributeValue> { ["status"] = new AttributeValue { S = "open" } }).Status);
+        Assert.NotNull((System.Func<OrdersTable, System.Threading.Tasks.Task<List<OrdersTable.StatusIndexKeysProjection>>>)QueryKeysOnlyRecord);
+    }
+
+    private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> => T.FromDynamoDb(item);
 }

@@ -518,11 +518,6 @@
       "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
     },
     {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|b6d7125df514",
-      "line": 498,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
       "key": "docs/advanced-topics/PerformanceOptimization.md|6edf400ddd45",
       "line": 786,
       "detail": "CS0246: The type or namespace name 'DaxClientConfig' could not be found (are you missing a using directive or an assembly reference?)"

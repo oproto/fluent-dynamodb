@@ -38,11 +38,14 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"    /// Contains the {indexType} keys ({GetIndexKeyDescription(index)}) and the base table keys ({GetTableKeyDescription(entity)}).");
         sb.AppendLine($"    /// </summary>");
         sb.AppendLine($"    /// <remarks>");
-        sb.AppendLine($"    /// This is a read-only projection that implements <see cref=\"IReadOnlyEntity{{TSelf}}\"/>.");
-        sb.AppendLine($"    /// It can be used with QueryRequestBuilder to retrieve only key attributes from the index.");
+        sb.AppendLine($"    /// This is a read-only projection that implements <see cref=\"global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity\"/>");
+        sb.AppendLine($"    /// and <see cref=\"global::Oproto.FluentDynamoDb.Entities.IProjectionModel{{TSelf}}\"/>.");
+        sb.AppendLine($"    /// It can be used with QueryRequestBuilder (<c>Query&lt;{projectionName}&gt;().ToListAsync()</c>) to retrieve only key attributes from the index.");
         sb.AppendLine($"    /// The GetPartitionKey() and GetSortKey() methods return base table keys for entity lookup.");
         sb.AppendLine($"    /// </remarks>");
-        sb.AppendLine($"    public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
+        // IProjectionModel<T> (not IDiscriminatedProjection<T>) on purpose: a keys-only index does not project the
+        // entity discriminator attribute, so requesting or validating it would fail against DynamoDB.
+        sb.AppendLine($"    public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("    {");
         
         // Generate properties for each key
@@ -255,6 +258,10 @@ internal static class KeysOnlyProjectionGenerator
         
         sb.AppendLine("            };");
         sb.AppendLine("        }");
+        // Explicit implementation of IProjectionModel<T>.FromDynamoDb(item). A static abstract member needs an
+        // exact signature match, and the public overload above has an optional parameter.
+        sb.AppendLine();
+        sb.AppendLine($"        static {projectionName} global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>.FromDynamoDb(Dictionary<string, AttributeValue> item) => FromDynamoDb(item, null);");
     }
 
     private static void GenerateGenericFromDynamoDbMethod(StringBuilder sb, string projectionName, List<KeyPropertyInfo> keyProperties)
