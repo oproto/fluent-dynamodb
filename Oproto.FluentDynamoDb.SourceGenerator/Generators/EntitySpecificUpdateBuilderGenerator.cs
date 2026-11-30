@@ -917,5 +917,42 @@ internal static class EntitySpecificUpdateBuilderGenerator
         sb.AppendLine($"        return this;");
         sb.AppendLine($"    }}");
         sb.AppendLine();
+
+        // IfExists
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Adds a condition that the item must already exist (key attributes must exist).");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} IfExists()");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.IfExists();");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
+
+        // IfNotExists
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Adds a condition that the item must not already exist (key attributes must not exist).");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} IfNotExists()");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.IfNotExists();");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
+
+        // WithKeyCondition
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Sets the key condition for this operation.");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <param name=\"condition\">The key condition to apply.</param>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} WithKeyCondition(KeyCondition condition)");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.WithKeyCondition(condition);");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
     }
 }
