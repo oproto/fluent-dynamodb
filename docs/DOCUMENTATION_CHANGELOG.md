@@ -70,6 +70,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - `DynamicFieldCollection` now has a parameterless `ChangesOnly()` overload next to `ChangesOnly(bool resetTracking)`. `ChangesOnly()` resets change tracking, exactly as `ChangesOnly(true)`. Before, `ChangesOnly()` was `ChangesOnly(bool resetTracking = true)`, and the compiler rejected it inside `Set(x => new XUpdateModel { ... })` (CS0854).
 - Inside a `Set` lambda, pass the retry argument by position: `ChangesOnly(resetTracking: false)` is now `ChangesOnly(false)`. A named argument cannot appear in an expression tree (CS0853). Outside a lambda both forms compile.
 
+### Corrected Behavior: querying a generated KeysOnly projection record
+
+**Category:** API Correction
+**Affected pages:** `docs/advanced-topics/GlobalSecondaryIndexes.md`
+
+- A KeysOnly index has no default projection type, so the non-generic `table.StatusIndex.Query(x => ...)` shown for it does not exist. Query the generated record with the record type as the type argument: `table.StatusIndex.Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", value).ToListAsync()`. The record implements `IProjectionModel<TSelf>` (not `IDiscriminatedProjection<TSelf>`) and sends its `ProjectionExpression`: the index keys followed by the base table keys.
+- Lambda key conditions on the record compile but throw `UnsupportedExpressionException` at runtime today (the same limitation as every generated projection type), so the page shows the format string form.
+
 ---
 
 ### Removed or Renamed: one-time migration documents

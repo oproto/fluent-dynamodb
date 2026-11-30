@@ -48,7 +48,7 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert - Should generate a sealed record with the correct name
-                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
+                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 
                 return hasProjectionRecord
                     .ToProperty()
@@ -162,7 +162,7 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert
-                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
+                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 var hasFromDynamoDb = generatedCode.Contains($"public static {projectionName} FromDynamoDb(");
                 var hasProjectionExpression = generatedCode.Contains("public static string ProjectionExpression =>");
                 var hasGetPartitionKey = generatedCode.Contains("public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");

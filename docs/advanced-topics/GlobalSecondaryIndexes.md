@@ -468,7 +468,7 @@ public partial class Order
 
 ```csharp skip
 // Auto-generated nested record within table class (abridged: mapping methods omitted)
-public sealed record StatusIndexKeysProjection : IReadOnlyEntity
+public sealed record StatusIndexKeysProjection : IProjectionModel<StatusIndexKeysProjection>, IReadOnlyEntity
 {
     // GSI keys
     [DynamoDbAttribute("gsi1pk")]
@@ -493,14 +493,38 @@ public sealed record StatusIndexKeysProjection : IReadOnlyEntity
 
 **Usage Pattern:**
 
+The record is queried through the index with the record type as the type argument, like any projection type:
+
 ```csharp
-// Query returns keys-only projection
-var keys = await table.StatusIndex.Query(x => x.Gsi1Pk == "STATUS#pending").ToListAsync();
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
+    [DynamoDbAttribute("gsi1pk")]
+    public string Gsi1Pk { get; set; } = string.Empty;
+}
+
+// Query returns keys-only projection. The projection expression requests exactly the key attributes.
+var table = new OrdersTable(client, "orders");
+var keys = await table.StatusIndex
+    .Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", "STATUS#pending")
+    .ToListAsync();
 
 // Use keys to batch-get full entities
-var orders = await DynamoDbBatch.Get
-    .Add(keys.Select(k => table.Orders.Get(k.Pk, k.Sk)))
-    .ExecuteAsync();
+var batch = DynamoDbBatch.Get;
+foreach (var key in keys)
+{
+    batch.Add(table.Orders.Get(key.Pk, key.Sk));
+}
+var response = await batch.ExecuteAsync();
 ```
 
 **Keys Only Projection Contents:**
