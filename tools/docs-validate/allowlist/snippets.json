@@ -99,8 +99,8 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|53d622e8ea70",
-      "line": 710,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      "line": 713,
+      "detail": "CS7014: Attributes are not valid in this context."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
@@ -501,11 +501,6 @@
       "key": "docs/advanced-topics/FieldLevelSecurity.md|fd5554579a8a",
       "line": 742,
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1608b19691a0",
-      "line": 430,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
     },
     {
       "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|b6d7125df514",

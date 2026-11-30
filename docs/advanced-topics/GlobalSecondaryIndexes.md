@@ -166,7 +166,7 @@ public partial class Order
 
 | Value | Description | Generated Code |
 |-------|-------------|----------------|
-| `All` (default) | All attributes projected | Single-entity: `DynamoDbIndex<TEntity>`; Multi-entity: `DynamoDbIndex` |
+| `All` (default) | All attributes projected | Single-entity: a typed index class whose `Query()` returns the entity; Multi-entity: `DynamoDbIndex` |
 | `KeysOnly` | Only key attributes | Auto-generates `{IndexName}KeysProjection` record |
 | `Include` | Keys plus specified attributes | Use with `[UseProjection]` for custom projection |
 
@@ -405,7 +405,7 @@ DynamoDB GSIs support three projection types:
 
 ### Automatic Entity Projections for Single-Entity Tables
 
-For single-entity tables (tables with only one entity type), the source generator automatically uses the entity type as the default projection for indexes. This enables non-generic `Query()` methods:
+For single-entity tables (tables with only one entity type), the source generator automatically uses the entity type as the default projection for indexes. The generated index class then has non-generic `Query()` methods, and a query through it sends no projection expression, so it returns whole items as far as the index projects them:
 
 ```csharp
 // Single-entity table
@@ -425,7 +425,7 @@ public partial class Order
     public string Status { get; set; } = string.Empty;
 }
 
-// Generated: DynamoDbIndex<Order> StatusIndex
+// Generated: public StatusIndexIndex StatusIndex, a DynamoDbIndex subclass typed to Order
 // Non-generic Query() returns Order entities
 var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
 ```
@@ -434,7 +434,7 @@ var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsy
 
 | Table Type | Index Without `[UseProjection]` | Generated Index Type |
 |------------|--------------------------------|---------------------|
-| Single-entity | Uses entity as default projection | `DynamoDbIndex<TEntity>` |
+| Single-entity | Uses entity as default projection | Generated `{Name}Index` class (a `DynamoDbIndex` subclass) |
 | Multi-entity | No default projection | `DynamoDbIndex` (generic required) |
 
 ### Keys Only Projection Auto-Generation
