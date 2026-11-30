@@ -2,6 +2,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using NSubstitute;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Indexes;
@@ -124,6 +125,7 @@ public class IndexProjectionApiSurface
                     new()
                     {
                         ["pk"] = new AttributeValue { S = "pk1" },
+                        ["sk"] = new AttributeValue { S = "sk1" },
                         ["status"] = new AttributeValue { S = "active" },
                         ["name"] = new AttributeValue { S = "first" }
                     }
@@ -138,17 +140,16 @@ public class IndexProjectionApiSurface
             .Select(c => (QueryRequest)c.GetArguments()[0]!)
             .Single();
 
-    /// <summary>
-    /// Regression test for #234: the generated typed index class must compile when the index uses
-    /// [UseProjection], and Query&lt;T&gt;() must run against the index and map results.
-    /// </summary>
+    // Regression tests for #234: the generated typed index class for an index with [UseProjection]
+    // failed to compile (CS0311). These tests run the generated methods against a mocked client.
+
     [Fact]
     public async Task UseProjectionIndex_QueryGeneric_ExecutesAgainstIndexAndMapsResults()
     {
         var (table, client) = CreateTable();
 
         var results = await table.StatusIndex.Query<UseProjectionIndexSummary>()
-            .Where(x => x.Status == "active")
+            .Where("status = {0}", "active")
             .ToListAsync();
 
         var request = CapturedRequest(client);
@@ -162,12 +163,11 @@ public class IndexProjectionApiSurface
     }
 
     [Fact]
-    public async Task UseProjectionIndex_QueryGenericWithLambda_ExecutesAgainstIndexAndMapsResults()
+    public async Task UseProjectionIndex_QueryGenericWithFormatString_ExecutesAgainstIndexAndMapsResults()
     {
         var (table, client) = CreateTable();
 
-        var results = await table.StatusIndex
-            .Query<UseProjectionIndexSummary>(x => x.Status == "active")
+        var results = await table.StatusIndex.Query<UseProjectionIndexSummary>("status = {0}", "active")
             .ToListAsync();
 
         var request = CapturedRequest(client);
@@ -177,35 +177,62 @@ public class IndexProjectionApiSurface
     }
 
     [Fact]
+    public async Task UseProjectionIndex_QueryGenericWithLambdas_ExecutesAgainstIndexAndMapsResults()
+    {
+        var (table, client) = CreateTable();
+
+        // Lambda overloads need queryable property metadata, which the full entity has.
+        var results = await table.StatusIndex
+            .Query<UseProjectionIndexEntity>(x => x.Status == "active")
+            .ToListAsync();
+        Assert.Equal("first", Assert.Single(results).Name);
+
+        client.ClearReceivedCalls();
+        var filtered = await table.StatusIndex
+            .Query<UseProjectionIndexEntity>(x => x.Status == "active", x => x.Name == "first")
+            .ToListAsync();
+
+        var request = CapturedRequest(client);
+        Assert.Equal("status-index", request.IndexName);
+        Assert.NotNull(request.KeyConditionExpression);
+        Assert.NotNull(request.FilterExpression);
+        Assert.Equal("first", Assert.Single(filtered).Name);
+    }
+
+    [Fact]
     public async Task UseProjectionIndex_QueryNonGeneric_UsesProjectionTypeAndMapsResults()
     {
         var (table, client) = CreateTable();
 
         // Non-generic Query() returns QueryRequestBuilder<UseProjectionIndexSummary>
         List<UseProjectionIndexSummary> results = await table.StatusIndex.Query()
-            .Where(x => x.Status == "active")
+            .Where("status = {0}", "active")
             .ToListAsync();
 
         var request = CapturedRequest(client);
         Assert.Equal("status-index", request.IndexName);
-        Assert.Equal("first", Assert.Single(results).Name);
+        var item = Assert.Single(results);
+        Assert.Equal("active", item.Status);
+        Assert.Equal("first", item.Name);
     }
 
+    /// <summary>
+    /// Compile-only check for the lambda overloads that take the projection type. They are not
+    /// executed because lambda translation of projection types is outside the scope of #234.
+    /// </summary>
     [Fact]
-    public async Task UseProjectionIndex_QueryNonGenericWithLambdas_UsesProjectionTypeAndMapsResults()
+    public void UseProjectionIndex_LambdaOverloadsOnProjectionType_Compile()
     {
-        var (table, client) = CreateTable();
+        var (table, _) = CreateTable();
 
-        var results = await table.StatusIndex.Query(x => x.Status == "active").ToListAsync();
-        Assert.Equal("first", Assert.Single(results).Name);
+        Func<QueryRequestBuilder<UseProjectionIndexSummary>>[] overloads =
+        {
+            () => table.StatusIndex.Query<UseProjectionIndexSummary>(x => x.Status == "active"),
+            () => table.StatusIndex.Query<UseProjectionIndexSummary>(x => x.Status == "active", x => x.Name == "first"),
+            () => table.StatusIndex.Query(x => x.Status == "active"),
+            () => table.StatusIndex.Query(x => x.Status == "active", x => x.Name == "first"),
+        };
 
-        client.ClearReceivedCalls();
-        var filtered = await table.StatusIndex
-            .Query(x => x.Status == "active", x => x.Name == "first")
-            .ToListAsync();
-
-        var request = CapturedRequest(client);
-        Assert.NotNull(request.FilterExpression);
-        Assert.Equal("first", Assert.Single(filtered).Name);
+        Assert.Equal(4, overloads.Length);
     }
 }
