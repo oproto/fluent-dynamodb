@@ -13,6 +13,7 @@ using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Trait("Category", "Unit")]
@@ -821,19 +822,7 @@ public class QueryRequestBuilderTests
     private static async Task<OperationContextData?> ExecuteQueryAndGetContextAsync<T>(QueryRequestBuilder<T> builder)
         where T : class, IDynamoDbEntity
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.ToListAsync<T>();
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.ToListAsync<T>());
     }
 
     #endregion Helper Methods
