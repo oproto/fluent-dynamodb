@@ -55,6 +55,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-11-29]
 
+### Corrected Behavior: type of a single-entity table index
+
+**Affected pages:** `docs/advanced-topics/GlobalSecondaryIndexes.md`, `docs/reference/AttributeReference.md`
+
+- The index property on a single-entity table is a generated nested class named `{PropertyName}Index` that derives from `DynamoDbIndex`, for example `public StatusIndexIndex StatusIndex`. It is not `DynamoDbIndex<TEntity>`; that generic type does not exist. Its non-generic `Query()`, `Query(keyCondition)` and `Query(keyCondition, filterCondition)` return the entity and request whole items. Multi-entity tables keep the plain `DynamoDbIndex` and `Query<T>()`.
 
 ### Corrected Behavior: `ChangesOnly(...)` inside a `Set` lambda
 

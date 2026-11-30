@@ -201,4 +201,42 @@ public class IndexQueryApiSurface
             .WithProjection("pk, sk, gsi1pk, gsi1sk")
             .ToListAsync();
     }
+
+    [Fact(Skip = "API Surface Validation")]
+    public async Task SingleEntityGsiQueryPatterns_NonGenericQuery_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        GsiLsiTable table = new GsiLsiTable(client, "gsiLsi", options: null);
+
+        // === Single-entity table: the typed index returns the entity, no type argument needed ===
+
+        // Lambda Expression Style (Preferred)
+        List<GsiLsiEntity> results = await table.Gsi1.Query(x => x.Gsi1Pk == "category1")
+            .ToListAsync();
+
+        // Lambda key condition and lambda filter
+        results = await table.Gsi1.Query(x => x.Gsi1Pk == "category1", x => x.Status == "active")
+            .ToListAsync();
+
+        // Non-generic Query() with Where
+        results = await table.Gsi1.Query()
+            .Where(x => x.Gsi1Pk == "category1" && x.Gsi1Sk.StartsWith("2024"))
+            .ToListAsync();
+
+        // LSI on a single-entity table
+        results = await table.Lsi1.Query(x => x.PartitionKey == "pk1" && x.CreatedAt > DateTime.UtcNow.AddDays(-7))
+            .ToListAsync();
+
+        // Format String Style
+        results = await table.Gsi1.Query()
+            .Where("gsi1pk = {0}", "category1")
+            .ToListAsync();
+
+        // Manual WithValue Style
+        results = await table.Gsi1.Query()
+            .Where("#gsi1pk = :gsi1pk")
+            .WithAttribute("#gsi1pk", "gsi1pk")
+            .WithValue(":gsi1pk", "category1")
+            .ToListAsync();
+    }
 }
