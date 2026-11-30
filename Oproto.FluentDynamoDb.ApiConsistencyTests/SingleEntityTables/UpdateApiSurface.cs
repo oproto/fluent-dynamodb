@@ -142,6 +142,40 @@ public class UpdateApiSurface
     }
     
     [Fact(Skip = "API Surface Validation")]
+    public async Task UpdatePatterns_KeyConditionBuilderMethods_KeepLambdaSet_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        BasicPkTable table = new BasicPkTable(client, "basicPk", options: null);
+
+        // IfExists() before the lambda Set
+        await table.BasicPkEntitys.Update("1234")
+            .IfExists()
+            .Set(x => new BasicPkEntityUpdateModel { Age = 32 })
+            .UpdateAsync();
+
+        // IfNotExists() before the lambda Set
+        await table.BasicPkEntitys.Update("1234")
+            .IfNotExists()
+            .Set(x => new BasicPkEntityUpdateModel { Age = 32 })
+            .UpdateAsync();
+
+        // WithKeyCondition() before the lambda Set, followed by a lambda Where
+        await table.BasicPkEntitys.Update("1234")
+            .WithKeyCondition(KeyCondition.MustExist)
+            .Set(x => new BasicPkEntityUpdateModel { Age = 32 })
+            .Where(x => x.Name == "Test")
+            .UpdateAsync();
+
+        // Table-level Update with a composite key
+        BasicPkSkTable skTable = new BasicPkSkTable(client, "basicPkSk", options: null);
+        await skTable.Update("1234", "test")
+            .IfExists()
+            .Set(x => new BasicPkSkEntityUpdateModel { TotalCount = 5 })
+            .Where(x => x.TotalCount > 0)
+            .UpdateAsync();
+    }
+
+    [Fact(Skip = "API Surface Validation")]
     public async Task RawSdkOverloads_Update_ShouldCompile()
     {
         var client = Substitute.For<IAmazonDynamoDB>();
