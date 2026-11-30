@@ -54,8 +54,8 @@ Before you begin, ensure you have the following installed:
 
 4. **Verify the setup**
    ```bash
-   # Run unit tests to verify everything is working
-   dotnet test --filter "Category=Unit"
+   # Run the main unit-test project to verify everything is working (takes a few seconds)
+   dotnet test Oproto.FluentDynamoDb.UnitTests
    ```
 
 ### Building the Project
@@ -80,14 +80,24 @@ dotnet build Oproto.FluentDynamoDb/Oproto.FluentDynamoDb.csproj
 
 The project has two types of tests:
 
-**Unit Tests** (fast, no external dependencies):
-```bash
-# Run all unit tests
-dotnet test --filter "Category=Unit"
+**Unit Tests** (no external dependencies):
 
-# Run unit tests for a specific project
+CI runs every test project of the solution except `Oproto.FluentDynamoDb.IntegrationTests` and `examples/Examples.Tests` (both need DynamoDB Local; `IntegrationTests` has its own job and `Examples.Tests` is not run in CI yet) and `Oproto.FluentDynamoDb.AotTests` (a console app, not a test host). It does not filter by `Category`. The one exception is `Oproto.FluentDynamoDb.SourceGenerator.UnitTests`, which takes about 3.5 minutes: CI runs it in full on Linux and only the `Category=Unit` tests on Windows and macOS.
+
+```bash
+# Run one unit-test project
 dotnet test Oproto.FluentDynamoDb.UnitTests
+
+# Run only the fast SourceGenerator tests (the selection CI uses on Windows and macOS)
+dotnet test Oproto.FluentDynamoDb.SourceGenerator.UnitTests --filter "Category=Unit"
+
+# Run every unit-test project, as CI does (the full SourceGenerator run takes about 3.5 minutes)
+dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$' \
+  | xargs -n 1 dotnet test
 ```
+
+Do not use `dotnet test --filter "Category=Unit"` on the whole solution to run "all unit tests": most unit tests have no `Category` trait and are skipped by that filter.
 
 **Integration Tests** (require DynamoDB Local):
 ```bash
@@ -100,7 +110,7 @@ dotnet test --filter "FullyQualifiedName~QueryOperationsTests"
 
 **All Tests**:
 ```bash
-# Run all tests (unit + integration)
+# Run all tests (unit + integration), requires DynamoDB Local
 dotnet test
 ```
 
@@ -491,7 +501,7 @@ public class QueryOperationsTests : IntegrationTestBase
 
 ### Test Categories
 
-Use traits to categorize tests:
+Traits are optional. CI selects unit tests by project, so a test in a unit-test project runs in CI without a `Category` trait. The `Category=Unit` trait only matters for `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` on Windows and macOS, where CI runs just the tests that carry it. Put the trait on fast SourceGenerator tests that should run on every OS.
 
 ```csharp
 [Trait("Category", "Unit")]
@@ -501,11 +511,12 @@ public class UnitTestClass { }
 public class IntegrationTestClass { }
 ```
 
-This allows running specific test categories:
+Traits let you run a subset of one project:
 ```bash
-dotnet test --filter "Category=Unit"
-dotnet test --filter "Category=Integration"
+dotnet test Oproto.FluentDynamoDb.SourceGenerator.UnitTests --filter "Category=Unit"
 ```
+
+`Category=Integration` does not always mean DynamoDB Local: some generator tests in `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` carry it and compile code in-process. Do not use `Category!=Integration` to select unit tests.
 
 ### Code Coverage
 

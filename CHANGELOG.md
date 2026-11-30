@@ -126,6 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CI Runs All Non-Integration Unit Tests** ([#271](https://github.com/oproto/fluent-dynamodb/issues/271)) — The `unit-tests` job in `test.yml` ran only tests tagged `Category=Unit`, which was about 14% of the non-integration tests, and every project overwrote the same trx file, so the test summary reported 0 unit tests. The job now runs every `*Tests.csproj` project of the solution except `IntegrationTests`, `Examples.Tests` (needs DynamoDB Local) and `AotTests`, one project at a time with its own trx file, and fails at the end if any project failed. `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` runs in full on Linux and keeps `Category=Unit` on Windows and macOS. Coverage collection stays off until [#273](https://github.com/oproto/fluent-dynamodb/issues/273) is fixed. `CONTRIBUTING.md`, `.github/WORKFLOWS.md` and `.github/CI_CD_GUIDE.md` describe how to run the same projects locally.
 - **`ConvertWildcardPatternToRegex` Marked Obsolete** — The `MapperGenerator.ConvertWildcardPatternToRegex` internal method is no longer called by any emission site after the AOT-safe pattern matching fix. Marked with `[Obsolete]` and retained for backward compatibility with existing test projects (`WildcardPatternMatchingTests`, `WildcardPatternMatchingPropertyTests`, `PrimaryEntityIdentificationPropertyTests`).
 
 ## [1.1.1] - 2026-09-06

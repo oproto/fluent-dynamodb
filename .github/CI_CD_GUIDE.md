@@ -53,19 +53,19 @@ Test results are uploaded as separate artifacts:
 
 ```
 unit-test-results-ubuntu-latest/
-  └── unit-test-results.trx
+  └── <project name>.trx   (one file per unit-test project)
 
 integration-test-results-ubuntu-latest/
   └── integration-test-results.trx
 
 unit-test-results-windows-latest/
-  └── unit-test-results.trx
+  └── <project name>.trx   (one file per unit-test project)
 
 integration-test-results-windows-latest/
   └── integration-test-results.trx
 
 unit-test-results-macos-latest/
-  └── unit-test-results.trx
+  └── <project name>.trx   (one file per unit-test project)
 
 integration-test-results-macos-latest/
   └── integration-test-results.trx
@@ -152,11 +152,16 @@ The workflow automatically collects diagnostic information:
 ### Running Tests Locally
 
 ```bash
-# Run all tests
+# Run all tests (includes the integration tests, which need DynamoDB Local)
 dotnet test
 
-# Run only unit tests
-dotnet test --filter "Category=Unit"
+# Run one unit-test project
+dotnet test Oproto.FluentDynamoDb.UnitTests
+
+# Run every unit-test project, as the CI unit-tests job does (see CONTRIBUTING.md, "Running Tests")
+dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$' \
+  | xargs -n 1 dotnet test
 
 # Run only integration tests
 dotnet test --filter "Category=Integration"
