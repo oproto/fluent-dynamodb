@@ -209,8 +209,8 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e1563d88c403",
-      "line": 551,
-      "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
+      "line": 558,
+      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
@@ -236,16 +236,6 @@
       "key": ".kiro/steering/structure.md|2cdd930a582b",
       "line": 52,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "README.md|71924e269fc2",
-      "line": 110,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "README.md|82a15b164da7",
-      "line": 356,
-      "detail": "CS0844: Cannot use local variable 'user' before it is declared. The declaration of the local variable hides the field 'PreludeBase.user'."
     },
     {
       "key": "README.md|df804a9df95a",
@@ -566,11 +556,6 @@
       "key": "docs/advanced-topics/runtime-logging-configuration.md|f51536390486",
       "line": 118,
       "detail": "CS0103: The name 'environment' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|9de4b48cac30",
-      "line": 1089,
-      "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
     },
     {
       "key": "docs/core-features/DynamicFields.md|1b61be811e9a",
