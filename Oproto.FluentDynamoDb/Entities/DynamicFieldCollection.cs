@@ -374,7 +374,7 @@ public sealed class DynamicFieldCollection : IEnumerable<KeyValuePair<string, At
     /// <para>
     /// When change tracking is enabled, all removed fields are tracked and will be included
     /// in the <see cref="RemovedFields"/> set. This enables proper REMOVE clause generation
-    /// when using <see cref="ChangesOnly"/>.
+    /// when using <see cref="ChangesOnly()"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -827,7 +827,7 @@ public sealed class DynamicFieldCollection : IEnumerable<KeyValuePair<string, At
     /// <para>
     /// When change tracking is enabled, all removed fields are tracked and will be included
     /// in the <see cref="RemovedFields"/> set. This enables proper REMOVE clause generation
-    /// when using <see cref="ChangesOnly"/>.
+    /// when using <see cref="ChangesOnly()"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -1699,12 +1699,29 @@ public sealed class DynamicFieldCollection : IEnumerable<KeyValuePair<string, At
 
     /// <summary>
     /// Returns a new collection containing only the fields that have been added or modified,
-    /// with tracking of removed fields. By default, resets change tracking on the source collection.
+    /// with tracking of removed fields. Resets change tracking on the source collection.
     /// </summary>
-    /// <param name="resetTracking">If true (default), resets change tracking on the source collection.
-    /// Set to false for retry scenarios where you need to preserve tracking.</param>
+    /// <remarks>
+    /// Equivalent to <c>ChangesOnly(true)</c>. This overload takes no arguments so it can be called
+    /// inside a <c>Set(x =&gt; new XUpdateModel { ... })</c> lambda, which is an expression tree and
+    /// cannot contain calls that use optional or named arguments.
+    /// </remarks>
     /// <returns>A new <see cref="DynamicFieldCollection"/> containing only changed fields.</returns>
-    public DynamicFieldCollection ChangesOnly(bool resetTracking = true)
+    public DynamicFieldCollection ChangesOnly() => ChangesOnly(true);
+
+    /// <summary>
+    /// Returns a new collection containing only the fields that have been added or modified,
+    /// with tracking of removed fields.
+    /// </summary>
+    /// <param name="resetTracking">If true, resets change tracking on the source collection.
+    /// Pass false for retry scenarios where you need to preserve tracking.</param>
+    /// <remarks>
+    /// Inside a <c>Set(x =&gt; new XUpdateModel { ... })</c> lambda, pass the argument by position
+    /// (<c>ChangesOnly(false)</c>). Named arguments such as <c>ChangesOnly(resetTracking: false)</c>
+    /// are not allowed in expression trees (CS0853).
+    /// </remarks>
+    /// <returns>A new <see cref="DynamicFieldCollection"/> containing only changed fields.</returns>
+    public DynamicFieldCollection ChangesOnly(bool resetTracking)
     {
         var changes = new DynamicFieldCollection();
 
@@ -1744,7 +1761,7 @@ public sealed class DynamicFieldCollection : IEnumerable<KeyValuePair<string, At
     /// <remarks>
     /// This method is called automatically by the source-generated <c>FromDynamoDb</c> method after
     /// populating the collection with unmapped attributes. After this method is called, all subsequent
-    /// modifications (Set, Remove, Clear) will be tracked and can be retrieved via <see cref="ChangesOnly"/>.
+    /// modifications (Set, Remove, Clear) will be tracked and can be retrieved via <see cref="ChangesOnly()"/>.
     /// </remarks>
     public void StartTrackingChanges()
     {

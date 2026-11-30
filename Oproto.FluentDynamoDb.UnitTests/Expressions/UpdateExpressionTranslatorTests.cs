@@ -1,4 +1,6 @@
 using System.Linq.Expressions;
+using Amazon.DynamoDBv2;
+using NSubstitute;
 using FsCheck;
 using FsCheck.Xunit;
 using Oproto.FluentDynamoDb.Entities;
@@ -6,6 +8,8 @@ using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 
@@ -2067,6 +2071,92 @@ public class UpdateExpressionTranslatorTests
 
         // Assert
         result.Should().BeEmpty();
+    }
+
+    // Issue #235: these tests write the real C# lambda. Hand-built expression trees
+    // cannot reproduce CS0854 (optional argument) or CS0853 (named argument).
+    [Fact]
+    public void TranslateUpdateExpression_RealLambdaWithChangesOnly_ShouldGenerateSetClausesAndResetTracking()
+    {
+        // Arrange
+        var translator = CreateTranslator();
+        var context = CreateContext(CreateTestMetadata());
+        var dynamicFields = new DynamicFieldCollection();
+        dynamicFields.SetString("untracked", "ignored");
+        dynamicFields.StartTrackingChanges();
+        dynamicFields.SetString("color", "Red");
+        dynamicFields.SetInt("size", 42);
+
+        Expression<Func<TestUpdateExpressions, TestUpdateModelWithDynamicFields>> lambda =
+            x => new TestUpdateModelWithDynamicFields { DynamicFields = dynamicFields.ChangesOnly() };
+
+        // Act
+        var result = translator.TranslateUpdateExpression(lambda, context);
+
+        // Assert
+        result.Should().Be("SET #dynField0 = :p0, #dynField1 = :p1");
+        context.AttributeNames.AttributeNames["#dynField0"].Should().Be("color");
+        context.AttributeNames.AttributeNames["#dynField1"].Should().Be("size");
+        context.AttributeValues.AttributeValues[":p0"].S.Should().Be("Red");
+        context.AttributeValues.AttributeValues[":p1"].N.Should().Be("42");
+        context.AttributeNames.AttributeNames.Values.Should().NotContain("untracked");
+        dynamicFields.HasChanges.Should().BeFalse("ChangesOnly() resets tracking by default");
+    }
+
+    [Fact]
+    public void TranslateUpdateExpression_RealLambdaWithChangesOnlyFalse_ShouldGenerateClausesAndPreserveTracking()
+    {
+        // Arrange
+        var translator = CreateTranslator();
+        var context = CreateContext(CreateTestMetadata());
+        var dynamicFields = new DynamicFieldCollection();
+        dynamicFields.SetString("legacy", "value");
+        dynamicFields.StartTrackingChanges();
+        dynamicFields.SetString("color", "Red");
+        dynamicFields.Remove("legacy");
+
+        Expression<Func<TestUpdateExpressions, TestUpdateModelWithDynamicFields>> lambda =
+            x => new TestUpdateModelWithDynamicFields { DynamicFields = dynamicFields.ChangesOnly(false) };
+
+        // Act
+        var result = translator.TranslateUpdateExpression(lambda, context);
+
+        // Assert
+        result.Should().Be("SET #dynField0 = :p0 REMOVE #dynField1");
+        context.AttributeNames.AttributeNames["#dynField0"].Should().Be("color");
+        context.AttributeNames.AttributeNames["#dynField1"].Should().Be("legacy");
+        context.AttributeValues.AttributeValues[":p0"].S.Should().Be("Red");
+        dynamicFields.HasChanges.Should().BeTrue("ChangesOnly(false) preserves tracking");
+    }
+
+    [Fact]
+    public void UpdateItemRequestBuilder_SetWithRealChangesOnlyLambda_ToUpdateItemRequestIsRepeatable()
+    {
+        // Arrange
+        var client = Substitute.For<IAmazonDynamoDB>();
+        var dynamicFields = new DynamicFieldCollection();
+        dynamicFields.StartTrackingChanges();
+        dynamicFields.SetString("color", "Red");
+
+        var builder = new UpdateItemRequestBuilder<TestEntityBase>(client)
+            .ForTable("TestTable")
+            .Set<TestEntityBase, TestUpdateExpressions, TestUpdateModelWithDynamicFields>(
+                x => new TestUpdateModelWithDynamicFields { DynamicFields = dynamicFields.ChangesOnly() },
+                CreateTestMetadata());
+
+        // Act
+        var first = builder.ToUpdateItemRequest();
+        var firstExpression = first.UpdateExpression;
+        var firstNames = new Dictionary<string, string>(first.ExpressionAttributeNames);
+        var firstValues = first.ExpressionAttributeValues.ToDictionary(kv => kv.Key, kv => kv.Value.S);
+        var second = builder.ToUpdateItemRequest();
+
+        // Assert
+        firstExpression.Should().Be("SET #dynField0 = :p0");
+        second.UpdateExpression.Should().Be(firstExpression);
+        second.ExpressionAttributeNames.Should().BeEquivalentTo(firstNames);
+        second.ExpressionAttributeValues.ToDictionary(kv => kv.Key, kv => kv.Value.S).Should().BeEquivalentTo(firstValues);
+        firstValues[":p0"].Should().Be("Red");
     }
 
     #endregion
