@@ -53,6 +53,7 @@ internal static class OverloadParameterResolver
     /// Returns the combined typed overload parameter list for an entity's keys (PK + SK) in declaration order.
     /// For computed keys, resolves individual source property parameters.
     /// For non-computed keys, uses a single string parameter with standard naming ("pK" or "sK").
+    /// A source property used by both keys appears once, at its first position.
     /// Returns null if any source property resolution fails.
     /// </summary>
     /// <param name="entity">The entity model to resolve parameters for.</param>
@@ -67,7 +68,7 @@ internal static class OverloadParameterResolver
         {
             var pkParams = ResolveParameters(entity, pk);
             if (pkParams == null) return null;
-            parameters.AddRange(pkParams);
+            AddDistinct(parameters, pkParams);
         }
         else if (pk != null && !pk.IsConstantKey)
         {
@@ -78,7 +79,7 @@ internal static class OverloadParameterResolver
         {
             var skParams = ResolveParameters(entity, sk);
             if (skParams == null) return null;
-            parameters.AddRange(skParams);
+            AddDistinct(parameters, skParams);
         }
         else if (sk != null && !sk.IsConstantKey)
         {
@@ -88,6 +89,18 @@ internal static class OverloadParameterResolver
         return parameters;
     }
 
+    /// <summary>
+    /// Appends parameters whose names are not already in the list. When the partition key and the
+    /// sort key are computed from the same source property, one parameter feeds both keys.
+    /// </summary>
+    private static void AddDistinct(List<ParameterInfo> parameters, List<ParameterInfo> toAdd)
+    {
+        foreach (var parameter in toAdd)
+        {
+            if (!parameters.Any(p => p.Name == parameter.Name))
+                parameters.Add(parameter);
+        }
+    }
     /// <summary>
     /// Returns the standard overload parameter types for the entity's existing string accessor methods.
     /// Uses "pK" for partition key and "sK" for sort key.
