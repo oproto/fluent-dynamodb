@@ -160,7 +160,7 @@ dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Run every unit-test project, as the CI unit-tests job does (see CONTRIBUTING.md, "Running Tests")
 dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
-  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests)\.csproj$' \
+  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$' \
   | xargs -n 1 dotnet test
 
 # Run only integration tests

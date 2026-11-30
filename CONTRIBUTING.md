@@ -82,7 +82,7 @@ The project has two types of tests:
 
 **Unit Tests** (no external dependencies):
 
-CI runs every test project of the solution except `Oproto.FluentDynamoDb.IntegrationTests` (it needs DynamoDB Local and has its own job) and `Oproto.FluentDynamoDb.AotTests` (a console app, not a test host). It does not filter by `Category`. The one exception is `Oproto.FluentDynamoDb.SourceGenerator.UnitTests`, which takes about 3.5 minutes: CI runs it in full on Linux and only the `Category=Unit` tests on Windows and macOS.
+CI runs every test project of the solution except `Oproto.FluentDynamoDb.IntegrationTests` and `examples/Examples.Tests` (both need DynamoDB Local; `IntegrationTests` has its own job and `Examples.Tests` is not run in CI yet) and `Oproto.FluentDynamoDb.AotTests` (a console app, not a test host). It does not filter by `Category`. The one exception is `Oproto.FluentDynamoDb.SourceGenerator.UnitTests`, which takes about 3.5 minutes: CI runs it in full on Linux and only the `Category=Unit` tests on Windows and macOS.
 
 ```bash
 # Run one unit-test project
@@ -93,7 +93,7 @@ dotnet test Oproto.FluentDynamoDb.SourceGenerator.UnitTests --filter "Category=U
 
 # Run every unit-test project, as CI does (the full SourceGenerator run takes about 3.5 minutes)
 dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
-  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests)\.csproj$' \
+  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$' \
   | xargs -n 1 dotnet test
 ```
 
