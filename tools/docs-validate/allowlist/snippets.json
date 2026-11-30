@@ -99,8 +99,8 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|53d622e8ea70",
-      "line": 710,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      "line": 713,
+      "detail": "CS7014: Attributes are not valid in this context."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
@@ -193,11 +193,6 @@
       "detail": "CS0246: The type or namespace name 'OrderSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": ".kiro/steering/fluentdynamodb.md|da0d90ead59a",
-      "line": 1388,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
       "line": 1302,
       "detail": "CS0103: The name 'node' does not exist in the current context"
@@ -209,8 +204,8 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e1563d88c403",
-      "line": 551,
-      "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
+      "line": 558,
+      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
@@ -236,16 +231,6 @@
       "key": ".kiro/steering/structure.md|2cdd930a582b",
       "line": 52,
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "README.md|71924e269fc2",
-      "line": 110,
-      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "README.md|82a15b164da7",
-      "line": 356,
-      "detail": "CS0844: Cannot use local variable 'user' before it is declared. The declaration of the local variable hides the field 'PreludeBase.user'."
     },
     {
       "key": "README.md|df804a9df95a",
@@ -513,11 +498,6 @@
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
-      "key": "docs/advanced-topics/GlobalSecondaryIndexes.md|1608b19691a0",
-      "line": 430,
-      "detail": "CS0411: The type arguments for method 'DynamoDbIndex.Query<TEntity>(string, params object[])' cannot be inferred from the usage. Try specifying the type arguments explicitly."
-    },
-    {
       "key": "docs/advanced-topics/PerformanceOptimization.md|6edf400ddd45",
       "line": 786,
       "detail": "CS0246: The type or namespace name 'DaxClientConfig' could not be found (are you missing a using directive or an assembly reference?)"
@@ -556,66 +536,6 @@
       "key": "docs/advanced-topics/runtime-logging-configuration.md|f51536390486",
       "line": 118,
       "detail": "CS0103: The name 'environment' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/BasicOperations.md|9de4b48cac30",
-      "line": 1089,
-      "detail": "CS1660: Cannot convert lambda expression to type 'string' because it is not a delegate type"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|1b61be811e9a",
-      "line": 421,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|4b96ee11a950",
-      "line": 601,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|4f09014cccb0",
-      "line": 457,
-      "detail": "CS0853: An expression tree may not contain a named argument specification"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|5b034bfa10c7",
-      "line": 764,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|c7cfdf2f180b",
-      "line": 802,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|cc9bb9dae73d",
-      "line": 1002,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|cd0b71976303",
-      "line": 400,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e092ef7144a5",
-      "line": 703,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e1e6d8a8ee7a",
-      "line": 918,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e528a3517f58",
-      "line": 316,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|fa1486e07417",
-      "line": 545,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|0e09f25c31b5",

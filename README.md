@@ -101,7 +101,7 @@ All support classes are generated as nested classes within your entity for bette
 
 ### Basic Operations
 
-```csharp
+```csharp fixture=readme-quick-start
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Storage;
@@ -357,7 +357,7 @@ await table.Users.Put(user)
     .IfNotExists()
     .PutAsync();
 
-var user = await table.Users.Get("user123")
+var projected = await table.Users.Get("user123")
     .WithProjection("username, email")
     .UsingConsistentRead()
     .GetItemAsync();

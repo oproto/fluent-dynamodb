@@ -4344,6 +4344,49 @@ internal static class TableGenerator
     /// <returns>The projection type name if found, otherwise null.</returns>
     private static string? GetProjectionTypeForAggregatedIndex(AggregatedIndexModel aggregatedIndex, List<EntityModel> entities)
     {
+        // 1. Explicit [UseProjection] (or projected properties) wins
+        var explicitProjection = GetExplicitProjectionTypeForAggregatedIndex(aggregatedIndex);
+        if (explicitProjection != null)
+        {
+            return explicitProjection;
+        }
+
+        // 2. Single-entity table: the entity type is the default projection (mirrors step 3 of
+        //    DetermineIndexProjectionType). KeysOnly indexes keep their generated KeysOnly record
+        //    and the plain DynamoDbIndex, so they are excluded.
+        return GetSingleEntityDefaultProjectionType(aggregatedIndex, entities);
+    }
+
+    /// <summary>
+    /// Gets the fully qualified entity type used as the default projection of an index on a
+    /// single-entity table, or null for multi-entity tables and KeysOnly indexes.
+    /// </summary>
+    private static string? GetSingleEntityDefaultProjectionType(AggregatedIndexModel aggregatedIndex, List<EntityModel> entities)
+    {
+        if (entities.Count != 1)
+        {
+            return null;
+        }
+
+        var entity = entities[0];
+        var index = entity.Indexes.FirstOrDefault(i =>
+            string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
+        if (index == null || index.RequiresKeysOnlyProjection)
+        {
+            return null;
+        }
+
+        return string.IsNullOrEmpty(entity.Namespace)
+            ? $"global::{entity.ClassName}"
+            : $"global::{entity.Namespace}.{entity.ClassName}";
+    }
+
+    /// <summary>
+    /// Gets the projection type declared for an aggregated index by its referencing entities
+    /// (explicit [UseProjection] or projected properties).
+    /// </summary>
+    private static string? GetExplicitProjectionTypeForAggregatedIndex(AggregatedIndexModel aggregatedIndex)
+    {
         // Check each referencing entity for a projection type
         foreach (var entity in aggregatedIndex.ReferencingEntities)
         {
@@ -4388,7 +4431,11 @@ internal static class TableGenerator
         var firstIndex = firstEntityWithIndex?.Indexes.FirstOrDefault(i => 
             string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
         
-        var projectionExpression = firstEntityWithIndex != null && firstIndex != null 
+        // When the full entity is the default projection (single-entity table, no [UseProjection]), no
+        // projection expression is passed, so queries return whole items instead of only the keys.
+        var usesEntityAsDefaultProjection = GetExplicitProjectionTypeForAggregatedIndex(aggregatedIndex) == null
+            && GetSingleEntityDefaultProjectionType(aggregatedIndex, entities) != null;
+        var projectionExpression = !usesEntityAsDefaultProjection && firstEntityWithIndex != null && firstIndex != null 
             ? BuildProjectionExpression(firstEntityWithIndex, firstIndex) 
             : string.Empty;
         
