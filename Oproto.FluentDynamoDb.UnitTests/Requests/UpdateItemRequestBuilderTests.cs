@@ -14,6 +14,7 @@ using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Collection("OperationContext")]
@@ -674,19 +675,7 @@ public class UpdateItemRequestBuilderTests
     /// </summary>
     private static async Task<OperationContextData?> ExecuteUpdateAndGetContextAsync(UpdateItemRequestBuilder<TestEntity> builder)
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.UpdateAsync<TestEntity>();
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.UpdateAsync<TestEntity>());
     }
 
     #endregion Helper Methods

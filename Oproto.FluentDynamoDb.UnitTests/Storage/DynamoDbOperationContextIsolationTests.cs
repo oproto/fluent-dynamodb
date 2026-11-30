@@ -13,6 +13,7 @@ using Oproto.FluentDynamoDb.Storage;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Storage;
 
 [Collection("OperationContext")]
@@ -414,19 +415,7 @@ public class DynamoDbOperationContextIsolationTests
 
     private static async Task<OperationContextData?> CaptureContextAsync(Func<Task> operation)
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await operation().ConfigureAwait(false);
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => operation());
     }
 
     #endregion Helper Methods

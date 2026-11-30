@@ -14,6 +14,16 @@ namespace Oproto.FluentDynamoDb.UnitTests.Provisioning;
 public class TableCreatorPropertyTests
 {
     private static readonly string[] ValidAttributeTypes = { "S", "N", "B" };
+
+    private static long _uniqueSuffixCounter;
+
+    /// <summary>
+    /// Returns a suffix that is unique for the lifetime of the test process. The assertions look
+    /// indexes and attributes up by name, so two generated names in one sample must never collide.
+    /// A random 4-hex-digit suffix is not enough: it collides often enough to make the properties flaky.
+    /// </summary>
+    private static string NextUniqueSuffix()
+        => Interlocked.Increment(ref _uniqueSuffixCounter).ToString();
     private readonly TableCreator _tableCreator = new();
 
     /// <summary>
@@ -451,7 +461,7 @@ public class TableCreatorPropertyTests
             .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..8]);
         
         var attrNameGen = Gen.Elements("pk", "sk", "id", "userId", "orderId", "timestamp", "data")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var attrTypeGen = Gen.Elements(ValidAttributeTypes);
         
@@ -488,10 +498,10 @@ public class TableCreatorPropertyTests
     private static Gen<GsiInput> GsiInputGen()
     {
         var indexNameGen = Gen.Elements("gsi1", "gsi2", "gsi3", "gsi4", "gsi5")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var attrNameGen = Gen.Elements("gsi_pk", "gsi_sk", "category", "status", "date", "type")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var attrTypeGen = Gen.Elements(ValidAttributeTypes);
         
@@ -547,7 +557,7 @@ public class TableCreatorPropertyTests
             .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..8]);
         
         var attrNameGen = Gen.Elements("pk", "sk", "id", "userId", "orderId")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var attrTypeGen = Gen.Elements(ValidAttributeTypes);
         
@@ -607,7 +617,7 @@ public class TableCreatorPropertyTests
             .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..8]);
         
         var tablePkNameGen = Gen.Elements("pk", "partition_key", "id")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var lsiGen = LsiInputGen();
         
@@ -625,10 +635,10 @@ public class TableCreatorPropertyTests
     private static Gen<LsiInput> LsiInputGen()
     {
         var indexNameGen = Gen.Elements("lsi1", "lsi2", "lsi3", "lsi4", "lsi5")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var skNameGen = Gen.Elements("lsi_sk", "created_at", "updated_at", "status", "type")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
         
         var attrTypeGen = Gen.Elements(ValidAttributeTypes);
         
@@ -656,7 +666,7 @@ public class TableCreatorPropertyTests
     private static Gen<string> ValidAttributeNameGen()
     {
         return Gen.Elements("pk", "sk", "gsi1pk", "gsi1sk", "lsi1sk", "id", "userId", "orderId", "timestamp", "data", "status")
-            .Select(s => s + "_" + Guid.NewGuid().ToString("N")[..4]);
+            .Select(s => s + "_" + NextUniqueSuffix());
     }
 
     private static Gen<string> ValidAttributeTypeGen()
