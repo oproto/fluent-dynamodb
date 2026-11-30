@@ -528,11 +528,6 @@
       "detail": "CS0246: The type or namespace name 'DaxClientConfig' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/PerformanceOptimization.md|fe8d43b170bd",
-      "line": 639,
-      "detail": "CS0100: [EventsTable.g.cs] The parameter name 'timestamp' is a duplicate"
-    },
-    {
       "key": "docs/advanced-topics/SchemaVersioning.md|1acc820bb4ed",
       "line": 227,
       "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
@@ -641,11 +636,6 @@
       "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
       "line": 475,
       "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|88f58b672a4a",
-      "line": 669,
-      "detail": "CS0100: [LogsTable.g.cs] The parameter name 'timestamp' is a duplicate"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|be408053958b",

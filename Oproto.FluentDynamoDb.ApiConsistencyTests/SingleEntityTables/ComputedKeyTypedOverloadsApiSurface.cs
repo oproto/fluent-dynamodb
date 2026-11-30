@@ -172,7 +172,7 @@ public class ComputedKeyTypedOverloadsApiSurface
     public async Task TypedOverloads_SharedSourceKeyEntity_ShouldCompile()
     {
         var client = Substitute.For<IAmazonDynamoDB>();
-        var table = new SharedSourceKeyTableTable(client, "sharedSourceKeyTable", options: null);
+        var table = new SharedSourceKeyTable(client, "sharedSourceKeyTable", options: null);
         var timestamp = new DateTime(2024, 12, 25, 14, 30, 45, 123);
 
         // PK and SK are both computed from Timestamp, so the typed overloads take one DateTime

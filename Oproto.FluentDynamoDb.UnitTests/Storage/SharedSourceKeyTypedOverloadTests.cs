@@ -38,7 +38,7 @@ public class SharedSourceKeyTypedOverloadTests
             });
     }
 
-    private SharedSourceKeyRuntimeTableTable CreateTable() =>
+    private SharedSourceKeyRuntimeTable CreateTable() =>
         new(_client, "shared-source-key-runtime", options: null);
 
     [Fact]

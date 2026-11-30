@@ -5,7 +5,7 @@ namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 /// property (the "daily partition" pattern). Used by API surface compile tests to verify that
 /// typed parameter overloads take one parameter per distinct source property (issue #249).
 /// </summary>
-[DynamoDbTable("sharedSourceKeyTable")]
+[DynamoDbTable(typeof(SharedSourceKeyTable))]
 public partial class SharedSourceKeyEntity
 {
     public DateTime Timestamp { get; set; }
@@ -23,3 +23,9 @@ public partial class SharedSourceKeyEntity
     [DynamoDbAttribute("title")]
     public string Title { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// Type-based table reference for SharedSourceKeyEntity.
+/// The source generator generates the table class implementation as a partial class.
+/// </summary>
+public partial class SharedSourceKeyTable { }
