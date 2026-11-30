@@ -31,7 +31,7 @@ internal static class DiscriminatorCodeGenerator
         
         sb.AppendLine($"                    if (!({matchCondition}))");
         sb.AppendLine("                    {");
-        sb.AppendLine("                        throw DiscriminatorMismatchException.Create(");
+        sb.AppendLine("                        throw global::Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException.Create(");
         sb.AppendLine($"                            typeof({projectionTypeName}),");
         sb.AppendLine($"                            \"{GetExpectedValueForError(discriminator)}\",");
         sb.AppendLine("                            actualDiscriminator);");
@@ -39,7 +39,7 @@ internal static class DiscriminatorCodeGenerator
         sb.AppendLine("                }");
         sb.AppendLine("                else");
         sb.AppendLine("                {");
-        sb.AppendLine("                    throw DiscriminatorMismatchException.Create(");
+        sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException.Create(");
         sb.AppendLine($"                        typeof({projectionTypeName}),");
         sb.AppendLine($"                        \"{GetExpectedValueForError(discriminator)}\",");
         sb.AppendLine("                        null);");

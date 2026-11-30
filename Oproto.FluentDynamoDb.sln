@@ -80,6 +80,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JsonBlobDemo", "examples\Js
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DynamicTableDemo", "examples\DynamicTableDemo\DynamicTableDemo.csproj", "{0C3E5E76-9798-4883-B161-E098B85D2BE4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Oproto.FluentDynamoDb.ConsumerCompilationTests", "Oproto.FluentDynamoDb.ConsumerCompilationTests\Oproto.FluentDynamoDb.ConsumerCompilationTests.csproj", "{2817AA46-9708-4989-A1E3-1F99C47F70EB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -174,6 +176,10 @@ Global
 		{A468C090-2016-43DE-9648-E8B156290DC8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A468C090-2016-43DE-9648-E8B156290DC8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A468C090-2016-43DE-9648-E8B156290DC8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2817AA46-9708-4989-A1E3-1F99C47F70EB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2817AA46-9708-4989-A1E3-1F99C47F70EB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2817AA46-9708-4989-A1E3-1F99C47F70EB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2817AA46-9708-4989-A1E3-1F99C47F70EB}.Release|Any CPU.Build.0 = Release|Any CPU
 		{B1C2D3E4-F5A6-7B8C-9D0E-1F2A3B4C5D6E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B1C2D3E4-F5A6-7B8C-9D0E-1F2A3B4C5D6E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1C2D3E4-F5A6-7B8C-9D0E-1F2A3B4C5D6E}.Release|Any CPU.ActiveCfg = Release|Any CPU
