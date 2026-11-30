@@ -40,7 +40,7 @@ public partial class Order
     public string Pk { get; set; } = string.Empty;
 
     [GsiPartitionKey("status-index",
-        ProjectionType = ProjectionType.KeysOnly)]
+        ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
     [UseProjection(typeof(OrderKeys))]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;

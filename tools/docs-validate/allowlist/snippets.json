@@ -528,11 +528,6 @@
       "detail": "CS0246: The type or namespace name 'DaxClientConfig' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/PerformanceOptimization.md|fe8d43b170bd",
-      "line": 639,
-      "detail": "CS0100: [EventsTable.g.cs] The parameter name 'timestamp' is a duplicate"
-    },
-    {
       "key": "docs/advanced-topics/SchemaVersioning.md|1acc820bb4ed",
       "line": 227,
       "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
@@ -641,11 +636,6 @@
       "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
       "line": 475,
       "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/EntityDefinition.md|88f58b672a4a",
-      "line": 669,
-      "detail": "CS0100: [LogsTable.g.cs] The parameter name 'timestamp' is a duplicate"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|be408053958b",
@@ -1208,16 +1198,6 @@
       "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
     },
     {
-      "key": "docs/diagnostics/FDDB/FDDB072.md|095d3af46479",
-      "line": 43,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
-      "key": "docs/diagnostics/FDDB/FDDB072.md|432267fb3ec4",
-      "line": 55,
-      "detail": "CS0311: [OrdersTable.g.cs] The type 'T' cannot be used as type parameter 'TEntity' in the generic type or method 'QueryRequestBuilder<TEntity>'. There is no implicit reference conversion from 'T' to '..."
-    },
-    {
       "key": "docs/diagnostics/FDDB/FDDB080.md|df56699261b7",
       "line": 31,
       "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'Moth'"
@@ -1413,11 +1393,6 @@
       "detail": "PROJ004: Projection class 'OrderSummary' must be declared as 'partial' to support source generation"
     },
     {
-      "key": "docs/diagnostics/PROJ/PROJ005.md|2fcae442320c",
-      "line": 45,
-      "detail": "CS0311: [OrdersTable.g.cs] The type 'T' cannot be used as type parameter 'TEntity' in the generic type or method 'QueryRequestBuilder<TEntity>'. There is no implicit reference conversion from 'T' to '..."
-    },
-    {
       "key": "docs/diagnostics/PROJ/PROJ005.md|7552d8e24221",
       "line": 34,
       "detail": "CS0246: The type or namespace name 'InvalidProjection' could not be found (are you missing a using directive or an assembly reference?)"
@@ -1426,11 +1401,6 @@
       "key": "docs/diagnostics/PROJ/PROJ006.md|01801a92d211",
       "line": 33,
       "detail": "CS0246: The type or namespace name 'OrderSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ006.md|ba2d0736222b",
-      "line": 66,
-      "detail": "CS0246: The type or namespace name 'SharedSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/examples/AdvancedTypesExamples.md|881a3d8676a3",
