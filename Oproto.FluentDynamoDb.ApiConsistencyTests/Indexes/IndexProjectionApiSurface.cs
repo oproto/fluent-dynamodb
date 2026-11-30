@@ -1,6 +1,8 @@
 using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using NSubstitute;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Indexes;
 
@@ -109,5 +111,101 @@ public class IndexProjectionApiSurface
         //       x => x.CategoryId == "electronics",
         //       x => x.ProductName.Contains("Pro")
         //   ).ToListAsync();
+    }
+
+    private static (UseProjectionIndexTable Table, IAmazonDynamoDB Client) CreateTable()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        client.QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new QueryResponse
+            {
+                Items = new List<Dictionary<string, AttributeValue>>
+                {
+                    new()
+                    {
+                        ["pk"] = new AttributeValue { S = "pk1" },
+                        ["status"] = new AttributeValue { S = "active" },
+                        ["name"] = new AttributeValue { S = "first" }
+                    }
+                }
+            });
+        return (new UseProjectionIndexTable(client, "useProjectionIndex", options: null), client);
+    }
+
+    private static QueryRequest CapturedRequest(IAmazonDynamoDB client) =>
+        client.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IAmazonDynamoDB.QueryAsync))
+            .Select(c => (QueryRequest)c.GetArguments()[0]!)
+            .Single();
+
+    /// <summary>
+    /// Regression test for #234: the generated typed index class must compile when the index uses
+    /// [UseProjection], and Query&lt;T&gt;() must run against the index and map results.
+    /// </summary>
+    [Fact]
+    public async Task UseProjectionIndex_QueryGeneric_ExecutesAgainstIndexAndMapsResults()
+    {
+        var (table, client) = CreateTable();
+
+        var results = await table.StatusIndex.Query<UseProjectionIndexSummary>()
+            .Where(x => x.Status == "active")
+            .ToListAsync();
+
+        var request = CapturedRequest(client);
+        Assert.Equal("status-index", request.IndexName);
+        Assert.Equal("useProjectionIndex", request.TableName);
+        Assert.NotNull(request.KeyConditionExpression);
+        var item = Assert.Single(results);
+        Assert.Equal("pk1", item.Pk);
+        Assert.Equal("active", item.Status);
+        Assert.Equal("first", item.Name);
+    }
+
+    [Fact]
+    public async Task UseProjectionIndex_QueryGenericWithLambda_ExecutesAgainstIndexAndMapsResults()
+    {
+        var (table, client) = CreateTable();
+
+        var results = await table.StatusIndex
+            .Query<UseProjectionIndexSummary>(x => x.Status == "active")
+            .ToListAsync();
+
+        var request = CapturedRequest(client);
+        Assert.Equal("status-index", request.IndexName);
+        Assert.NotNull(request.KeyConditionExpression);
+        Assert.Equal("first", Assert.Single(results).Name);
+    }
+
+    [Fact]
+    public async Task UseProjectionIndex_QueryNonGeneric_UsesProjectionTypeAndMapsResults()
+    {
+        var (table, client) = CreateTable();
+
+        // Non-generic Query() returns QueryRequestBuilder<UseProjectionIndexSummary>
+        List<UseProjectionIndexSummary> results = await table.StatusIndex.Query()
+            .Where(x => x.Status == "active")
+            .ToListAsync();
+
+        var request = CapturedRequest(client);
+        Assert.Equal("status-index", request.IndexName);
+        Assert.Equal("first", Assert.Single(results).Name);
+    }
+
+    [Fact]
+    public async Task UseProjectionIndex_QueryNonGenericWithLambdas_UsesProjectionTypeAndMapsResults()
+    {
+        var (table, client) = CreateTable();
+
+        var results = await table.StatusIndex.Query(x => x.Status == "active").ToListAsync();
+        Assert.Equal("first", Assert.Single(results).Name);
+
+        client.ClearReceivedCalls();
+        var filtered = await table.StatusIndex
+            .Query(x => x.Status == "active", x => x.Name == "first")
+            .ToListAsync();
+
+        var request = CapturedRequest(client);
+        Assert.NotNull(request.FilterExpression);
+        Assert.Equal("first", Assert.Single(filtered).Name);
     }
 }
