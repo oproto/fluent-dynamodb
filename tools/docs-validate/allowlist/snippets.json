@@ -193,11 +193,6 @@
       "detail": "CS0246: The type or namespace name 'OrderSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": ".kiro/steering/fluentdynamodb.md|da0d90ead59a",
-      "line": 1388,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
       "line": 1302,
       "detail": "CS0103: The name 'node' does not exist in the current context"
@@ -546,61 +541,6 @@
       "key": "docs/advanced-topics/runtime-logging-configuration.md|f51536390486",
       "line": 118,
       "detail": "CS0103: The name 'environment' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|1b61be811e9a",
-      "line": 421,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|4b96ee11a950",
-      "line": 601,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|4f09014cccb0",
-      "line": 457,
-      "detail": "CS0853: An expression tree may not contain a named argument specification"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|5b034bfa10c7",
-      "line": 764,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|c7cfdf2f180b",
-      "line": 802,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|cc9bb9dae73d",
-      "line": 1002,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|cd0b71976303",
-      "line": 400,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e092ef7144a5",
-      "line": 703,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e1e6d8a8ee7a",
-      "line": 918,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|e528a3517f58",
-      "line": 316,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
-    },
-    {
-      "key": "docs/core-features/DynamicFields.md|fa1486e07417",
-      "line": 545,
-      "detail": "CS0854: An expression tree may not contain a call or invocation that uses optional arguments"
     },
     {
       "key": "docs/core-features/EntityDefinition.md|0e09f25c31b5",

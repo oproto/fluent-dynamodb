@@ -82,11 +82,5 @@ public partial class Customer
 }
 
 [DynamoDbProjection(typeof(Order))]
-public partial class SharedSummary
-{
-    [DynamoDbAttribute("pk")]
-    public string Pk { get; set; } = string.Empty;
-    [DynamoDbAttribute("gsi1pk")]
-    public string Gsi1Pk { get; set; } = string.Empty;
-}
+public partial class SharedSummary { [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty; }
 ```

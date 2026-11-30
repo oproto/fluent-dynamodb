@@ -61,7 +61,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 - The index property on a single-entity table is a generated nested class named `{PropertyName}Index` that derives from `DynamoDbIndex`, for example `public StatusIndexIndex StatusIndex`. It is not `DynamoDbIndex<TEntity>`; that generic type does not exist. Its non-generic `Query()`, `Query(keyCondition)` and `Query(keyCondition, filterCondition)` return the entity and request whole items. Multi-entity tables keep the plain `DynamoDbIndex` and `Query<T>()`.
 
-## [2026-11-29]
+### Corrected Behavior: `ChangesOnly(...)` inside a `Set` lambda
+
+**Category:** API Correction
+
+**Affected pages:** `docs/core-features/DynamicFields.md`
+
+- `DynamicFieldCollection` now has a parameterless `ChangesOnly()` overload next to `ChangesOnly(bool resetTracking)`. `ChangesOnly()` resets change tracking, exactly as `ChangesOnly(true)`. Before, `ChangesOnly()` was `ChangesOnly(bool resetTracking = true)`, and the compiler rejected it inside `Set(x => new XUpdateModel { ... })` (CS0854).
+- Inside a `Set` lambda, pass the retry argument by position: `ChangesOnly(resetTracking: false)` is now `ChangesOnly(false)`. A named argument cannot appear in an expression tree (CS0853). Outside a lambda both forms compile.
+
+---
 
 ### Removed or Renamed: one-time migration documents
 

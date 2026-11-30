@@ -443,7 +443,7 @@ foreach (var fieldName in product.DynamicFields.RemovedFields)
 
 ### Retry Scenarios
 
-By default, `ChangesOnly()` resets change tracking on the source collection. For retry scenarios where you need to preserve tracking, pass `resetTracking: false`:
+By default, `ChangesOnly()` resets change tracking on the source collection. For retry scenarios where you need to preserve tracking, pass `false`:
 
 ```csharp fixture=dynamic-fields
 var product = await table.Products.GetAsync(pk, sk);
@@ -454,7 +454,7 @@ try
     await table.Products.Update(pk, sk)
         .Set(x => new ProductUpdateModel 
         { 
-            DynamicFields = product.DynamicFields.ChangesOnly(resetTracking: false)
+            DynamicFields = product.DynamicFields.ChangesOnly(false)
         })
         .UpdateAsync();
     
