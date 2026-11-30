@@ -48,7 +48,7 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert - Should generate a sealed record with the correct name
-                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : IReadOnlyEntity");
+                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 
                 return hasProjectionRecord
                     .ToProperty()
@@ -81,13 +81,13 @@ public class KeysOnlyProjectionPropertyTests
                 
                 // Assert - Should include GSI keys and base table keys
                 // GSI partition key
-                var hasGsiPk = generatedCode.Contains("[DynamoDbAttribute(\"gsi1pk\")]");
+                var hasGsiPk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"gsi1pk\")]");
                 // GSI sort key
-                var hasGsiSk = generatedCode.Contains("[DynamoDbAttribute(\"gsi1sk\")]");
+                var hasGsiSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"gsi1sk\")]");
                 // Base table partition key
-                var hasTablePk = generatedCode.Contains("[DynamoDbAttribute(\"pk\")]");
+                var hasTablePk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"pk\")]");
                 // Base table sort key
-                var hasTableSk = generatedCode.Contains("[DynamoDbAttribute(\"sk\")]");
+                var hasTableSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"sk\")]");
                 
                 return (hasGsiPk && hasGsiSk && hasTablePk && hasTableSk)
                     .ToProperty()
@@ -120,11 +120,11 @@ public class KeysOnlyProjectionPropertyTests
                 
                 // Assert - Should include base table PK, LSI SK, and base table SK
                 // Base table partition key
-                var hasTablePk = generatedCode.Contains("[DynamoDbAttribute(\"pk\")]");
+                var hasTablePk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"pk\")]");
                 // LSI sort key
-                var hasLsiSk = generatedCode.Contains("[DynamoDbAttribute(\"lsi1sk\")]");
+                var hasLsiSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"lsi1sk\")]");
                 // Base table sort key
-                var hasTableSk = generatedCode.Contains("[DynamoDbAttribute(\"sk\")]");
+                var hasTableSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"sk\")]");
                 
                 return (hasTablePk && hasLsiSk && hasTableSk)
                     .ToProperty()
@@ -162,11 +162,11 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert
-                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : IReadOnlyEntity");
+                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 var hasFromDynamoDb = generatedCode.Contains($"public static {projectionName} FromDynamoDb(");
                 var hasProjectionExpression = generatedCode.Contains("public static string ProjectionExpression =>");
                 var hasGetPartitionKey = generatedCode.Contains("public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");
-                var hasGetEntityMetadata = generatedCode.Contains("public static EntityMetadata GetEntityMetadata()");
+                var hasGetEntityMetadata = generatedCode.Contains("public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
                 
                 return (implementsInterface && hasFromDynamoDb && hasProjectionExpression && hasGetPartitionKey && hasGetEntityMetadata)
                     .ToProperty()

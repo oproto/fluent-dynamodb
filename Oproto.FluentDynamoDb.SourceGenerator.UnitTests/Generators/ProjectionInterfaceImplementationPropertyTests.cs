@@ -209,7 +209,7 @@ public class ProjectionInterfaceImplementationPropertyTests
                 var generatedCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
                 
                 // Assert - generated code should have GetEntityMetadata method
-                return generatedCode.Contains("public static EntityMetadata GetEntityMetadata()");
+                return generatedCode.Contains("public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
             });
     }
 
