@@ -187,11 +187,11 @@ internal static class ProjectionExpressionGenerator
         // Determine which interface to implement based on discriminator presence
         var hasDiscriminator = projection.Discriminator != null && projection.Discriminator.IsValid;
         var projectionInterface = hasDiscriminator 
-            ? $"IDiscriminatedProjection<{projection.ClassName}>"
-            : $"IProjectionModel<{projection.ClassName}>";
+            ? $"global::Oproto.FluentDynamoDb.Entities.IDiscriminatedProjection<{projection.ClassName}>"
+            : $"global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projection.ClassName}>";
         
         // Implement both IProjectionModel (or IDiscriminatedProjection) and IReadOnlyEntity
-        sb.AppendLine($"    public partial class {projection.ClassName} : {projectionInterface}, IReadOnlyEntity");
+        sb.AppendLine($"    public partial class {projection.ClassName} : {projectionInterface}, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("    {");
         
         // Static ProjectionExpression property (required by IProjectionModel)
@@ -235,7 +235,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <param name=\"item\">The DynamoDB item to map from.</param>");
         sb.AppendLine($"        /// <returns>A mapped {projection.ClassName} instance.</returns>");
-        sb.AppendLine("        /// <exception cref=\"DynamoDbMappingException\">Thrown when mapping fails due to data conversion issues.</exception>");
+        sb.AppendLine("        /// <exception cref=\"global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException\">Thrown when mapping fails due to data conversion issues.</exception>");
         sb.AppendLine($"        public static {projection.ClassName} FromDynamoDb(Dictionary<string, AttributeValue> item)");
         sb.AppendLine("        {");
         sb.AppendLine("            if (item == null)");
@@ -264,9 +264,9 @@ internal static class ProjectionExpressionGenerator
         
         sb.AppendLine("                return projection;");
         sb.AppendLine("            }");
-        sb.AppendLine("            catch (Exception ex) when (ex is not DynamoDbMappingException)");
+        sb.AppendLine("            catch (Exception ex) when (ex is not global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException)");
         sb.AppendLine("            {");
-        sb.AppendLine("                throw DynamoDbMappingException.ProjectionMappingFailed(");
+        sb.AppendLine("                throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.ProjectionMappingFailed(");
         sb.AppendLine($"                    typeof({projection.ClassName}),");
         sb.AppendLine($"                    \"{projection.SourceEntityType}\",");
         sb.AppendLine("                    ex);");
@@ -334,7 +334,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine($"        /// Metadata is inherited from source entity: {projection.SourceEntityType}.");
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <returns>The entity metadata.</returns>");
-        sb.AppendLine("        public static EntityMetadata GetEntityMetadata()");
+        sb.AppendLine("        public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
         sb.AppendLine("        {");
         
         // If we have inherited metadata, generate it inline
@@ -347,7 +347,7 @@ internal static class ProjectionExpressionGenerator
             // Delegate to source entity and modify for projection
             sb.AppendLine($"            // Get metadata from source entity and modify for projection");
             sb.AppendLine($"            var sourceMetadata = {projection.SourceEntityType}.GetEntityMetadata();");
-            sb.AppendLine("            return new EntityMetadata");
+            sb.AppendLine("            return new global::Oproto.FluentDynamoDb.Metadata.EntityMetadata");
             sb.AppendLine("            {");
             sb.AppendLine("                TableName = sourceMetadata.TableName,");
             sb.AppendLine("                PartitionKeyAttributeName = sourceMetadata.PartitionKeyAttributeName,");
@@ -357,9 +357,9 @@ internal static class ProjectionExpressionGenerator
             sb.AppendLine("                // Projections are read-only - exclude write-specific metadata");
             sb.AppendLine("                RequiresWriteTransaction = false,");
             sb.AppendLine("                IsMultiItemEntity = false,");
-            sb.AppendLine("                Properties = Array.Empty<PropertyMetadata>(),");
-            sb.AppendLine("                Indexes = Array.Empty<IndexMetadata>(),");
-            sb.AppendLine("                Relationships = Array.Empty<RelationshipMetadata>()");
+            sb.AppendLine("                Properties = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata>(),");
+            sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
+            sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
             sb.AppendLine("            };");
         }
         
@@ -373,7 +373,7 @@ internal static class ProjectionExpressionGenerator
     {
         var metadata = projection.InheritedMetadata!;
         
-        sb.AppendLine("            return new EntityMetadata");
+        sb.AppendLine("            return new global::Oproto.FluentDynamoDb.Metadata.EntityMetadata");
         sb.AppendLine("            {");
         sb.AppendLine($"                TableName = \"{EscapeString(metadata.TableName)}\",");
         sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(metadata.PartitionKeyAttributeName)}\",");
@@ -397,11 +397,11 @@ internal static class ProjectionExpressionGenerator
         // Generate property metadata array
         if (metadata.Properties.Length > 0)
         {
-            sb.AppendLine("                Properties = new PropertyMetadata[]");
+            sb.AppendLine("                Properties = new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata[]");
             sb.AppendLine("                {");
             foreach (var prop in metadata.Properties)
             {
-                sb.AppendLine("                    new PropertyMetadata");
+                sb.AppendLine("                    new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata");
                 sb.AppendLine("                    {");
                 sb.AppendLine($"                        PropertyName = \"{EscapeString(prop.PropertyName)}\",");
                 sb.AppendLine($"                        AttributeName = \"{EscapeString(prop.AttributeName)}\",");
@@ -415,11 +415,11 @@ internal static class ProjectionExpressionGenerator
         }
         else
         {
-            sb.AppendLine("                Properties = Array.Empty<PropertyMetadata>(),");
+            sb.AppendLine("                Properties = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata>(),");
         }
         
-        sb.AppendLine("                Indexes = Array.Empty<IndexMetadata>(),");
-        sb.AppendLine("                Relationships = Array.Empty<RelationshipMetadata>()");
+        sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
+        sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
         sb.AppendLine("            };");
     }
     
@@ -487,7 +487,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("        /// <param name=\"options\">Optional configuration options. Not used for projections.</param>");
         sb.AppendLine("        /// <returns>The mapped projection instance.</returns>");
         sb.AppendLine("        /// <exception cref=\"ArgumentException\">Thrown when the type parameter doesn't match the projection type.</exception>");
-        sb.AppendLine("        public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null) where TSelf : IReadOnlyEntity");
+        sb.AppendLine("        public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null) where TSelf : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("        {");
         sb.AppendLine($"            if (typeof(TSelf) != typeof({projection.ClassName}))");
         sb.AppendLine("            {");
@@ -526,7 +526,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("                    }");
         sb.AppendLine("                    catch (Exception ex)");
         sb.AppendLine("                    {");
-        sb.AppendLine("                        throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine("                        throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.PropertyConversionFailed(");
         sb.AppendLine($"                            typeof({projection.ClassName}),");
         sb.AppendLine($"                            \"{propertyName}\",");
         sb.AppendLine($"                            {propertyName.ToLower()}Attr,");
@@ -540,7 +540,7 @@ internal static class ProjectionExpressionGenerator
         {
             sb.AppendLine("                else");
             sb.AppendLine("                {");
-            sb.AppendLine("                    throw DynamoDbMappingException.RequiredAttributeMissing(");
+            sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.RequiredAttributeMissing(");
             sb.AppendLine($"                        typeof({projection.ClassName}),");
             sb.AppendLine($"                        \"{attributeName}\",");
             sb.AppendLine($"                        \"{propertyName}\");");

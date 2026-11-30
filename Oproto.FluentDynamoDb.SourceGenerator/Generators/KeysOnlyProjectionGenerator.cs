@@ -42,7 +42,7 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"    /// It can be used with QueryRequestBuilder to retrieve only key attributes from the index.");
         sb.AppendLine($"    /// The GetPartitionKey() and GetSortKey() methods return base table keys for entity lookup.");
         sb.AppendLine($"    /// </remarks>");
-        sb.AppendLine($"    public sealed record {projectionName} : IReadOnlyEntity");
+        sb.AppendLine($"    public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("    {");
         
         // Generate properties for each key
@@ -227,7 +227,7 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"        /// <summary>");
         sb.AppendLine($"        /// Gets or sets the {keyProp.Description} value.");
         sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        [DynamoDbAttribute(\"{keyProp.AttributeName}\")]");
+        sb.AppendLine($"        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"{keyProp.AttributeName}\")]");
         sb.AppendLine($"        public {keyProp.PropertyType} {keyProp.PropertyName} {{ get; init; }} = {GetDefaultValue(keyProp.PropertyType)};");
     }
 
@@ -242,7 +242,7 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"        /// <returns>A new {projectionName} instance.</returns>");
         sb.AppendLine($"        public static {projectionName} FromDynamoDb(");
         sb.AppendLine($"            Dictionary<string, AttributeValue> attributes,");
-        sb.AppendLine($"            FluentDynamoDbOptions? options = null)");
+        sb.AppendLine($"            global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null)");
         sb.AppendLine("        {");
         sb.AppendLine($"            return new {projectionName}");
         sb.AppendLine("            {");
@@ -268,7 +268,7 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"        /// <param name=\"item\">The DynamoDB item as an AttributeValue dictionary.</param>");
         sb.AppendLine($"        /// <param name=\"options\">Optional configuration options.</param>");
         sb.AppendLine($"        /// <returns>The mapped projection instance.</returns>");
-        sb.AppendLine($"        public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null) where TSelf : IReadOnlyEntity");
+        sb.AppendLine($"        public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null) where TSelf : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("        {");
         sb.AppendLine($"            if (typeof(TSelf) != typeof({projectionName}))");
         sb.AppendLine("            {");
@@ -317,9 +317,9 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"        /// Metadata is derived from the source entity: {entity.ClassName}.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <returns>The entity metadata.</returns>");
-        sb.AppendLine($"        public static EntityMetadata GetEntityMetadata()");
+        sb.AppendLine($"        public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
         sb.AppendLine("        {");
-        sb.AppendLine("            return new EntityMetadata");
+        sb.AppendLine("            return new global::Oproto.FluentDynamoDb.Metadata.EntityMetadata");
         sb.AppendLine("            {");
         sb.AppendLine($"                TableName = \"{EscapeString(entity.TableName)}\",");
         sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(tablePk?.AttributeName ?? "pk")}\",");
@@ -340,11 +340,11 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine("                IsMultiItemEntity = false,");
         
         // Generate property metadata for key properties
-        sb.AppendLine("                Properties = new PropertyMetadata[]");
+        sb.AppendLine("                Properties = new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata[]");
         sb.AppendLine("                {");
         foreach (var keyProp in keyProperties)
         {
-            sb.AppendLine("                    new PropertyMetadata");
+            sb.AppendLine("                    new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        PropertyName = \"{keyProp.PropertyName}\",");
             sb.AppendLine($"                        AttributeName = \"{keyProp.AttributeName}\",");
@@ -356,8 +356,8 @@ internal static class KeysOnlyProjectionGenerator
         }
         sb.AppendLine("                },");
         
-        sb.AppendLine("                Indexes = Array.Empty<IndexMetadata>(),");
-        sb.AppendLine("                Relationships = Array.Empty<RelationshipMetadata>()");
+        sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
+        sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
         sb.AppendLine("            };");
         sb.AppendLine("        }");
     }

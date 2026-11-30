@@ -42,6 +42,7 @@
         <ProjectReference Include="..\Oproto.FluentDynamoDb.SourceGenerator\Oproto.FluentDynamoDb.SourceGenerator.csproj" />
         <ProjectReference Include="..\Oproto.FluentDynamoDb\Oproto.FluentDynamoDb.csproj" />
         <ProjectReference Include="..\Oproto.FluentDynamoDb.SystemTextJson\Oproto.FluentDynamoDb.SystemTextJson.csproj" />
+        <ProjectReference Include="..\Oproto.FluentDynamoDb.Streams\Oproto.FluentDynamoDb.Streams.csproj" />
     </ItemGroup>
 
 </Project>
