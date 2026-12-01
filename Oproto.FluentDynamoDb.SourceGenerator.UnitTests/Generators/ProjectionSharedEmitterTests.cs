@@ -394,6 +394,56 @@ namespace Extracted
     }
 
     [Fact]
+    public void ConstantKeyProperty_IsValidatedNotAssigned_ProjectionKeepsItsInitializer()
+    {
+        // Design 9.2: the shared emitter validates a constant key and never assigns it, on the entity and on the
+        // projection. The projection property keeps the value it is declared with (here the empty string).
+        var item = new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "APP_CONFIG" } };
+        var result = MapWithPublicOverload(ConstantKeySource, "Rule.ItemView", item);
+        Get(result, "Pk").Should().Be(string.Empty);
+    }
+
+    [Fact]
+    public void ExtractedProperties_ArePopulatedFromTheKeyLikeTheEntity()
+    {
+        var assembly = DynamicCompilationHelper.CompileAndLoad(
+            ExtractedSource, DynamicCompilationHelper.GetFluentDynamoDbReferences(), new DynamoDbSourceGenerator()).Assembly;
+        var item = new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "2024#6" } };
+        object Read(string typeName)
+        {
+            var type = assembly.GetType(typeName)!;
+            var method = type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                .Single(m => m.Name == "FromDynamoDb" && m.IsGenericMethod
+                    && m.GetParameters()[0].ParameterType == typeof(Dictionary<string, AttributeValue>))
+                .MakeGenericMethod(type);
+            return method.Invoke(null, new object?[] { item, null })!;
+        }
+        var entity = Read("Extracted.Item");
+        var projection = Read("Extracted.ItemView");
+        Get(entity, "Year").Should().Be(2024);
+        Get(entity, "Month").Should().Be(6);
+        Get(projection, "Year").Should().Be(Get(entity, "Year"));
+        Get(projection, "Month").Should().Be(Get(entity, "Month"));
+        Get(projection, "Pk").Should().Be("2024#6");
+    }
+
+    [Theory]
+    [InlineData("char", "'x'", "")]
+    [InlineData("Ulid", "Ulid.Parse(\"01ARZ3NDEKTSV4RRFFQ69G5FAV\")", "Ulid")]
+    public void RequiredRule_NonNullableCharAndUlidAbsent_ThrowsRequiredAttributeMissing(string type, string value, string stub)
+    {
+        var ns = NextNamespace("ReqCu");
+        var property = new MatrixProperty(type, "Needed", value);
+        var source = stub.Length == 0
+            ? BuildMatrixSource(ns, new[] { property })
+            : BuildMatrixSource(ns, new[] { property }, globalTypes: UlidStub);
+        var sample = Compile(source, ns);
+        var item = new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "p1" } };
+        var act = () => sample.ReadProjection(item);
+        act.Should().Throw<DynamoDbMappingException>().Which.Message.Should().Contain(property.AttributeName);
+    }
+
+    [Fact]
     public void RequiredRule_ExtractedProperties_DoNotThrowWhenAbsent()
     {
         object? result = null;

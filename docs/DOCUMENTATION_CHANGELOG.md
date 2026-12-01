@@ -63,6 +63,8 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - A projection throws for an absent attribute only when the property is a non-nullable value-type scalar or enum. Other absent attributes take the default value.
 - Projections of entities with `[Encrypted]` or `[BlobStorage]` properties compile. Their sync `FromDynamoDb` throws `NotSupportedException` until the async path exists.
 - The `{X}Metadata` class is no longer generated for projections.
+- A projection property that maps a constant-key entity property is validated against the stored value and not assigned, as on the entity. Declare it get-only with the same expression, or leave it out.
+- `[Extracted]` properties on a projection are filled from the source key property, as on the entity.
 
 
 ## [2026-11-30]

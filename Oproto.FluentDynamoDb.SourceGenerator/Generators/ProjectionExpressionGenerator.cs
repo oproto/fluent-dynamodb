@@ -483,7 +483,7 @@ internal static class ProjectionExpressionGenerator
     {
         "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong",
         "float", "double", "decimal", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly",
-        "TimeSpan", "Guid"
+        "TimeSpan", "Guid", "char", "Ulid"
     };
 
     /// <summary>
