@@ -9,7 +9,7 @@
 
 ## Message
 
-`FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}.`
+`FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}`
 
 ## Description
 

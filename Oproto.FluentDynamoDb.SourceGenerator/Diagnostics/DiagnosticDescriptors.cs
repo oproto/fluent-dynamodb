@@ -1267,7 +1267,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnresolvedNamedPlaceholder = new(
         "FDDB092",
         "Unresolved named placeholder",
-        "Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}'. Available properties: {3}",
+        "Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}' (available properties: {3})",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1559,7 +1559,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMajorTooLow = new(
         "FDDB114",
         "Major version less than 1",
-        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}.",
+        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1572,7 +1572,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMinorTooLow = new(
         "FDDB115",
         "Minor version less than 0",
-        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}.",
+        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1667,7 +1667,7 @@ internal static class DiagnosticDescriptors
         "Computed key property has redundant Prefix",
         "Property '{0}' is a computed key with Prefix = \"{1}\" configured on its key attribute. " +
         "Prefixes are not applied to computed keys — remove the Prefix and embed it in the " +
-        "[Computed] Format if the prefix should appear in the stored value",
+        "[Computed] Format if the prefix should appear in the stored value.",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,

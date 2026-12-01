@@ -9,7 +9,7 @@
 
 ## Message
 
-`Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}'. Available properties: {3}`
+`Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}' (available properties: {3})`
 
 ## Description
 
@@ -41,7 +41,7 @@ public partial class Invoice
 
 **Diagnostic output:**
 ```
-Error FDDB092: Named placeholder '{InvoiceNubmer}' in [Computed] on property 'Sk' does not match any property on entity 'Invoice'. Available properties: Pk, Sk, InvoiceNumber
+Error FDDB092: Named placeholder '{InvoiceNubmer}' in [Computed] on property 'Sk' does not match any property on entity 'Invoice' (available properties: Pk, Sk, InvoiceNumber)
 ```
 
 ## Fix
