@@ -4,7 +4,8 @@ using System.Text;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 
 /// <summary>
-/// Generates projection expression strings and metadata for projection models.
+/// Generates the projection file for projection models: the projection expression, the mapper and the
+/// IReadOnlyEntity members.
 /// </summary>
 internal static class ProjectionExpressionGenerator
 {
@@ -21,127 +22,19 @@ internal static class ProjectionExpressionGenerator
     /// </example>
     public static string GenerateProjectionExpression(ProjectionModel projection)
     {
-        var attributeNames = new List<string>();
-        
-        // Add all projection properties
-        foreach (var property in projection.Properties)
-        {
-            if (!string.IsNullOrEmpty(property.AttributeName))
-            {
-                attributeNames.Add(property.AttributeName);
-            }
-        }
-        
+        // The stored attribute names the mapper reads (coordinate attributes of a GeoLocation included,
+        // [Extracted] properties excluded), so the request asks for exactly what the mapper reads.
+        var attributeNames = new List<string>(projection.ProjectedAttributeNames);
         // Include entity-level discriminator property if configured
         var discriminatorProp = DiscriminatorCodeGenerator.GetDiscriminatorPropertyName(projection.Discriminator);
         if (!string.IsNullOrEmpty(discriminatorProp) && !attributeNames.Contains(discriminatorProp))
         {
             attributeNames.Add(discriminatorProp);
         }
-        
-        
         // Join with comma and space for readability
         return string.Join(", ", attributeNames);
     }
-    
-    /// <summary>
-    /// Generates metadata class containing projection information.
-    /// Creates a static class with projection expression constant and property mappings.
-    /// </summary>
-    /// <param name="projection">The projection model to generate metadata for.</param>
-    /// <returns>Generated C# source code for the metadata class.</returns>
-    public static string GenerateProjectionMetadata(ProjectionModel projection)
-    {
-        var sb = new StringBuilder();
-        
-        // File header with auto-generated comment, nullable directive, timestamp, and version
-        FileHeaderGenerator.GenerateFileHeader(sb);
-        
-        // Using statements
-        sb.AppendLine("using System.Collections.Generic;");
-        sb.AppendLine();
-        
-        // Namespace
-        sb.AppendLine($"namespace {projection.Namespace}");
-        sb.AppendLine("{");
-        
-        // Metadata class
-        sb.AppendLine($"    /// <summary>");
-        sb.AppendLine($"    /// Generated metadata for projection model {projection.ClassName}.");
-        sb.AppendLine($"    /// Contains projection expression and property mapping information.");
-        sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    internal static class {projection.ClassName}Metadata");
-        sb.AppendLine("    {");
-        
-        // Projection expression constant
-        var projectionExpression = GenerateProjectionExpression(projection);
-        sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// The DynamoDB projection expression for {projection.ClassName}.");
-        sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        public const string ProjectionExpression = \"{projectionExpression}\";");
-        sb.AppendLine();
-        
-        // Source entity type
-        sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// The source entity type that this projection derives from.");
-        sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        public const string SourceEntityType = \"{projection.SourceEntityType}\";");
-        sb.AppendLine();
-        
-        // Discriminator information if applicable
-        if (projection.Discriminator != null && projection.Discriminator.IsValid)
-        {
-            sb.AppendLine($"        /// <summary>");
-            sb.AppendLine($"        /// The discriminator property name for multi-entity queries.");
-            sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        public const string DiscriminatorProperty = \"{projection.Discriminator.PropertyName}\";");
-            sb.AppendLine();
-            
-            if (projection.Discriminator.Strategy == DiscriminatorStrategy.ExactMatch && 
-                !string.IsNullOrEmpty(projection.Discriminator.ExactValue))
-            {
-                sb.AppendLine($"        /// <summary>");
-                sb.AppendLine($"        /// The discriminator value for the source entity.");
-                sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        public const string DiscriminatorValue = \"{projection.Discriminator.ExactValue}\";");
-                sb.AppendLine();
-            }
-            else if (!string.IsNullOrEmpty(projection.Discriminator.Pattern))
-            {
-                sb.AppendLine($"        /// <summary>");
-                sb.AppendLine($"        /// The discriminator pattern for the source entity.");
-                sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        public const string DiscriminatorPattern = \"{projection.Discriminator.Pattern}\";");
-                sb.AppendLine();
-            }
-        }
-        
-        // Property mappings dictionary
-        sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// Maps projection property names to DynamoDB attribute names.");
-        sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        public static readonly IReadOnlyDictionary<string, string> PropertyMappings = new Dictionary<string, string>");
-        sb.AppendLine("        {");
-        
-        foreach (var property in projection.Properties)
-        {
-            if (!string.IsNullOrEmpty(property.AttributeName))
-            {
-                sb.AppendLine($"            {{ \"{property.PropertyName}\", \"{property.AttributeName}\" }},");
-            }
-        }
-        
-        sb.AppendLine("        };");
-        
-        // Close metadata class
-        sb.AppendLine("    }");
-        
-        // Close namespace
-        sb.AppendLine("}");
-        
-        return sb.ToString();
-    }
-    
+
     /// <summary>
     /// Generates FromDynamoDb method for a projection model.
     /// Creates a partial class with static method to hydrate projection from DynamoDB response.
@@ -157,12 +50,7 @@ internal static class ProjectionExpressionGenerator
         FileHeaderGenerator.GenerateFileHeader(sb);
         
         // Using statements
-        sb.AppendLine("using System;");
-        sb.AppendLine("using System.Collections.Generic;");
-        sb.AppendLine("using System.IO;");
-        sb.AppendLine("using Amazon.DynamoDBv2.Model;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Entities;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Metadata;");
+        EmitUsingDirectives(sb, projection);
         sb.AppendLine();
         
         // Namespace
@@ -220,52 +108,9 @@ internal static class ProjectionExpressionGenerator
             sb.AppendLine();
         }
         
-        // FromDynamoDb method
-        sb.AppendLine("        /// <summary>");
-        sb.AppendLine("        /// Converts a DynamoDB item to a projection model instance.");
-        sb.AppendLine("        /// Handles nullable properties and missing attributes gracefully.");
-        sb.AppendLine("        /// </summary>");
-        sb.AppendLine("        /// <param name=\"item\">The DynamoDB item to map from.</param>");
-        sb.AppendLine($"        /// <returns>A mapped {projection.ClassName} instance.</returns>");
-        sb.AppendLine("        /// <exception cref=\"global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException\">Thrown when mapping fails due to data conversion issues.</exception>");
-        sb.AppendLine($"        public static {projection.ClassName} FromDynamoDb(Dictionary<string, AttributeValue> item)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            if (item == null)");
-        sb.AppendLine("                throw new ArgumentNullException(nameof(item));");
-        sb.AppendLine();
-        sb.AppendLine("            try");
-        sb.AppendLine("            {");
-        
-        // Generate discriminator validation if applicable
-        if (projection.Discriminator != null && projection.Discriminator.IsValid)
-        {
-            var validationCode = DiscriminatorCodeGenerator.GenerateDiscriminatorValidation(
-                projection.Discriminator, 
-                projection.ClassName);
-            sb.Append(validationCode);
-        }
-        
-        sb.AppendLine($"                var projection = new {projection.ClassName}();");
-        sb.AppendLine();
-        
-        // Generate property mappings
-        foreach (var property in projection.Properties)
-        {
-            GenerateProjectionPropertyMapping(sb, property, projection);
-        }
-        
-        sb.AppendLine("                return projection;");
-        sb.AppendLine("            }");
-        sb.AppendLine("            catch (Exception ex) when (ex is not global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException)");
-        sb.AppendLine("            {");
-        sb.AppendLine("                throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.ProjectionMappingFailed(");
-        sb.AppendLine($"                    typeof({projection.ClassName}),");
-        sb.AppendLine($"                    \"{projection.SourceEntityType}\",");
-        sb.AppendLine("                    ex);");
-        sb.AppendLine("            }");
-        sb.AppendLine("        }");
-        sb.AppendLine();
-        
+        // FromDynamoDb mappers: public options-aware overload and explicit IProjectionModel<T> member
+        GenerateFromDynamoDbOverloads(sb, projection);
+
         // Generate IReadOnlyEntity implementation methods
         GenerateReadOnlyEntityMethods(sb, projection);
         
@@ -463,156 +308,206 @@ internal static class ProjectionExpressionGenerator
             .Replace("\t", "\\t");
     }
     
+
     /// <summary>
-    /// Generates the generic FromDynamoDb&lt;TSelf&gt; method required by IReadOnlyEntity interface.
-    /// This method delegates to the non-generic FromDynamoDb method.
+    /// Writes the using directives of the projection file: the directives every generated mapper file has,
+    /// then the namespaces the mapped properties refer to that the shared set does not already import.
+    /// </summary>
+    private static void EmitUsingDirectives(StringBuilder sb, ProjectionModel projection)
+    {
+        var shared = new StringBuilder();
+        PropertyMappingEmitter.EmitUsings(shared, projection.SourceHasGeospatialPackage);
+        var sharedText = shared.ToString();
+        sb.Append(sharedText);
+        var emitted = new HashSet<string>(
+            sharedText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries),
+            StringComparer.Ordinal);
+        foreach (var ns in projection.ReferencedNamespaces)
+        {
+            var directive = $"using {ns};";
+            if (emitted.Add(directive))
+            {
+                sb.AppendLine(directive);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Generates the public non-generic <c>FromDynamoDb(item, options)</c> and the explicit
+    /// <c>IProjectionModel&lt;T&gt;.FromDynamoDb(item)</c> member (a static abstract member needs an
+    /// exact signature match, and the public overload has an optional parameter), followed by the
+    /// generic mapper required by IReadOnlyEntity.
+    /// </summary>
+    private static void GenerateFromDynamoDbOverloads(StringBuilder sb, ProjectionModel projection)
+    {
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Converts a DynamoDB item to a projection model instance.");
+        sb.AppendLine("        /// Reads every property exactly as the source entity's mapper does.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <param name=\"item\">The DynamoDB item to map from.</param>");
+        sb.AppendLine("        /// <param name=\"options\">Optional configuration options including logger and JSON serializer. If null, default behavior is used.</param>");
+        sb.AppendLine($"        /// <returns>A mapped {projection.ClassName} instance.</returns>");
+        sb.AppendLine("        /// <exception cref=\"global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException\">Thrown when mapping fails due to data conversion issues.</exception>");
+        sb.AppendLine($"        public static {projection.ClassName} FromDynamoDb(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null)");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            return FromDynamoDb<{projection.ClassName}>(item, options);");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+        sb.AppendLine($"        static {projection.ClassName} global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projection.ClassName}>.FromDynamoDb(Dictionary<string, AttributeValue> item) => FromDynamoDb(item, null);");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Generates the generic FromDynamoDb&lt;TSelf&gt; mapper required by IReadOnlyEntity. The property reads
+    /// come from <see cref="PropertyMappingEmitter"/>, the same emitter the entity mapper uses.
+    /// A projection with an encrypted or blob storage source property gets a stub that throws
+    /// <see cref="NotSupportedException"/>, because the sync mapper cannot read it.
     /// </summary>
     private static void GenerateGenericFromDynamoDbMethod(StringBuilder sb, ProjectionModel projection)
     {
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
-        sb.AppendLine("        /// Creates an entity instance from a single DynamoDB item.");
+        sb.AppendLine("        /// Creates a projection instance from a single DynamoDB item.");
         sb.AppendLine("        /// Required by IReadOnlyEntity interface.");
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <typeparam name=\"TSelf\">The entity type implementing this interface.</typeparam>");
         sb.AppendLine("        /// <param name=\"item\">The DynamoDB item as an AttributeValue dictionary.</param>");
-        sb.AppendLine("        /// <param name=\"options\">Optional configuration options. Not used for projections.</param>");
+        sb.AppendLine("        /// <param name=\"options\">Optional configuration options including logger and JSON serializer. If null, default behavior is used.</param>");
         sb.AppendLine("        /// <returns>The mapped projection instance.</returns>");
         sb.AppendLine("        /// <exception cref=\"ArgumentException\">Thrown when the type parameter doesn't match the projection type.</exception>");
+        sb.AppendLine("        /// <exception cref=\"global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException\">Thrown when mapping fails due to data conversion issues.</exception>");
         sb.AppendLine("        public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null) where TSelf : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("        {");
+
+        if (projection.RequiresAsync)
+        {
+            GenerateAsyncRequiredStubBody(sb, projection);
+            sb.AppendLine("        }");
+            return;
+        }
+
+        var target = MappingTarget.From(projection);
+
         sb.AppendLine($"            if (typeof(TSelf) != typeof({projection.ClassName}))");
         sb.AppendLine("            {");
         sb.AppendLine($"                throw new ArgumentException($\"Type parameter must be {projection.ClassName}, but was {{typeof(TSelf).Name}}\", nameof(TSelf));");
         sb.AppendLine("            }");
         sb.AppendLine();
-        sb.AppendLine("            // Delegate to the non-generic FromDynamoDb method");
-        sb.AppendLine($"            return (TSelf)(object)FromDynamoDb(item);");
-        sb.AppendLine("        }");
-    }
-    
-    /// <summary>
-    /// Generates property mapping code for a single projection property.
-    /// Handles nullable properties and missing attributes.
-    /// </summary>
-    private static void GenerateProjectionPropertyMapping(StringBuilder sb, ProjectionPropertyModel property, ProjectionModel projection)
-    {
-        var attributeName = property.AttributeName;
-        var propertyName = property.PropertyName;
-        var propertyType = property.PropertyType;
-        
-        if (string.IsNullOrEmpty(attributeName))
-            return;
-        
-        // Check if attribute exists in item
-        sb.AppendLine($"                // Map {propertyName} from attribute '{attributeName}'");
-        sb.AppendLine($"                if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLower()}Attr))");
-        sb.AppendLine("                {");
-        sb.AppendLine("                    try");
-        sb.AppendLine("                    {");
-        
-        // Generate conversion based on property type
-        var conversionCode = GenerateAttributeValueConversion(property, $"{propertyName.ToLower()}Attr");
-        sb.AppendLine($"                        projection.{propertyName} = {conversionCode};");
-        
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    catch (Exception ex)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                            typeof({projection.ClassName}),");
-        sb.AppendLine($"                            \"{propertyName}\",");
-        sb.AppendLine($"                            {propertyName.ToLower()}Attr,");
-        sb.AppendLine($"                            typeof({GetTypeForConversion(propertyType)}),");
-        sb.AppendLine("                            ex);");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                }");
-        
-        // Handle missing attributes for non-nullable properties
-        if (!property.IsNullable)
+        sb.AppendLine("            if (item == null)");
+        sb.AppendLine("                throw new ArgumentNullException(nameof(item));");
+        sb.AppendLine();
+        sb.AppendLine("            try");
+        sb.AppendLine("            {");
+
+        // Discriminator validation first, so a mismatching item reports the mismatch and not a missing attribute
+        if (projection.Discriminator != null && projection.Discriminator.IsValid)
         {
-            sb.AppendLine("                else");
-            sb.AppendLine("                {");
+            var validationCode = DiscriminatorCodeGenerator.GenerateDiscriminatorValidation(
+                projection.Discriminator,
+                projection.ClassName);
+            sb.Append(validationCode);
+        }
+
+        var stored = projection.StoredProperties.ToArray();
+        var requiredGuards = stored.Where(IsRequiredAttribute).ToArray();
+        foreach (var property in requiredGuards)
+        {
+            sb.AppendLine($"                if (!item.ContainsKey(\"{property.AttributeName}\"))");
             sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.RequiredAttributeMissing(");
             sb.AppendLine($"                        typeof({projection.ClassName}),");
-            sb.AppendLine($"                        \"{attributeName}\",");
-            sb.AppendLine($"                        \"{propertyName}\");");
-            sb.AppendLine("                }");
+            sb.AppendLine($"                        \"{property.AttributeName}\",");
+            sb.AppendLine($"                        \"{property.PropertyName}\");");
         }
-        
-        sb.AppendLine();
-    }
-    
-    /// <summary>
-    /// Generates the conversion code from AttributeValue to property type.
-    /// </summary>
-    private static string GenerateAttributeValueConversion(ProjectionPropertyModel property, string attrVarName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var isNullable = property.IsNullable;
-        
-        return baseType switch
+        if (requiredGuards.Length > 0)
         {
-            "string" or "System.String" => $"{attrVarName}.S",
-            "int" or "System.Int32" => isNullable 
-                ? $"int.Parse({attrVarName}.N)" 
-                : $"int.Parse({attrVarName}.N)",
-            "long" or "System.Int64" => isNullable 
-                ? $"long.Parse({attrVarName}.N)" 
-                : $"long.Parse({attrVarName}.N)",
-            "double" or "System.Double" => isNullable 
-                ? $"double.Parse({attrVarName}.N)" 
-                : $"double.Parse({attrVarName}.N)",
-            "float" or "System.Single" => isNullable 
-                ? $"float.Parse({attrVarName}.N)" 
-                : $"float.Parse({attrVarName}.N)",
-            "decimal" or "System.Decimal" => isNullable 
-                ? $"decimal.Parse({attrVarName}.N)" 
-                : $"decimal.Parse({attrVarName}.N)",
-            "bool" or "System.Boolean" => isNullable 
-                ? $"{attrVarName}.BOOL" 
-                : $"{attrVarName}.BOOL",
-            "DateTime" or "System.DateTime" => isNullable 
-                ? $"DateTime.Parse({attrVarName}.S)" 
-                : $"DateTime.Parse({attrVarName}.S)",
-            "DateTimeOffset" or "System.DateTimeOffset" => isNullable 
-                ? $"DateTimeOffset.Parse({attrVarName}.S)" 
-                : $"DateTimeOffset.Parse({attrVarName}.S)",
-            "Guid" or "System.Guid" => isNullable 
-                ? $"Guid.Parse({attrVarName}.S)" 
-                : $"Guid.Parse({attrVarName}.S)",
-            "Ulid" or "System.Ulid" => isNullable 
-                ? $"Ulid.Parse({attrVarName}.S)" 
-                : $"Ulid.Parse({attrVarName}.S)",
-            "byte[]" or "System.Byte[]" => $"{attrVarName}.B.ToArray()",
-            _ => $"{attrVarName}.S" // Default to string
-        };
+            sb.AppendLine();
+        }
+
+        sb.AppendLine($"                var entity = new {projection.ClassName}();");
+        sb.AppendLine();
+
+        foreach (var property in stored)
+        {
+            PropertyMappingEmitter.EmitRead(sb, property, target);
+        }
+
+        var extracted = projection.ExtractedProperties.ToArray();
+        if (extracted.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("                // Extract component properties from composite keys");
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extracted, target);
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("                return (TSelf)(object)entity;");
+        sb.AppendLine("            }");
+        sb.AppendLine("            catch (Exception ex) when (ex is not global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.ProjectionMappingFailed(");
+        sb.AppendLine($"                    typeof({projection.ClassName}),");
+        sb.AppendLine($"                    \"{projection.SourceEntityType}\",");
+        sb.AppendLine("                    ex);");
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
     }
-    
+
     /// <summary>
-    /// Gets the base type name without nullable annotation.
+    /// Writes the body of the sync mapper of a projection that needs the async mapper
+    /// (an encrypted or a blob storage property). The text follows the entity stub.
     /// </summary>
-    private static string GetBaseType(string typeName)
+    private static void GenerateAsyncRequiredStubBody(StringBuilder sb, ProjectionModel projection)
     {
-        return typeName.TrimEnd('?');
+        var hasBlobStorage = projection.MappedProperties.Any(p => p.ComplexType?.IsBlobStorage == true);
+        var hasEncrypted = projection.MappedProperties.Any(p => p.Security?.IsEncrypted == true);
+
+        sb.AppendLine("            throw new NotSupportedException(");
+        if (hasBlobStorage && hasEncrypted)
+        {
+            sb.AppendLine($"                \"{projection.ClassName} has blob storage and encrypted properties and requires async methods. \" +");
+            sb.AppendLine("                \"Use FromDynamoDbAsync with an IBlobStorageProvider and IFieldEncryptor instead.\");");
+        }
+        else if (hasEncrypted)
+        {
+            sb.AppendLine($"                \"{projection.ClassName} has encrypted properties and requires async methods. \" +");
+            sb.AppendLine("                \"Use FromDynamoDbAsync with an IFieldEncryptor instead.\");");
+        }
+        else
+        {
+            sb.AppendLine($"                \"{projection.ClassName} has blob storage properties and requires async methods. \" +");
+            sb.AppendLine("                \"Use FromDynamoDbAsync with an IBlobStorageProvider instead.\");");
+        }
     }
-    
-    /// <summary>
-    /// Gets the type name for conversion error messages.
-    /// </summary>
-    private static string GetTypeForConversion(string typeName)
+
+    private static readonly HashSet<string> RequiredValueTypeNames = new(StringComparer.Ordinal)
     {
-        // Remove nullable annotation for error messages
-        return typeName.TrimEnd('?');
-    }
-    
+        "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong",
+        "float", "double", "decimal", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly",
+        "TimeSpan", "Guid"
+    };
+
     /// <summary>
-    /// Gets the DynamoDB attribute name for the discriminator property.
-    /// Typically "entity_type" or similar based on naming conventions.
+    /// Returns whether the mapper must reject an item that lacks the property's attribute: the property is
+    /// non-nullable and is a value-type scalar or an enum, so a missing attribute would silently become a
+    /// default value. Strings, collections, maps, blobs, TTL, key constants and nullable properties default.
     /// </summary>
-    private static string GetDiscriminatorAttributeName(ProjectionModel projection)
+    private static bool IsRequiredAttribute(PropertyModel property)
     {
-        // The discriminator property is typically stored as "entity_type" in DynamoDB
-        // This follows the common naming convention used in the library
-        return "entity_type";
+        if (property.IsNullable || property.IsCollection || property.IsConstantKey || property.IsReadOnlyKeyProperty)
+            return false;
+
+        if (property.ComplexType?.HasComplexType == true)
+            return false;
+
+        if (property.IsEnum)
+            return true;
+
+        var typeName = property.PropertyType;
+        if (typeName.StartsWith("global::", StringComparison.Ordinal))
+            typeName = typeName.Substring("global::".Length);
+        if (typeName.StartsWith("System.", StringComparison.Ordinal))
+            typeName = typeName.Substring("System.".Length);
+
+        return RequiredValueTypeNames.Contains(typeName);
     }
 }

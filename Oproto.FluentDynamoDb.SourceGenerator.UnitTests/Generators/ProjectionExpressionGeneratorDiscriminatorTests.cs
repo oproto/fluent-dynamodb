@@ -1,5 +1,6 @@
 using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 
@@ -9,23 +10,20 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateProjectionExpression_WithEntityDiscriminator_IncludesDiscriminatorProperty()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" },
-                new ProjectionPropertyModel { PropertyName = "Name", AttributeName = "name" }
+                ProjectionModelFactory.Property("Id", "pk"),
+                ProjectionModelFactory.Property("Name", "name")
             },
-            Discriminator = new DiscriminatorConfig
+            discriminator: new DiscriminatorConfig
             {
                 PropertyName = "entity_type",
                 ExactValue = "USER",
                 Strategy = DiscriminatorStrategy.ExactMatch
-            }
-        };
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
@@ -41,23 +39,20 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateProjectionExpression_WithSameDiscriminatorInProperties_DoesNotDuplicate()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" },
-                new ProjectionPropertyModel { PropertyName = "EntityType", AttributeName = "entity_type" }
+                ProjectionModelFactory.Property("Id", "pk"),
+                ProjectionModelFactory.Property("EntityType", "entity_type")
             },
-            Discriminator = new DiscriminatorConfig
+            discriminator: new DiscriminatorConfig
             {
                 PropertyName = "entity_type",
                 ExactValue = "USER",
                 Strategy = DiscriminatorStrategy.ExactMatch
-            }
-        };
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
@@ -72,17 +67,14 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateProjectionExpression_WithNoDiscriminator_DoesNotIncludeDiscriminator()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" },
-                new ProjectionPropertyModel { PropertyName = "Name", AttributeName = "name" }
-            }
-        };
+                ProjectionModelFactory.Property("Id", "pk"),
+                ProjectionModelFactory.Property("Name", "name")
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
@@ -96,22 +88,19 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateFromDynamoDbMethod_WithDiscriminator_IncludesValidation()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk", PropertyType = "string" }
+                ProjectionModelFactory.Property("Id", "pk", "string")
             },
-            Discriminator = new DiscriminatorConfig
+            discriminator: new DiscriminatorConfig
             {
                 PropertyName = "entity_type",
                 ExactValue = "USER",
                 Strategy = DiscriminatorStrategy.ExactMatch
-            }
-        };
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
@@ -127,16 +116,13 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateFromDynamoDbMethod_WithNoDiscriminator_SkipsValidation()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk", PropertyType = "string" }
-            }
-        };
+                ProjectionModelFactory.Property("Id", "pk", "string")
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
@@ -150,22 +136,19 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
     public void GenerateFromDynamoDbMethod_WithStartsWithPattern_GeneratesStartsWithCheck()
     {
         // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            "UserProjection",
+            "User",
+            new[]
             {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk", PropertyType = "string" }
+                ProjectionModelFactory.Property("Id", "pk", "string")
             },
-            Discriminator = new DiscriminatorConfig
+            discriminator: new DiscriminatorConfig
             {
                 PropertyName = "SK",
                 Pattern = "USER#*",
                 Strategy = DiscriminatorStrategy.StartsWith
-            }
-        };
+            });
 
         // Act
         var result = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
@@ -173,87 +156,5 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
         // Assert
         result.Should().Contain("item.TryGetValue(\"SK\", out var discriminatorAttr)");
         result.Should().Contain("actualDiscriminator.StartsWith(\"USER#\")");
-    }
-
-    [Fact]
-    public void GenerateProjectionMetadata_WithDiscriminator_IncludesDiscriminatorInfo()
-    {
-        // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
-            {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" }
-            },
-            Discriminator = new DiscriminatorConfig
-            {
-                PropertyName = "entity_type",
-                ExactValue = "USER",
-                Strategy = DiscriminatorStrategy.ExactMatch
-            }
-        };
-
-        // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionMetadata(projection);
-
-        // Assert
-        result.Should().Contain("DiscriminatorProperty = \"entity_type\"");
-        result.Should().Contain("DiscriminatorValue = \"USER\"");
-    }
-
-    [Fact]
-    public void GenerateProjectionMetadata_WithPatternDiscriminator_IncludesPattern()
-    {
-        // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
-            {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" }
-            },
-            Discriminator = new DiscriminatorConfig
-            {
-                PropertyName = "SK",
-                Pattern = "USER#*",
-                Strategy = DiscriminatorStrategy.StartsWith
-            }
-        };
-
-        // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionMetadata(projection);
-
-        // Assert
-        result.Should().Contain("DiscriminatorProperty = \"SK\"");
-        result.Should().Contain("DiscriminatorPattern = \"USER#*\"");
-    }
-
-    [Fact]
-    public void GenerateProjectionMetadata_WithNoDiscriminator_DoesNotIncludeDiscriminatorInfo()
-    {
-        // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
-            {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" }
-            }
-        };
-
-        // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionMetadata(projection);
-
-        // Assert
-        result.Should().NotContain("DiscriminatorProperty");
-        result.Should().NotContain("DiscriminatorValue");
-        result.Should().NotContain("DiscriminatorPattern");
     }
 }
