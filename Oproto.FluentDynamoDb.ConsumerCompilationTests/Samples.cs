@@ -72,9 +72,11 @@ public partial class VaultItem
     [DynamoDbAttribute("address")]
     public ShippingAddress Address { get; set; } = new ShippingAddress();
 #pragma warning restore DYNDB023
+#pragma warning disable SEC001 // The Kms package is deliberately not referenced: the sample only needs the attribute.
     [Encrypted]
     [DynamoDbAttribute("secret")]
     public string? Secret { get; set; }
+#pragma warning restore SEC001
 }
 // Reads a nested map: the projection mapper uses the entity's map reading code.
 [DynamoDbProjection(typeof(VaultItem))]
