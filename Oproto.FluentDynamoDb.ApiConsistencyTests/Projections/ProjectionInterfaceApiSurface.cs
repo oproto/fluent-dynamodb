@@ -59,7 +59,39 @@ public class ProjectionInterfaceApiSurface
         var item = new Dictionary<string, AttributeValue>();
         var projection = ProjectionTestProjection.FromDynamoDb(item);
     }
-    
+
+    /// <summary>
+    /// Verifies that a projection of an entity with every supported property type compiles and maps
+    /// (GitHub issue #246). The generated mapper must read each type like the entity mapper does.
+    /// </summary>
+    [Fact(Skip = "API Surface Validation")]
+    public void ProjectionType_TypeMatrix_ShouldCompile()
+    {
+        var item = new Dictionary<string, AttributeValue>();
+
+        // The public overload with options and the generic mapper both exist
+        ProjectionTypeMatrixProjection mapped = ProjectionTypeMatrixProjection.FromDynamoDb(item, options: null);
+        ProjectionTypeMatrixProjection viaGeneric = ProjectionTypeMatrixProjection.FromDynamoDb<ProjectionTypeMatrixProjection>(item, null);
+
+        // Every property keeps the type of the entity property
+        bool flag = mapped.Flag;
+        int? intN = mapped.IntN;
+        decimal amount = mapped.Decimal;
+        ProjectionMatrixColor color = mapped.Color;
+        Guid guid = mapped.Guid;
+        DateOnly dateOnly = mapped.DateOnly;
+        TimeOnly timeOnly = mapped.TimeOnly;
+        DateTimeOffset offset = mapped.DateTimeOffset;
+        DateTime dateTime = mapped.DateTime;
+        List<string> tags = mapped.Tags;
+        HashSet<int> numberSet = mapped.NumberSet;
+        Dictionary<string, string> dictionary = mapped.Dictionary;
+        ProjectionMatrixAddress address = mapped.Address;
+        List<ProjectionMatrixAddress> addresses = viaGeneric.Addresses;
+
+        var expression = ProjectionTypeMatrixProjection.ProjectionExpression;
+    }
+
     #endregion
     
     #region QueryRequestBuilder Compatibility

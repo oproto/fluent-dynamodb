@@ -130,6 +130,58 @@ namespace MyApp
             references: ReferencesWithStreams());
     }
 
+    /// <summary>
+    /// A projection with a nested map, an encrypted property and a blob storage property: the mapper is the
+    /// sync stub, and the file still has to compile with every library type fully qualified.
+    /// </summary>
+    [Fact]
+    public void IoProjectionWithMap_CompilesWithoutAmbientUsings()
+    {
+        var source = @"
+namespace MyApp
+{
+    [global::Oproto.FluentDynamoDb.Attributes.DynamoDbEntity]
+    public partial class Address
+    {
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""city"")]
+        public string City { get; set; } = """";
+    }
+    [global::Oproto.FluentDynamoDb.Attributes.DynamoDbTable(""media"")]
+    public partial class MediaItem
+    {
+        [global::Oproto.FluentDynamoDb.Attributes.PartitionKey]
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""pk"")]
+        public string Id { get; set; } = """";
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbMap]
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""address"")]
+        public Address Address { get; set; } = new();
+        [global::Oproto.FluentDynamoDb.Attributes.Encrypted]
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""secret"")]
+        public string? Secret { get; set; }
+        [global::Oproto.FluentDynamoDb.Attributes.BlobStorage]
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""thumb"")]
+        public global::Oproto.FluentDynamoDb.Providers.BlobStorage.BlobData<byte[]>? Thumb { get; set; }
+    }
+    [global::Oproto.FluentDynamoDb.Attributes.DynamoDbProjection(typeof(MediaItem))]
+    public partial class MediaSummary
+    {
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""address"")]
+        public Address Address { get; set; } = new();
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""secret"")]
+        public string? Secret { get; set; }
+        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(""thumb"")]
+        public global::Oproto.FluentDynamoDb.Providers.BlobStorage.BlobData<byte[]>? Thumb { get; set; }
+    }
+}";
+        var references = DynamicCompilationHelper.GetFluentDynamoDbReferences().ToList();
+        references.Add(Generators.ProjectionSharedEmitterTestSupport.CreateMockAssembly("Oproto.FluentDynamoDb.BlobStorage.S3"));
+
+        var generated = AssertGeneratedCodeCompiles(source, expectedFileFragment: "MediaSummary", references: references);
+
+        // Guard against the test passing vacuously: the I/O projection must carry the sync stub.
+        generated.Should().Contain(t => t.Contains("NotSupportedException") && t.Contains("MediaSummary"));
+    }
+
     [Fact]
     public void KeysOnlyIndexRecord_CompilesWithoutAmbientUsings()
     {
