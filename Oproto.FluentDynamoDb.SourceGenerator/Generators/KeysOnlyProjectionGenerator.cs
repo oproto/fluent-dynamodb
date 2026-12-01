@@ -85,20 +85,26 @@ internal static class KeysOnlyProjectionGenerator
     /// For LSI: Base table partition key, LSI sort key, base table sort key (if different from LSI sort key)
     /// </summary>
     private static List<KeyPropertyInfo> CollectKeyProperties(EntityModel entity, IndexModel index)
+        => CollectKeyProperties(MappingTarget.From(entity), index);
+
+    /// <summary>
+    /// Collects the key properties needed for the Keys Only projection from a mapping target.
+    /// </summary>
+    private static List<KeyPropertyInfo> CollectKeyProperties(MappingTarget target, IndexModel index)
     {
         var keyProperties = new List<KeyPropertyInfo>();
         var addedAttributes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         
         // Get base table keys
-        var tablePk = entity.PartitionKeyProperty;
-        var tableSk = entity.SortKeyProperty;
+        var tablePk = target.PartitionKeyProperty;
+        var tableSk = target.SortKeyProperty;
         
         if (index.IsGsi)
         {
             // For GSI: Add GSI keys first, then base table keys
             
             // GSI Partition Key
-            var gsiPkProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
+            var gsiPkProp = target.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
             if (gsiPkProp != null && !string.IsNullOrEmpty(gsiPkProp.AttributeName))
             {
                 keyProperties.Add(new KeyPropertyInfo
@@ -116,7 +122,7 @@ internal static class KeysOnlyProjectionGenerator
             // GSI Sort Key (if any)
             if (index.HasSortKey && !string.IsNullOrEmpty(index.SortKeyProperty))
             {
-                var gsiSkProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
+                var gsiSkProp = target.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
                 if (gsiSkProp != null && !string.IsNullOrEmpty(gsiSkProp.AttributeName) && 
                     !addedAttributes.Contains(gsiSkProp.AttributeName))
                 {
@@ -187,7 +193,7 @@ internal static class KeysOnlyProjectionGenerator
             // LSI Sort Key
             if (!string.IsNullOrEmpty(index.SortKeyProperty))
             {
-                var lsiSkProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
+                var lsiSkProp = target.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
                 if (lsiSkProp != null && !string.IsNullOrEmpty(lsiSkProp.AttributeName) && 
                     !addedAttributes.Contains(lsiSkProp.AttributeName))
                 {
@@ -506,8 +512,14 @@ internal static class KeysOnlyProjectionGenerator
     /// Gets all key attribute names for an index (used for IndexMetadata.ProjectedProperties).
     /// </summary>
     public static string[] GetKeyAttributeNames(EntityModel entity, IndexModel index)
+        => GetKeyAttributeNames(MappingTarget.From(entity), index);
+
+    /// <summary>
+    /// Gets all key attribute names for an index of a mapping target (used for IndexMetadata.ProjectedProperties).
+    /// </summary>
+    public static string[] GetKeyAttributeNames(MappingTarget target, IndexModel index)
     {
-        var keyProperties = CollectKeyProperties(entity, index);
+        var keyProperties = CollectKeyProperties(target, index);
         return keyProperties.Select(k => k.AttributeName).ToArray();
     }
 
