@@ -2,6 +2,8 @@ using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using System.Text;
+// Leaf helpers (type-name, escaping and attribute-type functions) that both the write side here and the
+// shared read side use now live in PropertyMappingEmitter.
 using static Oproto.FluentDynamoDb.SourceGenerator.Generators.PropertyMappingEmitter;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
@@ -47,37 +49,15 @@ internal static class MapperGenerator
     {
         var sb = new StringBuilder();
 
+        // Property-level emitters read from a mapping target, built once for the whole entity
+        var target = MappingTarget.From(entity);
+
         // File header with auto-generated comment, nullable directive, timestamp, and version
         FileHeaderGenerator.GenerateFileHeader(sb);
 
         // All necessary using statements
-        sb.AppendLine("using System;");
-        sb.AppendLine("using System.Collections.Generic;");
-        sb.AppendLine("using System.IO;");
-        sb.AppendLine("using System.Linq;");
-        sb.AppendLine("using System.Runtime.CompilerServices;");
-        sb.AppendLine("using System.Threading;");
-        sb.AppendLine("using System.Threading.Tasks;");
-        sb.AppendLine("using Amazon.DynamoDBv2.Model;");
-        sb.AppendLine("using Oproto.FluentDynamoDb;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Attributes;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Logging;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Entities;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Metadata;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Hydration;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Providers.Encryption;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Providers.BlobStorage;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Mapping;");
-        sb.AppendLine("using Oproto.FluentDynamoDb.Context;");
-        
-        // Add geospatial using statements if needed
-        if (entity.HasGeospatialPackage)
-        {
-            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.GeoHash;");
-            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.S2;");
-            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.H3;");
-        }
-        
+        PropertyMappingEmitter.EmitUsings(sb, entity.HasGeospatialPackage);
+
         sb.AppendLine();
 
         // Namespace declaration
@@ -112,11 +92,10 @@ internal static class MapperGenerator
         }
 
         // Check if entity has blob storage properties or encrypted properties
-        var hasBlobStorage = entity.Properties.Any(p => p.ComplexType?.IsBlobStorage == true);
-        var hasEncryptedProperties = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
+        var requiresAsync = entity.Properties.Any(PropertyMappingEmitter.RequiresAsync);
 
         // Generate all required interface methods
-        if (hasBlobStorage || hasEncryptedProperties)
+        if (requiresAsync)
         {
             // For entities with blob references or encrypted properties, generate both:
             // 1. Stub synchronous methods (to satisfy interface) that throw NotSupportedException
@@ -126,15 +105,15 @@ internal static class MapperGenerator
             GenerateFromDynamoDbMultiStubMethod(sb, entity);
             
             GenerateToDynamoDbAsyncMethod(sb, entity);
-            GenerateFromDynamoDbSingleAsyncMethod(sb, entity);
-            GenerateFromDynamoDbMultiAsyncMethod(sb, entity);
+            GenerateFromDynamoDbSingleAsyncMethod(sb, entity, target);
+            GenerateFromDynamoDbMultiAsyncMethod(sb, entity, target);
         }
         else
         {
             // Generate synchronous methods for entities without blob references or encryption
             GenerateToDynamoDbMethod(sb, entity);
-            GenerateFromDynamoDbSingleMethod(sb, entity);
-            GenerateFromDynamoDbMultiMethod(sb, entity);
+            GenerateFromDynamoDbSingleMethod(sb, entity, target);
+            GenerateFromDynamoDbMultiMethod(sb, entity, target);
             // Generate async delegating methods that wrap sync path (required for composite assembly
             // where parent entities call ChildEntity.FromDynamoDbAsync on non-encrypted children)
             GenerateFromDynamoDbSingleAsyncDelegatingMethod(sb, entity);
@@ -143,7 +122,7 @@ internal static class MapperGenerator
 
         GenerateGetPartitionKeyMethod(sb, entity);
         GenerateMatchesEntityMethod(sb, entity);
-        GenerateGetEntityMetadataMethod(sb, entity);
+        GenerateGetEntityMetadataMethod(sb, entity, target);
         GenerateRequiresWriteTransactionProperty(sb, entity);
 
         // Generate helper methods for recursive composite entity assembly if needed
@@ -2000,7 +1979,7 @@ internal static class MapperGenerator
         sb.AppendLine("                }");
     }
 
-    private static void GenerateFromDynamoDbSingleMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromDynamoDbSingleMethod(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
@@ -2033,7 +2012,7 @@ internal static class MapperGenerator
         // Generate property mappings
         foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
         {
-            GeneratePropertyFromAttributeValue(sb, property, entity);
+            PropertyMappingEmitter.EmitRead(sb, property, target);
         }
 
         // Generate extracted key logic
@@ -2042,10 +2021,7 @@ internal static class MapperGenerator
         {
             sb.AppendLine();
             sb.AppendLine("                // Extract component properties from composite keys");
-            foreach (var extractedProperty in extractedProperties)
-            {
-                GenerateExtractedKeyLogic(sb, extractedProperty, entity);
-            }
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extractedProperties, target);
         }
 
         // Generate dynamic fields capture if enabled
@@ -2089,7 +2065,7 @@ internal static class MapperGenerator
         sb.AppendLine("                entity.DynamicFields.StartTrackingChanges();");
     }
 
-    private static void GenerateFromDynamoDbSingleAsyncMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromDynamoDbSingleAsyncMethod(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         var hasBlobStorage = entity.Properties.Any(p => p.ComplexType?.IsBlobStorage == true);
         var hasEncrypted = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
@@ -2146,7 +2122,7 @@ internal static class MapperGenerator
         // Generate property mappings
         foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
         {
-            GeneratePropertyFromAttributeValueAsync(sb, property, entity);
+            PropertyMappingEmitter.EmitReadAsync(sb, property, target);
         }
 
         // Generate extracted key logic
@@ -2155,10 +2131,7 @@ internal static class MapperGenerator
         {
             sb.AppendLine();
             sb.AppendLine("                // Extract component properties from composite keys");
-            foreach (var extractedProperty in extractedPropertiesAsync)
-            {
-                GenerateExtractedKeyLogic(sb, extractedProperty, entity);
-            }
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extractedPropertiesAsync, target);
         }
 
         // Generate dynamic fields capture if enabled
@@ -2186,7 +2159,7 @@ internal static class MapperGenerator
         sb.AppendLine("        }");
     }
 
-    private static void GenerateFromDynamoDbMultiAsyncMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromDynamoDbMultiAsyncMethod(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         var hasBlobStorage = entity.Properties.Any(p => p.ComplexType?.IsBlobStorage == true);
         var hasEncrypted = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
@@ -2233,7 +2206,7 @@ internal static class MapperGenerator
 
         if (entity.IsMultiItemEntity)
         {
-            GenerateMultiItemFromDynamoDbAsync(sb, entity);
+            GenerateMultiItemFromDynamoDbAsync(sb, entity, target);
         }
         else
         {
@@ -2324,7 +2297,7 @@ internal static class MapperGenerator
     /// Generates the full async composite assembly logic for multi-item entities.
     /// Mirrors GenerateMultiItemFromDynamoDb (sync path) but uses async deserialization throughout.
     /// </summary>
-    private static void GenerateMultiItemFromDynamoDbAsync(StringBuilder sb, EntityModel entity)
+    private static void GenerateMultiItemFromDynamoDbAsync(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         sb.AppendLine("                // Multi-item entity: combine all items into a single entity");
         sb.AppendLine();
@@ -2339,7 +2312,7 @@ internal static class MapperGenerator
         var nonCollectionProperties = entity.Properties.Where(p => p.HasAttributeMapping && !p.IsCollection).ToArray();
         if (nonCollectionProperties.Length > 0)
         {
-            GenerateAsyncPrimaryEntityIdentification(sb, entity, nonCollectionProperties);
+            GenerateAsyncPrimaryEntityIdentification(sb, entity, nonCollectionProperties, target);
         }
 
         // Generate extracted key logic for multi-item async path
@@ -2348,10 +2321,7 @@ internal static class MapperGenerator
         {
             sb.AppendLine();
             sb.AppendLine("                // Extract component properties from composite keys");
-            foreach (var extractedProperty in extractedPropertiesMulti)
-            {
-                GenerateExtractedKeyLogic(sb, extractedProperty, entity);
-            }
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extractedPropertiesMulti, target);
         }
 
         // Populate collection properties from items (same as sync)
@@ -2374,7 +2344,7 @@ internal static class MapperGenerator
     /// Generates async primary entity identification and property deserialization.
     /// Handles encrypted properties with await, delegates non-encrypted to shared method.
     /// </summary>
-    private static void GenerateAsyncPrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties)
+    private static void GenerateAsyncPrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties, MappingTarget target)
     {
         var sortKeyProperty = entity.SortKeyProperty;
 
@@ -2467,11 +2437,11 @@ internal static class MapperGenerator
             }
             else if (property.ComplexType?.IsBlobStorage == true)
             {
-                GenerateBlobStoragePropertyFromAttributeValueForItem(sb, property, entity, "primaryItem", "                ");
+                GenerateBlobStoragePropertyFromAttributeValueForItem(sb, property, entity, "primaryItem", "                ", target);
             }
             else
             {
-                GeneratePropertyDeserializationShared(sb, property, entity, "primaryItem", "                ");
+                PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, "primaryItem", "                ");
             }
         }
         sb.AppendLine();
@@ -2551,7 +2521,7 @@ internal static class MapperGenerator
     /// Generates async blob storage property deserialization using a configurable item variable name and indentation.
     /// Simplified version for multi-item path that retrieves blob data.
     /// </summary>
-    private static void GenerateBlobStoragePropertyFromAttributeValueForItem(StringBuilder sb, PropertyModel property, EntityModel entity, string itemVariableName, string indentation)
+    private static void GenerateBlobStoragePropertyFromAttributeValueForItem(StringBuilder sb, PropertyModel property, EntityModel entity, string itemVariableName, string indentation, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -2567,7 +2537,7 @@ internal static class MapperGenerator
         // For now, we delegate blob property handling by noting that the primary entity
         // blob properties are already handled via the shared deserialization path for non-blob fields.
         // Blob references need special async handling that we replicate here.
-        GeneratePropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+        PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
     }
 
     /// <summary>
@@ -2955,7 +2925,7 @@ internal static class MapperGenerator
         sb.AppendLine("            }");
     }
 
-    private static void GenerateFromDynamoDbMultiMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromDynamoDbMultiMethod(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
@@ -2988,7 +2958,7 @@ internal static class MapperGenerator
 
         if (entity.IsMultiItemEntity)
         {
-            GenerateMultiItemFromDynamoDb(sb, entity);
+            GenerateMultiItemFromDynamoDb(sb, entity, target);
         }
         else
         {
@@ -3014,7 +2984,7 @@ internal static class MapperGenerator
         sb.AppendLine("        }");
     }
 
-    private static void GenerateMultiItemFromDynamoDb(StringBuilder sb, EntityModel entity)
+    private static void GenerateMultiItemFromDynamoDb(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         sb.AppendLine("            // Multi-item entity: combine all items into a single entity");
         sb.AppendLine($"            var entity = new {entity.ClassName}();");
@@ -3024,7 +2994,7 @@ internal static class MapperGenerator
         var nonCollectionProperties = entity.Properties.Where(p => p.HasAttributeMapping && !p.IsCollection).ToArray();
         if (nonCollectionProperties.Length > 0)
         {
-            GeneratePrimaryEntityIdentification(sb, entity, nonCollectionProperties);
+            GeneratePrimaryEntityIdentification(sb, entity, nonCollectionProperties, target);
         }
 
         // Generate extracted key logic for multi-item sync path
@@ -3033,10 +3003,7 @@ internal static class MapperGenerator
         {
             sb.AppendLine();
             sb.AppendLine("            // Extract component properties from composite keys");
-            foreach (var extractedProperty in extractedProperties)
-            {
-                GenerateExtractedKeyLogic(sb, extractedProperty, entity);
-            }
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extractedProperties, target);
         }
 
         // Then, populate collection properties by grouping items
@@ -3060,7 +3027,7 @@ internal static class MapperGenerator
     /// The primary entity item is identified by matching the entity's sort key pattern,
     /// which is distinct from related entity patterns.
     /// </summary>
-    private static void GeneratePrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties)
+    private static void GeneratePrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties, MappingTarget target)
     {
         var sortKeyProperty = entity.SortKeyProperty;
         
@@ -3112,7 +3079,7 @@ internal static class MapperGenerator
         {
             // Use the shared property deserialization method to ensure consistent behavior
             // between single-item and multi-item FromDynamoDb methods
-            GeneratePropertyDeserializationShared(sb, property, entity, "primaryItem", "            ");
+            PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, "primaryItem", "            ");
         }
         sb.AppendLine();
     }
@@ -3833,7 +3800,7 @@ internal static class MapperGenerator
         sb.AppendLine();
     }
 
-    private static void GenerateGetEntityMetadataMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateGetEntityMetadataMethod(StringBuilder sb, EntityModel entity, MappingTarget target)
     {
         // Find partition key, sort key, and TTL properties
         var partitionKeyProperty = entity.Properties.FirstOrDefault(p => p.IsPartitionKey);
@@ -3882,7 +3849,7 @@ internal static class MapperGenerator
         // Generate property metadata
         foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
         {
-            GeneratePropertyMetadata(sb, property, entity);
+            PropertyMappingEmitter.EmitPropertyMetadata(sb, property, target);
         }
 
         sb.AppendLine("                },");
@@ -3892,7 +3859,7 @@ internal static class MapperGenerator
         // Generate index metadata
         foreach (var index in entity.Indexes)
         {
-            GenerateIndexMetadata(sb, index, entity);
+            PropertyMappingEmitter.EmitIndexMetadata(sb, index, target);
         }
 
         sb.AppendLine("                },");

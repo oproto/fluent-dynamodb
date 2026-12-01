@@ -7,11 +7,69 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 
 /// <summary>
 /// Property-level emit functions shared by the entity mapper and, in later stages, the projection mapper.
-/// These functions were moved unchanged from <see cref="MapperGenerator"/>.
+/// The functions read their inputs from a <see cref="MappingTarget"/> and not from an entity model.
 /// </summary>
 internal static partial class PropertyMappingEmitter
 {
-    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    /// <summary>
+    /// Writes the <c>using</c> directives shared by every generated mapper file.
+    /// </summary>
+    /// <param name="sb">The StringBuilder to append generated code to.</param>
+    /// <param name="hasGeospatial">Whether to add the geospatial namespaces.</param>
+    internal static void EmitUsings(StringBuilder sb, bool hasGeospatial)
+    {
+        sb.AppendLine("using System;");
+        sb.AppendLine("using System.Collections.Generic;");
+        sb.AppendLine("using System.IO;");
+        sb.AppendLine("using System.Linq;");
+        sb.AppendLine("using System.Runtime.CompilerServices;");
+        sb.AppendLine("using System.Threading;");
+        sb.AppendLine("using System.Threading.Tasks;");
+        sb.AppendLine("using Amazon.DynamoDBv2.Model;");
+        sb.AppendLine("using Oproto.FluentDynamoDb;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Attributes;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Logging;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Entities;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Metadata;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Hydration;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Providers.Encryption;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Providers.BlobStorage;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Mapping;");
+        sb.AppendLine("using Oproto.FluentDynamoDb.Context;");
+
+        // Add geospatial using statements if needed
+        if (hasGeospatial)
+        {
+            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.GeoHash;");
+            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.S2;");
+            sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.H3;");
+        }
+    }
+
+    /// <summary>
+    /// Returns whether reading or writing the property needs an async mapper
+    /// (an encrypted property or a blob storage property).
+    /// </summary>
+    internal static bool RequiresAsync(PropertyModel property)
+    {
+        return property.Security?.IsEncrypted == true || property.ComplexType?.IsBlobStorage == true;
+    }
+
+    /// <summary>
+    /// Writes the extraction of each extracted key property from its source key property.
+    /// </summary>
+    /// <param name="sb">The StringBuilder to append generated code to.</param>
+    /// <param name="extracted">The properties marked <c>[Extracted]</c>.</param>
+    /// <param name="target">The mapping target that owns the properties.</param>
+    internal static void EmitExtractedKeys(StringBuilder sb, IEnumerable<PropertyModel> extracted, MappingTarget target)
+    {
+        foreach (var extractedProperty in extracted)
+        {
+            GenerateExtractedKeyLogic(sb, extractedProperty, target);
+        }
+    }
+
+    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -44,7 +102,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
         sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                        typeof({entity.ClassName}),");
+        sb.AppendLine($"                        typeof({target.TypeName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        {varName}Value,");
         sb.AppendLine($"                        typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -55,11 +113,11 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("            }");
     }
 
-    internal static void GeneratePropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    internal static void EmitRead(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         // Delegate to the shared property deserialization method
         // This ensures consistent behavior between single-item and multi-item FromDynamoDb methods
-        GeneratePropertyDeserializationShared(sb, property, entity, "item", "            ");
+        GeneratePropertyDeserializationShared(sb, property, target, "item", "            ");
     }
 
     /// <summary>
@@ -68,13 +126,13 @@ internal static partial class PropertyMappingEmitter
     /// </summary>
     /// <param name="sb">The StringBuilder to append generated code to.</param>
     /// <param name="property">The property model containing metadata about the property.</param>
-    /// <param name="entity">The entity model containing the property.</param>
+    /// <param name="target">The mapping target (entity or, later, projection source) that owns the property.</param>
     /// <param name="itemVariableName">The variable name for the DynamoDB item dictionary (e.g., "item" or "primaryItem").</param>
     /// <param name="indentation">The indentation string to use for generated code.</param>
     internal static void GeneratePropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
@@ -117,49 +175,49 @@ internal static partial class PropertyMappingEmitter
         }
 
         // Handle GeoLocation properties (requires geospatial package)
-        if (IsGeoLocationType(property.PropertyType) && entity.HasGeospatialPackage)
+        if (IsGeoLocationType(property.PropertyType) && target.HasGeospatialPackage)
         {
-            GenerateGeoLocationPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateGeoLocationPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle TTL properties (Time-To-Live)
         if (property.ComplexType?.IsTtl == true)
         {
-            GenerateTtlPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateTtlPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle JSON blob properties
         if (property.ComplexType?.IsJsonBlob == true)
         {
-            GenerateJsonBlobPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateJsonBlobPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle Map properties (Dictionary types or nested entities)
         if (property.ComplexType?.IsMap == true)
         {
-            GenerateMapPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateMapPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle List<T> with [DynamoDbMap] - lists of nested entities
         if (property.ComplexType?.IsListOfMaps == true)
         {
-            GenerateListOfMapsPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateListOfMapsPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle collection properties
         if (property.IsCollection)
         {
-            GenerateCollectionPropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+            GenerateCollectionPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
             return;
         }
 
         // Handle primitive and simple types
-        GeneratePrimitivePropertyDeserializationShared(sb, property, entity, itemVariableName, indentation);
+        GeneratePrimitivePropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
     }
 
     /// <summary>
@@ -168,13 +226,13 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateGeoLocationPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
         // Delegate to existing method with standard parameters for now
         // This can be fully parameterized in a future iteration
-        GenerateGeoLocationPropertyFromAttributeValue(sb, property, entity);
+        GenerateGeoLocationPropertyFromAttributeValue(sb, property, target);
     }
 
     /// <summary>
@@ -183,12 +241,12 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateTtlPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
         // Delegate to existing method with standard parameters for now
-        GenerateTtlPropertyFromAttributeValue(sb, property, entity);
+        GenerateTtlPropertyFromAttributeValue(sb, property, target);
     }
 
     /// <summary>
@@ -197,7 +255,7 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateJsonBlobPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
@@ -227,7 +285,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
         sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"{indentation}            typeof({entity.ClassName}),");
+        sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
         sb.AppendLine($"{indentation}            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -245,7 +303,7 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateMapPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
@@ -304,10 +362,10 @@ internal static partial class PropertyMappingEmitter
         // Log the DynamoDbMap deserialization failure with enhanced details
         sb.AppendLine($"{indentation}        options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.DynamoDbMapDeserializationFailed,");
         sb.AppendLine($"{indentation}            \"Failed to deserialize DynamoDbMap property {{PropertyName}} of type {{PropertyType}} for entity {{EntityType}}. Actual DynamoDB type: {{ActualType}}. Error: {{Error}}\",");
-        sb.AppendLine($"{indentation}            \"{propertyName}\", \"{property.PropertyType}\", \"{entity.ClassName}\", {varName}.M != null ? \"M (Map)\" : \"null\", ex.Message);");
+        sb.AppendLine($"{indentation}            \"{propertyName}\", \"{property.PropertyType}\", \"{target.TypeName}\", {varName}.M != null ? \"M (Map)\" : \"null\", ex.Message);");
         
         sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"{indentation}            typeof({entity.ClassName}),");
+        sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
         sb.AppendLine($"{indentation}            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -333,7 +391,7 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateListOfMapsPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
@@ -367,10 +425,10 @@ internal static partial class PropertyMappingEmitter
         // Log the DynamoDbMap list deserialization failure with enhanced details
         sb.AppendLine($"{indentation}        options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.DynamoDbMapDeserializationFailed,");
         sb.AppendLine($"{indentation}            \"Failed to deserialize List<DynamoDbMap> property {{PropertyName}} with element type {{ElementType}} for entity {{EntityType}}. Error: {{Error}}\",");
-        sb.AppendLine($"{indentation}            \"{propertyName}\", \"{elementType}\", \"{entity.ClassName}\", ex.Message);");
+        sb.AppendLine($"{indentation}            \"{propertyName}\", \"{elementType}\", \"{target.TypeName}\", ex.Message);");
         
         sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"{indentation}            typeof({entity.ClassName}),");
+        sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
         sb.AppendLine($"{indentation}            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -388,13 +446,13 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateCollectionPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
         // Delegate to existing method for now - collections use standard "item" variable
         // This can be fully parameterized in a future iteration if needed
-        GenerateCollectionPropertyFromAttributeValue(sb, property, entity);
+        GenerateCollectionPropertyFromAttributeValue(sb, property, target);
     }
 
     /// <summary>
@@ -403,7 +461,7 @@ internal static partial class PropertyMappingEmitter
     private static void GeneratePrimitivePropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string itemVariableName,
         string indentation)
     {
@@ -433,7 +491,7 @@ internal static partial class PropertyMappingEmitter
 
         if (hasFormatString)
         {
-            GenerateFormattedPropertyDeserializationShared(sb, property, entity, varName, escapedPropertyName, innerIndent);
+            GenerateFormattedPropertyDeserializationShared(sb, property, target, varName, escapedPropertyName, innerIndent);
         }
         else
         {
@@ -444,7 +502,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{innerIndent}    catch (Exception ex)");
             sb.AppendLine($"{innerIndent}    {{");
             sb.AppendLine($"{innerIndent}        throw DynamoDbMappingException.PropertyConversionFailed(");
-            sb.AppendLine($"{innerIndent}            typeof({entity.ClassName}),");
+            sb.AppendLine($"{innerIndent}            typeof({target.TypeName}),");
             sb.AppendLine($"{innerIndent}            \"{propertyName}\",");
             sb.AppendLine($"{innerIndent}            {varName},");
             sb.AppendLine($"{innerIndent}            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -468,7 +526,7 @@ internal static partial class PropertyMappingEmitter
     private static void GenerateFormattedPropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
-        EntityModel entity,
+        MappingTarget target,
         string varName,
         string escapedPropertyName,
         string indentation)
@@ -645,7 +703,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
         sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"{indentation}            typeof({entity.ClassName}),");
+        sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
         sb.AppendLine($"{indentation}            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -655,13 +713,13 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    }}");
     }
 
-    internal static void GeneratePropertyFromAttributeValueAsync(StringBuilder sb, PropertyModel property, EntityModel entity)
+    internal static void EmitReadAsync(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         // Handle encrypted properties (must be before other handlers)
         // These require async operations and are not part of the shared method
         if (property.Security?.IsEncrypted == true)
         {
-            GenerateEncryptedPropertyFromAttributeValue(sb, property, entity);
+            GenerateEncryptedPropertyFromAttributeValue(sb, property, target);
             return;
         }
 
@@ -669,16 +727,16 @@ internal static partial class PropertyMappingEmitter
         // These require async operations and are not part of the shared method
         if (property.ComplexType?.IsBlobStorage == true)
         {
-            GenerateBlobStoragePropertyFromAttributeValue(sb, property, entity);
+            GenerateBlobStoragePropertyFromAttributeValue(sb, property, target);
             return;
         }
 
         // Delegate to the shared property deserialization method for all other property types
         // This ensures consistent behavior between sync and async FromDynamoDb methods
-        GeneratePropertyDeserializationShared(sb, property, entity, "item", "            ");
+        GeneratePropertyDeserializationShared(sb, property, target, "item", "            ");
     }
 
-    private static void GenerateBlobStoragePropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateBlobStoragePropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -879,7 +937,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("            }");
     }
 
-    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -919,7 +977,7 @@ internal static partial class PropertyMappingEmitter
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"DynamoDB {collectionType}", property.PropertyType, "ex"));
         
         sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                        typeof({entity.ClassName}),");
+        sb.AppendLine($"                        typeof({target.TypeName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value,");
         sb.AppendLine($"                        typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -1176,7 +1234,7 @@ internal static partial class PropertyMappingEmitter
         return $"{valueExpression}.S";
     }
 
-    internal static void GeneratePropertyMetadata(StringBuilder sb, PropertyModel property, EntityModel entity)
+    internal static void EmitPropertyMetadata(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         sb.AppendLine("                    new PropertyMetadata");
         sb.AppendLine("                    {");
@@ -1256,7 +1314,7 @@ internal static partial class PropertyMappingEmitter
             if (effectiveKeyFormat == null || string.IsNullOrEmpty(effectiveKeyFormat.Prefix))
             {
                 // Check if this computed property is a GSI key with prefix from index configuration
-                var matchingIndex = entity.Indexes.FirstOrDefault(idx =>
+                var matchingIndex = target.Indexes.FirstOrDefault(idx =>
                     idx.PartitionKeyProperty == property.PropertyName && !string.IsNullOrEmpty(idx.PartitionKeyFormat));
                 if (matchingIndex != null)
                 {
@@ -1277,7 +1335,7 @@ internal static partial class PropertyMappingEmitter
 
             var formatString = MapperGenerator.ComputeFormatString(computedKey, effectiveKeyFormat,
                 computedKey.SourceProperties
-                    .Select(name => entity.Properties.FirstOrDefault(p => p.PropertyName == name))
+                    .Select(name => target.Properties.FirstOrDefault(p => p.PropertyName == name))
                     .ToArray()!);
 
             sb.AppendLine("                        ComputedField = new ComputedFieldMetadata");
@@ -1298,7 +1356,7 @@ internal static partial class PropertyMappingEmitter
         }
 
         // Add ComputedFieldTargets for source properties of non-key computed fields
-        var targetComputedFields = entity.Properties
+        var targetComputedFields = target.Properties
             .Where(p => p.IsComputed && !p.IsPartitionKey && !p.IsSortKey &&
                         p.ComputedKey!.SourceProperties.Contains(property.PropertyName))
             .Select(p => p.PropertyName)
@@ -1312,12 +1370,12 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                    },");
     }
 
-    internal static void GenerateIndexMetadata(StringBuilder sb, IndexModel index, EntityModel entity)
+    internal static void EmitIndexMetadata(StringBuilder sb, IndexModel index, MappingTarget target)
     {
         // Look up property information for attribute names and types
-        var partitionKeyProperty = entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
+        var partitionKeyProperty = target.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
         var sortKeyProperty = !string.IsNullOrEmpty(index.SortKeyProperty) 
-            ? entity.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty) 
+            ? target.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty) 
             : null;
 
         sb.AppendLine("                    new IndexMetadata");
@@ -1340,7 +1398,7 @@ internal static partial class PropertyMappingEmitter
         // For Keys Only projections, populate ProjectedProperties with all key attribute names
         if (index.RequiresKeysOnlyProjection)
         {
-            var keyAttributeNames = KeysOnlyProjectionGenerator.GetKeyAttributeNames(entity, index);
+            var keyAttributeNames = KeysOnlyProjectionGenerator.GetKeyAttributeNames(target, index);
             var projectedProps = string.Join(", ", keyAttributeNames.Select(p => $"\"{p}\""));
             sb.AppendLine($"                        ProjectedProperties = new[] {{ {projectedProps} }},");
         }
@@ -1592,7 +1650,7 @@ internal static partial class PropertyMappingEmitter
             _ => "x => x" // fallback to string
         };
     }
-    internal static void GenerateExtractedKeyLogic(StringBuilder sb, PropertyModel extractedProperty, EntityModel entity)
+    private static void GenerateExtractedKeyLogic(StringBuilder sb, PropertyModel extractedProperty, MappingTarget target)
     {
         var extractedKey = extractedProperty.ExtractedKey!;
         var propertyName = extractedProperty.PropertyName;
@@ -1603,7 +1661,7 @@ internal static partial class PropertyMappingEmitter
         var separator = extractedKey.Separator;
 
         // Look up the source property to check for custom format strings
-        var sourcePropertyModel = entity.Properties.FirstOrDefault(p => p.PropertyName == sourcePropertyName);
+        var sourcePropertyModel = target.Properties.FirstOrDefault(p => p.PropertyName == sourcePropertyName);
 
         // Map placeholder index to actual split index when the source property uses a custom format
         var actualIndex = index;
@@ -1665,7 +1723,7 @@ internal static partial class PropertyMappingEmitter
         };
     }
 
-    private static void GenerateEncryptedPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateEncryptedPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -1727,7 +1785,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                    catch (Exception ex)");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                            typeof({entity.ClassName}),");
+        sb.AppendLine($"                            typeof({target.TypeName}),");
         sb.AppendLine($"                            \"{propertyName}\",");
         sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Value,");
         sb.AppendLine($"                            typeof({GetTypeForMetadata(property.PropertyType)}),");
@@ -1921,7 +1979,7 @@ internal static partial class PropertyMappingEmitter
     /// Supports GeoHash, S2, and H3 spatial indexing systems.
     /// When coordinate storage is configured, prefers exact coordinates over spatial index decoding.
     /// </summary>
-    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
