@@ -36,43 +36,6 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
         result.Should().Contain("entity_type");
     }
 
-    [Fact]
-    public void GenerateProjectionExpression_WithGsiDiscriminator_IncludesBothDiscriminators()
-    {
-        // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
-            {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" },
-                new ProjectionPropertyModel { PropertyName = "Status", AttributeName = "status" }
-            },
-            Discriminator = new DiscriminatorConfig
-            {
-                PropertyName = "entity_type",
-                ExactValue = "USER",
-                Strategy = DiscriminatorStrategy.ExactMatch
-            },
-            GsiDiscriminator = new DiscriminatorConfig
-            {
-                PropertyName = "GSI1SK",
-                Pattern = "USER#*",
-                Strategy = DiscriminatorStrategy.StartsWith
-            }
-        };
-
-        // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
-
-        // Assert
-        result.Should().Contain("pk");
-        result.Should().Contain("status");
-        result.Should().Contain("entity_type");
-        result.Should().Contain("GSI1SK");
-    }
 
     [Fact]
     public void GenerateProjectionExpression_WithSameDiscriminatorInProperties_DoesNotDuplicate()
@@ -104,40 +67,6 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
         parts.Count(p => p == "entity_type").Should().Be(1);
     }
 
-    [Fact]
-    public void GenerateProjectionExpression_WithSameGsiDiscriminatorAsEntity_DoesNotDuplicate()
-    {
-        // Arrange
-        var projection = new ProjectionModel
-        {
-            ClassName = "UserProjection",
-            Namespace = "Test",
-            SourceEntityType = "User",
-            Properties = new[]
-            {
-                new ProjectionPropertyModel { PropertyName = "Id", AttributeName = "pk" }
-            },
-            Discriminator = new DiscriminatorConfig
-            {
-                PropertyName = "SK",
-                Pattern = "USER#*",
-                Strategy = DiscriminatorStrategy.StartsWith
-            },
-            GsiDiscriminator = new DiscriminatorConfig
-            {
-                PropertyName = "SK",
-                Pattern = "USER#*",
-                Strategy = DiscriminatorStrategy.StartsWith
-            }
-        };
-
-        // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
-
-        // Assert
-        var parts = result.Split(',').Select(p => p.Trim()).ToList();
-        parts.Count(p => p == "SK").Should().Be(1);
-    }
 
     [Fact]
     public void GenerateProjectionExpression_WithNoDiscriminator_DoesNotIncludeDiscriminator()

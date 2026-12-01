@@ -20,20 +20,27 @@ internal class ProjectionModelAnalyzer
     /// <summary>
     /// Analyzes a projection model class and extracts metadata.
     /// </summary>
-    /// <param name="classDecl">The class declaration to analyze.</param>
+    /// <param name="typeDecl">The class or record declaration to analyze. A record is reported with PROJ007.</param>
     /// <param name="semanticModel">The semantic model for symbol resolution.</param>
     /// <param name="entityModels">Available entity models for validation.</param>
     /// <returns>The extracted projection model, or null if analysis failed.</returns>
     public ProjectionModel? AnalyzeProjection(
-        ClassDeclarationSyntax classDecl,
+        TypeDeclarationSyntax typeDecl,
         SemanticModel semanticModel,
         IReadOnlyList<EntityModel> entityModels)
     {
         _diagnostics.Clear();
         
-        var classSymbol = semanticModel.GetDeclaredSymbol(classDecl);
+        var classSymbol = semanticModel.GetDeclaredSymbol(typeDecl) as INamedTypeSymbol;
         if (classSymbol == null)
             return null;
+        
+        // A record cannot be a projection (PROJ007). It used to be skipped without a message.
+        if (typeDecl is not ClassDeclarationSyntax classDecl)
+        {
+            ReportRecordProjection(typeDecl, classSymbol, semanticModel.Compilation);
+            return null;
+        }
         
         // Check if class is partial
         if (!IsPartialClass(classDecl))
@@ -87,6 +94,7 @@ internal class ProjectionModelAnalyzer
             ClassName = classSymbol.Name,
             Namespace = classSymbol.ContainingNamespace.ToDisplayString(),
             SourceEntityType = sourceEntityType,
+            SourceEntity = sourceEntity,
             ClassDeclaration = classDecl,
             Discriminator = sourceEntity.Discriminator,
             // Keep legacy properties for backward compatibility
@@ -94,14 +102,20 @@ internal class ProjectionModelAnalyzer
             DiscriminatorValue = sourceEntity.EntityDiscriminator
         };
         
-        // Extract projection properties
-        ExtractProjectionProperties(classDecl, semanticModel, projectionModel, sourceEntity);
+        // Extract projection properties (P1: match by C# name; PROJ001 when there is no such source property)
+        var symbols = ExtractProjectionProperties(classSymbol, semanticModel, projectionModel, sourceEntity);
         
-        // Validate projection properties
-        ValidateProjectionProperties(projectionModel, sourceEntity);
+        // P1, P3, P4: matched properties that cannot be mapped (PROJ007)
+        var unmappable = ValidateMappableProperties(projectionModel, symbols, classSymbol, semanticModel.Compilation);
         
-        // Validate property types
-        ValidatePropertyTypes(projectionModel, sourceEntity);
+        // P5: mapping attributes written on projection properties are ignored (PROJ008)
+        ReportIgnoredAttributes(projectionModel, symbols);
+        
+        // P2: validate property types
+        ValidatePropertyTypes(projectionModel, sourceEntity, unmappable);
+        
+        // The namespaces the generated file must import for the types the mapped properties refer to
+        projectionModel.ReferencedNamespaces = CollectReferencedNamespaces(projectionModel, symbols);
         
         // Check for suboptimal configurations (warnings)
         CheckForSuboptimalConfigurations(projectionModel, sourceEntity);
@@ -146,66 +160,279 @@ internal class ProjectionModelAnalyzer
         return null;
     }
     
-    private void ExtractProjectionProperties(
-        ClassDeclarationSyntax classDecl,
+    /// <summary>
+    /// Discovers the properties of the projection from the class symbol, so that properties declared in
+    /// other partial declarations and inherited properties are seen. Matches each one to a source property by
+    /// C# name (case-sensitive) and reports PROJ001 for a property that has no source property.
+    /// </summary>
+    /// <returns>The symbol of each matched projection property.</returns>
+    private Dictionary<ProjectionPropertyModel, IPropertySymbol> ExtractProjectionProperties(
+        INamedTypeSymbol classSymbol,
         SemanticModel semanticModel,
         ProjectionModel projectionModel,
         EntityModel sourceEntity)
     {
         var properties = new List<ProjectionPropertyModel>();
+        var symbols = new Dictionary<ProjectionPropertyModel, IPropertySymbol>();
+        var classLocation = projectionModel.ClassDeclaration?.Identifier.GetLocation();
         
-        foreach (var member in classDecl.Members.OfType<PropertyDeclarationSyntax>())
+        foreach (var propertySymbol in GetProjectionPropertySymbols(classSymbol, semanticModel.Compilation))
         {
-            var propertySymbol = semanticModel.GetDeclaredSymbol(member) as IPropertySymbol;
-            if (propertySymbol == null)
-                continue;
-            
             // Find corresponding property in source entity
             var sourceProperty = sourceEntity.Properties.FirstOrDefault(p => 
                 p.PropertyName == propertySymbol.Name);
             
+            if (sourceProperty == null)
+            {
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ProjectionPropertyNotFound,
+                    GetPropertyLocation(propertySymbol, classLocation),
+                    propertySymbol.Name,
+                    projectionModel.ClassName,
+                    sourceEntity.ClassName);
+                continue;
+            }
+            
+            // Type text and nullability in the representation EntityAnalyzer.AnalyzeProperty uses
             var projectionProperty = new ProjectionPropertyModel
             {
                 PropertyName = propertySymbol.Name,
                 PropertyType = propertySymbol.Type.ToDisplayString(),
-                IsNullable = propertySymbol.Type.NullableAnnotation == NullableAnnotation.Annotated,
+                IsNullable = propertySymbol.Type.CanBeReferencedByName && propertySymbol.NullableAnnotation == NullableAnnotation.Annotated,
                 SourceProperty = sourceProperty,
-                AttributeName = sourceProperty?.AttributeName ?? string.Empty
+                AttributeName = sourceProperty.AttributeName
             };
             
             properties.Add(projectionProperty);
+            symbols[projectionProperty] = propertySymbol;
         }
         
         projectionModel.Properties = properties.ToArray();
+        return symbols;
     }
     
     /// <summary>
-    /// Validates that all projection properties exist on the source entity.
+    /// Returns the instance properties (no indexers) that belong to the projection class: declared in any
+    /// partial declaration, or inherited and accessible from the class. A derived property hides a base
+    /// property of the same name.
     /// </summary>
-    private void ValidateProjectionProperties(ProjectionModel projection, EntityModel sourceEntity)
+    private static IEnumerable<IPropertySymbol> GetProjectionPropertySymbols(INamedTypeSymbol classSymbol, Compilation compilation)
     {
-        foreach (var property in projection.Properties)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var type = classSymbol; type != null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
         {
-            if (property.SourceProperty == null)
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
             {
-                ReportDiagnostic(
-                    DiagnosticDescriptors.ProjectionPropertyNotFound,
-                    projection.ClassDeclaration?.Identifier.GetLocation(),
-                    property.PropertyName,
-                    projection.ClassName,
-                    sourceEntity.ClassName);
+                if (property.IsStatic || property.IsIndexer || property.IsImplicitlyDeclared)
+                    continue;
+                
+                if (!compilation.IsSymbolAccessibleWithin(property, classSymbol))
+                    continue;
+                
+                if (seen.Add(property.Name))
+                    yield return property;
             }
         }
     }
     
     /// <summary>
+    /// Reports PROJ007 for matched properties that cannot be mapped (rules P1, P3 and P4).
+    /// </summary>
+    /// <returns>The properties that were reported.</returns>
+    private HashSet<ProjectionPropertyModel> ValidateMappableProperties(
+        ProjectionModel projection,
+        Dictionary<ProjectionPropertyModel, IPropertySymbol> symbols,
+        INamedTypeSymbol classSymbol,
+        Compilation compilation)
+    {
+        var unmappable = new HashSet<ProjectionPropertyModel>();
+        var classLocation = projection.ClassDeclaration?.Identifier.GetLocation();
+        var projectedNames = new HashSet<string>(projection.Properties.Select(p => p.PropertyName), StringComparer.Ordinal);
+        
+        foreach (var property in projection.Properties)
+        {
+            var source = property.SourceProperty;
+            var symbol = symbols[property];
+            string? reason = null;
+            
+            // P1: the source property is stored or [Extracted], and is not a related entity
+            if (source.IsRelatedEntity)
+            {
+                reason = $"source property '{source.PropertyName}' is a related entity, not a stored attribute";
+            }
+            else if (!source.HasAttributeMapping && !source.IsExtracted)
+            {
+                reason = $"source property '{source.PropertyName}' has no [DynamoDbAttribute], so no attribute is stored for it";
+            }
+            // P3: a setter that the generated partial class can call (constant keys are validated, never assigned)
+            else if (!source.IsConstantKey)
+            {
+                var setter = symbol.SetMethod;
+                if (setter == null)
+                    reason = "it has no setter, and the generated mapper assigns it. Declare it with '{ get; set; }'";
+                else if (setter.IsInitOnly)
+                    reason = "its setter is 'init', which the generated mapper cannot call. Declare it with '{ get; set; }'";
+                else if (!compilation.IsSymbolAccessibleWithin(setter, classSymbol))
+                    reason = "its setter is not accessible from the projection class";
+            }
+            
+            // P4: an [Extracted] property is projected only with the stored property it is extracted from
+            if (reason == null && source.IsExtracted && !projectedNames.Contains(source.ExtractedKey!.SourceProperty))
+            {
+                reason = $"it is extracted from '{source.ExtractedKey.SourceProperty}', which the projection does not include. Add property '{source.ExtractedKey.SourceProperty}' to the projection";
+            }
+            
+            if (reason != null)
+            {
+                unmappable.Add(property);
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ProjectionPropertyCannotBeMapped,
+                    GetPropertyLocation(symbol, classLocation),
+                    property.PropertyName,
+                    projection.ClassName,
+                    reason);
+            }
+        }
+        
+        return unmappable;
+    }
+    
+    /// <summary>
+    /// Attributes that configure how a property is stored and read. On a projection property they have no
+    /// effect, because the source property is authoritative (rule P5).
+    /// </summary>
+    private static readonly HashSet<string> IgnoredAttributeNames = new(StringComparer.Ordinal)
+    {
+        "EncryptedAttribute",
+        "BlobStorageAttribute",
+        "JsonBlobAttribute",
+        "DynamoDbMapAttribute",
+        "SensitiveAttribute",
+        "ComputedAttribute",
+        "ExtractedAttribute"
+    };
+    
+    /// <summary>
+    /// Reports PROJ008 for mapping attributes written on projection properties: <c>[Encrypted]</c>,
+    /// <c>[BlobStorage]</c>, <c>[JsonBlob]</c>, <c>[DynamoDbMap]</c>, <c>[Sensitive]</c>, <c>[Computed]</c>,
+    /// <c>[Extracted]</c> and a <c>[DynamoDbAttribute]</c> whose name differs from the source property's.
+    /// </summary>
+    private void ReportIgnoredAttributes(
+        ProjectionModel projection,
+        Dictionary<ProjectionPropertyModel, IPropertySymbol> symbols)
+    {
+        var classLocation = projection.ClassDeclaration?.Identifier.GetLocation();
+        
+        foreach (var property in projection.Properties)
+        {
+            var symbol = symbols[property];
+            foreach (var attribute in symbol.GetAttributes())
+            {
+                var attributeClass = attribute.AttributeClass;
+                if (attributeClass == null)
+                    continue;
+                
+                var ignored = IgnoredAttributeNames.Contains(attributeClass.Name);
+                if (!ignored && attributeClass.Name == "DynamoDbAttributeAttribute")
+                {
+                    // A [DynamoDbAttribute] that repeats the source property's attribute name is harmless
+                    var declaredName = attribute.ConstructorArguments.FirstOrDefault().Value as string;
+                    ignored = declaredName != property.SourceProperty.AttributeName;
+                }
+                
+                if (!ignored)
+                    continue;
+                
+                var attributeName = attributeClass.Name.Substring(0, attributeClass.Name.Length - "Attribute".Length);
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                    ?? GetPropertyLocation(symbol, classLocation);
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ProjectionPropertyAttributeIgnored,
+                    location,
+                    attributeName,
+                    property.PropertyName,
+                    property.SourceProperty.PropertyName);
+            }
+        }
+    }
+    
+    /// <summary>
+    /// Reports PROJ007 for a record projection, once per declared property (or once for the record when it
+    /// declares none).
+    /// </summary>
+    private void ReportRecordProjection(TypeDeclarationSyntax typeDecl, INamedTypeSymbol symbol, Compilation compilation)
+    {
+        const string reason = "records are not supported as projections. Declare the projection as a partial class";
+        var classLocation = typeDecl.Identifier.GetLocation();
+        var properties = GetProjectionPropertySymbols(symbol, compilation).ToArray();
+        
+        if (properties.Length == 0)
+        {
+            ReportDiagnostic(DiagnosticDescriptors.ProjectionPropertyCannotBeMapped, classLocation, "(none)", symbol.Name, reason);
+            return;
+        }
+        
+        foreach (var property in properties)
+        {
+            ReportDiagnostic(
+                DiagnosticDescriptors.ProjectionPropertyCannotBeMapped,
+                GetPropertyLocation(property, classLocation),
+                property.Name,
+                symbol.Name,
+                reason);
+        }
+    }
+    
+    /// <summary>
+    /// Resolves the namespaces of the source entity and of every type the mapped properties refer to,
+    /// excluding the projection's own namespace and the System namespaces.
+    /// </summary>
+    private static IReadOnlyList<string> CollectReferencedNamespaces(
+        ProjectionModel projection,
+        Dictionary<ProjectionPropertyModel, IPropertySymbol> symbols)
+    {
+        var namespaces = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(projection.SourceEntity.Namespace))
+            namespaces.Add(projection.SourceEntity.Namespace);
+        
+        foreach (var property in projection.Properties)
+            AddNamespaces(symbols[property].Type, namespaces);
+        
+        namespaces.Remove(projection.Namespace);
+        namespaces.RemoveWhere(n => n == "System" || n.StartsWith("System.", StringComparison.Ordinal));
+        return namespaces.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+    }
+    
+    private static void AddNamespaces(ITypeSymbol type, HashSet<string> namespaces)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                AddNamespaces(array.ElementType, namespaces);
+                break;
+            case INamedTypeSymbol named:
+                if (named.ContainingNamespace is { IsGlobalNamespace: false } ns)
+                    namespaces.Add(ns.ToDisplayString());
+                foreach (var argument in named.TypeArguments)
+                    AddNamespaces(argument, namespaces);
+                break;
+        }
+    }
+    
+    private static Location? GetPropertyLocation(IPropertySymbol property, Location? fallback)
+    {
+        return property.Locations.FirstOrDefault(l => l.IsInSource) ?? fallback;
+    }
+    
+    /// <summary>
     /// Validates that property types match between projection and source.
     /// </summary>
-    private void ValidatePropertyTypes(ProjectionModel projection, EntityModel sourceEntity)
+    private void ValidatePropertyTypes(ProjectionModel projection, EntityModel sourceEntity, HashSet<ProjectionPropertyModel> unmappable)
     {
         foreach (var property in projection.Properties)
         {
-            if (property.SourceProperty == null)
+            // Already reported with PROJ007
+            if (unmappable.Contains(property))
                 continue;
             
             // Normalize type names for comparison (handle nullable, fully qualified names, etc.)

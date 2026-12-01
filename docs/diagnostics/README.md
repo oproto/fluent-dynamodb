@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **128** diagnostic codes emitted by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **130** diagnostic codes emitted by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
@@ -9,7 +9,7 @@ This reference documents all **128** diagnostic codes emitted by the Oproto.Flue
 | DISC | 001–006 | Discriminator configuration and pattern matching |
 | DYNDB | 001–036, 101–115, 120–127, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–006, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
-| PROJ | 001–006, 101–102 | Projection model validation |
+| PROJ | 001–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
 
 ### Prefix Distinction: DYNDB vs FDDB
@@ -179,6 +179,8 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [PROJ004](PROJ/PROJ004.md) | Error | Projection must be partial |
 | [PROJ005](PROJ/PROJ005.md) | Error | UseProjection references invalid type |
 | [PROJ006](PROJ/PROJ006.md) | Error | Conflicting UseProjection attributes |
+| [PROJ007](PROJ/PROJ007.md) | Error | Projection property cannot be mapped |
+| [PROJ008](PROJ/PROJ008.md) | Warning | Attribute on projection property is ignored |
 | [PROJ101](PROJ/PROJ101.md) | Warning | Projection includes all properties |
 | [PROJ102](PROJ/PROJ102.md) | Warning | Projection has many properties |
 

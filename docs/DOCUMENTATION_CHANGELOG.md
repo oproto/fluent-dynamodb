@@ -53,6 +53,21 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-11-30]
+
+### Newly Documented: diagnostics PROJ007 and PROJ008 for projection properties
+
+**Affected pages:** `docs/diagnostics/PROJ/PROJ007.md`, `docs/diagnostics/PROJ/PROJ008.md`, `docs/diagnostics/README.md`
+
+- `PROJ007` (error): a projection property that matches a source property by C# name but cannot be mapped. The reasons are a related entity or a source property with no `[DynamoDbAttribute]`, a property without a setter or with an `init` setter (a get-only property is allowed for a constant-key source property), an `[Extracted]` property projected without the property it is extracted from, and a record projection.
+- `PROJ008` (warning): `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]`, `[Extracted]` or a `[DynamoDbAttribute]` with a different name on a projection property is ignored. Mapping settings come from the source property.
+
+### Corrected Behavior: a projection maps only stored source properties
+
+**Affected pages:** `docs/core-features/ProjectionModels.md`
+
+- A projection property is mapped to a source property that has a `[DynamoDbAttribute]` (or that is `[Extracted]`). A source property without `[DynamoDbAttribute]` is not stored, so its projection property was never filled. The page claimed that such a property "maps to" an attribute of the same name, which is wrong. The example now gives `Product.Price` the attribute `price`, and the generator reports a projection of an unstored property with `PROJ007`.
+
 ## [2026-11-29]
 
 ### Corrected Behavior: type of a single-entity table index
