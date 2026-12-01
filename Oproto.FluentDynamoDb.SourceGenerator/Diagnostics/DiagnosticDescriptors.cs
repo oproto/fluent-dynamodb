@@ -654,7 +654,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ProjectionPropertyCannotBeMapped = new(
         "PROJ007",
         "Projection property cannot be mapped",
-        "Property '{0}' on projection '{1}' cannot be mapped: {2}.",
+        "Property '{0}' on projection '{1}' cannot be mapped: {2}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,

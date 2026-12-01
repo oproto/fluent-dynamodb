@@ -9,7 +9,7 @@
 
 ## Message
 
-`Property '{0}' on projection '{1}' cannot be mapped: {2}.`
+`Property '{0}' on projection '{1}' cannot be mapped: {2}`
 
 ## Description
 

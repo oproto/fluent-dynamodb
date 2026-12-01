@@ -55,7 +55,7 @@ namespace Shop
         descriptor.Id.Should().Be("PROJ007");
         descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
         descriptor.IsEnabledByDefault.Should().BeTrue();
-        descriptor.MessageFormat.ToString().Should().Be("Property '{0}' on projection '{1}' cannot be mapped: {2}.");
+        descriptor.MessageFormat.ToString().Should().Be("Property '{0}' on projection '{1}' cannot be mapped: {2}");
         descriptor.HelpLinkUri.Should().EndWith("PROJ007");
     }
 
