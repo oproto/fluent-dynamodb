@@ -632,3 +632,73 @@ public class ProjectionInterfaceViolationErrorPropertyTests
 
     #endregion
 }
+
+/// <summary>
+/// The descriptors of the projection model rules PROJ001 to PROJ008 and PROJ101 to PROJ102
+/// (design 3.4): id, severity, category and the help link that the documentation pages answer.
+/// </summary>
+[Trait("Category", "Unit")]
+public class ProjectionRuleDescriptorTests
+{
+    public static TheoryData<string, DiagnosticSeverity> Rules => new()
+    {
+        { "PROJ001", DiagnosticSeverity.Error },
+        { "PROJ002", DiagnosticSeverity.Error },
+        { "PROJ003", DiagnosticSeverity.Error },
+        { "PROJ004", DiagnosticSeverity.Error },
+        { "PROJ005", DiagnosticSeverity.Error },
+        { "PROJ006", DiagnosticSeverity.Error },
+        { "PROJ007", DiagnosticSeverity.Error },
+        { "PROJ008", DiagnosticSeverity.Warning },
+        { "PROJ101", DiagnosticSeverity.Warning },
+        { "PROJ102", DiagnosticSeverity.Warning }
+    };
+
+    [Theory]
+    [MemberData(nameof(Rules))]
+    public void Descriptor_HasTheDocumentedSeverityCategoryAndHelpLink(string id, DiagnosticSeverity severity)
+    {
+        var descriptor = typeof(DiagnosticDescriptors)
+            .GetFields()
+            .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
+            .Select(f => (DiagnosticDescriptor)f.GetValue(null)!)
+            .Single(d => d.Id == id);
+
+        Assert.Equal(severity, descriptor.DefaultSeverity);
+        Assert.Equal("DynamoDb", descriptor.Category);
+        Assert.True(descriptor.IsEnabledByDefault);
+        Assert.EndsWith(id, descriptor.HelpLinkUri);
+    }
+
+    [Fact]
+    public void NonPartialProjection_ReportsProj004()
+    {
+        var source = @"
+using Oproto.FluentDynamoDb.Attributes;
+namespace Shop
+{
+    [DynamoDbTable(""orders"")]
+    public partial class Order
+    {
+        [PartitionKey]
+        [DynamoDbAttribute(""pk"")]
+        public string Pk { get; set; } = string.Empty;
+    }
+    [DynamoDbProjection(typeof(Order))]
+    public class OrderSummary
+    {
+        public string Pk { get; set; } = string.Empty;
+    }
+}";
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "NonPartialProjection",
+            new[] { Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(source) },
+            TestHelpers.DynamicCompilationHelper.GetFluentDynamoDbReferences(),
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var run = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver.Create(new DynamoDbSourceGenerator())
+            .RunGenerators(compilation).GetRunResult();
+
+        Assert.Contains(run.Diagnostics, d => d.Id == "PROJ004");
+    }
+}

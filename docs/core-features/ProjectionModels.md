@@ -123,6 +123,7 @@ public partial class Product
     [DynamoDbAttribute("product_name")]
     public string Name { get; set; } = string.Empty;
     
+    [DynamoDbAttribute("price")]
     public decimal Price { get; set; }
 }
 
@@ -131,10 +132,10 @@ public partial class ProductSummary
 {
     public string Id { get; set; } = string.Empty;  // Maps to "pk"
     public string Name { get; set; } = string.Empty;  // Maps to "product_name"
-    public decimal Price { get; set; }  // Maps to "Price"
+    public decimal Price { get; set; }  // Maps to "price"
 }
 
-// Generated projection expression: "pk, product_name, Price"
+// Generated projection expression: "pk, product_name, price"
 ```
 
 ### Nullable Properties

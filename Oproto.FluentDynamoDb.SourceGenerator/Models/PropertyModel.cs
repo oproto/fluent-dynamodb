@@ -225,4 +225,10 @@ internal class PropertyModel
     /// (e.g., assigning to a property with no setter).
     /// </summary>
     public bool IsReadOnlyKeyProperty { get; set; }
+
+    /// <summary>
+    /// Returns a shallow copy of this property model. Nested models and arrays are shared with the original,
+    /// so the copy is for reading, with the scalar settings changed on the copy only.
+    /// </summary>
+    internal PropertyModel ShallowCopy() => (PropertyModel)MemberwiseClone();
 }

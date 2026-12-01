@@ -56,6 +56,30 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// Returns every stored attribute the read emitters touch for a property: the attribute name and, for a
+    /// <c>GeoLocation</c> with coordinate storage, the latitude and longitude attribute names (the exact
+    /// coordinates are read first, and without them the location is rebuilt from the spatial index value).
+    /// Returns nothing for a property without an attribute mapping, such as an <c>[Extracted]</c> property.
+    /// </summary>
+    internal static IReadOnlyList<string> ReadAttributeNames(PropertyModel property)
+    {
+        var names = new List<string>();
+        if (!property.HasAttributeMapping)
+        {
+            return names;
+        }
+
+        names.Add(property.AttributeName);
+        if (IsGeoLocationType(property.PropertyType) && property.HasCoordinateStorage)
+        {
+            names.Add(property.LatitudeAttributeName!);
+            names.Add(property.LongitudeAttributeName!);
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// Writes the extraction of each extracted key property from its source key property.
     /// </summary>
     /// <param name="sb">The StringBuilder to append generated code to.</param>

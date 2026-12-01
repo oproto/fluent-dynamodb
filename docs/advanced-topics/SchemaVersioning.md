@@ -211,7 +211,7 @@ This is informational only. No action required. When you're ready to adopt newer
 | Property | Value |
 |----------|-------|
 | **Severity** | Error |
-| **Message** | "FluentDynamoDbSchemaVersion major version must be at least 1, but was {value}." |
+| **Message** | "FluentDynamoDbSchemaVersion major version must be at least 1, but was {value}" |
 | **Trigger** | Major version in the attribute is less than 1 |
 | **Effect** | Code generation halted — no entity code is produced |
 
@@ -234,7 +234,7 @@ Fix the attribute to use a major version of 1 or greater:
 | Property | Value |
 |----------|-------|
 | **Severity** | Error |
-| **Message** | "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {value}." |
+| **Message** | "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {value}" |
 | **Trigger** | Minor version in the attribute is less than 0 |
 | **Effect** | Code generation halted — no entity code is produced |
 

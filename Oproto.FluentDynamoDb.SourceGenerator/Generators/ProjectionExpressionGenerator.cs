@@ -39,14 +39,6 @@ internal static class ProjectionExpressionGenerator
             attributeNames.Add(discriminatorProp);
         }
         
-        // Include GSI-specific discriminator if different from entity discriminator
-        var gsiDiscriminatorProp = DiscriminatorCodeGenerator.GetDiscriminatorPropertyName(projection.GsiDiscriminator);
-        if (!string.IsNullOrEmpty(gsiDiscriminatorProp) && 
-            gsiDiscriminatorProp != discriminatorProp &&
-            !attributeNames.Contains(gsiDiscriminatorProp))
-        {
-            attributeNames.Add(gsiDiscriminatorProp);
-        }
         
         // Join with comma and space for readability
         return string.Join(", ", attributeNames);

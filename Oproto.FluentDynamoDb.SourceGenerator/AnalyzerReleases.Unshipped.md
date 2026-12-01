@@ -21,3 +21,5 @@ FDDB070 | DynamoDb | Warning | Include projection without properties
 FDDB072 | DynamoDb | Warning | KeysOnly with UseProjection
 DYNDB113 | DynamoDb | Warning | Deprecated [Queryable] attribute usage
 DYNDB115 | DynamoDb | Error | [BlobStorage] requires BlobData<T> property type
+PROJ007 | DynamoDb | Error | Projection property cannot be mapped
+PROJ008 | DynamoDb | Warning | Attribute on projection property is ignored

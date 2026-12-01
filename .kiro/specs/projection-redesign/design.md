@@ -151,7 +151,7 @@ Rules applied in `ProjectionModelAnalyzer`:
 
 New diagnostics (decision 18):
 
-- `PROJ007` (Error): "Property '{0}' on projection '{1}' cannot be mapped: {2}." It catches projections that cannot be generated correctly: the property is not a stored attribute of the source (related entity, no attribute mapping), has no setter the generated code can call, is extracted from a property that is not projected, or the projection is a record. Today these compile, produce a wrong or empty value, or are skipped without a message.
+- `PROJ007` (Error): "Property '{0}' on projection '{1}' cannot be mapped: {2}". It catches projections that cannot be generated correctly: the property is not a stored attribute of the source (related entity, no attribute mapping), has no setter the generated code can call, is extracted from a property that is not projected, or the projection is a record. Today these compile, produce a wrong or empty value, or are skipped without a message.
 - `PROJ008` (Warning): "Attribute '{0}' on projection property '{1}' is ignored. Mapping settings come from source property '{2}'." It catches settings written on a projection property that have no effect (for example `[Encrypted]` there does not encrypt anything), so a reader is not misled about what the projection does.
 
 Both descriptors are added to `DiagnosticDescriptors.cs` (next to `PROJ006`) and registered in `AnalyzerReleases.Unshipped.md` (RS2008 fails the build for an unregistered rule), with pages `docs/diagnostics/PROJ/PROJ007.md` and `PROJ008.md` because the descriptors link to them.

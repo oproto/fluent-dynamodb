@@ -568,7 +568,7 @@ internal static class DiagnosticDescriptors
         description: "Custom types used with [DynamoDbMap] must be marked with [DynamoDbEntity] to generate the required mapping methods. This ensures AOT compatibility by avoiding reflection.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB107"));
 
-    // Projection Model Diagnostics (PROJ001-PROJ006, PROJ101-PROJ102)
+    // Projection Model Diagnostics (PROJ001-PROJ008, PROJ101-PROJ102)
 
     /// <summary>
     /// Error when a projection property does not exist on the source entity.
@@ -648,6 +648,30 @@ internal static class DiagnosticDescriptors
         description: "A GSI can only have one projection type constraint across all entities.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ006"));
 
+    /// <summary>
+    /// Error when a projection property matches a source property but cannot be mapped.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectionPropertyCannotBeMapped = new(
+        "PROJ007",
+        "Projection property cannot be mapped",
+        "Property '{0}' on projection '{1}' cannot be mapped: {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A projection property must match a stored (or [Extracted]) property of the source entity by name, have a setter that the generated code can call, and be projected together with the property it is extracted from. A projection must be a partial class.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ007"));
+    /// <summary>
+    /// Warning when a mapping attribute on a projection property has no effect.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectionPropertyAttributeIgnored = new(
+        "PROJ008",
+        "Attribute on projection property is ignored",
+        "Attribute '{0}' on projection property '{1}' is ignored. Mapping settings come from source property '{2}'.",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A projection reads every property the way its source entity property is configured. Mapping and security attributes written on a projection property have no effect.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ008"));
     /// <summary>
     /// Warning when a projection includes all properties from the source entity.
     /// </summary>
@@ -1243,7 +1267,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnresolvedNamedPlaceholder = new(
         "FDDB092",
         "Unresolved named placeholder",
-        "Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}'. Available properties: {3}",
+        "Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}' (available properties: {3})",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1535,7 +1559,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMajorTooLow = new(
         "FDDB114",
         "Major version less than 1",
-        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}.",
+        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1548,7 +1572,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMinorTooLow = new(
         "FDDB115",
         "Minor version less than 0",
-        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}.",
+        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1643,7 +1667,7 @@ internal static class DiagnosticDescriptors
         "Computed key property has redundant Prefix",
         "Property '{0}' is a computed key with Prefix = \"{1}\" configured on its key attribute. " +
         "Prefixes are not applied to computed keys — remove the Prefix and embed it in the " +
-        "[Computed] Format if the prefix should appear in the stored value",
+        "[Computed] Format if the prefix should appear in the stored value.",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,

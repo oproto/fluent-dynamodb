@@ -386,7 +386,8 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         
         foreach (var projectionContext in projectionContexts)
         {
-            if (projectionContext.Node is not ClassDeclarationSyntax classDecl)
+            // A record is analyzed too, so that it is reported (PROJ007) and not skipped silently
+            if (projectionContext.Node is not TypeDeclarationSyntax classDecl)
                 continue;
 
             try
