@@ -1,15 +1,8 @@
-// Generator corpus: entities that exercise generator branches no other IntegrationTests entity reaches
-// (for example enum, DateOnly/TimeOnly, complex and compound discriminators, default and lazy blob
-// providers, constant keys). They are compile-time only: no test uses them and none needs DynamoDB.
-// scripts/generated-output-diff.sh includes this project, so a generator refactor that changes the
-// output for any of these entities shows up in its comparison.
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
-
-namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities.GeneratorCorpus;
-
+namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities.GeneratorSamples;
 /// <summary>Encrypted, sensitive and blob-storage properties of different shapes.</summary>
-[DynamoDbTable("corpus-secure", IsDefault = true)]
+[DynamoDbTable("sample-secure", IsDefault = true)]
 [GenerateEntityProperty(Name = "SecureItems")]
 public partial class SecureItem
 {
@@ -27,7 +20,7 @@ public partial class SecureItem
     [DynamoDbAttribute("ssn")]
     public string? Ssn { get; set; }
 
-    [Encrypted(KeyAlias = "alias/corpus", CacheTtlSeconds = 60)]
+    [Encrypted(KeyAlias = "alias/sample", CacheTtlSeconds = 60)]
     [Sensitive]
     [DynamoDbAttribute("card")]
     public string Card { get; set; } = string.Empty;

@@ -2,7 +2,7 @@
 # Proves that a change to the source generator does not change the code it generates.
 #
 # Usage:
-#   scripts/generated-output-diff.sh <output-dir>             write the generated files of the corpus
+#   scripts/generated-output-diff.sh <output-dir>             write the generated files of the sample set
 #   scripts/generated-output-diff.sh --compare <dir-a> <dir-b>  compare two such trees
 #
 # Procedure for a refactor: run it once on the base commit (a detached worktree of the
@@ -24,7 +24,7 @@ TS='[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}'
 SED_HEADER="s#^// Generated: ${TS} UTC\$#// Generated: <TIMESTAMP>#"
 SED_FIELDS="s#^( *///( <para>)? ?Generated on: )${TS} UTC(</para>)?\$#\\1<TIMESTAMP> UTC\\3#"
 
-# Projects that make up the corpus (relative to the repository root): entities with encrypted,
+# Projects that make up the sample set (relative to the repository root): entities with encrypted,
 # blob, JSON blob, geospatial, computed-key, related-entity, discriminated, multi-entity,
 # formatted and dynamic-field properties, every projection and every typed index.
 PROJECTS=(

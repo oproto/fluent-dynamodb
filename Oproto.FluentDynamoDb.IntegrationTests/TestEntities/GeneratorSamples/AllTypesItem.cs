@@ -1,38 +1,8 @@
-// Generator corpus: entities that exercise generator branches no other IntegrationTests entity reaches
-// (for example enum, DateOnly/TimeOnly, complex and compound discriminators, default and lazy blob
-// providers, constant keys). They are compile-time only: no test uses them and none needs DynamoDB.
-// scripts/generated-output-diff.sh includes this project, so a generator refactor that changes the
-// output for any of these entities shows up in its comparison.
-using System.Text.Json.Serialization;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Geospatial;
-using Oproto.FluentDynamoDb.Providers.BlobStorage;
-
-namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities.GeneratorCorpus;
-
-public enum Priority { Low, Medium, High }
-
-[DynamoDbEntity]
-public partial class Address
-{
-    [DynamoDbAttribute("street")] public string Street { get; set; } = string.Empty;
-    [DynamoDbAttribute("city")] public string City { get; set; } = string.Empty;
-    [DynamoDbAttribute("zip")] public int? Zip { get; set; }
-    [DynamoDbAttribute("created")] public DateTime Created { get; set; }
-}
-
-public class DocMeta
-{
-    public string Author { get; set; } = string.Empty;
-    public List<string> Tags { get; set; } = new();
-    public Dictionary<string, string> Extra { get; set; } = new();
-}
-
-[JsonSerializable(typeof(DocMeta))]
-public partial class CorpusJsonContext : JsonSerializerContext { }
-
+namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities.GeneratorSamples;
 /// <summary>Every supported scalar, nullable, formatted, collection, map, TTL and geospatial property type.</summary>
-[DynamoDbTable("corpus-all-types", IsDefault = true)]
+[DynamoDbTable("sample-all-types", IsDefault = true)]
 [Scannable]
 [GenerateEntityProperty(Name = "AllTypesItems")]
 public partial class AllTypesItem
