@@ -1592,6 +1592,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => "new AttributeValue { S = x.ToString(\"O\") }",
             "DateOnly" or "System.DateOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
             "TimeOnly" or "System.TimeOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
+            "TimeSpan" or "System.TimeSpan" => "new AttributeValue { S = x.ToString(\"c\", System.Globalization.CultureInfo.InvariantCulture) }",
+            "char" or "System.Char" => "new AttributeValue { S = x.ToString() }",
             "Guid" or "System.Guid" => "new AttributeValue { S = x.ToString() }",
             "Ulid" or "System.Ulid" => "new AttributeValue { S = x.ToString() }",
             "byte[]" or "System.Byte[]" => "new AttributeValue { B = new MemoryStream(x) }",
@@ -1640,6 +1642,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ S = {actualValue}.ToString(\"c\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "char" or "System.Char" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "Guid" or "System.Guid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "byte[]" or "System.Byte[]" => $"new AttributeValue {{ B = new System.IO.MemoryStream({valueExpression}) }}",
@@ -3963,8 +3967,10 @@ internal static class MapperGenerator
         var primitiveTypes = new[]
         {
             "string", "int", "long", "double", "float", "decimal", "bool", "DateTime", "DateTimeOffset",
+            "DateOnly", "TimeOnly", "TimeSpan", "char",
             "Guid", "byte[]", "System.String", "System.Int32", "System.Int64", "System.Double",
             "System.Single", "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
+            "System.DateOnly", "System.TimeOnly", "System.TimeSpan", "System.Char",
             "System.Guid", "System.Byte[]", "Ulid", "System.Ulid", "object"
         };
 
@@ -3994,6 +4000,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"c\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "char" or "System.Char" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             "Guid" or "System.Guid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             // Heuristic for collection elements: if it's not a known primitive type, it's likely

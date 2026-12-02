@@ -19,8 +19,6 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <list type="bullet">
 /// <item><c>byte[]</c> and <c>T[]</c> do not compile in the generated entity code (see
 /// <see cref="ArrayProperty_DoesNotCompileForTheEntityEither"/>).</item>
-/// <item><c>char</c> and <c>TimeSpan</c> are written but cannot be read back (see
-/// <see cref="CharAndTimeSpan_BehaveLikeTheEntity"/>).</item>
 /// <item>A <c>[DynamoDbMap]</c> type in a namespace the entity does not see does not compile for the entity (see
 /// <see cref="NestedMapTypeOutsideTheEntityNamespace_DoesNotCompileForTheEntityEither"/>).</item>
 /// </list>
@@ -254,8 +252,8 @@ namespace SameNs
     [Fact]
     public void CharAndTimeSpan_BehaveLikeTheEntity()
     {
-        // Entity limitation: the entity writes char and TimeSpan as strings and cannot read them back.
-        // The projection must fail (or succeed) exactly as the entity does.
+        // char is stored as a one-character string; TimeSpan uses the invariant "c" format.
+        // Both the entity and the projection must round-trip through the shared emitters.
         var ns = NextNamespace("Cts");
         var props = new[]
         {
@@ -263,12 +261,21 @@ namespace SameNs
             new MatrixProperty("TimeSpan", "Ts", "TimeSpan.FromMinutes(90)"),
         };
         var sample = Compile(BuildMatrixSource(ns, props), ns);
-        var item = sample.ToItem(sample.CreateEntity());
+        var original = sample.CreateEntity();
+        var item = sample.ToItem(original);
 
-        var entityOutcome = Outcome(() => sample.ReadEntity(item), "C", "Ts");
-        var projectionOutcome = Outcome(() => sample.ReadProjection(item), "C", "Ts");
+        item["m_c"].S.Should().Be("x");
+        item["m_ts"].S.Should().Be(TimeSpan.FromMinutes(90).ToString("c", System.Globalization.CultureInfo.InvariantCulture));
 
-        projectionOutcome.Should().Be(entityOutcome);
+        var entity = sample.ReadEntity(item);
+        var projection = sample.ReadProjection(item);
+
+        Get(entity, "C").Should().Be('x');
+        Get(entity, "Ts").Should().Be(TimeSpan.FromMinutes(90));
+        Get(projection, "C").Should().Be(Get(entity, "C"));
+        Get(projection, "Ts").Should().Be(Get(entity, "Ts"));
+        Get(projection, "C").Should().Be(Get(original, "C"));
+        Get(projection, "Ts").Should().Be(Get(original, "Ts"));
     }
 
     [Theory]
@@ -533,19 +540,6 @@ namespace Json
         {
             Received = json;
             return (T?)_result;
-        }
-    }
-
-    private static string Outcome(Func<object> read, params string[] properties)
-    {
-        try
-        {
-            var value = read();
-            return "ok " + string.Join(";", properties.Select(p => Describe(Get(value, p))));
-        }
-        catch (Exception ex)
-        {
-            return "throws " + ex.GetType().Name;
         }
     }
 
