@@ -380,46 +380,16 @@ internal static class ProjectionExpressionGenerator
         {
             GenerateAsyncRequiredStubBody(sb, projection);
             sb.AppendLine("        }");
+            GenerateAsyncMapper(sb, projection);
             return;
         }
 
         var target = MappingTarget.From(projection);
-
-        sb.AppendLine($"            if (typeof(TSelf) != typeof({projection.ClassName}))");
-        sb.AppendLine("            {");
-        sb.AppendLine($"                throw new ArgumentException($\"Type parameter must be {projection.ClassName}, but was {{typeof(TSelf).Name}}\", nameof(TSelf));");
-        sb.AppendLine("            }");
-        sb.AppendLine();
-        sb.AppendLine("            if (item == null)");
-        sb.AppendLine("                throw new ArgumentNullException(nameof(item));");
-        sb.AppendLine();
+        EmitTypeAndItemGuards(sb, projection);
         sb.AppendLine("            try");
         sb.AppendLine("            {");
-
-        // Discriminator validation first, so a mismatching item reports the mismatch and not a missing attribute
-        if (projection.Discriminator != null && projection.Discriminator.IsValid)
-        {
-            var validationCode = DiscriminatorCodeGenerator.GenerateDiscriminatorValidation(
-                projection.Discriminator,
-                projection.ClassName);
-            sb.Append(validationCode);
-        }
-
         var stored = projection.StoredProperties.ToArray();
-        var requiredGuards = stored.Where(IsRequiredAttribute).ToArray();
-        foreach (var property in requiredGuards)
-        {
-            sb.AppendLine($"                if (!item.ContainsKey(\"{property.AttributeName}\"))");
-            sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.RequiredAttributeMissing(");
-            sb.AppendLine($"                        typeof({projection.ClassName}),");
-            sb.AppendLine($"                        \"{property.AttributeName}\",");
-            sb.AppendLine($"                        \"{property.PropertyName}\");");
-        }
-        if (requiredGuards.Length > 0)
-        {
-            sb.AppendLine();
-        }
-
+        EmitDiscriminatorAndRequiredGuards(sb, projection, stored);
         sb.AppendLine($"                var entity = new {projection.ClassName}();");
         sb.AppendLine();
 
@@ -446,6 +416,101 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine($"                    \"{projection.SourceEntityType}\",");
         sb.AppendLine("                    ex);");
         sb.AppendLine("            }");
+        sb.AppendLine("        }");
+    }
+
+    /// <summary>
+    /// Writes the type guard and the null item guard that start both mappers of a projection.
+    /// </summary>
+    private static void EmitTypeAndItemGuards(StringBuilder sb, ProjectionModel projection)
+    {
+        sb.AppendLine($"            if (typeof(TSelf) != typeof({projection.ClassName}))");
+        sb.AppendLine("            {");
+        sb.AppendLine($"                throw new ArgumentException($\"Type parameter must be {projection.ClassName}, but was {{typeof(TSelf).Name}}\", nameof(TSelf));");
+        sb.AppendLine("            }");
+        sb.AppendLine();
+        sb.AppendLine("            if (item == null)");
+        sb.AppendLine("                throw new ArgumentNullException(nameof(item));");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Writes the discriminator validation and the required-attribute guards both mappers run before they
+    /// read a property. The discriminator comes first, so a mismatching item reports the mismatch and not a
+    /// missing attribute.
+    /// </summary>
+    private static void EmitDiscriminatorAndRequiredGuards(
+        StringBuilder sb, ProjectionModel projection, PropertyModel[] stored)
+    {
+        if (projection.Discriminator != null && projection.Discriminator.IsValid)
+        {
+            var validationCode = DiscriminatorCodeGenerator.GenerateDiscriminatorValidation(
+                projection.Discriminator,
+                projection.ClassName);
+            sb.Append(validationCode);
+        }
+        var requiredGuards = stored.Where(IsRequiredAttribute).ToArray();
+        foreach (var property in requiredGuards)
+        {
+            sb.AppendLine($"                if (!item.ContainsKey(\"{property.AttributeName}\"))");
+            sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.RequiredAttributeMissing(");
+            sb.AppendLine($"                        typeof({projection.ClassName}),");
+            sb.AppendLine($"                        \"{property.AttributeName}\",");
+            sb.AppendLine($"                        \"{property.PropertyName}\");");
+        }
+        if (requiredGuards.Length > 0)
+        {
+            sb.AppendLine();
+        }
+    }
+
+    /// <summary>
+    /// Generates the async mapper override of a projection that has an encrypted or a blob storage property.
+    /// It reads every property through <see cref="PropertyMappingEmitter.EmitReadAsync"/>, the same emitter
+    /// the entity async mapper uses, so decrypt, blob load and JSON blob follow the source property.
+    /// The field encryptor, the blob providers and the JSON serializer come from <c>options</c>.
+    /// There is no mapping-failure wrapper: the Query executor wraps every failure once, and
+    /// <see cref="InvalidOperationException"/>, <c>BlobStorageException</c> and
+    /// <see cref="OperationCanceledException"/> reach it unchanged.
+    /// </summary>
+    private static void GenerateAsyncMapper(StringBuilder sb, ProjectionModel projection)
+    {
+        var target = MappingTarget.From(projection);
+        var stored = projection.StoredProperties.ToArray();
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Creates a projection instance from a single DynamoDB item, decrypting encrypted properties and");
+        sb.AppendLine("        /// loading blob storage properties with the field encryptor and blob storage providers of <paramref name=\"options\"/>.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <typeparam name=\"TSelf\">The entity type implementing this interface.</typeparam>");
+        sb.AppendLine("        /// <param name=\"item\">The DynamoDB item as an AttributeValue dictionary.</param>");
+        sb.AppendLine("        /// <param name=\"options\">Configuration options that supply the field encryptor, the blob storage providers and the JSON serializer.</param>");
+        sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decrypt and blob loads.</param>");
+        sb.AppendLine("        /// <returns>A task that resolves to the mapped projection instance.</returns>");
+        sb.AppendLine("        /// <exception cref=\"ArgumentException\">Thrown when the type parameter doesn't match the projection type.</exception>");
+        sb.AppendLine("        /// <exception cref=\"InvalidOperationException\">Thrown when an encrypted property has no field encryptor, or a blob storage property has no provider.</exception>");
+        sb.AppendLine("        public static async Task<TSelf> FromDynamoDbAsync<TSelf>(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options, CancellationToken cancellationToken) where TSelf : global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
+        sb.AppendLine("        {");
+        EmitTypeAndItemGuards(sb, projection);
+        sb.AppendLine("            options ??= new global::Oproto.FluentDynamoDb.FluentDynamoDbOptions();");
+        sb.AppendLine("            var fieldEncryptor = options.FieldEncryptor;");
+        sb.AppendLine();
+        EmitDiscriminatorAndRequiredGuards(sb, projection, stored);
+        sb.AppendLine($"            var entity = new {projection.ClassName}();");
+        sb.AppendLine();
+        foreach (var property in stored)
+        {
+            PropertyMappingEmitter.EmitReadAsync(sb, property, target);
+        }
+        var extracted = projection.ExtractedProperties.ToArray();
+        if (extracted.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("            // Extract component properties from composite keys");
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extracted, target);
+        }
+        sb.AppendLine();
+        sb.AppendLine("            return (TSelf)(object)entity;");
         sb.AppendLine("        }");
     }
 

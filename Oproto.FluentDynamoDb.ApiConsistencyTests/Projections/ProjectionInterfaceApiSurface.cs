@@ -454,7 +454,13 @@ public class ProjectionInterfaceApiSurface
         var projections = response.Items
             .Select(item => ProjectionTestProjection.FromDynamoDb(item))
             .ToList();
+        // Async mapper (stage 3a): reached through the interface, with the options of the table and a token
+        var options = new FluentDynamoDbOptions();
+        var viaInterface = await MapAsync<ProjectionTestProjection>(response.Items[0], options);
     }
+
+    private static Task<T> MapAsync<T>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions options)
+        where T : IProjectionModel<T> => T.FromDynamoDbAsync<T>(item, options, CancellationToken.None);
     
     #endregion
     
