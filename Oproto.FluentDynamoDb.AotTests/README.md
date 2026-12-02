@@ -36,6 +36,13 @@ dotnet publish Oproto.FluentDynamoDb.AotTests -c Release
 dotnet publish Oproto.FluentDynamoDb.AotTests -c Release /p:TreatWarningsAsErrors=true
 ```
 
+### Projection async mapper
+
+`AotProjectionTests` maps one item through `FromDynamoDbAsync` of a generated projection with an encrypted and a
+blob storage property (`AotIoEntities.cs`), and through the interface default of a projection without them. The
+project references the source generator and `Oproto.FluentDynamoDb.BlobStorage.S3`. There is no CI job: publish
+and run the binary by hand before merging a change to the projection mapping path.
+
 ## Test Suites
 
 ### 1. Closure Capture Tests

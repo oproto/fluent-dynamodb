@@ -29,6 +29,7 @@ class Program
             failureCount += GenericMethodTests.Run();
             failureCount += TrimmingCompatibilityTests.Run();
             failureCount += UpdateExpressionAotTests.Run();
+            failureCount += AotProjectionTests.Run();
 
             Console.WriteLine();
             if (failureCount == 0)
