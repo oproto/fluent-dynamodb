@@ -161,6 +161,8 @@ public partial class OrderSummary
 // - Inherits metadata from source entity (table name, keys)
 ```
 
+A projection may include properties whose source is `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]`. The query terminals map them through `FromDynamoDbAsync` with the table's options (field encryptor, blob providers, JSON serializer), and the sync `FromDynamoDb` of such a projection throws `NotSupportedException`. For a context-bound encryptor, set `DynamoDbOperationContext.EncryptionContextId` before the query. Blob laziness follows the source property.
+
 ## Composite Entity Definition (Multi-Item Entities)
 
 Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships.

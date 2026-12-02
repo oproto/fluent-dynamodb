@@ -14,6 +14,8 @@ public class ProjectionE2ePayload
     public int Number { get; set; }
 }
 
+// The entity has three blob properties on purpose: it trips the "design may not scale" advisory.
+#pragma warning disable DYNDB027
 /// <summary>
 /// Entity with encrypted, blob and JSON blob properties (GitHub issues #267 and #268). Attribute names carry an
 /// "m_" prefix: DynamoDB reserved words contain no underscore, so none of them is reserved, and the default
@@ -50,6 +52,7 @@ public partial class ProjectionE2eIoItem
     [DynamoDbAttribute("m_body")]
     public BlobData<ProjectionE2ePayload>? Body { get; set; }
 }
+#pragma warning restore DYNDB027
 
 /// <summary>Projection with the encrypted properties, the blobs and the partition key.</summary>
 [DynamoDbProjection(typeof(ProjectionE2eIoItem))]
