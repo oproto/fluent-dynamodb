@@ -358,9 +358,9 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
         projectionExpressionProperty.Should().NotBeNull();
         projectionExpressionProperty!.PropertyType.Should().Be(typeof(string));
 
-        // Should have FromDynamoDb method
-        var fromDynamoDbMethod = interfaceType.GetMethod("FromDynamoDb");
-        fromDynamoDbMethod.Should().NotBeNull();
+        // FromDynamoDb(item) moved to IReadOnlyEntity: the projection interface declares only ProjectionExpression itself
+        interfaceType.GetMethod("FromDynamoDb").Should().BeNull();
+        typeof(IReadOnlyEntity).GetMethod("FromDynamoDb").Should().NotBeNull();
     }
 
     /// <summary>
@@ -391,7 +391,7 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
 
                 // Act - Use the existing IProjectionModel interface methods
                 var projectionExpression = LegacyProjectionModel.ProjectionExpression;
-                var result = LegacyProjectionModel.FromDynamoDb(item);
+                var result = LegacyProjectionModel.FromDynamoDb<LegacyProjectionModel>(item);
 
                 // Assert - Interface methods should work correctly
                 return !string.IsNullOrEmpty(projectionExpression) &&
@@ -427,7 +427,7 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
 
                 // Act - Use IProjectionModel interface
                 var projectionExpression = DualInterfaceProjection.ProjectionExpression;
-                var projectionResult = DualInterfaceProjection.FromDynamoDb(item);
+                var projectionResult = DualInterfaceProjection.FromDynamoDb<DualInterfaceProjection>(item);
 
                 // Act - Use IReadOnlyEntity interface
                 var partitionKey = DualInterfaceProjection.GetPartitionKey(item);
@@ -536,9 +536,9 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
         typeof(IEntityMetadataProvider).IsAssignableFrom(typeof(IReadOnlyEntity)).Should().BeTrue(
             "IReadOnlyEntity should inherit from IEntityMetadataProvider");
 
-        // Assert - IProjectionModel should NOT inherit from IReadOnlyEntity (they are separate)
-        typeof(IReadOnlyEntity).IsAssignableFrom(typeof(IProjectionModel<>)).Should().BeFalse(
-            "IProjectionModel should NOT inherit from IReadOnlyEntity - they are separate interfaces");
+        // Assert - IProjectionModel inherits from IReadOnlyEntity (stage 3a)
+        typeof(IReadOnlyEntity).IsAssignableFrom(typeof(IProjectionModel<>)).Should().BeTrue(
+            "IProjectionModel extends IReadOnlyEntity so projections map through FromDynamoDbAsync");
     }
 
     #region Helper Methods
@@ -546,7 +546,7 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
     private static T HydrateViaIProjectionModel<T>(Dictionary<string, AttributeValue> item)
         where T : IProjectionModel<T>
     {
-        return T.FromDynamoDb(item);
+        return T.FromDynamoDb<T>(item);
     }
 
     private static string SanitizeName(string name)
@@ -580,17 +580,30 @@ public class LegacyProjectionModel : IProjectionModel<LegacyProjectionModel>
 
     public static string ProjectionExpression => "pk, name, status";
 
-    public static LegacyProjectionModel FromDynamoDb(Dictionary<string, AttributeValue> item)
+    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
+        where TSelf : IReadOnlyEntity
     {
-        return new LegacyProjectionModel
+        return (TSelf)(object)new LegacyProjectionModel
         {
             Id = item.TryGetValue("pk", out var pk) ? pk.S ?? string.Empty : string.Empty,
             Name = item.TryGetValue("name", out var name) ? name.S ?? string.Empty : string.Empty,
             Status = item.TryGetValue("status", out var status) ? status.S ?? string.Empty : string.Empty
         };
     }
-}
 
+    public static string GetPartitionKey(Dictionary<string, AttributeValue> item)
+        => item.TryGetValue("pk", out var pk) ? pk.S ?? string.Empty : string.Empty;
+
+    public static EntityMetadata GetEntityMetadata() => new()
+    {
+        TableName = "LegacyTable",
+        PartitionKeyAttributeName = "pk",
+        PartitionKeyAttributeType = "S",
+        Properties = Array.Empty<PropertyMetadata>(),
+        Indexes = Array.Empty<IndexMetadata>(),
+        Relationships = Array.Empty<RelationshipMetadata>()
+    };
+}
 /// <summary>
 /// Projection model that implements both IProjectionModel and IReadOnlyEntity (new pattern).
 /// Used to verify that both interfaces can be implemented together.
@@ -604,16 +617,6 @@ public class DualInterfaceProjection : IProjectionModel<DualInterfaceProjection>
     // IProjectionModel<TSelf> implementation
     public static string ProjectionExpression => "pk, name, status";
 
-    public static DualInterfaceProjection FromDynamoDb(Dictionary<string, AttributeValue> item)
-    {
-        return new DualInterfaceProjection
-        {
-            Id = item.TryGetValue("pk", out var pk) ? pk.S ?? string.Empty : string.Empty,
-            Name = item.TryGetValue("name", out var name) ? name.S ?? string.Empty : string.Empty,
-            Status = item.TryGetValue("status", out var status) ? status.S ?? string.Empty : string.Empty
-        };
-    }
-
     // IReadOnlyEntity implementation
     public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
         where TSelf : IReadOnlyEntity
@@ -622,7 +625,12 @@ public class DualInterfaceProjection : IProjectionModel<DualInterfaceProjection>
         {
             throw new ArgumentException($"Type parameter must be DualInterfaceProjection, but was {typeof(TSelf).Name}", nameof(TSelf));
         }
-        return (TSelf)(object)FromDynamoDb(item);
+        return (TSelf)(object)new DualInterfaceProjection
+        {
+            Id = item.TryGetValue("pk", out var pk) ? pk.S ?? string.Empty : string.Empty,
+            Name = item.TryGetValue("name", out var name) ? name.S ?? string.Empty : string.Empty,
+            Status = item.TryGetValue("status", out var status) ? status.S ?? string.Empty : string.Empty
+        };
     }
 
     public static string GetPartitionKey(Dictionary<string, AttributeValue> item)

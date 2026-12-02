@@ -108,7 +108,7 @@ internal static class ProjectionExpressionGenerator
             sb.AppendLine();
         }
         
-        // FromDynamoDb mappers: public options-aware overload and explicit IProjectionModel<T> member
+        // FromDynamoDb mapper: public options-aware convenience overload
         GenerateFromDynamoDbOverloads(sb, projection);
 
         // Generate IReadOnlyEntity implementation methods
@@ -333,10 +333,9 @@ internal static class ProjectionExpressionGenerator
     }
 
     /// <summary>
-    /// Generates the public non-generic <c>FromDynamoDb(item, options)</c> and the explicit
-    /// <c>IProjectionModel&lt;T&gt;.FromDynamoDb(item)</c> member (a static abstract member needs an
-    /// exact signature match, and the public overload has an optional parameter), followed by the
-    /// generic mapper required by IReadOnlyEntity.
+    /// Generates the public non-generic <c>FromDynamoDb(item, options)</c> convenience overload. It is not an
+    /// interface member: <c>IProjectionModel&lt;T&gt;</c> no longer declares <c>FromDynamoDb(item)</c>, and
+    /// the generic mapper required by IReadOnlyEntity does the work.
     /// </summary>
     private static void GenerateFromDynamoDbOverloads(StringBuilder sb, ProjectionModel projection)
     {
@@ -352,8 +351,6 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("        {");
         sb.AppendLine($"            return FromDynamoDb<{projection.ClassName}>(item, options);");
         sb.AppendLine("        }");
-        sb.AppendLine();
-        sb.AppendLine($"        static {projection.ClassName} global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projection.ClassName}>.FromDynamoDb(Dictionary<string, AttributeValue> item) => FromDynamoDb(item, null);");
         sb.AppendLine();
     }
 

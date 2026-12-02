@@ -123,5 +123,5 @@ public class GeneratedCodeWithoutUsingsTests
         Assert.NotNull((System.Func<OrdersTable, System.Threading.Tasks.Task<List<OrdersTable.StatusIndexKeysProjection>>>)QueryKeysOnlyRecord);
     }
 
-    private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> => T.FromDynamoDb(item);
+    private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> => T.FromDynamoDb<T>(item);
 }

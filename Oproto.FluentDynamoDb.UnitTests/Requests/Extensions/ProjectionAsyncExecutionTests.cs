@@ -41,7 +41,7 @@ public class ProjectionAsyncExecutionTests
             .ForTable("t")
             .SetConditionExpression("pk = :pk");
 
-    [Fact(Skip = "Fails on the base: ToListAsync<T> replaces DynamoDbOperationContext.Current without the context id. Un-skipped by the executor commit.")]
+    [Fact]
     public async Task ToListAsync_OfProjection_DeliversAmbientEncryptionContextIdToTheMapper()
     {
         DynamoDbOperationContext.Clear();
