@@ -53,3 +53,46 @@ public partial class CustomerSummary
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
 }
+[DynamoDbEntity]
+public partial class ShippingAddress
+{
+    [DynamoDbAttribute("city")]
+    public string City { get; set; } = string.Empty;
+}
+[DynamoDbTable("vault")]
+public partial class VaultItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("label")]
+    public string Label { get; set; } = string.Empty;
+#pragma warning disable DYNDB023 // The nested map is the point of this sample.
+    [DynamoDbMap]
+    [DynamoDbAttribute("address")]
+    public ShippingAddress Address { get; set; } = new ShippingAddress();
+#pragma warning restore DYNDB023
+#pragma warning disable SEC001 // The Kms package is deliberately not referenced: the sample only needs the attribute.
+    [Encrypted]
+    [DynamoDbAttribute("secret")]
+    public string? Secret { get; set; }
+#pragma warning restore SEC001
+}
+// Reads a nested map: the projection mapper uses the entity's map reading code.
+[DynamoDbProjection(typeof(VaultItem))]
+public partial class VaultLabel
+{
+    [DynamoDbAttribute("label")]
+    public string Label { get; set; } = string.Empty;
+    [DynamoDbAttribute("address")]
+    public ShippingAddress Address { get; set; } = new ShippingAddress();
+}
+// Includes an [Encrypted] property: compiles, and the sync mapper is a NotSupportedException stub.
+[DynamoDbProjection(typeof(VaultItem))]
+public partial class VaultSecret
+{
+    [DynamoDbAttribute("label")]
+    public string Label { get; set; } = string.Empty;
+    [DynamoDbAttribute("secret")]
+    public string? Secret { get; set; }
+}

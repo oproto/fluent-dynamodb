@@ -68,6 +68,31 @@ public class GeneratedCodeWithoutUsingsTests
     }
 
     [Fact]
+    public void MapProjection_MapsNestedMap()
+    {
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["label"] = new AttributeValue { S = "box" },
+            ["address"] = new AttributeValue
+            {
+                M = new Dictionary<string, AttributeValue> { ["city"] = new AttributeValue { S = "Oslo" } }
+            },
+        };
+        var projection = VaultLabel.FromDynamoDb(item);
+        Assert.Equal("box", projection.Label);
+        Assert.Equal("Oslo", projection.Address.City);
+    }
+    [Fact]
+    public void EncryptedProjection_SyncMapperThrowsNotSupportedExceptionNamingTheAsyncMapper()
+    {
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["label"] = new AttributeValue { S = "box" },
+        };
+        var ex = Assert.Throws<System.NotSupportedException>(() => VaultSecret.FromDynamoDb(item));
+        Assert.Contains("FromDynamoDbAsync", ex.Message);
+    }
+    [Fact]
     public void KeysOnlyRecord_MapsKeys()
     {
         var item = new Dictionary<string, AttributeValue>

@@ -14,6 +14,13 @@ public abstract class ProjectionE2eTestBase : IntegrationTestBase
     }
     public override async Task InitializeAsync()
     {
+        await CreateAndSeedAsync();
+    }
+    /// <summary>
+    /// Creates the table and seeds it. Derived classes that test other entities override this.
+    /// </summary>
+    protected virtual async Task CreateAndSeedAsync()
+    {
         await ProjectionE2eTable.CreateTableAsync(DynamoDb, TableName,
             new TableCreationOptions { WaitForActive = true });
         Table = new ProjectionE2eTable(DynamoDb, TableName, options: null);

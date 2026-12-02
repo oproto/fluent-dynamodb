@@ -410,10 +410,6 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 // Generate projection expression
                 projectionModel.ProjectionExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projectionModel);
 
-                // Generate projection metadata class
-                var metadataCode = ProjectionExpressionGenerator.GenerateProjectionMetadata(projectionModel);
-                context.AddSource($"{projectionModel.ClassName}Metadata.g.cs", metadataCode);
-                
                 // Generate FromDynamoDb method for projection model
                 var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projectionModel);
                 context.AddSource($"{projectionModel.ClassName}.g.cs", fromDynamoDbCode);

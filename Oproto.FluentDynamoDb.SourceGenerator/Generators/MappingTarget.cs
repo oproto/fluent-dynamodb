@@ -55,4 +55,11 @@ internal sealed class MappingTarget
     /// </summary>
     public static MappingTarget From(EntityModel entity) =>
         new(entity.ClassName, entity.HasGeospatialPackage, entity.Properties, entity.Indexes);
+
+    /// <summary>
+    /// Creates the mapping target of a projection. The properties, indexes and geospatial flag
+    /// are those of the projection's source entity.
+    /// </summary>
+    public static MappingTarget From(ProjectionModel projection) =>
+        new(projection.ClassName, projection.SourceHasGeospatialPackage, projection.SourceEntity.Properties, projection.SourceEntity.Indexes);
 }

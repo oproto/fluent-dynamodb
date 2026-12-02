@@ -2,6 +2,7 @@ using FsCheck;
 using FsCheck.Xunit;
 using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 using System.Text.RegularExpressions;
 using SourceGenAccessModifier = Oproto.FluentDynamoDb.SourceGenerator.Models.AccessModifier;
 
@@ -131,7 +132,7 @@ public class ProjectionInterfaceImplementationPropertyTests
                 var generatedCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
                 
                 // Assert - generated code should have FromDynamoDb method
-                return generatedCode.Contains($"public static {cleanProjectionName} FromDynamoDb(Dictionary<string, AttributeValue> item)");
+                return generatedCode.Contains($"public static {cleanProjectionName} FromDynamoDb(Dictionary<string, AttributeValue> item, global::Oproto.FluentDynamoDb.FluentDynamoDbOptions? options = null)");
             });
     }
 
@@ -227,30 +228,17 @@ public class ProjectionInterfaceImplementationPropertyTests
 
     private static ProjectionModel CreateTestProjection(string projectionName, string sourceEntityName)
     {
-        return new ProjectionModel
-        {
-            ClassName = projectionName,
-            Namespace = "TestNamespace",
-            SourceEntityType = sourceEntityName,
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            projectionName,
+            sourceEntityName,
+            new[]
             {
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Id",
-                    PropertyType = "string",
-                    AttributeName = "pk",
-                    IsNullable = false
-                },
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Name",
-                    PropertyType = "string",
-                    AttributeName = "name",
-                    IsNullable = true
-                }
+                ProjectionModelFactory.Property("Id", "pk", "string", false),
+                ProjectionModelFactory.Property("Name", "name", "string", true)
             },
-            ProjectionExpression = "pk, name"
-        };
+            @namespace: "TestNamespace");
+        projection.ProjectionExpression = "pk, name";
+        return projection;
     }
 
     private static ProjectionModel CreateTestProjectionWithDiscriminator(
@@ -258,29 +246,22 @@ public class ProjectionInterfaceImplementationPropertyTests
         string sourceEntityName, 
         string discriminatorValue)
     {
-        return new ProjectionModel
-        {
-            ClassName = projectionName,
-            Namespace = "TestNamespace",
-            SourceEntityType = sourceEntityName,
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            projectionName,
+            sourceEntityName,
+            new[]
             {
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Id",
-                    PropertyType = "string",
-                    AttributeName = "pk",
-                    IsNullable = false
-                }
+                ProjectionModelFactory.Property("Id", "pk", "string", false)
             },
-            ProjectionExpression = "pk, entity_type",
-            Discriminator = new DiscriminatorConfig
+            discriminator: new DiscriminatorConfig
             {
                 PropertyName = "entity_type",
                 ExactValue = discriminatorValue,
                 Strategy = DiscriminatorStrategy.ExactMatch
-            }
-        };
+            },
+            @namespace: "TestNamespace");
+        projection.ProjectionExpression = "pk, entity_type";
+        return projection;
     }
 
     #endregion
@@ -440,30 +421,17 @@ public class ProjectionExpressionPreservationPropertyTests
 
     private static ProjectionModel CreateTestProjection(string projectionName, string sourceEntityName)
     {
-        return new ProjectionModel
-        {
-            ClassName = projectionName,
-            Namespace = "TestNamespace",
-            SourceEntityType = sourceEntityName,
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            projectionName,
+            sourceEntityName,
+            new[]
             {
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Id",
-                    PropertyType = "string",
-                    AttributeName = "pk",
-                    IsNullable = false
-                },
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Name",
-                    PropertyType = "string",
-                    AttributeName = "name",
-                    IsNullable = true
-                }
+                ProjectionModelFactory.Property("Id", "pk", "string", false),
+                ProjectionModelFactory.Property("Name", "name", "string", true)
             },
-            ProjectionExpression = "pk, name"
-        };
+            @namespace: "TestNamespace");
+        projection.ProjectionExpression = "pk, name";
+        return projection;
     }
 
     private static ProjectionModel CreateTestProjectionWithAttribute(
@@ -471,60 +439,34 @@ public class ProjectionExpressionPreservationPropertyTests
         string sourceEntityName, 
         string attributeName)
     {
-        return new ProjectionModel
-        {
-            ClassName = projectionName,
-            Namespace = "TestNamespace",
-            SourceEntityType = sourceEntityName,
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            projectionName,
+            sourceEntityName,
+            new[]
             {
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "TestProperty",
-                    PropertyType = "string",
-                    AttributeName = attributeName,
-                    IsNullable = false
-                }
+                ProjectionModelFactory.Property("TestProperty", attributeName, "string", false)
             },
-            ProjectionExpression = attributeName
-        };
+            @namespace: "TestNamespace");
+        projection.ProjectionExpression = attributeName;
+        return projection;
     }
 
     private static ProjectionModel CreateTestProjectionWithMultipleAttributes(
         string projectionName, 
         string sourceEntityName)
     {
-        return new ProjectionModel
-        {
-            ClassName = projectionName,
-            Namespace = "TestNamespace",
-            SourceEntityType = sourceEntityName,
-            Properties = new[]
+        var projection = ProjectionModelFactory.Create(
+            projectionName,
+            sourceEntityName,
+            new[]
             {
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Id",
-                    PropertyType = "string",
-                    AttributeName = "pk",
-                    IsNullable = false
-                },
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Name",
-                    PropertyType = "string",
-                    AttributeName = "name",
-                    IsNullable = true
-                },
-                new ProjectionPropertyModel
-                {
-                    PropertyName = "Status",
-                    PropertyType = "string",
-                    AttributeName = "status",
-                    IsNullable = true
-                }
+                ProjectionModelFactory.Property("Id", "pk", "string", false),
+                ProjectionModelFactory.Property("Name", "name", "string", true),
+                ProjectionModelFactory.Property("Status", "status", "string", true)
             },
-            ProjectionExpression = "pk, name, status"
-        };
+            @namespace: "TestNamespace");
+        projection.ProjectionExpression = "pk, name, status";
+        return projection;
     }
 
     #endregion
