@@ -34,8 +34,8 @@ public partial class ProjectionE2eAddress
 /// Entity with one property of every type a projection must read like an entity (GitHub issue #246).
 /// Attribute names carry an "m_" prefix: DynamoDB reserved words contain no underscore, so none of them is
 /// reserved, and the default projection expression (unaliased until stage 4) can name them.
-/// No <c>byte[]</c>, <c>T[]</c>, <c>char</c> or <c>TimeSpan</c> (the entity mapper does not support them), no
-/// <c>[JsonBlob]</c> (the typed query path passes no options until stage 3a) and no blob or encrypted property.
+/// No <c>byte[]</c>, <c>T[]</c>, <c>char</c> or <c>TimeSpan</c> (the entity mapper does not support them), and
+/// no blob, JSON blob or encrypted property (those are in <c>ProjectionE2eIoItem</c>).
 /// </summary>
 [DynamoDbTable(typeof(ProjectionE2eTypeTable))]
 public partial class ProjectionE2eTypeItem
