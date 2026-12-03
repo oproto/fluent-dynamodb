@@ -104,9 +104,9 @@ internal sealed class CompiledSample
             .Select(p => p.Name)
             .OrderBy(n => n, StringComparer.Ordinal);
 
-    /// <summary>The generated static <c>ProjectionExpression</c> of the projection.</summary>
-    public string ProjectionExpression =>
-        (string)ProjectionType.GetProperty("ProjectionExpression", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+    /// <summary>The generated static <c>ProjectedAttributeNames</c> of the projection.</summary>
+    public IReadOnlyList<string> ProjectedAttributeNames =>
+        (IReadOnlyList<string>)ProjectionType.GetProperty("ProjectedAttributeNames", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 }
 
 /// <summary>
@@ -362,7 +362,7 @@ internal static class ProjectionSharedEmitterTestSupport
         return names;
     }
 
-    /// <summary>The comma-separated attribute names of a projection expression, as a set.</summary>
-    public static IReadOnlySet<string> ExpressionNames(string projectionExpression) =>
-        projectionExpression.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToHashSet(StringComparer.Ordinal);
+    /// <summary>The projected attribute names, as a set.</summary>
+    public static IReadOnlySet<string> ExpressionNames(IEnumerable<string> projectedAttributeNames) =>
+        projectedAttributeNames.ToHashSet(StringComparer.Ordinal);
 }

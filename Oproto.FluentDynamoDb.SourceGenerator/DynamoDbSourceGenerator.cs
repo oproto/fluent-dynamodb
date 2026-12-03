@@ -407,9 +407,6 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 if (projectionModel == null)
                     continue;
 
-                // Generate projection expression
-                projectionModel.ProjectionExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projectionModel);
-
                 // Generate FromDynamoDb method for projection model
                 var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projectionModel);
                 context.AddSource($"{projectionModel.ClassName}.g.cs", fromDynamoDbCode);

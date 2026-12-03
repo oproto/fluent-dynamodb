@@ -207,6 +207,10 @@ public class QueryRequestBuilder<TEntity> :
     {
         ArgumentNullException.ThrowIfNull(request);
         _req = request;
+        // A projection carried by the raw request always wins over a generated default.
+        _manualProjection = !string.IsNullOrEmpty(request.ProjectionExpression);
+        _resolvedAliases = null;
+        _defaultApplied = false;
         return this;
     }
 
@@ -288,7 +292,9 @@ public class QueryRequestBuilder<TEntity> :
     /// <summary>
     /// Specifies which attributes to retrieve using a projection expression.
     /// This can significantly reduce the amount of data transferred and improve performance.
-    /// Use attribute name parameters (e.g., "#name") for reserved words.
+    /// The string is sent verbatim, it is never rewritten, and it wins over the projection a generated projection
+    /// type would request. Use attribute name parameters (e.g., "#name") for reserved words and add them
+    /// with <c>WithAttribute</c>.
     /// </summary>
     /// <param name="projectionExpression">A string that identifies the attributes to retrieve.</param>
     /// <returns>The builder instance for method chaining.</returns>
@@ -303,7 +309,91 @@ public class QueryRequestBuilder<TEntity> :
     {
         _req.ProjectionExpression = projectionExpression;
         _req.Select = Select.SPECIFIC_ATTRIBUTES;
+        _manualProjection = true;
+        _defaultApplied = false;
         return this;
+    }
+
+    /// <summary>
+    /// Sets the attribute names a projection result type reads. They are aliased (<c>#proj0</c>, ...) when the
+    /// request is built, and only if no manual projection was set. The last call wins, so one builder can serve
+    /// two result types. Passing <c>null</c> clears the default.
+    /// </summary>
+    internal QueryRequestBuilder<TEntity> WithDefaultProjection(IReadOnlyList<string>? attributeNames)
+    {
+        _defaultProjectionNames = attributeNames;
+        return this;
+    }
+
+    private IReadOnlyList<string>? _defaultProjectionNames;
+    private bool _manualProjection;
+    private bool _defaultApplied;
+    private Select? _selectBeforeDefault;
+    private Dictionary<string, string>? _resolvedAliases;
+
+    private void UndoDefaultProjection()
+    {
+        if (_resolvedAliases != null)
+        {
+            var names = _req.ExpressionAttributeNames;
+            if (names != null)
+            {
+                foreach (var alias in _resolvedAliases.Keys)
+                {
+                    names.Remove(alias);
+                }
+
+                if (names.Count == 0)
+                {
+                    _req.ExpressionAttributeNames = null;
+                }
+            }
+        }
+
+        if (_defaultApplied)
+        {
+            _req.ProjectionExpression = null;
+            // Restore Select only if nothing else changed it after the default was applied (for example Count()).
+            if (_req.Select == Select.SPECIFIC_ATTRIBUTES)
+            {
+                _req.Select = _selectBeforeDefault;
+            }
+        }
+
+        _resolvedAliases = null;
+        _defaultApplied = false;
+        _selectBeforeDefault = null;
+    }
+
+    private void ApplyDefaultProjection()
+    {
+        if (_manualProjection || _defaultProjectionNames == null || _defaultProjectionNames.Count == 0)
+        {
+            return;
+        }
+
+        var aliases = new Dictionary<string, string>();
+        var expression = ProjectionAliasing.Build(_defaultProjectionNames, _req.ExpressionAttributeNames, aliases);
+        if (aliases.Count == 0)
+        {
+            return;
+        }
+
+        // A new dictionary: the builder's own name map is shared with the request and must never receive aliases.
+        var merged = _req.ExpressionAttributeNames != null
+            ? new Dictionary<string, string>(_req.ExpressionAttributeNames)
+            : new Dictionary<string, string>();
+        foreach (var pair in aliases)
+        {
+            merged[pair.Key] = pair.Value;
+        }
+
+        _selectBeforeDefault = _req.Select;
+        _req.ProjectionExpression = expression;
+        _req.Select = Select.SPECIFIC_ATTRIBUTES;
+        _req.ExpressionAttributeNames = merged;
+        _resolvedAliases = aliases;
+        _defaultApplied = true;
     }
 
     /// <summary>
@@ -397,6 +487,7 @@ public class QueryRequestBuilder<TEntity> :
     /// <returns>A configured QueryRequest ready for execution.</returns>
     public QueryRequest ToQueryRequest()
     {
+        UndoDefaultProjection();
         if (_attrN.AttributeNames.Count > 0)
         {
             _req.ExpressionAttributeNames = _attrN.AttributeNames;
@@ -405,6 +496,7 @@ public class QueryRequestBuilder<TEntity> :
         {
             _req.ExpressionAttributeValues = _attrV.AttributeValues;
         }
+        ApplyDefaultProjection();
         return _req;
     }
 

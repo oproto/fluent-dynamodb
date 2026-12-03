@@ -203,7 +203,7 @@ namespace Shop
             sourceHasGeospatialPackage: true);
 
         var generated = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
-        var requested = ExpressionNames(ProjectionExpressionGenerator.GenerateProjectionExpression(projection));
+        var requested = ExpressionNames(ProjectionExpressionGenerator.GetProjectedAttributeNames(projection));
         var read = AttributeNamesReadBy(generated);
 
         requested.Should().BeEquivalentTo(new[] { "name", "loc_hash", "loc_lat", "loc_lon" });

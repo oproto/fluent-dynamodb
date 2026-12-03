@@ -25,15 +25,20 @@ namespace Oproto.FluentDynamoDb.Storage;
 /// // Query with composite key
 /// var results = await table.StatusIndex.Query("gsi1pk = {0} AND gsi1sk >= {1}", "ACTIVE", "2024-01-01").ExecuteAsync();
 /// 
-/// // Define an index with projection expression
-/// public DynamoDbIndex StatusIndex => 
-///     new DynamoDbIndex(this, "StatusIndex", "id, amount, status");
+/// // The result type decides which attributes are requested: a projection type such as
+/// // Query&lt;OrderSummary&gt;() requests its attributes, an entity type returns whole items.
+/// var summaries = await table.StatusIndex.Query&lt;OrderSummary&gt;("gsi1pk = {0}", "ACTIVE").ToListAsync();
+/// 
+/// // A manual projection is sent verbatim (use WithAttribute for reserved words)
+/// var partial = await table.StatusIndex.Query&lt;Order&gt;("gsi1pk = {0}", "ACTIVE")
+///     .WithProjection("#s, amount")
+///     .WithAttribute("#s", "status")
+///     .ToListAsync();
 /// </code>
 /// </example>
 public class DynamoDbIndex
 {
     private readonly IDynamoDbTable _table;
-    private readonly string? _projectionExpression;
 
     /// <summary>
     /// Initializes a new instance of the DynamoDbIndex.
@@ -44,35 +49,7 @@ public class DynamoDbIndex
     {
         _table = table;
         Name = indexName;
-        _projectionExpression = null;
     }
-
-    /// <summary>
-    /// Initializes a new instance of the DynamoDbIndex with a projection expression.
-    /// The projection expression will be automatically applied to all queries through this index.
-    /// </summary>
-    /// <param name="table">The parent table that contains this index.</param>
-    /// <param name="indexName">The name of the index as defined in DynamoDB.</param>
-    /// <param name="projectionExpression">The projection expression to automatically apply to queries.</param>
-    /// <example>
-    /// <code>
-    /// // Define an index with projection
-    /// public DynamoDbIndex StatusIndex => 
-    ///     new DynamoDbIndex(this, "StatusIndex", "id, amount, status, entity_type");
-    /// 
-    /// // Projection is automatically applied
-    /// var results = await table.StatusIndex.Query()
-    ///     .Where("status = {0}", "ACTIVE")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
-    public DynamoDbIndex(IDynamoDbTable table, string indexName, string projectionExpression)
-    {
-        _table = table;
-        Name = indexName;
-        _projectionExpression = projectionExpression;
-    }
-    
 
 
     /// <summary>
@@ -100,11 +77,8 @@ public class DynamoDbIndex
             .ForTable(_table.Name)
             .UsingIndex(Name);
 
-        if (!string.IsNullOrEmpty(_projectionExpression))
-        {
-            builder = builder.WithProjection(_projectionExpression);
-        }
-
+        // No projection is requested here. The result type decides: a projection type requests its own
+        // attributes when the query is executed, and an entity type returns whole items.
         return builder;
     }
     
@@ -188,14 +162,11 @@ public class DynamoDbIndex
 /// <typeparam name="TDefault">The default projection/entity type for this index.</typeparam>
 /// <example>
 /// <code>
-/// // Define a generic index with projection type
+/// // Define a generic index with a default projection type
 /// public DynamoDbIndex&lt;TransactionSummary&gt; StatusIndex => 
-///     new DynamoDbIndex&lt;TransactionSummary&gt;(
-///         this, 
-///         "StatusIndex", 
-///         "id, amount, status, entity_type");
+///     new DynamoDbIndex&lt;TransactionSummary&gt;(this, "StatusIndex");
 /// 
-/// // Query using fluent API - non-generic uses TDefault
+/// // Query using fluent API - non-generic uses TDefault, which requests TDefault's attributes
 /// var results = await table.StatusIndex.Query()
 ///     .Where("gsi1pk = {0}", "ACTIVE")
 ///     .ToListAsync();
@@ -219,27 +190,20 @@ public class DynamoDbIndex<TDefault> where TDefault : class, IReadOnlyEntity, ne
     /// </summary>
     /// <param name="table">The parent table that contains this index.</param>
     /// <param name="indexName">The name of the index as defined in DynamoDB.</param>
-    /// <param name="projectionExpression">Optional projection expression to automatically apply to queries.</param>
     /// <example>
     /// <code>
-    /// // Generic index with projection
+    /// // Generic index with a projection type: queries request the attributes TransactionSummary reads
     /// public DynamoDbIndex&lt;TransactionSummary&gt; StatusIndex => 
-    ///     new DynamoDbIndex&lt;TransactionSummary&gt;(
-    ///         this, 
-    ///         "StatusIndex", 
-    ///         "id, amount, status");
+    ///     new DynamoDbIndex&lt;TransactionSummary&gt;(this, "StatusIndex");
     /// 
-    /// // Generic index without projection (defaults to all fields)
+    /// // Generic index with an entity type (returns whole items)
     /// public DynamoDbIndex&lt;Transaction&gt; Gsi1 => 
     ///     new DynamoDbIndex&lt;Transaction&gt;(this, "Gsi1");
     /// </code>
     /// </example>
-    public DynamoDbIndex(
-        IDynamoDbTable table,
-        string indexName,
-        string? projectionExpression = null)
+    public DynamoDbIndex(IDynamoDbTable table, string indexName)
     {
-        _innerIndex = new DynamoDbIndex(table, indexName, projectionExpression!);
+        _innerIndex = new DynamoDbIndex(table, indexName);
     }
     
 

@@ -170,9 +170,9 @@ public class ProjectionSharedEmitterTests
         var group = Group(groupName);
 
         var read = AttributeNamesReadBy(group.ProjectionText);
-        var requested = ExpressionNames(group.Compiled.ProjectionExpression);
+        var requested = ExpressionNames(group.Compiled.ProjectedAttributeNames);
 
-        read.Should().BeEquivalentTo(requested, $"group '{groupName}': the projection expression must ask for exactly what the mapper reads");
+        read.Should().BeEquivalentTo(requested, $"group '{groupName}': the projected attribute names must be exactly what the mapper reads");
         requested.Should().Contain(group.Properties.Select(p => p.AttributeName));
     }
 

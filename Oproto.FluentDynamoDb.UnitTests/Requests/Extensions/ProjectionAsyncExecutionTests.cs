@@ -336,7 +336,7 @@ public class ProjectionAsyncExecutionTests
     {
         public string? SeenContextId { get; set; }
 
-        public static string ProjectionExpression => "pk, kind";
+        public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "kind" };
 
         public static ProbeProjection FromDynamoDb(Dictionary<string, AttributeValue> item)
             => new() { SeenContextId = DynamoDbOperationContext.EncryptionContextId };
@@ -354,7 +354,7 @@ public class ProjectionAsyncExecutionTests
     {
         public string? SeenContextId { get; set; }
 
-        public static string ProjectionExpression => "pk, kind";
+        public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "kind" };
         public static string? DiscriminatorProperty => "kind";
         public static string? DiscriminatorValue => "probe";
 
@@ -384,7 +384,7 @@ public class ProjectionAsyncExecutionTests
         public string? SeenContextId { get; set; }
         public OperationContextData? SeenContext { get; set; }
 
-        public static string ProjectionExpression => "pk, kind";
+        public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "kind" };
         public static string? DiscriminatorProperty => "kind";
         public static string? DiscriminatorValue => "probe";
 
@@ -425,7 +425,7 @@ public class ProjectionAsyncExecutionTests
         public Providers.BlobStorage.BlobData<byte[]>? Eager { get; set; }
         public Providers.BlobStorage.BlobData<byte[]>? Lazy { get; set; }
 
-        public static string ProjectionExpression => "pk, eager, lazy";
+        public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "eager", "lazy" };
 
         public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
             where TSelf : IReadOnlyEntity

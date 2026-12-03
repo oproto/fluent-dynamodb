@@ -21,11 +21,11 @@ public class ProjectionQueryExpressionApplicationPropertyTests
 {
     /// <summary>
     /// Property 4: For any query using a projection type, the generated DynamoDB request
-    /// SHALL automatically include the projection's ProjectionExpression.
+    /// SHALL automatically include the projection's ProjectedAttributeNames, aliased.
     /// **Validates: Requirements 3.2, 4.2**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property QueryWithProjection_ShouldAutomaticallyApplyProjectionExpression()
+    public Property QueryWithProjection_ShouldAutomaticallyApplyAliasedProjectedAttributeNames()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -42,9 +42,12 @@ public class ProjectionQueryExpressionApplicationPropertyTests
                 var builderWithProjection = ApplyProjectionIfNeeded<TestProjection>(builder);
                 var request = builderWithProjection.ToQueryRequest();
                 
-                // Assert - The request should have the projection expression applied
-                var expectedExpression = TestProjection.ProjectionExpression;
-                return request.ProjectionExpression == expectedExpression;
+                // Assert - The request should have the aliased projection applied, with exactly the used aliases
+                return request.ProjectionExpression == "#proj0, #proj1, #proj2"
+                    && request.ExpressionAttributeNames["#proj0"] == "pk"
+                    && request.ExpressionAttributeNames["#proj1"] == "name"
+                    && request.ExpressionAttributeNames["#proj2"] == "status"
+                    && request.ExpressionAttributeNames.Count == 3;
             });
     }
 
@@ -80,15 +83,15 @@ public class ProjectionQueryExpressionApplicationPropertyTests
     }
 
     /// <summary>
-    /// Property 4: For any projection type, the ProjectionExpression SHALL be non-empty.
+    /// Property 4: For any projection type, the ProjectedAttributeNames SHALL be non-empty.
     /// **Validates: Requirements 3.2, 4.2**
     /// </summary>
     [Fact]
-    public void ProjectionType_ShouldHaveNonEmptyProjectionExpression()
+    public void ProjectionType_ShouldHaveNonEmptyProjectedAttributeNames()
     {
         // Assert
-        Assert.False(string.IsNullOrEmpty(TestProjection.ProjectionExpression));
-        Assert.Contains(",", TestProjection.ProjectionExpression); // Should have multiple attributes
+        Assert.NotEmpty(TestProjection.ProjectedAttributeNames);
+        Assert.True(TestProjection.ProjectedAttributeNames.Count > 1); // Should have multiple attributes
     }
 
     /// <summary>
@@ -121,28 +124,13 @@ public class ProjectionQueryExpressionApplicationPropertyTests
     #region Helper Methods
 
     /// <summary>
-    /// Applies projection expression if no manual projection has been set.
-    /// This mirrors the logic in ProjectionExtensions.ApplyProjectionIfNeeded.
+    /// Sets the default projection the way ProjectionExtensions.ExecuteAsync does (the builder aliases the
+    /// names when the request is built, and only if no manual projection was set).
     /// </summary>
     private static QueryRequestBuilder<T> ApplyProjectionIfNeeded<T>(QueryRequestBuilder<T> builder)
         where T : class, IReadOnlyEntity, IProjectionModel<T>
     {
-        // Check if a manual projection was already set
-        var request = builder.ToQueryRequest();
-        if (!string.IsNullOrEmpty(request.ProjectionExpression))
-        {
-            return builder;
-        }
-
-        // Get projection expression from the interface (no reflection!)
-        var projectionExpression = T.ProjectionExpression;
-        
-        if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            builder = builder.WithProjection(projectionExpression);
-        }
-
-        return builder;
+        return builder.WithDefaultProjection(T.ProjectedAttributeNames);
     }
 
     private static string SanitizeName(string name)
@@ -180,7 +168,7 @@ public class TestProjection : IReadOnlyEntity, IProjectionModel<TestProjection>
     public string Status { get; set; } = string.Empty;
 
     // IProjectionModel<TSelf> implementation
-    public static string ProjectionExpression => "pk, name, status";
+    public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "name", "status" };
 
     // IReadOnlyEntity implementation
     public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
@@ -414,7 +402,7 @@ public class ToListAsyncPropertyTests
     /// **Validates: Requirements 3.2, 4.2**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property ToListAsync_ShouldApplyProjectionExpressionAutomatically()
+    public Property ToListAsync_ShouldApplyProjectedAttributeNamesAutomatically()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -435,13 +423,13 @@ public class ToListAsyncPropertyTests
                 // The projection expression should NOT be set yet (before calling ToListAsync)
                 var beforeProjection = request.ProjectionExpression;
                 
-                // Apply projection manually to simulate what ToListAsync does
-                builder = builder.WithProjection(TestProjection.ProjectionExpression);
+                // Set the default projection to simulate what ToListAsync does
+                builder = builder.WithDefaultProjection(TestProjection.ProjectedAttributeNames);
                 var afterRequest = builder.ToQueryRequest();
 
-                // Assert - After applying projection, it should be set
+                // Assert - After applying the default projection, it should be set (aliased)
                 return string.IsNullOrEmpty(beforeProjection) &&
-                       afterRequest.ProjectionExpression == TestProjection.ProjectionExpression;
+                       afterRequest.ProjectionExpression == "#proj0, #proj1, #proj2";
             });
     }
 

@@ -138,7 +138,7 @@ public class KeysOnlyProjectionPropertyTests
     /// For any index with ProjectionType = KeysOnly:
     /// - The record SHALL implement IReadOnlyEntity interface
     /// - The record SHALL have a FromDynamoDb method
-    /// - The record SHALL have a ProjectionExpression static property
+    /// - The record SHALL have a ProjectedAttributeNames static property
     /// 
     /// **Validates: Requirements 3.4, 3.6, 3.7**
     /// </summary>
@@ -164,14 +164,14 @@ public class KeysOnlyProjectionPropertyTests
                 // Assert
                 var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 var hasFromDynamoDb = generatedCode.Contains($"public static {projectionName} FromDynamoDb(");
-                var hasProjectionExpression = generatedCode.Contains("public static string ProjectionExpression =>");
+                var hasProjectedAttributeNames = generatedCode.Contains("public static global::System.Collections.Generic.IReadOnlyList<string> ProjectedAttributeNames =>");
                 var hasGetPartitionKey = generatedCode.Contains("public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");
                 var hasGetEntityMetadata = generatedCode.Contains("public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
                 
-                return (implementsInterface && hasFromDynamoDb && hasProjectionExpression && hasGetPartitionKey && hasGetEntityMetadata)
+                return (implementsInterface && hasFromDynamoDb && hasProjectedAttributeNames && hasGetPartitionKey && hasGetEntityMetadata)
                     .ToProperty()
                     .Label($"KeysOnly should implement IReadOnlyEntity. Interface: {implementsInterface}, FromDynamoDb: {hasFromDynamoDb}, " +
-                           $"ProjectionExpression: {hasProjectionExpression}, GetPartitionKey: {hasGetPartitionKey}, GetEntityMetadata: {hasGetEntityMetadata}");
+                           $"ProjectedAttributeNames: {hasProjectedAttributeNames}, GetPartitionKey: {hasGetPartitionKey}, GetEntityMetadata: {hasGetEntityMetadata}");
             });
     }
 

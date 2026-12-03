@@ -93,12 +93,6 @@ internal class ProjectionModel
     public IReadOnlyList<string> ReferencedNamespaces { get; set; } = Array.Empty<string>();
     
     /// <summary>
-    /// Gets or sets the generated projection expression string.
-    /// Example: "id, amount, created_date, entity_type"
-    /// </summary>
-    public string ProjectionExpression { get; set; } = string.Empty;
-    
-    /// <summary>
     /// Gets or sets the discriminator property name if source entity uses discriminators.
     /// </summary>
     [Obsolete("Use Discriminator property instead")]

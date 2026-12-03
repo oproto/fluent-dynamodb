@@ -15,7 +15,7 @@ public static class ProjectionExtensions
     /// <summary>
     /// Executes a Query operation and returns results as projection instances.
     /// This overload works with projection types that implement IReadOnlyEntity and IProjectionModel.
-    /// Automatically applies the projection expression if not manually set.
+    /// Requests the attributes named by the projection (aliased) unless a projection was set manually.
     /// Each item is mapped through <see cref="IReadOnlyEntity.FromDynamoDbAsync{TSelf}"/> with the table's
     /// <see cref="FluentDynamoDbOptions"/>, so encrypted and blob storage properties are read.
     /// </summary>
@@ -42,7 +42,7 @@ public static class ProjectionExtensions
 
     /// <summary>
     /// Executes query and returns results as specified projection type.
-    /// Automatically applies projection expression based on TResult's ProjectionExpression.
+    /// Requests the attributes in TResult's ProjectedAttributeNames (aliased) unless a projection was set manually.
     /// </summary>
     /// <typeparam name="TEntity">The entity type being queried.</typeparam>
     /// <typeparam name="TResult">The projection model type implementing IProjectionModel.</typeparam>
@@ -61,7 +61,7 @@ public static class ProjectionExtensions
 
     /// <summary>
     /// Executes query and returns results as specified discriminated projection type.
-    /// Automatically applies projection expression and filters by discriminator value.
+    /// Requests the projection's attributes (aliased) unless a projection was set manually, and filters by discriminator value.
     /// </summary>
     /// <typeparam name="TEntity">The entity type being queried.</typeparam>
     /// <typeparam name="TResult">The discriminated projection model type.</typeparam>
@@ -88,7 +88,7 @@ public static class ProjectionExtensions
     }
 
     /// <summary>
-    /// The one executor behind all projection Query terminals: applies the projection, runs the query,
+    /// The one executor behind all projection Query terminals: sets the default projection, runs the query,
     /// records the response metadata and the operation context, and maps each item sequentially, in response
     /// order, through <see cref="IReadOnlyEntity.FromDynamoDbAsync{TSelf}"/> with the builder's options.
     /// </summary>
@@ -101,8 +101,8 @@ public static class ProjectionExtensions
     {
         try
         {
-            // Apply projection expression if no manual projection was set
-            builder = ApplyProjectionIfNeeded<TEntity, TResult>(builder);
+            // The builder aliases these names when it builds the request, unless a manual projection was set.
+            builder.WithDefaultProjection(TResult.ProjectedAttributeNames);
             // Execute the query
             var response = await builder.ToDynamoDbResponseAsync(cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
@@ -152,32 +152,10 @@ public static class ProjectionExtensions
             throw new DynamoDbMappingException(
                 $"Failed to execute Query operation and map to {typeof(TResult).Name}. Error: {ex.Message}", ex);
         }
-    }
-
-    /// <summary>
-    /// Applies projection expression if no manual projection has been set.
-    /// Used when the entity type and projection type are different.
-    /// </summary>
-    private static QueryRequestBuilder<TEntity> ApplyProjectionIfNeeded<TEntity, TResult>(
-        QueryRequestBuilder<TEntity> builder)
-        where TEntity : class, IReadOnlyEntity
-        where TResult : IProjectionModel<TResult>
-    {
-        // Check if a manual projection was already set
-        var request = builder.ToQueryRequest();
-        if (!string.IsNullOrEmpty(request.ProjectionExpression))
+        finally
         {
-            return builder;
+            // A builder reused for an entity terminal must not carry this result type's projection.
+            builder.WithDefaultProjection(null);
         }
-
-        // Get projection expression from the interface (no reflection!)
-        var projectionExpression = TResult.ProjectionExpression;
-        
-        if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            builder = builder.WithProjection(projectionExpression);
-        }
-
-        return builder;
     }
 }

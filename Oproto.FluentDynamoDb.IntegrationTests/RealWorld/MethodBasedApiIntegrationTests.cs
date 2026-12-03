@@ -734,9 +734,9 @@ public class MethodBasedApiIntegrationTests : IntegrationTestBase
         public DeleteItemRequestBuilder<RawDictionaryEntity> Delete(string pk, string sk) => 
             base.Delete<RawDictionaryEntity>().WithKey("pk", pk).WithKey("sk", sk);
         
-        // Define index with projection (excluding 'name' which is a reserved keyword)
+        // Define index (queries that need a projection call WithProjection on the query)
         public DynamoDbIndex StatusIndex => 
-            new DynamoDbIndex(this, "StatusIndex", "pk, sk, gsi1pk, gsi1sk");
+            new DynamoDbIndex(this, "StatusIndex");
     }
     
     #endregion

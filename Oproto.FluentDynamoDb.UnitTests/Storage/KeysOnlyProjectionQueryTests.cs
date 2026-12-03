@@ -50,8 +50,12 @@ public class KeysOnlyProjectionQueryTests
 
     private KeysOnlyRuntimeTable CreateTable() => new(_client, "keysonly-runtime", options: null);
 
+    // The builder aliases the generated names (#proj0, ...): resolve them through ExpressionAttributeNames.
     private static string[] ProjectedAttributes(QueryRequest request) =>
-        request.ProjectionExpression.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        request.ProjectionExpression
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(alias => request.ExpressionAttributeNames[alias])
+            .ToArray();
 
     [Fact]
     public async Task GsiKeysOnlyRecord_FormatStringQuery_SendsIndexAndExactKeyProjection()
@@ -100,6 +104,7 @@ public class KeysOnlyProjectionQueryTests
             .ToListAsync();
 
         _request!.ProjectionExpression.Should().Be("pk");
+        _request.ExpressionAttributeNames?.Keys.Should().NotContain(k => k.StartsWith("#proj"));
     }
 
     [Fact]
@@ -118,14 +123,15 @@ public class KeysOnlyProjectionQueryTests
     }
 
     [Fact]
-    public void KeysOnlyRecord_ImplementsProjectionInterfaces_AndProjectionExpressionMatchesKeys()
+    public void KeysOnlyRecord_ImplementsProjectionInterfaces_AndProjectedAttributeNamesMatchKeys()
     {
         var interfaces = typeof(KeysOnlyRuntimeTable.CategoryIndexKeysProjection).GetInterfaces();
 
         interfaces.Should().Contain(typeof(IReadOnlyEntity));
         interfaces.Should().Contain(typeof(IProjectionModel<KeysOnlyRuntimeTable.CategoryIndexKeysProjection>));
         interfaces.Should().NotContain(typeof(IDynamoDbEntity));
-        KeysOnlyRuntimeTable.CategoryIndexKeysProjection.ProjectionExpression.Should().Be("gsi1pk, gsi1sk, pk, sk");
+        KeysOnlyRuntimeTable.CategoryIndexKeysProjection.ProjectedAttributeNames
+            .Should().Equal("gsi1pk", "gsi1sk", "pk", "sk");
     }
 
     [Fact]
