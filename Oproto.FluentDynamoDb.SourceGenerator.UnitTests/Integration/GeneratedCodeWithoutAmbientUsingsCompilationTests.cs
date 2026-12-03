@@ -131,8 +131,9 @@ namespace MyApp
     }
 
     /// <summary>
-    /// A projection with a nested map, an encrypted property and a blob storage property: the mapper is the
-    /// sync stub, and the file still has to compile with every library type fully qualified.
+    /// A projection with a nested map, an encrypted property and a blob storage property: the sync mapper is a
+    /// stub, the async mapper reads the properties, and the file still has to compile with every library type
+    /// fully qualified.
     /// </summary>
     [Fact]
     public void IoProjectionWithMap_CompilesWithoutAmbientUsings()
@@ -178,8 +179,9 @@ namespace MyApp
 
         var generated = AssertGeneratedCodeCompiles(source, expectedFileFragment: "MediaSummary", references: references);
 
-        // Guard against the test passing vacuously: the I/O projection must carry the sync stub.
+        // Guard against the test passing vacuously: the I/O projection must carry the sync stub and the async mapper.
         generated.Should().Contain(t => t.Contains("NotSupportedException") && t.Contains("MediaSummary"));
+        generated.Should().Contain(t => t.Contains("MediaSummary") && t.Contains("static async Task<TSelf> FromDynamoDbAsync<TSelf>"));
     }
 
     [Fact]

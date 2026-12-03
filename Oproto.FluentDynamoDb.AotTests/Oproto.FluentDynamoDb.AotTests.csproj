@@ -17,6 +17,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Oproto.FluentDynamoDb\Oproto.FluentDynamoDb.csproj" />
+    <!-- Blob provider package, so [BlobStorage] properties compile (DYNDB103) -->
+    <ProjectReference Include="..\Oproto.FluentDynamoDb.BlobStorage.S3\Oproto.FluentDynamoDb.BlobStorage.S3.csproj" />
+  </ItemGroup>
+  <!-- Source generator as analyzer: generates the projection mapper that AotIoEntities.cs exercises -->
+  <ItemGroup>
+    <ProjectReference Include="..\Oproto.FluentDynamoDb.SourceGenerator\Oproto.FluentDynamoDb.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

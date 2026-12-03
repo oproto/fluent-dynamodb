@@ -93,6 +93,33 @@ public class GeneratedCodeWithoutUsingsTests
         Assert.Contains("FromDynamoDbAsync", ex.Message);
     }
     [Fact]
+    public async System.Threading.Tasks.Task EncryptedProjection_AsyncMapperDecryptsWithTheOptionsEncryptor()
+    {
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["label"] = new AttributeValue { S = "box" },
+            ["secret"] = new AttributeValue { B = new System.IO.MemoryStream(new byte[] { 1 }) },
+        };
+        var options = new Oproto.FluentDynamoDb.FluentDynamoDbOptions().WithEncryption(new PlainTextEncryptor());
+
+        var projection = await VaultSecret.FromDynamoDbAsync<VaultSecret>(item, options, System.Threading.CancellationToken.None);
+
+        Assert.Equal("box", projection.Label);
+        Assert.Equal("opened", projection.Secret);
+    }
+
+    private sealed class PlainTextEncryptor : Oproto.FluentDynamoDb.Providers.Encryption.IFieldEncryptor
+    {
+        public System.Threading.Tasks.Task<byte[]> EncryptAsync(byte[] plaintext, string fieldName,
+            Oproto.FluentDynamoDb.Providers.Encryption.FieldEncryptionContext context, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(plaintext);
+
+        public System.Threading.Tasks.Task<byte[]> DecryptAsync(byte[] ciphertext, string fieldName,
+            Oproto.FluentDynamoDb.Providers.Encryption.FieldEncryptionContext context, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(System.Text.Encoding.UTF8.GetBytes("opened"));
+    }
+
+    [Fact]
     public void KeysOnlyRecord_MapsKeys()
     {
         var item = new Dictionary<string, AttributeValue>
@@ -123,5 +150,5 @@ public class GeneratedCodeWithoutUsingsTests
         Assert.NotNull((System.Func<OrdersTable, System.Threading.Tasks.Task<List<OrdersTable.StatusIndexKeysProjection>>>)QueryKeysOnlyRecord);
     }
 
-    private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> => T.FromDynamoDb(item);
+    private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> => T.FromDynamoDb<T>(item);
 }

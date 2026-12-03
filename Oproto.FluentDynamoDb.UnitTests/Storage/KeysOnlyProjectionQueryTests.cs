@@ -147,7 +147,7 @@ public class KeysOnlyProjectionQueryTests
     }
 
     private static T Hydrate<T>(Dictionary<string, AttributeValue> item) where T : IProjectionModel<T> =>
-        T.FromDynamoDb(item);
+        T.FromDynamoDb<T>(item);
 }
 
 /// <summary>Type-based table reference for <see cref="KeysOnlyRuntimeEntity"/>.</summary>
