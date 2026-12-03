@@ -33,7 +33,7 @@ public partial class ProjectionE2eAddress
 /// <summary>
 /// Entity with one property of every type a projection must read like an entity (GitHub issue #246).
 /// Attribute names carry an "m_" prefix: DynamoDB reserved words contain no underscore, so none of them is
-/// reserved, and the default projection expression (unaliased until stage 4) can name them.
+/// reserved. The prefix dates from before the default projection was aliased (stage 4) and stays.
 /// No <c>byte[]</c>, <c>T[]</c>, <c>char</c> or <c>TimeSpan</c> (the entity mapper does not support them), and
 /// no blob, JSON blob or encrypted property (those are in <c>ProjectionE2eIoItem</c>).
 /// </summary>

@@ -210,4 +210,22 @@ public class ProjectionIoE2eTests : ProjectionE2eTestBase
         encryptor.DecryptCalls.Should().BeEmpty();
         blobs.RetrievedKeys.Should().BeEmpty();
     }
+
+    // Proves #258 with encryption: a [UseProjection] index returns the projection with the encrypted property
+    // decrypted and the eager blob loaded (the typed index class sends no projection of its own).
+    [Fact]
+    public async Task UseProjectionIndex_EncryptedProperty_IsDecrypted()
+    {
+        var table = TableWith(FullOptions(new MockFieldEncryptor(), new InMemoryBlobProvider()));
+        await PutAsync(table, Entity("a"));
+
+        var summary = (await table.LabelIndex
+            .Query<ProjectionE2eIoSummary>("m_label = {0}", "label-a")
+            .ToListAsync()).Single();
+
+        summary.Secret.Should().Be(SecretText);
+        summary.Pin.Should().Be(4321);
+        summary.Label.Should().Be("label-a");
+        summary.Document!.Value.Should().Equal(DocumentBytes);
+    }
 }
