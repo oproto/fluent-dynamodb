@@ -44,6 +44,9 @@ public partial class AotIoSummary
 [DynamoDbProjection(typeof(AotIoItem))]
 public partial class AotIoPlainSummary
 {
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [DynamoDbAttribute("label")]
     public string Label { get; set; } = string.Empty;
 }

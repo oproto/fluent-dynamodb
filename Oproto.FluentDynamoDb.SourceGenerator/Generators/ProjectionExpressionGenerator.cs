@@ -142,7 +142,8 @@ internal static class ProjectionExpressionGenerator
     /// </summary>
     private static void GenerateReadOnlyEntityMethods(StringBuilder sb, ProjectionModel projection)
     {
-        // Generate GetPartitionKey method that delegates to source entity
+        // GetPartitionKey always delegates to the source entity, so computed and prefixed partition keys give
+        // the same value as for the entity.
         sb.AppendLine("        // ===== IReadOnlyEntity Implementation =====");
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
@@ -153,155 +154,84 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("        /// <returns>The partition key value.</returns>");
         sb.AppendLine("        public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");
         sb.AppendLine("        {");
-        
-        // If we have inherited metadata with partition key info, use it directly
-        if (projection.InheritedMetadata != null && !string.IsNullOrEmpty(projection.InheritedMetadata.PartitionKeyAttributeName))
-        {
-            var pkAttrName = projection.InheritedMetadata.PartitionKeyAttributeName;
-            sb.AppendLine($"            // Extract partition key from attribute '{pkAttrName}'");
-            sb.AppendLine($"            if (item.TryGetValue(\"{pkAttrName}\", out var pkAttr))");
-            sb.AppendLine("            {");
-            sb.AppendLine("                return pkAttr.S ?? pkAttr.N ?? string.Empty;");
-            sb.AppendLine("            }");
-            sb.AppendLine("            return string.Empty;");
-        }
-        else
-        {
-            // Delegate to source entity's GetPartitionKey method
-            sb.AppendLine($"            // Delegate to source entity's GetPartitionKey method");
-            sb.AppendLine($"            return {projection.SourceEntityType}.GetPartitionKey(item);");
-        }
-        
+        sb.AppendLine("            // Delegate to source entity's GetPartitionKey method");
+        sb.AppendLine($"            return {projection.SourceEntityType}.GetPartitionKey(item);");
         sb.AppendLine("        }");
         sb.AppendLine();
-        
-        // Generate GetEntityMetadata method
+
+        GenerateGetEntityMetadataMethod(sb, projection);
+    }
+
+    /// <summary>
+    /// Generates <c>GetEntityMetadata()</c> of a projection. The table, key, discriminator and TTL attributes,
+    /// the properties and the indexes come from the source entity through the same emitters the entity uses
+    /// (<see cref="PropertyMappingEmitter.EmitPropertyMetadata"/>, <see cref="PropertyMappingEmitter.EmitIndexMetadata"/>),
+    /// restricted to the projected properties. The translator therefore validates and converts a lambda on a
+    /// projection exactly as it does on the entity (invariant I6).
+    /// </summary>
+    private static void GenerateGetEntityMetadataMethod(StringBuilder sb, ProjectionModel projection)
+    {
+        var source = projection.SourceEntity;
+        var target = MappingTarget.From(projection);
+        var partitionKeyProperty = source.PartitionKeyProperty;
+        var sortKeyProperty = source.SortKeyProperty;
+        var ttlProperty = source.Properties.FirstOrDefault(p => p.ComplexType?.IsTtl == true);
+
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Gets the entity metadata for this projection.");
-        sb.AppendLine($"        /// Metadata is inherited from source entity: {projection.SourceEntityType}.");
+        sb.AppendLine($"        /// The table, key and index metadata is that of the source entity: {projection.SourceEntityType}.");
+        sb.AppendLine("        /// The properties are the projected ones, with the source entity's key flags and supported operations.");
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <returns>The entity metadata.</returns>");
         sb.AppendLine("        public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
         sb.AppendLine("        {");
-        
-        // If we have inherited metadata, generate it inline
-        if (projection.InheritedMetadata != null)
-        {
-            GenerateInlineEntityMetadata(sb, projection);
-        }
-        else
-        {
-            // Delegate to source entity and modify for projection
-            sb.AppendLine($"            // Get metadata from source entity and modify for projection");
-            sb.AppendLine($"            var sourceMetadata = {projection.SourceEntityType}.GetEntityMetadata();");
-            sb.AppendLine("            return new global::Oproto.FluentDynamoDb.Metadata.EntityMetadata");
-            sb.AppendLine("            {");
-            sb.AppendLine("                TableName = sourceMetadata.TableName,");
-            sb.AppendLine("                PartitionKeyAttributeName = sourceMetadata.PartitionKeyAttributeName,");
-            sb.AppendLine("                PartitionKeyAttributeType = sourceMetadata.PartitionKeyAttributeType,");
-            sb.AppendLine("                SortKeyAttributeName = sourceMetadata.SortKeyAttributeName,");
-            sb.AppendLine("                SortKeyAttributeType = sourceMetadata.SortKeyAttributeType,");
-            sb.AppendLine("                // Projections are read-only - exclude write-specific metadata");
-            sb.AppendLine("                RequiresWriteTransaction = false,");
-            sb.AppendLine("                IsMultiItemEntity = false,");
-            sb.AppendLine("                Properties = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata>(),");
-            sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
-            sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
-            sb.AppendLine("            };");
-        }
-        
-        sb.AppendLine("        }");
-    }
-    
-    /// <summary>
-    /// Generates inline EntityMetadata from the projection's inherited metadata.
-    /// </summary>
-    private static void GenerateInlineEntityMetadata(StringBuilder sb, ProjectionModel projection)
-    {
-        var metadata = projection.InheritedMetadata!;
-        
         sb.AppendLine("            return new global::Oproto.FluentDynamoDb.Metadata.EntityMetadata");
         sb.AppendLine("            {");
-        sb.AppendLine($"                TableName = \"{EscapeString(metadata.TableName)}\",");
-        sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(metadata.PartitionKeyAttributeName)}\",");
-        sb.AppendLine($"                PartitionKeyAttributeType = \"{EscapeString(metadata.PartitionKeyAttributeType)}\",");
-        
-        if (!string.IsNullOrEmpty(metadata.SortKeyAttributeName))
+        sb.AppendLine($"                TableName = \"{EscapeString(source.TableName)}\",");
+        if (!string.IsNullOrEmpty(source.EntityDiscriminator))
         {
-            sb.AppendLine($"                SortKeyAttributeName = \"{EscapeString(metadata.SortKeyAttributeName)}\",");
-            sb.AppendLine($"                SortKeyAttributeType = \"{EscapeString(metadata.SortKeyAttributeType ?? "S")}\",");
+            sb.AppendLine($"                EntityDiscriminator = \"{EscapeString(source.EntityDiscriminator!)}\",");
         }
-        else
-        {
-            sb.AppendLine("                SortKeyAttributeName = null,");
-            sb.AppendLine("                SortKeyAttributeType = null,");
-        }
-        
-        // Projections are read-only - exclude write-specific metadata
+        // Projections are read-only: no write transaction, no multi-item assembly
         sb.AppendLine("                RequiresWriteTransaction = false,");
         sb.AppendLine("                IsMultiItemEntity = false,");
-        
-        // Generate property metadata array
-        if (metadata.Properties.Length > 0)
+        if (partitionKeyProperty != null)
         {
-            sb.AppendLine("                Properties = new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata[]");
-            sb.AppendLine("                {");
-            foreach (var prop in metadata.Properties)
-            {
-                sb.AppendLine("                    new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata");
-                sb.AppendLine("                    {");
-                sb.AppendLine($"                        PropertyName = \"{EscapeString(prop.PropertyName)}\",");
-                sb.AppendLine($"                        AttributeName = \"{EscapeString(prop.AttributeName)}\",");
-                sb.AppendLine($"                        PropertyType = {GetTypeOfExpression(prop.PropertyType)},");
-                sb.AppendLine($"                        IsPartitionKey = {prop.IsPartitionKey.ToString().ToLower()},");
-                sb.AppendLine($"                        IsSortKey = {prop.IsSortKey.ToString().ToLower()},");
-                sb.AppendLine($"                        IsNullable = {prop.IsNullable.ToString().ToLower()}");
-                sb.AppendLine("                    },");
-            }
-            sb.AppendLine("                },");
+            sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(partitionKeyProperty.AttributeName)}\",");
+            sb.AppendLine($"                PartitionKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(partitionKeyProperty.PropertyType)}\",");
         }
-        else
+        if (sortKeyProperty != null)
         {
-            sb.AppendLine("                Properties = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata>(),");
+            sb.AppendLine($"                SortKeyAttributeName = \"{EscapeString(sortKeyProperty.AttributeName)}\",");
+            sb.AppendLine($"                SortKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(sortKeyProperty.PropertyType)}\",");
         }
-        
-        sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
-        sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
+        if (ttlProperty != null)
+        {
+            sb.AppendLine($"                TtlAttributeName = \"{EscapeString(ttlProperty.AttributeName)}\",");
+        }
+
+        sb.AppendLine("                Properties = new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata[]");
+        sb.AppendLine("                {");
+        foreach (var property in projection.StoredProperties)
+        {
+            PropertyMappingEmitter.EmitPropertyMetadata(sb, property, target, MetadataMode.Projection);
+        }
+        sb.AppendLine("                },");
+
+        // Every index of the source entity. An entry whose key properties the projection lacks is harmless:
+        // a lambda on a property the projection lacks fails earlier with UnmappedPropertyException.
+        sb.AppendLine("                Indexes = new global::Oproto.FluentDynamoDb.Metadata.IndexMetadata[]");
+        sb.AppendLine("                {");
+        foreach (var index in target.Indexes)
+        {
+            PropertyMappingEmitter.EmitIndexMetadata(sb, index, target, MetadataMode.Projection);
+        }
+        sb.AppendLine("                },");
+        sb.AppendLine("                Relationships = global::System.Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
         sb.AppendLine("            };");
+        sb.AppendLine("        }");
     }
-    
-    /// <summary>
-    /// Gets the typeof() expression for a property type string.
-    /// </summary>
-    private static string GetTypeOfExpression(string propertyType)
-    {
-        if (string.IsNullOrEmpty(propertyType))
-            return "typeof(object)";
-        
-        // Handle nullable types
-        var isNullable = propertyType.EndsWith("?");
-        var baseType = propertyType.TrimEnd('?');
-        
-        // Map common type names to their typeof expressions
-        var typeExpression = baseType switch
-        {
-            "string" or "String" or "System.String" => "typeof(string)",
-            "int" or "Int32" or "System.Int32" => "typeof(int)",
-            "long" or "Int64" or "System.Int64" => "typeof(long)",
-            "double" or "Double" or "System.Double" => "typeof(double)",
-            "float" or "Single" or "System.Single" => "typeof(float)",
-            "decimal" or "Decimal" or "System.Decimal" => "typeof(decimal)",
-            "bool" or "Boolean" or "System.Boolean" => "typeof(bool)",
-            "DateTime" or "System.DateTime" => "typeof(DateTime)",
-            "DateTimeOffset" or "System.DateTimeOffset" => "typeof(DateTimeOffset)",
-            "Guid" or "System.Guid" => "typeof(Guid)",
-            "byte[]" or "System.Byte[]" => "typeof(byte[])",
-            _ => $"typeof({baseType})"
-        };
-        
-        return typeExpression;
-    }
-    
+
     /// <summary>
     /// Escapes a string for use in generated code.
     /// </summary>

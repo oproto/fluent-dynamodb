@@ -52,6 +52,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-03]
+
+### Newly Documented: lambda conditions on projection types and KeysOnly records
+
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`
+
+- Lambda key conditions and filters (`Query<Summary>(x => ...)`, the non-generic `Query(x => ...)` of a `[UseProjection]` index, `.Where(x => ...)`, `.WithFilter(x => ...)`) work on a projection type and on a generated KeysOnly record. They validate and build the same expression, names and values as on the source entity. Key values are built with the source entity's `Keys` class: the translator does not add key prefixes to lambda operands.
+- A lambda on an `[Encrypted]` projection property compiles and sends the plaintext value, as on the entity.
 ## [2026-12-02]
 ### Removed or Renamed: `ProjectionExpression` on projections and the projection argument of `DynamoDbIndex`
 **Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`, `.kiro/steering/fluentdynamodb.md`

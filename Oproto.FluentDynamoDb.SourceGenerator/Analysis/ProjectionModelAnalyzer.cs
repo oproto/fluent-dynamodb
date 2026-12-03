@@ -120,8 +120,6 @@ internal class ProjectionModelAnalyzer
         // Check for suboptimal configurations (warnings)
         CheckForSuboptimalConfigurations(projectionModel, sourceEntity);
         
-        // Create inherited metadata from source entity
-        projectionModel.InheritedMetadata = MetadataInheritanceStrategy.CreateProjectionMetadata(sourceEntity, projectionModel);
         
         // Only return null if there are critical errors
         var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();

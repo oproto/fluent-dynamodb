@@ -1,6 +1,7 @@
 using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// <summary>
 /// End-to-end tests for the typed index class generated for a [UseProjection] index.
@@ -40,15 +41,70 @@ public class ProjectionIndexE2eTests : ProjectionE2eTestBase
         summaries.Should().HaveCount(2);
         summaries.Select(s => s.Price).Should().BeEquivalentTo(new int?[] { 10, 20 });
     }
-    // Proves: a lambda key condition on the projection type runs against DynamoDB (stage 5).
-    [Fact(Skip = "Blocked by #259: lambda overloads on projection types throw UnsupportedExpressionException because the generated projection metadata has no SupportedOperations. UnsupportedExpressionException: Property 'Category' is marked as non-queryable and cannot be used in expressions.")]
+    // Proves #259: a lambda key condition on the projection type runs against DynamoDB.
+    [Fact]
     public async Task UseProjectionIndex_LambdaKeyCondition_ReturnsMatchingItems()
     {
         var summaries = await Table.CategoryIndex
             .Query<ProjectionE2eCategorySummary>(x => x.Category == "books")
             .ToListAsync();
+
         summaries.Should().HaveCount(2);
         summaries.Should().AllSatisfy(s => s.Category.Should().Be("books"));
+    }
+
+    // Proves #259: the non-generic lambda overload of the typed index class uses the declared projection and
+    // populates its non-key property.
+    [Fact]
+    public async Task UseProjectionIndex_NonGenericLambdaKeyCondition_PopulatesNonKeyProjectionProperty()
+    {
+        var summaries = await Table.CategoryIndex
+            .Query(x => x.Category == "books")
+            .ToListAsync();
+
+        summaries.Should().HaveCount(2);
+        summaries.Select(s => s.Price).Should().BeEquivalentTo(new int?[] { 10, 20 });
+    }
+
+    // Proves #259: a lambda filter on a non-key property of the projection narrows the result.
+    [Fact]
+    public async Task UseProjectionIndex_LambdaFilterOnProjectionProperty_NarrowsTheResult()
+    {
+        var summaries = await Table.CategoryIndex
+            .Query<ProjectionE2eCategorySummary>(x => x.Category == "books", x => x.Price > 10)
+            .ToListAsync();
+
+        var summary = summaries.Should().ContainSingle().Subject;
+        summary.Price.Should().Be(20);
+        summary.Pk.Should().Be("p1");
+    }
+
+    // Proves #259: Where() with a lambda key condition and WithFilter() with a lambda on the projection type, on the
+    // base table, run against DynamoDB.
+    [Fact]
+    public async Task TableQuery_LambdaKeyConditionAndFilter_OnProjection_ReturnsMatchingItems()
+    {
+        var summaries = await Table.Query<ProjectionE2ePriceSummary>()
+            .Where(x => x.Pk == "p1")
+            .WithFilter(x => x.Price >= 20)
+            .ToListAsync();
+
+        var summary = summaries.Should().ContainSingle().Subject;
+        summary.Price.Should().Be(20);
+    }
+
+    // Proves #259 with DynamoDB reserved words: a lambda filter on the projected attribute "status" is aliased.
+    [Fact]
+    public async Task TableQuery_LambdaFilterOnReservedWordProperty_OnProjection_ReturnsMatchingItems()
+    {
+        var summaries = await Table.Query<ProjectionE2eReservedSummary>()
+            .Where(x => x.Pk == "p1")
+            .WithFilter(x => x.Status == "inactive")
+            .ToListAsync();
+
+        var summary = summaries.Should().ContainSingle().Subject;
+        summary.Name.Should().Be("n2");
+        summary.Status.Should().Be("inactive");
     }
 
     // Proves #258 (second half): querying the entity type on a [UseProjection] index returns whole entities.
