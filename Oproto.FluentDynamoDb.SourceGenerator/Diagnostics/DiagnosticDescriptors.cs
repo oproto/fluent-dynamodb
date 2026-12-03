@@ -1431,6 +1431,30 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A DynamoDB index name cannot be used as both a Global Secondary Index and a Local Secondary Index within the same entity. Use distinct index names for GSI and LSI.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB127"));
+    /// <summary>
+    /// Error when a Format string is configured on a <c>char</c> or <c>TimeSpan</c> property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatNotSupportedForCharOrTimeSpan = new(
+        "DYNDB128",
+        "Format is not supported for char and TimeSpan",
+        "Property '{0}' of type '{1}' does not support a Format string",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A char property is stored as a one-character string and a TimeSpan property is stored as a number of ticks, so neither has a configurable text format. Remove the Format setting from the [DynamoDbAttribute].",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB128"));
+    /// <summary>
+    /// Error when a <c>char</c> or <c>TimeSpan</c> partition or sort key property has a Prefix.
+    /// </summary>
+    public static readonly DiagnosticDescriptor PrefixNotSupportedForCharOrTimeSpanKey = new(
+        "DYNDB129",
+        "Prefix is not supported on a char or TimeSpan key",
+        "Key property '{0}' of type '{1}' cannot have a Prefix",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a char or TimeSpan property back from a single character or from a tick count, so the item could not be read. A TimeSpan key is also stored as a number (N) so that it sorts in time order. Remove the Prefix, or use a string key property with a [Computed] format that contains the value.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB129"));
 
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 

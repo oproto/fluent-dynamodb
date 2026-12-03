@@ -1769,6 +1769,26 @@ internal class EntityAnalyzer
                 propertyModel.PropertyName, propertyModel.PropertyType);
         }
 
+        // char and TimeSpan have a fixed stored form (a one-character string and a tick count),
+        // so a Format string would generate code that does not compile
+        if (!string.IsNullOrEmpty(propertyModel.Format) && IsCharOrTimeSpanType(propertyModel.PropertyType))
+        {
+            ReportDiagnostic(DiagnosticDescriptors.FormatNotSupportedForCharOrTimeSpan,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
+                propertyModel.PropertyName, propertyModel.PropertyType);
+        }
+
+        // A prefixed key is written as the string "prefix#value", which the mapper cannot read back into a
+        // char (one character) or a TimeSpan (a tick count in an N attribute)
+        if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey)
+            && !string.IsNullOrEmpty(propertyModel.KeyFormat?.Prefix)
+            && IsCharOrTimeSpanType(propertyModel.PropertyType))
+        {
+            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForCharOrTimeSpanKey,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
+                propertyModel.PropertyName, propertyModel.PropertyType);
+        }
+
         // Validate nested map types have [DynamoDbEntity] for AOT compatibility
         if (propertyModel.ComplexType?.IsMap == true)
         {
@@ -2161,7 +2181,8 @@ internal class EntityAnalyzer
             "System.String", "System.Int32", "System.Int64", "System.Double", "System.Single",
             "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
             "System.Guid", "System.Byte", "System.Int16", "System.UInt32", "System.UInt64",
-            "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid"
+            "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid",
+            "TimeSpan", "System.TimeSpan"
         };
 
         var baseType = typeName.TrimEnd('?');
@@ -2246,6 +2267,24 @@ internal class EntityAnalyzer
         return type.ToDisplayString();
     }
 
+    /// <summary>
+    /// Determines whether a property type is <c>char</c> or <c>TimeSpan</c>, or the nullable form of either.
+    /// </summary>
+    private static bool IsCharOrTimeSpanType(string typeName)
+    {
+        var baseType = typeName.TrimEnd('?');
+        if (baseType.StartsWith("System.Nullable<") && baseType.EndsWith(">"))
+        {
+            baseType = baseType.Substring("System.Nullable<".Length, baseType.Length - "System.Nullable<".Length - 1);
+        }
+        else if (baseType.StartsWith("Nullable<") && baseType.EndsWith(">"))
+        {
+            baseType = baseType.Substring("Nullable<".Length, baseType.Length - "Nullable<".Length - 1);
+        }
+
+        return baseType is "char" or "System.Char" or "TimeSpan" or "System.TimeSpan";
+    }
+
     private bool IsSupportedPropertyType(string typeName)
     {
         // Basic type support - this will be expanded in later tasks
@@ -2257,6 +2296,8 @@ internal class EntityAnalyzer
             "System.Guid", "System.Byte[]", "Ulid", "System.Ulid",
             // .NET 6+ date/time types
             "DateOnly", "TimeOnly", "System.DateOnly", "System.TimeOnly",
+            // Duration and single-character types
+            "TimeSpan", "System.TimeSpan", "char", "System.Char",
             // Common enum types
             "DayOfWeek", "System.DayOfWeek",
             // Unsigned integer types and short

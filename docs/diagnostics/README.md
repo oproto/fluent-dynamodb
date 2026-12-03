@@ -1,13 +1,13 @@
 # Diagnostics Reference
 
-This reference documents all **130** diagnostic codes emitted by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **132** diagnostic codes emitted by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–127, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–129, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–006, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
@@ -28,6 +28,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 001–036 | Core validation (keys, types, attributes, references) |
 | 101–115 | Advanced type system (TTL, JSON, blobs, spatial, deprecation) |
 | 120–127 | Index attribute validation (GSI/LSI configuration) |
+| 128–129 | `char` and `TimeSpan` property configuration |
 | 1001–1004 | Extension method wrapper generation |
 
 The varying digit widths within DYNDB (3-digit, 4-digit) reflect these logical groupings rather than an inconsistency.
@@ -109,6 +110,8 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB125](DYNDB/DYNDB125.md) | Error | Empty GsiSortKey index name |
 | [DYNDB126](DYNDB/DYNDB126.md) | Error | Empty LsiSortKey index name |
 | [DYNDB127](DYNDB/DYNDB127.md) | Error | GSI/LSI index name conflict |
+| [DYNDB128](DYNDB/DYNDB128.md) | Error | Format is not supported for char and TimeSpan |
+| [DYNDB129](DYNDB/DYNDB129.md) | Error | Prefix is not supported on a char or TimeSpan key |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |

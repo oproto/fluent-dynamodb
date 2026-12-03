@@ -1592,6 +1592,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => "new AttributeValue { S = x.ToString(\"O\") }",
             "DateOnly" or "System.DateOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
             "TimeOnly" or "System.TimeOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
+            "TimeSpan" or "System.TimeSpan" => "new AttributeValue { N = x.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }",
+            "char" or "System.Char" => "new AttributeValue { S = x.ToString() }",
             "Guid" or "System.Guid" => "new AttributeValue { S = x.ToString() }",
             "Ulid" or "System.Ulid" => "new AttributeValue { S = x.ToString() }",
             "byte[]" or "System.Byte[]" => "new AttributeValue { B = new MemoryStream(x) }",
@@ -1640,6 +1642,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ N = {actualValue}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }}",
+            "char" or "System.Char" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "Guid" or "System.Guid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             "byte[]" or "System.Byte[]" => $"new AttributeValue {{ B = new System.IO.MemoryStream({valueExpression}) }}",
@@ -3994,6 +3998,8 @@ internal static class MapperGenerator
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
+            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ N = {valueExpression}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }}",
+            "char" or "System.Char" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             "Guid" or "System.Guid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
             // Heuristic for collection elements: if it's not a known primitive type, it's likely
@@ -4404,7 +4410,23 @@ internal static class MapperGenerator
         if (computedKey.HasCustomFormat)
         {
             // Use custom format string
-            var formatArgs = string.Join(", ", computedKey.SourceProperties.Select(sp => $"typedEntity.{EscapePropertyName(sp)}"));
+            // A TimeSpan component without a format specifier is written as its tick count, exactly like
+            // Keys.Pk/Keys.Sk and the Keys.Extract*Components helpers expect. All other types keep passing
+            // the typed value to string.Format.
+            var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
+            var formatArgs = string.Join(", ", computedKey.SourceProperties.Select((sp, idx) =>
+            {
+                var expr = $"typedEntity.{EscapePropertyName(sp)}";
+                var sourceProperty = entityProperties.FirstOrDefault(p => p.PropertyName == sp);
+                if (sourceProperty != null
+                    && (GetBaseType(sourceProperty.PropertyType) is "TimeSpan" or "System.TimeSpan")
+                    && !specifierIndices.Contains(idx))
+                {
+                    return KeysGenerator.GetValueExpression(expr, sourceProperty.PropertyType);
+                }
+
+                return expr;
+            }));
 
             if (FormatSpecifierHelper.HasAnyFormatSpecifier(computedKey.Format))
             {
@@ -4520,6 +4542,12 @@ internal static class MapperGenerator
             return $"typedEntity.{escapedPropertyName}";
         }
 
+        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
+        if (baseType is "TimeSpan" or "System.TimeSpan")
+        {
+            return $"typedEntity.{escapedPropertyName}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+        }
+
         // For other types, convert to string first
         return $"typedEntity.{escapedPropertyName}.ToString()";
     }
@@ -4537,6 +4565,12 @@ internal static class MapperGenerator
         if (baseType == "string" || baseType == "System.String")
         {
             return $"typedEntity.{escapedPropertyName}!";
+        }
+
+        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
+        if (baseType is "TimeSpan" or "System.TimeSpan")
+        {
+            return $"typedEntity.{escapedPropertyName}!.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
         }
 
         // For other types, convert to string first (ToString() on nullable value types after null check is safe)

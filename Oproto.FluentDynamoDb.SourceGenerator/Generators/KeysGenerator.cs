@@ -231,6 +231,11 @@ internal static class KeysGenerator
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
             "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
+            "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
+            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
+            // A TimeSpan component of a key string is its tick count, see GetValueExpression
+            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
+            "char" or "System.Char" => $"char.Parse({valueExpression})",
             "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
             "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
             // Any non-primitive type in an extracted property context must be an enum —
@@ -850,6 +855,15 @@ internal static class KeysGenerator
     /// </summary>
     internal static string GetValueExpression(string parameterName, string propertyType)
     {
+        // A TimeSpan component of a key string is its tick count, the same text that
+        // Extract*Components and the stored number form use. Checked before the nullable
+        // shortcut below so that TimeSpan? does not fall back to the "c" format of ToString().
+        if (propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
+        {
+            var access = propertyType.EndsWith("?") ? "?." : ".";
+            return $"{parameterName}{access}Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+        }
+
         // Handle different types appropriately
         if (propertyType == "string" || propertyType.EndsWith("?"))
         {

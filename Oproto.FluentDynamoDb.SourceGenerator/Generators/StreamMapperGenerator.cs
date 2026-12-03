@@ -241,6 +241,18 @@ internal static class StreamMapperGenerator
             sb.AppendLine($"                if ({varName}.B != null)");
             sb.AppendLine($"                    entity.{propertyName} = {varName}.B.ToArray();");
         }
+        else if (IsCharType(baseType))
+        {
+            // A char is stored as a one-character string
+            sb.AppendLine($"                if ({varName}.S != null)");
+            sb.AppendLine($"                    entity.{propertyName} = char.Parse({varName}.S);");
+        }
+        else if (IsTimeSpanType(baseType))
+        {
+            // A TimeSpan is stored as its tick count
+            sb.AppendLine($"                if ({varName}.N != null)");
+            sb.AppendLine($"                    entity.{propertyName} = {GetTimeSpanConversion(varName + ".N")};");
+        }
         else if (IsListType(baseType))
         {
             GenerateListConversion(sb, property, varName);
@@ -465,6 +477,18 @@ internal static class StreamMapperGenerator
                         "byte" or "Byte" or "System.Byte";
     }
 
+    private static bool IsCharType(string type)
+    {
+        return type is "char" or "Char" or "System.Char";
+    }
+    private static bool IsTimeSpanType(string type)
+    {
+        return type is "TimeSpan" or "System.TimeSpan";
+    }
+    private static string GetTimeSpanConversion(string value)
+    {
+        return $"TimeSpan.FromTicks(long.Parse({value}, System.Globalization.CultureInfo.InvariantCulture))";
+    }
     private static bool IsBoolType(string type)
     {
         return type == "bool" || type == "Boolean" || type == "System.Boolean";

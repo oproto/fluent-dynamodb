@@ -445,6 +445,8 @@ internal static class KeysOnlyProjectionGenerator
             "double" or "Double" or "System.Double" => $"double.Parse({varName}.N)",
             "decimal" or "Decimal" or "System.Decimal" => $"decimal.Parse({varName}.N)",
             "bool" or "Boolean" or "System.Boolean" => $"{varName}.BOOL",
+            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({varName}.N, System.Globalization.CultureInfo.InvariantCulture))",
+            "char" or "System.Char" => $"char.Parse({varName}.S)",
             _ => $"{varName}.S ?? string.Empty"
         };
     }
@@ -467,6 +469,7 @@ internal static class KeysOnlyProjectionGenerator
             "long" or "Int64" or "System.Int64" => "N",
             "double" or "Double" or "System.Double" => "N",
             "decimal" or "Decimal" or "System.Decimal" => "N",
+            "TimeSpan" or "System.TimeSpan" => "N",
             "bool" or "Boolean" or "System.Boolean" => "BOOL",
             _ => "S"
         };
