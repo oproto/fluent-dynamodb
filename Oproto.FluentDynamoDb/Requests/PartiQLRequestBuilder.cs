@@ -4,6 +4,7 @@ using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Mapping;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Oproto.FluentDynamoDb.Requests;
@@ -484,6 +485,10 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 
             // Guid
             Guid g => new AttributeValue { S = g.ToString() },
+
+            // char is a one-character string, TimeSpan is its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
 
             // Collections - String Set
             HashSet<string> ss when ss.Count > 0 => new AttributeValue { SS = ss.ToList() },

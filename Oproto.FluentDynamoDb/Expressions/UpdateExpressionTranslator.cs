@@ -841,7 +841,7 @@ public class UpdateExpressionTranslator
         var propertyMetadata = GetPropertyMetadata(propertyName, context);
         
         // Validate property type is numeric
-        if (propertyMetadata != null && !IsNumericType(propertyMetadata.PropertyType))
+        if (propertyMetadata != null && !IsArithmeticType(propertyMetadata.PropertyType))
         {
             throw new UnsupportedExpressionException(
                 $"Arithmetic operations are only supported on numeric properties. " +
@@ -857,7 +857,7 @@ public class UpdateExpressionTranslator
         var value = EvaluateExpression(binary.Right);
         
         // Validate the value is numeric
-        if (value != null && !IsNumericType(value.GetType()))
+        if (value != null && !IsArithmeticType(value.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Right side of arithmetic operation must evaluate to a numeric value. " +
@@ -958,7 +958,7 @@ public class UpdateExpressionTranslator
         var propertyMetadata = GetPropertyMetadata(propertyName, context);
         
         // Validate property type is numeric
-        if (propertyMetadata != null && !IsNumericType(propertyMetadata.PropertyType))
+        if (propertyMetadata != null && !IsArithmeticType(propertyMetadata.PropertyType))
         {
             throw new UnsupportedExpressionException(
                 $"Arithmetic operations are only supported on numeric properties. " +
@@ -984,7 +984,7 @@ public class UpdateExpressionTranslator
         var defaultValue = EvaluateExpression(defaultValueArg);
         
         // Validate the default value is numeric
-        if (defaultValue != null && !IsNumericType(defaultValue.GetType()))
+        if (defaultValue != null && !IsArithmeticType(defaultValue.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Default value in IfNotExists() must be numeric when used with arithmetic. " +
@@ -1005,7 +1005,7 @@ public class UpdateExpressionTranslator
         var incrementValue = EvaluateExpression(binary.Right);
         
         // Validate the increment value is numeric
-        if (incrementValue != null && !IsNumericType(incrementValue.GetType()))
+        if (incrementValue != null && !IsArithmeticType(incrementValue.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Right side of arithmetic operation must evaluate to a numeric value. " +
@@ -2670,8 +2670,12 @@ public class UpdateExpressionTranslator
                     // Keep all values as their original types (DateOnly, int, enum, etc.)
                     // so string.Format can apply the specifier via IFormattable.
                     // InvariantCulture ensures consistent output regardless of machine locale.
+                    // A TimeSpan placeholder without its own specifier is written as its tick count,
+                    // the same form Keys.Pk/Keys.Sk and the entity mapper use.
                     parts = cf.SourceProperties
-                        .Select(s => assignedSources[s] ?? (object)string.Empty)
+                        .Select((s, i) => assignedSources[s] is TimeSpan ts && !FormatSpecifierHelper.HasFormatSpecifierForIndex(cf.Format, i)
+                            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
+                            : assignedSources[s] ?? (object)string.Empty)
                         .ToArray();
                     recomputedValue = string.Format(
                         CultureInfo.InvariantCulture, cf.Format, parts);
@@ -2681,7 +2685,9 @@ public class UpdateExpressionTranslator
                     // No format specifiers — simple placeholders like {0}#{1}.
                     // Convert values to strings first (legacy behavior).
                     parts = cf.SourceProperties
-                        .Select(s => (object)(assignedSources[s]?.ToString() ?? string.Empty))
+                        .Select(s => (object)(assignedSources[s] is TimeSpan ts
+                            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
+                            : assignedSources[s]?.ToString() ?? string.Empty))
                         .ToArray();
                     recomputedValue = string.Format(cf.Format, parts);
                 }
@@ -2867,6 +2873,15 @@ public class UpdateExpressionTranslator
             return false;
 
         return member.Expression == parameter;
+    }
+
+    /// <summary>
+    /// Types that support + and - in a SET expression: numeric types and TimeSpan
+    /// (a TimeSpan is stored as a tick count in a DynamoDB number).
+    /// </summary>
+    private bool IsArithmeticType(Type type)
+    {
+        return IsNumericType(type) || (Nullable.GetUnderlyingType(type) ?? type) == typeof(TimeSpan);
     }
 
     private bool IsNumericType(Type type)
@@ -3328,6 +3343,9 @@ public class UpdateExpressionTranslator
             DateTimeOffset dto => new AttributeValue { S = dto.ToString("o", CultureInfo.InvariantCulture) },
             DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
             TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
+            // char is stored as a one-character string, TimeSpan as its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
             _ => ConvertComplexType(value)
