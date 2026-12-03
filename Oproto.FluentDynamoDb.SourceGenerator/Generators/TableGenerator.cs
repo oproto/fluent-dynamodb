@@ -4426,19 +4426,9 @@ internal static class TableGenerator
             ? "Global Secondary Index" 
             : "Local Secondary Index";
         
-        // Find the first entity with this index to get projection expression
+        // Find the first entity with this index (used for the documentation examples)
         var firstEntityWithIndex = aggregatedIndex.ReferencingEntities.FirstOrDefault();
-        var firstIndex = firstEntityWithIndex?.Indexes.FirstOrDefault(i => 
-            string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
-        
-        // When the full entity is the default projection (single-entity table, no [UseProjection]), no
-        // projection expression is passed, so queries return whole items instead of only the keys.
-        var usesEntityAsDefaultProjection = GetExplicitProjectionTypeForAggregatedIndex(aggregatedIndex) == null
-            && GetSingleEntityDefaultProjectionType(aggregatedIndex, entities) != null;
-        var projectionExpression = !usesEntityAsDefaultProjection && firstEntityWithIndex != null && firstIndex != null 
-            ? BuildProjectionExpression(firstEntityWithIndex, firstIndex) 
-            : string.Empty;
-        
+
         // Get the projection type for non-generic Query methods
         var projectionType = GetProjectionTypeForAggregatedIndex(aggregatedIndex, entities);
         
@@ -4474,7 +4464,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// - Automatic index name configuration (no need to specify \"{aggregatedIndex.DynamoDbIndexName}\" manually)");
         sb.AppendLine($"    /// - Type-safe query building with compile-time checking");
         sb.AppendLine($"    /// - LINQ expression support for key conditions and filters");
-        sb.AppendLine($"    /// - Automatic projection expression configuration if defined");
+        sb.AppendLine($"    /// - The result type decides which attributes are requested (a projection type requests its own attributes)");
         sb.AppendLine($"    /// - Support for querying multiple entity types from the same index (GSI overloading)");
         sb.AppendLine($"    /// </remarks>");
         sb.AppendLine($"    /// <example>");
@@ -4516,14 +4506,8 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Initializes a new instance of the {indexClassName}.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"table\">The parent table.</param>");
-        if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\", \"{projectionExpression}\")");
-        }
-        else
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\")");
-        }
+        // No projection is passed: the result type of each query decides which attributes are requested.
+        sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\")");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            _table = table;");
         sb.AppendLine($"        }}");
@@ -4650,13 +4634,6 @@ internal static class TableGenerator
             : index.IndexName.Replace("-", "").Replace("_", "");
         var indexClassName = $"{indexPropertyName}Index";
         
-        // For Keys Only projections, use the generated projection's ProjectionExpression
-        // Otherwise, build the projection expression from entity properties
-        var projectionExpression = index.RequiresKeysOnlyProjection
-            ? string.Empty  // Will use static property reference instead
-            : BuildProjectionExpression(entity, index);
-        var keysOnlyProjectionName = $"{indexPropertyName}KeysProjection";
-        
         var indexType = index.IsGsi ? "Global Secondary Index" : "Local Secondary Index";
         
         sb.AppendLine($"    /// <summary>");
@@ -4679,7 +4656,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// - Automatic index name configuration (no need to specify \"{index.IndexName}\" manually)");
         sb.AppendLine($"    /// - Type-safe query building with compile-time checking");
         sb.AppendLine($"    /// - LINQ expression support for key conditions and filters");
-        sb.AppendLine($"    /// - Automatic projection expression configuration if defined");
+        sb.AppendLine($"    /// - The result type decides which attributes are requested (a projection type requests its own attributes)");
         sb.AppendLine($"    /// - Support for querying multiple entity types from the same index (GSI overloading)");
         sb.AppendLine($"    /// </remarks>");
         sb.AppendLine($"    /// <example>");
@@ -4721,19 +4698,8 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Initializes a new instance of the {indexClassName}.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"table\">The parent table.</param>");
-        if (index.RequiresKeysOnlyProjection)
-        {
-            // For Keys Only projections, use the static property reference from the generated record
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\", {keysOnlyProjectionName}.ProjectionExpression)");
-        }
-        else if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\", \"{projectionExpression}\")");
-        }
-        else
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\")");
-        }
+        // No projection is passed: the result type of each query decides which attributes are requested.
+        sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\")");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            _table = table;");
         sb.AppendLine($"        }}");
@@ -4918,53 +4884,6 @@ internal static class TableGenerator
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<{projectionType}>(keyCondition, filterCondition);");
         sb.AppendLine($"        }}");
-    }
-
-    private static string BuildProjectionExpression(EntityModel entity, IndexModel index)
-    {
-        // If projected properties are specified, use them
-        if (index.ProjectedProperties.Length > 0)
-        {
-            return string.Join(", ", index.ProjectedProperties);
-        }
-
-        // Otherwise, build from entity properties that are part of this index
-        var projectedProps = new List<string>();
-        
-        // Always include keys
-        var pkProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
-        if (pkProp != null && !string.IsNullOrEmpty(pkProp.AttributeName))
-        {
-            projectedProps.Add(pkProp.AttributeName);
-        }
-        
-        if (index.HasSortKey)
-        {
-            var skProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
-            if (skProp != null && !string.IsNullOrEmpty(skProp.AttributeName))
-            {
-                projectedProps.Add(skProp.AttributeName);
-            }
-        }
-        
-        // Add table keys if not already included
-        if (entity.PartitionKeyProperty != null && !string.IsNullOrEmpty(entity.PartitionKeyProperty.AttributeName))
-        {
-            if (!projectedProps.Contains(entity.PartitionKeyProperty.AttributeName))
-            {
-                projectedProps.Add(entity.PartitionKeyProperty.AttributeName);
-            }
-        }
-        
-        if (entity.SortKeyProperty != null && !string.IsNullOrEmpty(entity.SortKeyProperty.AttributeName))
-        {
-            if (!projectedProps.Contains(entity.SortKeyProperty.AttributeName))
-            {
-                projectedProps.Add(entity.SortKeyProperty.AttributeName);
-            }
-        }
-        
-        return string.Join(", ", projectedProps);
     }
 
     private static string GetCSharpType(string propertyType)

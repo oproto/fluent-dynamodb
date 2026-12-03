@@ -1,5 +1,6 @@
 using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Requests;
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// <summary>
@@ -47,8 +48,8 @@ public class ProjectionReservedWordE2eTests : ProjectionE2eTestBase
             .GetItemAsync();
         await act.Should().ThrowAsync<Exception>().WithMessage("*reserved keyword*");
     }
-    // Proves: a hand-written projection that includes reserved words returns its attributes.
-    [Fact(Skip = "Blocked by #264 (reserved words in generated projection expressions): DynamoDbMappingException: Invalid ProjectionExpression: Attribute name is a reserved keyword; reserved keyword: status")]
+    // Proves #265: a hand-written projection that includes reserved words returns its attributes (the names are aliased).
+    [Fact]
     public async Task Query_HandWrittenProjectionWithReservedWords_PopulatesProjectedAttributes()
     {
         var summaries = await Table.ProjectionE2eItems.Query(x => x.Pk == "p1")
@@ -56,5 +57,68 @@ public class ProjectionReservedWordE2eTests : ProjectionE2eTestBase
         summaries.Should().HaveCount(2);
         summaries.Select(s => s.Status).Should().BeEquivalentTo("active", "inactive");
         summaries.Select(s => s.Name).Should().BeEquivalentTo("n1", "n2");
+    }
+
+    // Proves: a manual projection with aliases replaces the generated default and leaves no unused names,
+    // which DynamoDB would reject. The manual projection is set before the terminal.
+    [Fact]
+    public async Task ManualProjection_SetBeforeTheTerminal_OverridesDefault_NoUnusedNames()
+    {
+        var summaries = await Table.ProjectionE2eItems.Query(x => x.Pk == "p1")
+            .WithProjection("pk, sk, #s")
+            .WithAttribute("#s", "status")
+            .ToListAsync<ProjectionE2eItem, ProjectionE2eReservedSummary>();
+
+        summaries.Should().HaveCount(2);
+        summaries.Select(s => s.Status).Should().BeEquivalentTo("active", "inactive");
+        summaries.Should().AllSatisfy(s => s.Name.Should().BeNull("the manual projection does not request name"));
+    }
+
+    // Proves: the manual projection is set after the request was built once (aliases were added), the aliases go away.
+    [Fact]
+    public async Task ManualProjection_SetAfterTheRequestWasBuilt_OverridesDefault_NoUnusedNames()
+    {
+        var builder = Table.ProjectionE2eItems.Query(x => x.Pk == "p1");
+        builder.ToQueryRequest();
+        builder.WithProjection("pk, sk, #n").WithAttribute("#n", "name");
+
+        var summaries = await builder.ToListAsync<ProjectionE2eItem, ProjectionE2eReservedSummary>();
+
+        summaries.Select(s => s.Name).Should().BeEquivalentTo("n1", "n2");
+        summaries.Should().AllSatisfy(s => s.Status.Should().BeNull("the manual projection does not request status"));
+    }
+
+    // Proves: a raw SDK request that carries its own projection is kept unchanged (guard, passes on the base commit).
+    [Fact]
+    public async Task RawRequestProjection_IsKept()
+    {
+        var raw = new QueryRequest
+        {
+            TableName = TableName,
+            KeyConditionExpression = "pk = :pk",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":pk"] = new() { S = "p1" } },
+            ProjectionExpression = "pk, sk, #n",
+            ExpressionAttributeNames = new Dictionary<string, string> { ["#n"] = "name" },
+        };
+
+        var summaries = await new QueryRequestBuilder<ProjectionE2eItem>(DynamoDb)
+            .WithRequest(raw)
+            .ToListAsync<ProjectionE2eItem, ProjectionE2eReservedSummary>();
+
+        summaries.Select(s => s.Name).Should().BeEquivalentTo("n1", "n2");
+        summaries.Should().AllSatisfy(s => s.Status.Should().BeNull());
+    }
+
+    // Proves: one builder serves two result types, the second terminal wins (names are not carried over).
+    [Fact]
+    public async Task OneBuilder_TwoResultTypes_LastTerminalWins()
+    {
+        var builder = Table.ProjectionE2eItems.Query(x => x.Pk == "p1");
+
+        var reserved = await builder.ToListAsync<ProjectionE2eItem, ProjectionE2eReservedSummary>();
+        var prices = await builder.ToListAsync<ProjectionE2eItem, ProjectionE2ePriceSummary>();
+
+        reserved.Select(s => s.Status).Should().BeEquivalentTo("active", "inactive");
+        prices.Select(s => s.Price).Should().BeEquivalentTo(new int?[] { 10, 20 });
     }
 }

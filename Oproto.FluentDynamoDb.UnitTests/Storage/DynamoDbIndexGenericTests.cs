@@ -108,31 +108,6 @@ public class DynamoDbIndexGenericTests
     }
 
     [Fact]
-    public void GenericIndexWithProjectionExpressionAppliesAutomatically()
-    {
-        var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
-        var index = new DynamoDbIndex<TestEntity>(table, "TestIndex", "id, name, status");
-        
-        var query = index.Query<TestEntity>();
-        
-        var request = query.ToQueryRequest();
-        request.ProjectionExpression.Should().Be("id, name, status");
-    }
-
-    [Fact]
-    public void GenericIndexWithProjectionExpressionAppliesWithQueryExpression()
-    {
-        var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
-        var index = new DynamoDbIndex<TestEntity>(table, "TestIndex", "id, name, status");
-        
-        var query = index.Query<TestEntity>("gsi1pk = {0}", "STATUS#ACTIVE");
-        
-        var request = query.ToQueryRequest();
-        request.ProjectionExpression.Should().Be("id, name, status");
-        request.KeyConditionExpression.Should().Be("gsi1pk = :p0");
-    }
-
-    [Fact]
     public void GenericIndexNamePropertyReturnsCorrectValue()
     {
         var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
@@ -146,18 +121,6 @@ public class DynamoDbIndexGenericTests
     {
         var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
         var index = new DynamoDbIndex<TestEntity>(table, "TestIndex");
-        
-        var query = index.Query<TestEntity>();
-        
-        var request = query.ToQueryRequest();
-        request.ProjectionExpression.Should().BeNull();
-    }
-
-    [Fact]
-    public void GenericIndexWithNullProjectionDoesNotSetProjectionExpression()
-    {
-        var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
-        var index = new DynamoDbIndex<TestEntity>(table, "TestIndex", null);
         
         var query = index.Query<TestEntity>();
         

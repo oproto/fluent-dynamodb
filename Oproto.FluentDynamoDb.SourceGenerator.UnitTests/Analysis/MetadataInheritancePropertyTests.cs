@@ -431,8 +431,7 @@ public class MetadataInheritancePropertyTests
             ClassName = $"{sourceEntityName}Projection",
             Namespace = "TestNamespace",
             SourceEntityType = sourceEntityName,
-            Properties = projectionProperties,
-            ProjectionExpression = string.Join(", ", projectionProperties.Select(p => p.AttributeName))
+            Properties = projectionProperties
         };
     }
 
@@ -456,8 +455,7 @@ public class MetadataInheritancePropertyTests
             ClassName = $"{sourceEntityName}Projection",
             Namespace = "TestNamespace",
             SourceEntityType = sourceEntityName,
-            Properties = projectionProperties,
-            ProjectionExpression = string.Join(", ", projectionProperties.Select(p => p.AttributeName))
+            Properties = projectionProperties
         };
     }
 
@@ -681,8 +679,7 @@ public class WriteSpecificMetadataExclusionPropertyTests
             ClassName = $"{sourceEntityName}Projection",
             Namespace = "TestNamespace",
             SourceEntityType = sourceEntityName,
-            Properties = projectionProperties,
-            ProjectionExpression = string.Join(", ", projectionProperties.Select(p => p.AttributeName))
+            Properties = projectionProperties
         };
     }
 

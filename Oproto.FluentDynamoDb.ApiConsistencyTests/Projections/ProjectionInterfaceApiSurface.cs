@@ -53,7 +53,7 @@ public class ProjectionInterfaceApiSurface
     {
         // Verify at compile time that ProjectionTestProjection implements IProjectionModel
         // This line would fail to compile if ProjectionTestProjection doesn't implement IProjectionModel
-        var projectionExpression = ProjectionTestProjection.ProjectionExpression;
+        global::System.Collections.Generic.IReadOnlyList<string> projectedNames = ProjectionTestProjection.ProjectedAttributeNames;
         
         // Verify FromDynamoDb method exists
         var item = new Dictionary<string, AttributeValue>();
@@ -89,7 +89,7 @@ public class ProjectionInterfaceApiSurface
         ProjectionMatrixAddress address = mapped.Address;
         List<ProjectionMatrixAddress> addresses = viaGeneric.Addresses;
 
-        var expression = ProjectionTypeMatrixProjection.ProjectionExpression;
+        global::System.Collections.Generic.IReadOnlyList<string> names = ProjectionTypeMatrixProjection.ProjectedAttributeNames;
     }
 
     #endregion

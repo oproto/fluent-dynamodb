@@ -237,7 +237,6 @@ public class ProjectionInterfaceImplementationPropertyTests
                 ProjectionModelFactory.Property("Name", "name", "string", true)
             },
             @namespace: "TestNamespace");
-        projection.ProjectionExpression = "pk, name";
         return projection;
     }
 
@@ -260,7 +259,6 @@ public class ProjectionInterfaceImplementationPropertyTests
                 Strategy = DiscriminatorStrategy.ExactMatch
             },
             @namespace: "TestNamespace");
-        projection.ProjectionExpression = "pk, entity_type";
         return projection;
     }
 
@@ -269,20 +267,20 @@ public class ProjectionInterfaceImplementationPropertyTests
 
 
 /// <summary>
-/// Property-based tests for ProjectionExpression property preservation.
+/// Property-based tests for the ProjectedAttributeNames property of generated projections.
 /// 
-/// **Feature: projection-interface-enhancement, Property 12: ProjectionExpression property preservation**
+/// **Feature: projection-interface-enhancement, Property 12: projected attribute names property**
 /// **Validates: Requirements 2.5, 6.5**
 /// </summary>
 public class ProjectionExpressionPreservationPropertyTests
 {
     /// <summary>
-    /// Property 12: For any generated projection, it SHALL maintain the existing
-    /// ProjectionExpression static property.
+    /// Property 12: For any generated projection, it SHALL emit the
+    /// ProjectedAttributeNames static property (it replaced ProjectionExpression in stage 4).
     /// **Validates: Requirements 2.5, 6.5**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property GeneratedProjection_ShouldHaveProjectionExpressionProperty()
+    public Property GeneratedProjection_ShouldHaveProjectedAttributeNamesProperty()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -298,18 +296,19 @@ public class ProjectionExpressionPreservationPropertyTests
                 // Act
                 var generatedCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
                 
-                // Assert - generated code should have ProjectionExpression property
-                return generatedCode.Contains("public static string ProjectionExpression =>");
+                // Assert - generated code should have ProjectedAttributeNames and no ProjectionExpression property
+                return generatedCode.Contains("public static global::System.Collections.Generic.IReadOnlyList<string> ProjectedAttributeNames =>")
+                    && !generatedCode.Contains("string ProjectionExpression");
             });
     }
 
     /// <summary>
-    /// Property 12: For any generated projection, the ProjectionExpression SHALL contain
+    /// Property 12: For any generated projection, the ProjectedAttributeNames SHALL contain
     /// all projected attribute names.
     /// **Validates: Requirements 2.5, 6.5**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property GeneratedProjection_ProjectionExpressionShouldContainAllAttributes()
+    public Property GeneratedProjection_ProjectedAttributeNamesShouldContainAllAttributes()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -328,20 +327,19 @@ public class ProjectionExpressionPreservationPropertyTests
                     cleanAttributeName);
                 
                 // Act
-                var projectionExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
-                
-                // Assert - projection expression should contain the attribute name
-                return projectionExpression.Contains(cleanAttributeName);
+                var projectedNames = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection);
+                // Assert - the names should contain the attribute name
+                return projectedNames.Contains(cleanAttributeName);
             });
     }
 
     /// <summary>
-    /// Property 12: For any generated projection with multiple properties, the ProjectionExpression
-    /// SHALL contain all attribute names separated by commas.
+    /// Property 12: For any generated projection with multiple properties, the ProjectedAttributeNames
+    /// SHALL contain all attribute names.
     /// **Validates: Requirements 2.5, 6.5**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property GeneratedProjection_ProjectionExpressionShouldBeCommaSeparated()
+    public Property GeneratedProjection_ProjectedAttributeNamesShouldContainAllProperties()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -357,10 +355,8 @@ public class ProjectionExpressionPreservationPropertyTests
                     cleanSourceEntityName);
                 
                 // Act
-                var projectionExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
-                
-                // Assert - projection expression should be comma-separated
-                var parts = projectionExpression.Split(',').Select(p => p.Trim()).ToList();
+                var parts = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection).ToList();
+                // Assert - the names should list every attribute
                 
                 // Should have at least 2 parts (pk and name)
                 return parts.Count >= 2 && 
@@ -370,12 +366,12 @@ public class ProjectionExpressionPreservationPropertyTests
     }
 
     /// <summary>
-    /// Property 12: For any generated projection, the ProjectionExpression in the generated code
-    /// SHALL match the expression from GenerateProjectionExpression.
+    /// Property 12: For any generated projection, the ProjectedAttributeNames in the generated code
+    /// SHALL match the names from GetProjectedAttributeNames.
     /// **Validates: Requirements 2.5, 6.5**
     /// </summary>
     [Property(MaxTest = 100)]
-    public Property GeneratedProjection_ProjectionExpressionShouldMatchGeneratedExpression()
+    public Property GeneratedProjection_ProjectedAttributeNamesShouldMatchGeneratedNames()
     {
         return Prop.ForAll(
             Arb.From<NonEmptyString>(),
@@ -389,11 +385,10 @@ public class ProjectionExpressionPreservationPropertyTests
                 var projection = CreateTestProjection(cleanProjectionName, cleanSourceEntityName);
                 
                 // Act
-                var expectedExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
+                var expectedNames = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection);
                 var generatedCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projection);
-                
-                // Assert - generated code should contain the expected projection expression
-                return generatedCode.Contains($"public static string ProjectionExpression => \"{expectedExpression}\"");
+                // Assert - generated code should contain the expected names as literals
+                return generatedCode.Contains("new string[] { " + string.Join(", ", expectedNames.Select(n => $"\"{n}\"")) + " }");
             });
     }
 
@@ -430,7 +425,6 @@ public class ProjectionExpressionPreservationPropertyTests
                 ProjectionModelFactory.Property("Name", "name", "string", true)
             },
             @namespace: "TestNamespace");
-        projection.ProjectionExpression = "pk, name";
         return projection;
     }
 
@@ -447,7 +441,6 @@ public class ProjectionExpressionPreservationPropertyTests
                 ProjectionModelFactory.Property("TestProperty", attributeName, "string", false)
             },
             @namespace: "TestNamespace");
-        projection.ProjectionExpression = attributeName;
         return projection;
     }
 
@@ -465,7 +458,6 @@ public class ProjectionExpressionPreservationPropertyTests
                 ProjectionModelFactory.Property("Status", "status", "string", true)
             },
             @namespace: "TestNamespace");
-        projection.ProjectionExpression = "pk, name, status";
         return projection;
     }
 

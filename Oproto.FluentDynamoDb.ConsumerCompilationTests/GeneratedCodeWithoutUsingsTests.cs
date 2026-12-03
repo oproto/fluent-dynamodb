@@ -142,9 +142,9 @@ public class GeneratedCodeWithoutUsingsTests
         table.StatusIndex.Query<OrdersTable.StatusIndexKeysProjection>("status = {0}", "open").ToListAsync();
 
     [Fact]
-    public void KeysOnlyRecord_IsAProjectionModel_WithKeyProjectionExpression()
+    public void KeysOnlyRecord_IsAProjectionModel_WithKeyProjectedAttributeNames()
     {
-        Assert.Equal("status, pk, sk", OrdersTable.StatusIndexKeysProjection.ProjectionExpression);
+        Assert.Equal(new[] { "status", "pk", "sk" }, OrdersTable.StatusIndexKeysProjection.ProjectedAttributeNames);
         Assert.Equal("open", Hydrate<OrdersTable.StatusIndexKeysProjection>(
             new Dictionary<string, AttributeValue> { ["status"] = new AttributeValue { S = "open" } }).Status);
         Assert.NotNull((System.Func<OrdersTable, System.Threading.Tasks.Task<List<OrdersTable.StatusIndexKeysProjection>>>)QueryKeysOnlyRecord);

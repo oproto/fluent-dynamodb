@@ -68,7 +68,10 @@ namespace KeysOnlyConsumer
 
             var captured = (global::Amazon.DynamoDBv2.Model.QueryRequest)global::System.Linq.Enumerable.First(client.ReceivedCalls()).GetArguments()[0]!;
             global::Xunit.Assert.Equal("state-index", captured.IndexName);
-            var projected = captured.ProjectionExpression.Split(new[] { ',', ' ' }, global::System.StringSplitOptions.RemoveEmptyEntries);
+            // The builder aliases the record's names (#proj0, ...): resolve them through ExpressionAttributeNames.
+            var projected = global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select(
+                captured.ProjectionExpression.Split(new[] { ',', ' ' }, global::System.StringSplitOptions.RemoveEmptyEntries),
+                alias => captured.ExpressionAttributeNames[alias]));
             global::System.Array.Sort(projected);
             global::Xunit.Assert.Equal(new[] { "pk", "sk", "state" }, projected);
             var record = global::Xunit.Assert.Single(byFormat);

@@ -7,7 +7,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 public class ProjectionExpressionGeneratorDiscriminatorTests
 {
     [Fact]
-    public void GenerateProjectionExpression_WithEntityDiscriminator_IncludesDiscriminatorProperty()
+    public void GetProjectedAttributeNames_WithEntityDiscriminator_IncludesDiscriminatorProperty()
     {
         // Arrange
         var projection = ProjectionModelFactory.Create(
@@ -26,7 +26,7 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
             });
 
         // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
+        var result = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection);
 
         // Assert
         result.Should().Contain("pk");
@@ -36,7 +36,7 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
 
 
     [Fact]
-    public void GenerateProjectionExpression_WithSameDiscriminatorInProperties_DoesNotDuplicate()
+    public void GetProjectedAttributeNames_WithSameDiscriminatorInProperties_DoesNotDuplicate()
     {
         // Arrange
         var projection = ProjectionModelFactory.Create(
@@ -55,16 +55,15 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
             });
 
         // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
+        var result = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection);
 
         // Assert
-        var parts = result.Split(',').Select(p => p.Trim()).ToList();
-        parts.Count(p => p == "entity_type").Should().Be(1);
+        result.Count(p => p == "entity_type").Should().Be(1);
     }
 
 
     [Fact]
-    public void GenerateProjectionExpression_WithNoDiscriminator_DoesNotIncludeDiscriminator()
+    public void GetProjectedAttributeNames_WithNoDiscriminator_DoesNotIncludeDiscriminator()
     {
         // Arrange
         var projection = ProjectionModelFactory.Create(
@@ -77,10 +76,10 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
             });
 
         // Act
-        var result = ProjectionExpressionGenerator.GenerateProjectionExpression(projection);
+        var result = ProjectionExpressionGenerator.GetProjectedAttributeNames(projection);
 
         // Assert
-        result.Should().Be("pk, name");
+        result.Should().Equal("pk", "name");
         result.Should().NotContain("entity_type");
     }
 

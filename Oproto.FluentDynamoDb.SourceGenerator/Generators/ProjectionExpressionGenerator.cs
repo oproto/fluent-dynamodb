@@ -4,26 +4,21 @@ using System.Text;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 
 /// <summary>
-/// Generates the projection file for projection models: the projection expression, the mapper and the
+/// Generates the projection file for projection models: the projected attribute names, the mapper and the
 /// IReadOnlyEntity members.
 /// </summary>
 internal static class ProjectionExpressionGenerator
 {
     /// <summary>
-    /// Generates a projection expression string for a projection model.
-    /// Maps property names to DynamoDB attribute names and includes discriminator if present.
+    /// Gets the stored attribute names a projection model reads, in order and without duplicates.
+    /// The names include the coordinate attributes of a GeoLocation and the discriminator attribute if configured,
+    /// and exclude [Extracted] properties, so the request asks for exactly what the mapper reads.
+    /// The names are not aliased: the Query builder aliases them when it builds the request.
     /// </summary>
-    /// <param name="projection">The projection model to generate expression for.</param>
-    /// <returns>A comma-separated projection expression string (e.g., "id, amount, created_date, entity_type").</returns>
-    /// <example>
-    /// For a projection with properties: Id, Amount, Status
-    /// And discriminator property: EntityType
-    /// Returns: "id, amount, status, entity_type"
-    /// </example>
-    public static string GenerateProjectionExpression(ProjectionModel projection)
+    /// <param name="projection">The projection model.</param>
+    /// <returns>The attribute names (e.g. "id", "amount", "status", "entity_type").</returns>
+    public static IReadOnlyList<string> GetProjectedAttributeNames(ProjectionModel projection)
     {
-        // The stored attribute names the mapper reads (coordinate attributes of a GeoLocation included,
-        // [Extracted] properties excluded), so the request asks for exactly what the mapper reads.
         var attributeNames = new List<string>(projection.ProjectedAttributeNames);
         // Include entity-level discriminator property if configured
         var discriminatorProp = DiscriminatorCodeGenerator.GetDiscriminatorPropertyName(projection.Discriminator);
@@ -31,8 +26,27 @@ internal static class ProjectionExpressionGenerator
         {
             attributeNames.Add(discriminatorProp);
         }
-        // Join with comma and space for readability
-        return string.Join(", ", attributeNames);
+        return attributeNames;
+    }
+
+    /// <summary>
+    /// Emits the <c>ProjectedAttributeNames</c> member required by IProjectionModel: a cached array behind a
+    /// static property. Fully qualified names keep the generated file independent of ambient usings.
+    /// </summary>
+    /// <param name="sb">The builder to append to.</param>
+    /// <param name="names">The attribute names, emitted as escaped string literals.</param>
+    /// <param name="indent">The indentation of the member declarations.</param>
+    internal static void EmitProjectedAttributeNames(StringBuilder sb, IReadOnlyList<string> names, string indent)
+    {
+        var array = names.Count == 0
+            ? "global::System.Array.Empty<string>()"
+            : "new string[] { " + string.Join(", ", names.Select(n => $"\"{EscapeString(n)}\"")) + " }";
+        sb.AppendLine($"{indent}private static readonly global::System.Collections.Generic.IReadOnlyList<string> s_projectedAttributeNames = {array};");
+        sb.AppendLine();
+        sb.AppendLine($"{indent}/// <summary>");
+        sb.AppendLine($"{indent}/// Gets the stored attribute names this projection reads. The Query builder aliases them when it builds the request.");
+        sb.AppendLine($"{indent}/// </summary>");
+        sb.AppendLine($"{indent}public static global::System.Collections.Generic.IReadOnlyList<string> ProjectedAttributeNames => s_projectedAttributeNames;");
     }
 
     /// <summary>
@@ -74,12 +88,8 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine($"    public partial class {projection.ClassName} : {projectionInterface}, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
         sb.AppendLine("    {");
         
-        // Static ProjectionExpression property (required by IProjectionModel)
-        var projectionExpr = GenerateProjectionExpression(projection);
-        sb.AppendLine("        /// <summary>");
-        sb.AppendLine("        /// Gets the DynamoDB projection expression for this model.");
-        sb.AppendLine("        /// </summary>");
-        sb.AppendLine($"        public static string ProjectionExpression => \"{projectionExpr}\";");
+        // Static ProjectedAttributeNames property (required by IProjectionModel)
+        EmitProjectedAttributeNames(sb, GetProjectedAttributeNames(projection), "        ");
         sb.AppendLine();
         
         // Add discriminator properties if applicable (required by IDiscriminatedProjection)

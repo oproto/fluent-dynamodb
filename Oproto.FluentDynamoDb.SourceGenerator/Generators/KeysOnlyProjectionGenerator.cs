@@ -29,9 +29,6 @@ internal static class KeysOnlyProjectionGenerator
         // Collect all key properties for this projection
         var keyProperties = CollectKeyProperties(entity, index);
         
-        // Generate projection expression
-        var projectionExpression = string.Join(", ", keyProperties.Select(k => k.AttributeName));
-        
         sb.AppendLine();
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Keys-only projection for the {index.IndexName} index.");
@@ -54,12 +51,9 @@ internal static class KeysOnlyProjectionGenerator
             GenerateKeyProperty(sb, keyProp);
         }
         
-        // Generate ProjectionExpression static property
+        // Generate ProjectedAttributeNames static property
         sb.AppendLine();
-        sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// Gets the projection expression for this projection type.");
-        sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        public static string ProjectionExpression => \"{projectionExpression}\";");
+        ProjectionExpressionGenerator.EmitProjectedAttributeNames(sb, keyProperties.Select(k => k.AttributeName).ToList(), "        ");
         
         // Generate FromDynamoDb method (non-generic)
         GenerateFromDynamoDbMethod(sb, projectionName, keyProperties);

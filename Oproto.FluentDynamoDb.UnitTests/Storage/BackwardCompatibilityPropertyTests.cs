@@ -353,12 +353,13 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
         interfaceType.IsInterface.Should().BeTrue();
         interfaceType.IsGenericTypeDefinition.Should().BeTrue();
 
-        // Should have ProjectionExpression property
-        var projectionExpressionProperty = interfaceType.GetProperty("ProjectionExpression");
-        projectionExpressionProperty.Should().NotBeNull();
-        projectionExpressionProperty!.PropertyType.Should().Be(typeof(string));
+        // Should have ProjectedAttributeNames property (ProjectionExpression was replaced in stage 4)
+        interfaceType.GetProperty("ProjectionExpression").Should().BeNull();
+        var namesProperty = interfaceType.GetProperty("ProjectedAttributeNames");
+        namesProperty.Should().NotBeNull();
+        namesProperty!.PropertyType.Should().Be(typeof(IReadOnlyList<string>));
 
-        // FromDynamoDb(item) moved to IReadOnlyEntity: the projection interface declares only ProjectionExpression itself
+        // FromDynamoDb(item) moved to IReadOnlyEntity: the projection interface declares only ProjectedAttributeNames itself
         interfaceType.GetMethod("FromDynamoDb").Should().BeNull();
         typeof(IReadOnlyEntity).GetMethod("FromDynamoDb").Should().NotBeNull();
     }
@@ -390,11 +391,11 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
                 };
 
                 // Act - Use the existing IProjectionModel interface methods
-                var projectionExpression = LegacyProjectionModel.ProjectionExpression;
+                var projectedNames = LegacyProjectionModel.ProjectedAttributeNames;
                 var result = LegacyProjectionModel.FromDynamoDb<LegacyProjectionModel>(item);
 
                 // Assert - Interface methods should work correctly
-                return !string.IsNullOrEmpty(projectionExpression) &&
+                return projectedNames.Count > 0 &&
                        result.Id == cleanId &&
                        result.Name == cleanName &&
                        result.Status == cleanStatus;
@@ -426,7 +427,7 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
                 };
 
                 // Act - Use IProjectionModel interface
-                var projectionExpression = DualInterfaceProjection.ProjectionExpression;
+                var projectedNames = DualInterfaceProjection.ProjectedAttributeNames;
                 var projectionResult = DualInterfaceProjection.FromDynamoDb<DualInterfaceProjection>(item);
 
                 // Act - Use IReadOnlyEntity interface
@@ -434,7 +435,7 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
                 var readOnlyResult = DualInterfaceProjection.FromDynamoDb<DualInterfaceProjection>(item, null);
 
                 // Assert - Both interfaces should work correctly
-                return !string.IsNullOrEmpty(projectionExpression) &&
+                return projectedNames.Count > 0 &&
                        projectionResult.Id == cleanId &&
                        projectionResult.Name == cleanName &&
                        partitionKey == cleanId &&
@@ -464,32 +465,30 @@ public class BackwardCompatibilityInterfacePreservationPropertyTests
                     .ForTable(cleanTableName)
                     .SetConditionExpression("pk = :pk");
 
-                // Apply projection manually (simulating what ToListAsync does)
-                builder = builder.WithProjection(DualInterfaceProjection.ProjectionExpression);
+                // Set the default projection (simulating what ToListAsync does)
+                builder = builder.WithDefaultProjection(DualInterfaceProjection.ProjectedAttributeNames);
                 var request = builder.ToQueryRequest();
-
-                // Assert - Projection should be applied correctly
-                return request.ProjectionExpression == DualInterfaceProjection.ProjectionExpression &&
+                // Assert - Projection should be applied correctly (aliased)
+                return request.ProjectionExpression == "#proj0, #proj1, #proj2" &&
                        request.Select == Select.SPECIFIC_ATTRIBUTES;
             });
     }
 
     /// <summary>
-    /// Property 11: The ProjectionExpression property SHALL remain available on projection types.
+    /// Property 11: The ProjectedAttributeNames property SHALL be available on projection types.
     /// **Validates: Requirements 6.1, 6.2, 6.3**
     /// </summary>
     [Fact]
-    public void ProjectionExpression_ShouldRemainAvailableOnProjectionTypes()
+    public void ProjectedAttributeNames_ShouldBeAvailableOnProjectionTypes()
     {
         // Arrange & Act
-        var legacyExpression = LegacyProjectionModel.ProjectionExpression;
-        var dualExpression = DualInterfaceProjection.ProjectionExpression;
-
-        // Assert - Both projection types should have ProjectionExpression
-        legacyExpression.Should().NotBeNullOrEmpty();
-        dualExpression.Should().NotBeNullOrEmpty();
-        legacyExpression.Should().Contain(","); // Should have multiple attributes
-        dualExpression.Should().Contain(",");
+        var legacyNames = LegacyProjectionModel.ProjectedAttributeNames;
+        var dualNames = DualInterfaceProjection.ProjectedAttributeNames;
+        // Assert - Both projection types should have ProjectedAttributeNames
+        legacyNames.Should().NotBeNullOrEmpty();
+        dualNames.Should().NotBeNullOrEmpty();
+        legacyNames.Should().HaveCountGreaterThan(1); // Should have multiple attributes
+        dualNames.Should().HaveCountGreaterThan(1);
     }
 
     /// <summary>
@@ -578,7 +577,7 @@ public class LegacyProjectionModel : IProjectionModel<LegacyProjectionModel>
     public string Name { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
 
-    public static string ProjectionExpression => "pk, name, status";
+    public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "name", "status" };
 
     public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
         where TSelf : IReadOnlyEntity
@@ -615,7 +614,7 @@ public class DualInterfaceProjection : IProjectionModel<DualInterfaceProjection>
     public string Status { get; set; } = string.Empty;
 
     // IProjectionModel<TSelf> implementation
-    public static string ProjectionExpression => "pk, name, status";
+    public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "name", "status" };
 
     // IReadOnlyEntity implementation
     public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)

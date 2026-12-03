@@ -163,31 +163,6 @@ public class DynamoDbIndexTests
     }
 
     [Fact]
-    public void IndexWithProjectionExpressionAppliesAutomatically()
-    {
-        var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
-        var index = new DynamoDbIndex(table, "TestIndex", "id, name, status");
-        
-        var query = index.Query<TestEntity>();
-        
-        var request = query.ToQueryRequest();
-        request.ProjectionExpression.Should().Be("id, name, status");
-    }
-
-    [Fact]
-    public void IndexWithProjectionExpressionAppliesWithQueryExpression()
-    {
-        var table = new TestTable(Substitute.For<IAmazonDynamoDB>());
-        var index = new DynamoDbIndex(table, "TestIndex", "id, name, status");
-        
-        var query = index.Query<TestEntity>("gsi1pk = {0}", "STATUS#ACTIVE");
-        
-        var request = query.ToQueryRequest();
-        request.ProjectionExpression.Should().Be("id, name, status");
-        request.KeyConditionExpression.Should().Be("gsi1pk = :p0");
-    }
-
-    [Fact]
     public void IndexNamePropertyReturnsCorrectValue()
     {
         var table = new TestTable(Substitute.For<IAmazonDynamoDB>());

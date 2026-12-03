@@ -537,23 +537,7 @@ public class BackwardCompatibilityTests
         index.Name.Should().Be("StatusIndex");
         index.Query<TestEntity>().Should().NotBeNull();
     }
-    
-    [Fact]
-    public void DynamoDbIndex_NewConstructor_WithProjection_ShouldWork()
-    {
-        // Arrange
-        var mockClient = Substitute.For<IAmazonDynamoDB>();
-        var table = new LegacyTestTable(mockClient, "TestTable");
         
-        // Act - Create index using new three-parameter constructor with projection
-        var index = new DynamoDbIndex(table, "StatusIndex", "id, amount, status");
-        
-        // Assert
-        index.Should().NotBeNull();
-        index.Name.Should().Be("StatusIndex");
-        index.Query<TestEntity>().Should().NotBeNull();
-    }
-    
     [Fact]
     public void DynamoDbIndex_LegacyConstructor_QueryBuilder_ShouldNotHaveProjection()
     {
@@ -571,25 +555,7 @@ public class BackwardCompatibilityTests
         request.IndexName.Should().Be("StatusIndex");
         request.TableName.Should().Be("TestTable");
     }
-    
-    [Fact]
-    public void DynamoDbIndex_NewConstructor_QueryBuilder_ShouldHaveProjection()
-    {
-        // Arrange
-        var mockClient = Substitute.For<IAmazonDynamoDB>();
-        var table = new LegacyTestTable(mockClient, "TestTable");
-        var index = new DynamoDbIndex(table, "StatusIndex", "id, amount, status");
         
-        // Act - Get query builder from index with projection
-        var builder = index.Query<TestEntity>();
-        var request = builder.ToQueryRequest();
-        
-        // Assert - Projection should be applied automatically
-        request.ProjectionExpression.Should().Be("id, amount, status");
-        request.IndexName.Should().Be("StatusIndex");
-        request.TableName.Should().Be("TestTable");
-    }
-    
     [Fact]
     public void DynamoDbIndexGeneric_Constructor_WithoutProjection_ShouldWork()
     {
@@ -605,23 +571,7 @@ public class BackwardCompatibilityTests
         index.Name.Should().Be("StatusIndex");
         index.Query<TestEntity>().Should().NotBeNull();
     }
-    
-    [Fact]
-    public void DynamoDbIndexGeneric_Constructor_WithProjection_ShouldWork()
-    {
-        // Arrange
-        var mockClient = Substitute.For<IAmazonDynamoDB>();
-        var table = new LegacyTestTable(mockClient, "TestTable");
         
-        // Act - Create generic index with projection
-        var index = new DynamoDbIndex<TestEntity>(table, "StatusIndex", "id, amount, status");
-        
-        // Assert
-        index.Should().NotBeNull();
-        index.Name.Should().Be("StatusIndex");
-        index.Query<TestEntity>().Should().NotBeNull();
-    }
-    
     [Fact]
     public void QueryRequestBuilder_WithProjection_ManualCall_ShouldWork()
     {
@@ -671,22 +621,19 @@ public class BackwardCompatibilityTests
     }
     
     [Fact]
-    public void DynamoDbIndex_ManualProjection_ShouldOverrideAutoProjection()
+    public void DynamoDbIndex_ManualProjection_IsSentVerbatim()
     {
         // Arrange
         var mockClient = Substitute.For<IAmazonDynamoDB>();
         var table = new LegacyTestTable(mockClient, "TestTable");
-        var index = new DynamoDbIndex(table, "StatusIndex", "id, amount, status");
-        
-        // Act - Manually override the auto-applied projection
+        var index = new DynamoDbIndex(table, "StatusIndex");
+        // Act - The index sends no projection, a manual one is sent verbatim
         var builder = index.Query<TestEntity>()
             .Where("pk = :pk")
             .WithValue(":pk", "test-id")
-            .WithProjection("id, name"); // Manual override
-        
+            .WithProjection("id, name");
         var request = builder.ToQueryRequest();
-        
-        // Assert - Manual projection should take precedence
+        // Assert - Manual projection is verbatim
         request.ProjectionExpression.Should().Be("id, name");
     }
     
@@ -750,8 +697,8 @@ public class BackwardCompatibilityTests
     [Fact]
     public void MigrationScenario_AddingProjectionToExistingIndex_ShouldWork()
     {
-        // This test simulates migrating from manual index without projection
-        // to manual index with projection
+        // This test simulates adding a manual projection to a query on an existing index
+        // (the index constructors no longer take a projection)
         
         // Arrange - Start with existing code
         var mockClient = Substitute.For<IAmazonDynamoDB>();
@@ -761,9 +708,9 @@ public class BackwardCompatibilityTests
         var oldIndex = new DynamoDbIndex(table, "StatusIndex");
         var oldRequest = oldIndex.Query<TestEntity>().Where("pk = :pk").ToQueryRequest();
         
-        // Act - Migrate to new pattern with projection
-        var newIndex = new DynamoDbIndex(table, "StatusIndex", "id, amount, status");
-        var newRequest = newIndex.Query<TestEntity>().Where("pk = :pk").ToQueryRequest();
+        // Act - Migrate to the pattern with a manual projection on the query
+        var newIndex = new DynamoDbIndex(table, "StatusIndex");
+        var newRequest = newIndex.Query<TestEntity>().Where("pk = :pk").WithProjection("id, amount, status").ToQueryRequest();
         
         // Assert - Both should work, but new one has projection
         oldRequest.ProjectionExpression.Should().BeNullOrEmpty();
@@ -786,13 +733,13 @@ public class BackwardCompatibilityTests
         
         // Act - Create both legacy and new style indexes
         var legacyIndex = new DynamoDbIndex(table, "LegacyIndex");
-        var projectionIndex = new DynamoDbIndex(table, "ProjectionIndex", "id, amount");
-        var genericIndex = new DynamoDbIndex<TestEntity>(table, "GenericIndex", "id, name");
+        var projectionIndex = new DynamoDbIndex(table, "ProjectionIndex");
+        var genericIndex = new DynamoDbIndex<TestEntity>(table, "GenericIndex");
         
         // Assert - All should work independently
         legacyIndex.Query<TestEntity>().ToQueryRequest().ProjectionExpression.Should().BeNullOrEmpty();
-        projectionIndex.Query<TestEntity>().ToQueryRequest().ProjectionExpression.Should().Be("id, amount");
-        genericIndex.Query<TestEntity>().ToQueryRequest().ProjectionExpression.Should().Be("id, name");
+        projectionIndex.Query<TestEntity>().ToQueryRequest().ProjectionExpression.Should().BeNullOrEmpty();
+        genericIndex.Query<TestEntity>().ToQueryRequest().ProjectionExpression.Should().BeNullOrEmpty();
         
         // All should have correct index names
         legacyIndex.Name.Should().Be("LegacyIndex");

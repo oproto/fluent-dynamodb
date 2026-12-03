@@ -15,7 +15,7 @@ public class ProjectionIndexE2eTests : ProjectionE2eTestBase
     {
     }
     // Proves: the typed index class accepts a format-string key condition and returns the
-    // matching items with their key attributes (works today).
+    // matching items with their key attributes.
     [Fact]
     public async Task UseProjectionIndex_FormatStringKeyCondition_ReturnsMatchingItemsWithKeys()
     {
@@ -29,8 +29,9 @@ public class ProjectionIndexE2eTests : ProjectionE2eTestBase
             s.Category.Should().Be("books");
         });
     }
-    // Proves: the non-key property of the declared projection comes back populated.
-    [Fact(Skip = "Blocked by #258: the typed index class requests only the index and table key attributes, so ProjectionE2eCategorySummary.Price comes back null (generated base projection is \"category, pk, sk\", not the projection model's \"pk, category, price\").")]
+    // Proves #258: the non-key property of the declared projection comes back populated. The typed index class
+    // sends no projection of its own, and the projection type requests its own attributes.
+    [Fact]
     public async Task UseProjectionIndex_FormatStringKeyCondition_PopulatesNonKeyProjectionProperty()
     {
         var summaries = await Table.CategoryIndex
@@ -39,7 +40,7 @@ public class ProjectionIndexE2eTests : ProjectionE2eTestBase
         summaries.Should().HaveCount(2);
         summaries.Select(s => s.Price).Should().BeEquivalentTo(new int?[] { 10, 20 });
     }
-    // Proves: a lambda key condition on the projection type runs against DynamoDB.
+    // Proves: a lambda key condition on the projection type runs against DynamoDB (stage 5).
     [Fact(Skip = "Blocked by #259: lambda overloads on projection types throw UnsupportedExpressionException because the generated projection metadata has no SupportedOperations. UnsupportedExpressionException: Property 'Category' is marked as non-queryable and cannot be used in expressions.")]
     public async Task UseProjectionIndex_LambdaKeyCondition_ReturnsMatchingItems()
     {
@@ -48,5 +49,38 @@ public class ProjectionIndexE2eTests : ProjectionE2eTestBase
             .ToListAsync();
         summaries.Should().HaveCount(2);
         summaries.Should().AllSatisfy(s => s.Category.Should().Be("books"));
+    }
+
+    // Proves #258 (second half): querying the entity type on a [UseProjection] index returns whole entities.
+    // The index requests nothing special (before: only the index and table keys, so Title, Name and Status were null).
+    [Fact]
+    public async Task EntityQueryOnUseProjectionIndex_ReturnsWholeEntities()
+    {
+        var items = await Table.CategoryIndex
+            .Query<ProjectionE2eItem>("category = {0}", "books")
+            .ToListAsync();
+
+        items.Should().HaveCount(2);
+        items.Select(i => i.Title).Should().BeEquivalentTo("Dune", "Emma");
+        items.Select(i => i.Name).Should().BeEquivalentTo("n1", "n2");
+        items.Select(i => i.Status).Should().BeEquivalentTo("active", "inactive");
+        items.Select(i => i.Price).Should().BeEquivalentTo(new int?[] { 10, 20 });
+    }
+
+    // Proves: a manual projection on an index query is sent verbatim and wins over the projection type's names.
+    [Fact]
+    public async Task UseProjectionIndex_ManualProjection_WinsOverTheProjectionTypesNames()
+    {
+        var summaries = await Table.CategoryIndex
+            .Query<ProjectionE2eCategorySummary>("category = {0}", "books")
+            .WithProjection("pk, category")
+            .ToListAsync();
+
+        summaries.Should().HaveCount(2);
+        summaries.Should().AllSatisfy(s =>
+        {
+            s.Category.Should().Be("books");
+            s.Price.Should().BeNull("the manual projection does not request price");
+        });
     }
 }
