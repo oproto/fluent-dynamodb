@@ -231,8 +231,6 @@ internal static class KeysGenerator
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
             "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
-            "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
-            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => $"char.Parse({valueExpression})",

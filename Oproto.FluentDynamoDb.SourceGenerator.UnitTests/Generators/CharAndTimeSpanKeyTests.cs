@@ -178,40 +178,6 @@ namespace {0}
     }
 
     [Fact]
-    public void KeysGenerator_ExtractsDateOnlyAndTimeOnlyComponents()
-    {
-        // DateOnly and TimeOnly fell through to Enum.Parse in the extraction helper and threw at run time.
-        var ns = NextNamespace("Cdate");
-        var source = $@"
-using System;
-using Oproto.FluentDynamoDb.Attributes;
-namespace {ns}
-{{
-    [DynamoDbTable(""days"")]
-    public partial class Day
-    {{
-        [PartitionKey]
-        [DynamoDbAttribute(""pk"")]
-        [Computed(""On"", ""At"", Separator = ""#"")]
-        public string Pk {{ get; set; }} = string.Empty;
-        [Extracted(""Pk"", 0)] public DateOnly On {{ get; set; }}
-        [Extracted(""Pk"", 1)] public TimeOnly At {{ get; set; }}
-    }}
-}}";
-        var (_, entityType, diagnostics) = Load(source, $"{ns}.Day");
-        var keys = entityType.GetNestedType("Keys")!;
-        var on = new DateOnly(2024, 6, 1);
-        var at = new TimeOnly(14, 30, 0);
-
-        var pk = (string)InvokeStatic(keys, "Pk", on, at);
-        var parts = InvokeStatic(keys, "ExtractPkComponents", pk);
-
-        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        parts.GetType().GetField("Item1")!.GetValue(parts).Should().Be(on);
-        parts.GetType().GetField("Item2")!.GetValue(parts).Should().Be(at);
-    }
-
-    [Fact]
     public void BareTimeSpanPartitionKeyAndCharSortKey_CompileAndDescribeTheirStoredTypes()
     {
         var ns = NextNamespace("Cbare");

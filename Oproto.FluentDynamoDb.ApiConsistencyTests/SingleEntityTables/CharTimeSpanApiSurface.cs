@@ -35,7 +35,7 @@ public class CharTimeSpanApiSurface
             {
                 C = 'q',
                 CN = null,
-                Ts = x.Ts + span,
+                Ts = span,
                 TsN = TimeSpan.FromDays(1),
                 CList = new List<char> { 'a', 'b' },
                 TsList = new List<TimeSpan> { span },

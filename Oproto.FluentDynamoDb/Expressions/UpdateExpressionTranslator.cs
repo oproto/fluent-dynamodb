@@ -841,7 +841,7 @@ public class UpdateExpressionTranslator
         var propertyMetadata = GetPropertyMetadata(propertyName, context);
         
         // Validate property type is numeric
-        if (propertyMetadata != null && !IsArithmeticType(propertyMetadata.PropertyType))
+        if (propertyMetadata != null && !IsNumericType(propertyMetadata.PropertyType))
         {
             throw new UnsupportedExpressionException(
                 $"Arithmetic operations are only supported on numeric properties. " +
@@ -857,7 +857,7 @@ public class UpdateExpressionTranslator
         var value = EvaluateExpression(binary.Right);
         
         // Validate the value is numeric
-        if (value != null && !IsArithmeticType(value.GetType()))
+        if (value != null && !IsNumericType(value.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Right side of arithmetic operation must evaluate to a numeric value. " +
@@ -958,7 +958,7 @@ public class UpdateExpressionTranslator
         var propertyMetadata = GetPropertyMetadata(propertyName, context);
         
         // Validate property type is numeric
-        if (propertyMetadata != null && !IsArithmeticType(propertyMetadata.PropertyType))
+        if (propertyMetadata != null && !IsNumericType(propertyMetadata.PropertyType))
         {
             throw new UnsupportedExpressionException(
                 $"Arithmetic operations are only supported on numeric properties. " +
@@ -984,7 +984,7 @@ public class UpdateExpressionTranslator
         var defaultValue = EvaluateExpression(defaultValueArg);
         
         // Validate the default value is numeric
-        if (defaultValue != null && !IsArithmeticType(defaultValue.GetType()))
+        if (defaultValue != null && !IsNumericType(defaultValue.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Default value in IfNotExists() must be numeric when used with arithmetic. " +
@@ -1005,7 +1005,7 @@ public class UpdateExpressionTranslator
         var incrementValue = EvaluateExpression(binary.Right);
         
         // Validate the increment value is numeric
-        if (incrementValue != null && !IsArithmeticType(incrementValue.GetType()))
+        if (incrementValue != null && !IsNumericType(incrementValue.GetType()))
         {
             throw new UnsupportedExpressionException(
                 $"Right side of arithmetic operation must evaluate to a numeric value. " +
@@ -2873,15 +2873,6 @@ public class UpdateExpressionTranslator
             return false;
 
         return member.Expression == parameter;
-    }
-
-    /// <summary>
-    /// Types that support + and - in a SET expression: numeric types and TimeSpan
-    /// (a TimeSpan is stored as a tick count in a DynamoDB number).
-    /// </summary>
-    private bool IsArithmeticType(Type type)
-    {
-        return IsNumericType(type) || (Nullable.GetUnderlyingType(type) ?? type) == typeof(TimeSpan);
     }
 
     private bool IsNumericType(Type type)

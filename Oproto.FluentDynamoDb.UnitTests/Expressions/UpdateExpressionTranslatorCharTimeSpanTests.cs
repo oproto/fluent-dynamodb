@@ -209,47 +209,6 @@ public class UpdateExpressionTranslatorCharTimeSpanTests
     }
 
     [Fact]
-    public void Set_TimeSpanArithmetic_AddsTicksToTheStoredNumber()
-    {
-        var context = CreateContext();
-        var span = TimeSpan.FromMinutes(1);
-        Expression<Func<TestUpdateExpressions, TestUpdateModel>> expression = x => new TestUpdateModel { Ts = x.Ts + span };
-
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-
-        result.Should().Be("SET #attr0 = #attr0 + :p0");
-        context.AttributeValues.AttributeValues[":p0"].N.Should().Be("600000000");
-    }
-
-    [Fact]
-    public void Set_TimeSpanSubtraction_SubtractsTicksFromTheStoredNumber()
-    {
-        var context = CreateContext();
-        var span = TimeSpan.FromSeconds(2);
-        Expression<Func<TestUpdateExpressions, TestUpdateModel>> expression = x => new TestUpdateModel { Ts = x.Ts - span };
-
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-
-        result.Should().Be("SET #attr0 = #attr0 - :p0");
-        context.AttributeValues.AttributeValues[":p0"].N.Should().Be("20000000");
-    }
-
-    [Fact]
-    public void Set_TimeSpanIfNotExistsArithmetic_UsesTickNumbers()
-    {
-        var context = CreateContext();
-        var step = TimeSpan.FromSeconds(1);
-        Expression<Func<TestUpdateExpressions, TestUpdateModel>> expression =
-            x => new TestUpdateModel { Ts = x.Ts.IfNotExists(TimeSpan.Zero) + step };
-
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-
-        result.Should().Be("SET #attr0 = if_not_exists(#attr0, :p0) + :p1");
-        context.AttributeValues.AttributeValues[":p0"].N.Should().Be("0");
-        context.AttributeValues.AttributeValues[":p1"].N.Should().Be("10000000");
-    }
-
-    [Fact]
     public void Set_CharArithmetic_IsRejected()
     {
         var context = CreateContext();

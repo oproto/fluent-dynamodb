@@ -306,7 +306,7 @@ public class CharTimeSpanIntegrationTests : IntegrationTestBase
     }
 
     // Proves: Update Set writes char, char?, TimeSpan, TimeSpan? and the list shapes in the stored form, a null
-    // nullable becomes DynamoDB NULL and reads back as null, and TimeSpan arithmetic adds ticks on the server.
+    // nullable becomes DynamoDB NULL and reads back as null.
     [Fact]
     public async Task Update_Set_WritesTheStoredForms()
     {
@@ -343,21 +343,13 @@ public class CharTimeSpanIntegrationTests : IntegrationTestBase
         updated.CList.Should().Equal('q', '\0');
         updated.TsList.Should().Equal(newTs, TimeSpan.Zero);
 
-        var extra = TimeSpan.FromDays(3);
-        await _table.CharTimeSpanE2eItems.Update("upd", at)
-            .Set(x => new CharTimeSpanE2eItemUpdateModel { Ts = x.Ts + extra })
-            .UpdateAsync();
-
-        var added = await _table.CharTimeSpanE2eItems.Get("upd", at).GetItemAsync();
-        added!.Ts.Should().Be(newTs + extra);
-
         var raw = (await DynamoDb.GetItemAsync(TableName, new Dictionary<string, AttributeValue>
         {
             ["pk"] = new() { S = "upd" },
             ["tk"] = new() { N = at.Ticks.ToString(CultureInfo.InvariantCulture) },
         })).Item;
         raw["c"].S.Should().Be("z");
-        raw["ts"].N.Should().Be((newTs + extra).Ticks.ToString(CultureInfo.InvariantCulture));
+        raw["ts"].N.Should().Be(newTs.Ticks.ToString(CultureInfo.InvariantCulture));
     }
 
     // Proves: a condition on a char and on a TimeSpan is evaluated against the stored forms.

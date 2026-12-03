@@ -600,7 +600,7 @@ var races3 = await table.Races.Query()
 
 `Between`, `<`, `>`, `<=`, `>=`, `!=` and `CompareTo` work on both types. On a `TimeSpan` they compare numbers. On a `char` they compare the one-character strings in ordinal order.
 
-**Updates.** `char` and `TimeSpan` values are written in the stored form, and arithmetic on a `TimeSpan` becomes arithmetic on the stored number:
+**Updates.** `char` and `TimeSpan` values assigned in `Set(...)` are written in the stored form:
 
 ```csharp
 // The Race entity from above, abridged
@@ -623,14 +623,14 @@ public partial class Race
 }
 
 var raceId = "race-2024";
-var extra = TimeSpan.FromSeconds(30);
+var cutoff = TimeSpan.FromSeconds(30);
 var table = new RacesTable(client, "races");
 
 await table.Races.Update(raceId, TimeSpan.FromMinutes(30))
     .Set(x => new RaceUpdateModel
     {
         Category = 'B',
-        Cutoff = x.Cutoff + extra   // SET #cutoff = #cutoff + :v, fails if the attribute is missing
+        Cutoff = cutoff   // SET #cutoff = :v with the tick count
     })
     .UpdateAsync();
 ```

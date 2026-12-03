@@ -3080,6 +3080,8 @@ internal class EntityAnalyzer
             "FDDB121" => true, // Constant key + Prefix conflict
             "FDDB122" => true, // Extracted from constant key conflict
             "FDDB123" => true, // Empty constant key value
+            "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
+            "DYNDB129" => true, // Prefix on a char/TimeSpan key: the stored key string cannot be read back
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

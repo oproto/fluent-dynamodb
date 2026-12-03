@@ -290,16 +290,25 @@ public class CharAndTimeSpanSupportTests
     [InlineData("TimeSpan?", "c")]
     public void FormatOnACharOrTimeSpanProperty_IsReportedAsDyndb128(string type, string format)
     {
-        var ns = NextNamespace("Cfmt");
-        var source = BuildMatrixSource(ns, new[]
-        {
-            new MatrixProperty(type, "V", type.EndsWith('?') ? "null" : "default", AttributeArgs: $", Format = \"{format}\""),
-        });
-
+        // A plain entity (no projection or sample code that refers to it), so any other error would come
+        // from the generated code of the invalid entity itself.
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Cfmt")}
+{{
+    [DynamoDbTable(""fmt"")]
+    public partial class Formatted
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""v"", Format = ""{format}"")] public {type} V {{ get; set; }}
+    }}
+}}";
         var (_, diagnostics) = Generate(source);
-
-        var error = diagnostics.Should().ContainSingle(d => d.Id == "DYNDB128").Subject;
-        error.Severity.Should().Be(DiagnosticSeverity.Error);
+        // The diagnostic replaces the generated code, so it is the only error: no CS0029 from a mapper that
+        // assigns the formatted string to the char or TimeSpan property.
+        var error = Errors(diagnostics).Should().ContainSingle().Subject;
+        error.Id.Should().Be("DYNDB128");
         error.GetMessage().Should().Contain("'V'").And.Contain(type.TrimEnd('?'));
         diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
     }
@@ -343,8 +352,8 @@ namespace {NextNamespace("Cpfx")}
 
         var (_, diagnostics) = Generate(source);
 
-        var error = diagnostics.Should().ContainSingle(d => d.Id == "DYNDB129").Subject;
-        error.Severity.Should().Be(DiagnosticSeverity.Error);
+        var error = Errors(diagnostics).Should().ContainSingle().Subject;
+        error.Id.Should().Be("DYNDB129");
         error.GetMessage().Should().Contain("cannot have a Prefix");
         diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
     }

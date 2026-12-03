@@ -7,7 +7,7 @@
 ## Message
 `Key property '{0}' of type '{1}' cannot have a Prefix`
 ## Description
-A key with a `Prefix` is written as the string `prefix#value`. The mapper reads a `char` property back from a single character and a `TimeSpan` property back from a tick count in an `N` attribute, so an item with a prefixed key could not be read back. A `TimeSpan` key is also stored as a number so that it sorts in time order. The `Prefix` setting of `[PartitionKey]` and `[SortKey]` is therefore rejected on `char`, `char?`, `TimeSpan` and `TimeSpan?` properties.
+A key with a `Prefix` is written as the string `prefix#value`. The mapper reads a `char` property back from a single character and a `TimeSpan` property back from a tick count in an `N` attribute, so an item with a prefixed key could not be read back. A `TimeSpan` key is also stored as a number so that it sorts in time order. The `Prefix` setting of `[PartitionKey]` and `[SortKey]` is therefore rejected on `char`, `char?`, `TimeSpan` and `TimeSpan?` properties. The generator does not generate code for the entity until the setting is removed.
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip
