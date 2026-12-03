@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using FsCheck;
 using FsCheck.Xunit;
 using Microsoft.CodeAnalysis;
@@ -308,6 +309,25 @@ public class KeysOnlyProjectionPropertyTests
                     .ToProperty()
                     .Label($"Generated code should be valid C#. Errors: {string.Join(", ", diagnostics.Select(d => d.GetMessage()))}");
             });
+    }
+
+    /// <summary>
+    /// The test-only table emitter (mirrored in stage 4 because <c>BuildProjectionExpression</c> was deleted) passes
+    /// no projection to the base constructor for a KeysOnly index and for a plain index: the result type decides.
+    /// </summary>
+    [Theory]
+    [InlineData("KeysOnly")]
+    [InlineData("All")]
+    [InlineData("Include")]
+    public void TestOnlyTableEmitter_TypedIndexClass_PassesNoProjectionToBaseConstructor(string projectionTypeName)
+    {
+        var entity = CreateSingleEntityWithGsi("Order", "orders", "status-index", Enum.Parse<ProjectionType>(projectionTypeName));
+
+        var generatedCode = TableGenerator.GenerateTableClass(entity);
+
+        generatedCode.Should().Contain(": base(table, \"status-index\")");
+        generatedCode.Should().NotContain(": base(table, \"status-index\", ");
+        generatedCode.Should().NotContain(".ProjectionExpression");
     }
 
     #region Helper Methods
