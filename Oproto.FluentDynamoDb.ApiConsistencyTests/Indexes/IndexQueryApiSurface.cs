@@ -189,8 +189,8 @@ public class IndexQueryApiSurface
         var client = Substitute.For<IAmazonDynamoDB>();
         GsiLsiTable table = new GsiLsiTable(client, "gsiLsi", options: null);
 
-        // === Index with projection expression ===
-        // When an index is defined with a projection expression, it's automatically applied
+        // === Index query with an entity type ===
+        // The index applies no projection of its own: whole items come back
         var results = await table.Gsi1.Query<GsiLsiEntity>()
             .Where(x => x.Gsi1Pk == "category1")
             .ToListAsync();

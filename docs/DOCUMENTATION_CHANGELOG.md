@@ -53,6 +53,19 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-02]
+### Removed or Renamed: `ProjectionExpression` on projections and the projection argument of `DynamoDbIndex`
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`, `.kiro/steering/fluentdynamodb.md`
+- `X.ProjectionExpression` and `IProjectionModel<T>.ProjectionExpression` (a string) are now `X.ProjectedAttributeNames` and `IProjectionModel<T>.ProjectedAttributeNames` (`IReadOnlyList<string>` of plain stored attribute names). The generated KeysOnly record has the same member.
+- `new DynamoDbIndex(this, "idx", "id, amount")`, `new DynamoDbIndex<T>(this, "idx", "id, amount")` and `new DynamoDbIndex<T>(this, "idx", T.ProjectionExpression)` are now `new DynamoDbIndex(this, "idx")` and `new DynamoDbIndex<T>(this, "idx")`. The string constructors and the optional third parameter are removed. A projection per query is chosen with a projection result type (`Query<Summary>()`) or `.WithProjection(...)`.
+- The "index constructor projection" level of the precedence list is gone, and so are the examples with several hand-declared index properties over one index that differed only in the projection string. The precedence is now: a manual `WithProjection` or a raw request projection, then the result type's names, then nothing.
+### Corrected Behavior: generated projections are aliased, a manual projection is verbatim
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`
+- The attributes a projection type requests are sent as aliases (`#proj0`, `#proj1`, ...) with matching `ExpressionAttributeNames`, so reserved words (`status`, `name`, `type`) and names with hyphens or dots work. The aliases are created when the request is built.
+- A string passed to `WithProjection(...)` is sent as written and is never rewritten or aliased. It wins over the generated names, so use `WithAttribute` for reserved words in it.
+### Corrected Behavior: typed index classes no longer request key attributes only
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`
+- The generated typed index class of a `[UseProjection]` index passes no projection. `Query<Summary>()` (and the non-generic `Query()`) requests `Summary`'s attributes, and `Query<Order>()` returns whole items. Before, the typed class sent the index and table keys, so non-key properties were empty.
+- The typed index class of a multi-entity table (generated only when an index has `[UseProjection]`) returns whole index items. A KeysOnly index still returns the record's key attributes.
 ### Newly Documented: encrypted, blob and JSON blob projections and the async mapper
 **Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/core-features/encryption-guide.md`, `.kiro/steering/fluentdynamodb.md`
 - A projection of an entity with `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` properties is read through `FromDynamoDbAsync`, which the query terminals call with the options of the table. The decrypt, the blob load and the JSON blob follow the source property. The pages themselves are rewritten in a later stage of this work.

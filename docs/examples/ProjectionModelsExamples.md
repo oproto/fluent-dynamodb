@@ -324,15 +324,13 @@ public partial class Product
 // Extend the generated table class with a partial class
 public partial class ProductsTable
 {
-    // Manual projection configuration
-    public DynamoDbIndex CategoryIndex => new DynamoDbIndex(
-        this,
-        "CategoryIndex",
-        "id, name, price, stock_quantity");
+    public DynamoDbIndex CategoryIndex => new DynamoDbIndex(this, "CategoryIndex");
 }
 
-// Usage
+// Usage: the manual projection is verbatim, #n is the alias of the reserved word "name"
 var products = await table.CategoryIndex.Query<Product>(x => x.Category == "Electronics")
+    .WithProjection("id, #n, price, stock_quantity")
+    .WithAttribute("#n", "name")
     .ToListAsync();
 // Fetches only: id, name, price, stock_quantity
 ```
@@ -373,12 +371,9 @@ public partial class ProductListItem
 // Extend the generated table class with a partial class
 public partial class ProductsTable
 {
-    // Generic index with type-safe projection
+    // Generic index with type-safe projection: ProductListItem is the default result type
     public DynamoDbIndex<ProductListItem> CategoryIndex =>
-        new DynamoDbIndex<ProductListItem>(
-            this,
-            "CategoryIndex",
-            "id, name, price, stock_quantity");
+        new DynamoDbIndex<ProductListItem>(this, "CategoryIndex");
 }
 
 // Usage with default type
@@ -392,7 +387,7 @@ var fullProducts = await table.CategoryIndex.Query<Product>(x => x.Category == "
 // Returns List<Product>
 ```
 
-### Example 9: Multiple Index Properties for Different Use Cases
+### Example 9: Different Projection Levels per Query
 
 ```csharp
 // Entity without a GSI declaration: the indexes below are declared by hand
@@ -416,30 +411,24 @@ public partial class Transaction
 // Extend the generated table class with a partial class
 public partial class TransactionsTable
 {
-    // Minimal projection for list views
-    public DynamoDbIndex StatusIndexMinimal => new DynamoDbIndex(
-        this, "StatusIndex", "id, status");
-
-    // Standard projection for most queries
-    public DynamoDbIndex StatusIndex => new DynamoDbIndex(
-        this, "StatusIndex", "id, amount, status, created_date");
-
-    // Full projection (all fields)
-    public DynamoDbIndex StatusIndexFull => new DynamoDbIndex(
-        this, "StatusIndex");
+    public DynamoDbIndex StatusIndex => new DynamoDbIndex(this, "StatusIndex");
 }
 
-// Usage - choose appropriate index for each scenario
-var listItems = await table.StatusIndexMinimal.Query<Transaction>(x => x.Status == "ACTIVE")
+// Usage - choose the projection for each scenario on the query
+var listItems = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .WithProjection("id, #s")
+    .WithAttribute("#s", "status")
     .Take(100)
     .ToListAsync();
 
 var standardItems = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+    .WithProjection("id, amount, #s, created_date")
+    .WithAttribute("#s", "status")
     .Take(10)
     .ToListAsync();
 
 // Key condition on the index key, filter on the other attributes
-var fullItems = await table.StatusIndexFull.Query<Transaction>(x => x.Status == "ACTIVE")
+var fullItems = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
     .WithFilter(x => x.Id == "TXN123")
     .ToListAsync();
 ```
@@ -552,8 +541,7 @@ public partial class TransactionsTable
 {
     // Index configured with default type
     public DynamoDbIndex<TransactionSummary> StatusIndex =>
-        new DynamoDbIndex<TransactionSummary>(
-            this, "StatusIndex", "id, amount, status");
+        new DynamoDbIndex<TransactionSummary>(this, "StatusIndex");
 }
 
 // Query with default type

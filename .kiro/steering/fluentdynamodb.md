@@ -818,10 +818,10 @@ public partial class TenantCapability
 
 Projections work seamlessly with QueryRequestBuilder through the `IReadOnlyEntity` interface - just use `ToListAsync()` like any other entity.
 
-```csharp
+```csharp skip
 // Define an index with a default projection type
 public DynamoDbIndex<OrderSummary> StatusIndex => 
-    new DynamoDbIndex<OrderSummary>(this, "status-index", OrderSummary.ProjectionExpression);
+    new DynamoDbIndex<OrderSummary>(this, "status-index");
 
 // Query the index - non-generic Query() uses OrderSummary automatically
 var results = await table.StatusIndex.Query().Where(x => x.Status == "pending").ToListAsync();

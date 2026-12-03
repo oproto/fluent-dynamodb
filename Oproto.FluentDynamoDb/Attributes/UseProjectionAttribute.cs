@@ -11,7 +11,8 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// 
 /// The source generator will:
 /// - Generate a DynamoDbIndex&lt;TProjection&gt; property on the table class
-/// - Automatically apply the projection expression to queries
+/// - Make the projection type the default result type of the index's non-generic Query() methods; a query with that
+/// result type requests the projection's attributes (aliased), and a query with an entity type returns whole items
 /// - Validate at compile-time that the projection type is valid
 /// 
 /// <para><strong>Limitation:</strong> Currently, only ONE [UseProjection] attribute is supported per GSI.

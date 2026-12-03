@@ -10,8 +10,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.Storage;
 /// <summary>
 /// Runtime tests for the generated KeysOnly projection record (issue #250). The record is queried through
 /// the index with the same <c>Query&lt;T&gt;().ToListAsync()</c> calls a hand-written projection uses.
-/// The attribute names are deliberately not DynamoDB reserved words, because the record's projection
-/// expression is sent without expression attribute name placeholders.
+/// The record's names are sent as aliases (<c>#proj0</c>, ...), so reserved words would work as well
+/// (see the end-to-end tests); the names here are kept as they were.
 /// </summary>
 [Collection("OperationContext")]
 public class KeysOnlyProjectionQueryTests

@@ -484,7 +484,7 @@ public sealed record StatusIndexKeysProjection : IProjectionModel<StatusIndexKey
     [DynamoDbAttribute("sk")]
     public string Sk { get; init; } = string.Empty;
     
-    public static string ProjectionExpression => "gsi1pk, gsi1sk, pk, sk";
+    public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "gsi1pk", "gsi1sk", "pk", "sk" };
     
     // FromDynamoDb method for deserialization
     // GetPartitionKey/GetSortKey return base table keys for entity lookup
@@ -512,7 +512,7 @@ public partial class Order
     public string Gsi1Pk { get; set; } = string.Empty;
 }
 
-// Query returns keys-only projection. The projection expression requests exactly the key attributes.
+// Query returns keys-only projection. The request names exactly the key attributes (aliased).
 var table = new OrdersTable(client, "orders");
 var keys = await table.StatusIndex
     .Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", "STATUS#pending")
