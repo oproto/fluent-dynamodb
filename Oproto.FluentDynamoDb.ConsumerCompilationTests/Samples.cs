@@ -96,3 +96,60 @@ public partial class VaultSecret
     [DynamoDbAttribute("secret")]
     public string? Secret { get; set; }
 }
+
+// Issue #285: char and TimeSpan in every shape and a keys-only index with a TimeSpan sort key. The base table keys
+// are strings: a keys-only record does not compile for a non-string base table key (#293).
+// The project has no usings for System, so the generated code must name System types in full.
+[DynamoDbTable("timing")]
+public partial class TimingItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("c")]
+    public char C { get; set; }
+
+    [DynamoDbAttribute("cN")]
+    public char? CN { get; set; }
+
+    [DynamoDbAttribute("ts")]
+    public System.TimeSpan Ts { get; set; }
+
+    [DynamoDbAttribute("tsN")]
+    public System.TimeSpan? TsN { get; set; }
+
+    [DynamoDbAttribute("cList")]
+    public System.Collections.Generic.List<char> CList { get; set; } = new System.Collections.Generic.List<char>();
+
+    [DynamoDbAttribute("tsList")]
+    public System.Collections.Generic.List<System.TimeSpan> TsList { get; set; } = new System.Collections.Generic.List<System.TimeSpan>();
+
+    [GsiPartitionKey("by-group", ProjectionType = ProjectionType.KeysOnly)]
+    [DynamoDbAttribute("grp")]
+    public string Group { get; set; } = string.Empty;
+
+    [GsiSortKey("by-group")]
+    [DynamoDbAttribute("len")]
+    public System.TimeSpan Length { get; set; }
+}
+
+[DynamoDbProjection(typeof(TimingItem))]
+public partial class TimingView
+{
+    [DynamoDbAttribute("c")]
+    public char C { get; set; }
+
+    [DynamoDbAttribute("ts")]
+    public System.TimeSpan Ts { get; set; }
+
+    [DynamoDbAttribute("tsN")]
+    public System.TimeSpan? TsN { get; set; }
+
+    [DynamoDbAttribute("cList")]
+    public System.Collections.Generic.List<char> CList { get; set; } = new System.Collections.Generic.List<char>();
+}

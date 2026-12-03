@@ -43,6 +43,11 @@ blob storage property (`AotIoEntities.cs`), and through the interface default of
 project references the source generator and `Oproto.FluentDynamoDb.BlobStorage.S3`. There is no CI job: publish
 and run the binary by hand before merging a change to the projection mapping path.
 
+### char and TimeSpan
+`AotCharTimeSpanTests` maps an entity with `char`, `char?`, `TimeSpan`, `TimeSpan?`, `List<char>` and `List<TimeSpan>`
+properties (`AotCharTimeSpanEntities.cs`) through the generated mapper, and translates a `char` filter and a `TimeSpan`
+comparison in the native binary. A `char` is stored as a one-character string, a `TimeSpan` as its tick count.
+
 ## Test Suites
 
 ### 1. Closure Capture Tests

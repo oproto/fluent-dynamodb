@@ -30,6 +30,7 @@ class Program
             failureCount += TrimmingCompatibilityTests.Run();
             failureCount += UpdateExpressionAotTests.Run();
             failureCount += AotProjectionTests.Run();
+            failureCount += AotCharTimeSpanTests.Run();
 
             Console.WriteLine();
             if (failureCount == 0)
