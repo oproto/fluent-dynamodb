@@ -135,6 +135,9 @@ public partial class ProjectionE2eShapeOrderView
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
     [DynamoDbAttribute("status")]
     public string? Status { get; set; }
 }

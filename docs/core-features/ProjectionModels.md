@@ -234,6 +234,8 @@ var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "
     .ToListAsync();
 ```
 
+### Lambda Conditions on Projection Types
+Lambda key conditions and filters work on a projection type exactly as they do on its source entity. The projection takes the key, supported-operation, format and security metadata of the source entity for the properties it maps. A key condition on a table key or an index key that the projection maps is validated as it is for the entity, and the request holds the same expression, names and values. Build key values with the source entity's `Keys` class (for example `Transaction.Keys.Pk(id)`): the translator does not add key prefixes to lambda operands for entities or projections.
 ### Runtime Validation
 
 If you try to use the wrong projection type, you'll get a runtime error:

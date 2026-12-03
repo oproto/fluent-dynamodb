@@ -1258,9 +1258,28 @@ internal static partial class PropertyMappingEmitter
         return $"{valueExpression}.S";
     }
 
-    internal static void EmitPropertyMetadata(StringBuilder sb, PropertyModel property, MappingTarget target)
+    /// <summary>
+    /// Emits one <c>PropertyMetadata</c> initializer: the key flags, <c>SupportedOperations</c>, key format,
+    /// format string, encryption and sensitivity flags and <c>DateTimeKind</c> of a property. The entity and
+    /// every projection of it emit the same text for these members, so a lambda is validated and converted the
+    /// same way on both (invariant I6).
+    /// </summary>
+    /// <param name="sb">The builder to append to.</param>
+    /// <param name="property">The property. For a projection it is the mapped copy of the source property.</param>
+    /// <param name="target">The mapping target that supplies the other properties and the indexes.</param>
+    /// <param name="mode">
+    /// <see cref="MetadataMode.Entity"/> emits everything. <see cref="MetadataMode.Projection"/> omits
+    /// <c>ComputedField</c>, <c>ExtractedField</c> and <c>ComputedFieldTargets</c>: projections are read-only.
+    /// </param>
+    internal static void EmitPropertyMetadata(StringBuilder sb, PropertyModel property, MappingTarget target, MetadataMode mode)
     {
-        sb.AppendLine("                    new PropertyMetadata");
+        var isEntity = mode == MetadataMode.Entity;
+        // Projection output is fully qualified: a keys-only record sits in the table file, which has no using
+        // directive for the metadata namespace. Entity output keeps the unqualified names it always had.
+        var md = isEntity ? string.Empty : "global::Oproto.FluentDynamoDb.Metadata.";
+        var op = isEntity ? string.Empty : "global::Oproto.FluentDynamoDb.Attributes.";
+        var dateTimeKindType = isEntity ? "DateTimeKind" : "global::System.DateTimeKind";
+        sb.AppendLine($"                    new {md}PropertyMetadata");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        PropertyName = \"{property.PropertyName}\",");
         sb.AppendLine($"                        AttributeName = \"{property.AttributeName}\",");
@@ -1274,23 +1293,23 @@ internal static partial class PropertyMappingEmitter
         if (property.IsPartitionKey)
         {
             // Partition keys only support equality in key conditions
-            sb.AppendLine($"                        SupportedOperations = new[] {{ DynamoDbOperation.Equals }},");
+            sb.AppendLine($"                        SupportedOperations = new[] {{ {op}DynamoDbOperation.Equals }},");
         }
         else if (property.IsSortKey)
         {
             // Sort keys support range operations in key conditions
-            sb.AppendLine($"                        SupportedOperations = new[] {{ DynamoDbOperation.Equals, DynamoDbOperation.BeginsWith, DynamoDbOperation.Between, DynamoDbOperation.GreaterThan, DynamoDbOperation.LessThan }},");
+            sb.AppendLine($"                        SupportedOperations = new[] {{ {op}DynamoDbOperation.Equals, {op}DynamoDbOperation.BeginsWith, {op}DynamoDbOperation.Between, {op}DynamoDbOperation.GreaterThan, {op}DynamoDbOperation.LessThan }},");
         }
         else
         {
             // Non-key properties support all operations in filter expressions
-            sb.AppendLine($"                        SupportedOperations = new[] {{ DynamoDbOperation.Equals, DynamoDbOperation.GreaterThan, DynamoDbOperation.LessThan, DynamoDbOperation.Contains, DynamoDbOperation.In }},");
+            sb.AppendLine($"                        SupportedOperations = new[] {{ {op}DynamoDbOperation.Equals, {op}DynamoDbOperation.GreaterThan, {op}DynamoDbOperation.LessThan, {op}DynamoDbOperation.Contains, {op}DynamoDbOperation.In }},");
         }
 
         // Add key format if available
         if (property.KeyFormat != null)
         {
-            sb.AppendLine("                        KeyFormat = new KeyFormatMetadata");
+            sb.AppendLine($"                        KeyFormat = new {md}KeyFormatMetadata");
             sb.AppendLine("                        {");
             if (!string.IsNullOrEmpty(property.KeyFormat.Prefix))
             {
@@ -1324,11 +1343,11 @@ internal static partial class PropertyMappingEmitter
         // Add DateTimeKind if specified
         if (property.DateTimeKind.HasValue)
         {
-            sb.AppendLine($"                        DateTimeKind = DateTimeKind.{property.DateTimeKind.Value}");
+            sb.AppendLine($"                        DateTimeKind = {dateTimeKindType}.{property.DateTimeKind.Value}");
         }
 
         // Add ComputedField metadata for non-key computed properties
-        if (property.IsComputed && !property.IsPartitionKey && !property.IsSortKey)
+        if (isEntity && property.IsComputed && !property.IsPartitionKey && !property.IsSortKey)
         {
             var computedKey = property.ComputedKey!;
             var sourcePropsArray = string.Join(", ", computedKey.SourceProperties.Select(s => $"\"{MapperGenerator.EscapeString(s)}\""));
@@ -1370,7 +1389,7 @@ internal static partial class PropertyMappingEmitter
         }
 
         // Add ExtractedField metadata for extracted properties
-        if (property.ExtractedKey != null)
+        if (isEntity && property.ExtractedKey != null)
         {
             sb.AppendLine("                        ExtractedField = new ExtractedFieldMetadata");
             sb.AppendLine("                        {");
@@ -1380,11 +1399,13 @@ internal static partial class PropertyMappingEmitter
         }
 
         // Add ComputedFieldTargets for source properties of non-key computed fields
-        var targetComputedFields = target.Properties
-            .Where(p => p.IsComputed && !p.IsPartitionKey && !p.IsSortKey &&
-                        p.ComputedKey!.SourceProperties.Contains(property.PropertyName))
-            .Select(p => p.PropertyName)
-            .ToArray();
+        var targetComputedFields = isEntity
+            ? target.Properties
+                .Where(p => p.IsComputed && !p.IsPartitionKey && !p.IsSortKey &&
+                            p.ComputedKey!.SourceProperties.Contains(property.PropertyName))
+                .Select(p => p.PropertyName)
+                .ToArray()
+            : Array.Empty<string>();
         if (targetComputedFields.Length > 0)
         {
             var targets = string.Join(", ", targetComputedFields.Select(t => $"\"{MapperGenerator.EscapeString(t)}\""));
@@ -1394,22 +1415,31 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                    },");
     }
 
-    internal static void EmitIndexMetadata(StringBuilder sb, IndexModel index, MappingTarget target)
+    /// <summary>
+    /// Emits one <c>IndexMetadata</c> initializer. <paramref name="mode"/> only selects the spelling of the
+    /// type names: <see cref="MetadataMode.Projection"/> output is fully qualified, because a keys-only record
+    /// sits in the table file, which has no using directive for the metadata namespace.
+    /// </summary>
+    internal static void EmitIndexMetadata(StringBuilder sb, IndexModel index, MappingTarget target, MetadataMode mode)
     {
+        var isEntity = mode == MetadataMode.Entity;
+        var md = isEntity ? string.Empty : "global::Oproto.FluentDynamoDb.Metadata.";
+        var emptyStrings = isEntity ? "Array.Empty<string>()" : "global::System.Array.Empty<string>()";
         // Look up property information for attribute names and types
         var partitionKeyProperty = target.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
         var sortKeyProperty = !string.IsNullOrEmpty(index.SortKeyProperty) 
             ? target.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty) 
             : null;
 
-        sb.AppendLine("                    new IndexMetadata");
+        sb.AppendLine($"                    new {md}IndexMetadata");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        IndexName = \"{index.IndexName}\",");
         
         // Add IndexType (use full namespace to avoid potential ambiguity)
+        var global = isEntity ? string.Empty : "global::";
         var indexTypeValue = index.IndexType == Models.IndexType.LocalSecondaryIndex 
-            ? "Oproto.FluentDynamoDb.Metadata.IndexType.LocalSecondaryIndex" 
-            : "Oproto.FluentDynamoDb.Metadata.IndexType.GlobalSecondaryIndex";
+            ? $"{global}Oproto.FluentDynamoDb.Metadata.IndexType.LocalSecondaryIndex" 
+            : $"{global}Oproto.FluentDynamoDb.Metadata.IndexType.GlobalSecondaryIndex";
         sb.AppendLine($"                        IndexType = {indexTypeValue},");
         
         sb.AppendLine($"                        PartitionKeyProperty = \"{index.PartitionKeyProperty}\",");
@@ -1433,7 +1463,7 @@ internal static partial class PropertyMappingEmitter
         }
         else
         {
-            sb.AppendLine("                        ProjectedProperties = Array.Empty<string>(),");
+            sb.AppendLine($"                        ProjectedProperties = {emptyStrings},");
         }
 
         if (!string.IsNullOrEmpty(index.PartitionKeyFormat))
@@ -1458,9 +1488,9 @@ internal static partial class PropertyMappingEmitter
         // Add projection type from the index model (use full namespace to avoid ambiguity with Amazon.DynamoDBv2.ProjectionType)
         var projectionTypeValue = index.ProjectionType switch
         {
-            Models.ProjectionType.KeysOnly => "Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly",
-            Models.ProjectionType.Include => "Oproto.FluentDynamoDb.Metadata.ProjectionType.Include",
-            _ => "Oproto.FluentDynamoDb.Metadata.ProjectionType.All"
+            Models.ProjectionType.KeysOnly => $"{global}Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly",
+            Models.ProjectionType.Include => $"{global}Oproto.FluentDynamoDb.Metadata.ProjectionType.Include",
+            _ => $"{global}Oproto.FluentDynamoDb.Metadata.ProjectionType.All"
         };
         sb.AppendLine($"                        ProjectionType = {projectionTypeValue},");
         

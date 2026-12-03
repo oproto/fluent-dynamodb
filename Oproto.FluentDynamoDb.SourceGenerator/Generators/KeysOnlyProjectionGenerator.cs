@@ -342,24 +342,26 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine("                RequiresWriteTransaction = false,");
         sb.AppendLine("                IsMultiItemEntity = false,");
         
-        // Generate property metadata for key properties
+        // The metadata of the key properties and of the owning index come from the same emitters as the entity's,
+        // so a lambda on the record is validated and converted exactly as on the entity (#259).
+        var target = MappingTarget.From(entity);
         sb.AppendLine("                Properties = new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata[]");
         sb.AppendLine("                {");
         foreach (var keyProp in keyProperties)
         {
-            sb.AppendLine("                    new global::Oproto.FluentDynamoDb.Metadata.PropertyMetadata");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        PropertyName = \"{keyProp.PropertyName}\",");
-            sb.AppendLine($"                        AttributeName = \"{keyProp.AttributeName}\",");
-            sb.AppendLine($"                        PropertyType = typeof({GetTypeForMetadata(keyProp.PropertyType)}),");
-            sb.AppendLine($"                        IsPartitionKey = {(keyProp.IsPartitionKey && keyProp.IsTableKey).ToString().ToLower()},");
-            sb.AppendLine($"                        IsSortKey = {(keyProp.IsSortKey && keyProp.IsTableKey).ToString().ToLower()},");
-            sb.AppendLine("                        IsNullable = false");
-            sb.AppendLine("                    },");
+            var property = target.Properties.FirstOrDefault(p => p.PropertyName == keyProp.PropertyName);
+            if (property != null)
+            {
+                PropertyMappingEmitter.EmitPropertyMetadata(sb, property, target, MetadataMode.Projection);
+            }
         }
         sb.AppendLine("                },");
-        
-        sb.AppendLine("                Indexes = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.IndexMetadata>(),");
+
+        // Only the owning index: the record holds this index's keys and the table keys.
+        sb.AppendLine("                Indexes = new global::Oproto.FluentDynamoDb.Metadata.IndexMetadata[]");
+        sb.AppendLine("                {");
+        PropertyMappingEmitter.EmitIndexMetadata(sb, index, target, MetadataMode.Projection);
+        sb.AppendLine("                },");
         sb.AppendLine("                Relationships = Array.Empty<global::Oproto.FluentDynamoDb.Metadata.RelationshipMetadata>()");
         sb.AppendLine("            };");
         sb.AppendLine("        }");

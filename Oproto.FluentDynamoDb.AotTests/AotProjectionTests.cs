@@ -1,7 +1,10 @@
+using System.Linq.Expressions;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests;
 namespace Oproto.FluentDynamoDb.AotTests;
 
 /// <summary>
@@ -18,6 +21,8 @@ public static class AotProjectionTests
         {
             RunAsync().GetAwaiter().GetResult();
             Console.WriteLine("  ✓ Projection with encrypted and blob properties maps through FromDynamoDbAsync");
+            RunLambdaMetadata();
+            Console.WriteLine("  ✓ Lambda key condition on a projection validates against its generated metadata");
             return 0;
         }
         catch (Exception ex)
@@ -50,6 +55,21 @@ public static class AotProjectionTests
         // A projection without I/O properties uses the static virtual default over the sync mapper
         var plain = await MapAsync<AotIoPlainSummary>(item, options);
         Check(plain.Label == "l1", "default async mapper");
+    }
+
+    // Stage 5 (#259): the translator validates a lambda on a projection against the generated metadata of the
+    // projection (key flags and supported operations of the source entity).
+    private static void RunLambdaMetadata()
+    {
+        var context = new ExpressionContext(
+            new AttributeValueInternal(),
+            new AttributeNameInternal(),
+            AotIoPlainSummary.GetEntityMetadata(),
+            ExpressionValidationMode.KeysOnly);
+        Expression<Func<AotIoPlainSummary, bool>> keyCondition = x => x.Pk == "p1";
+        var translated = new ExpressionTranslator().Translate(keyCondition, context);
+        Check(translated == "#attr0 = :p0", "lambda key condition on a projection");
+        Check(context.AttributeNames.AttributeNames["#attr0"] == "pk", "attribute name of the projection property");
     }
 
     private static Task<T> MapAsync<T>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions options)

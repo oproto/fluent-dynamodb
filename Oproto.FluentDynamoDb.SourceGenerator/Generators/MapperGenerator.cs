@@ -3849,7 +3849,7 @@ internal static class MapperGenerator
         // Generate property metadata
         foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
         {
-            PropertyMappingEmitter.EmitPropertyMetadata(sb, property, target);
+            PropertyMappingEmitter.EmitPropertyMetadata(sb, property, target, MetadataMode.Entity);
         }
 
         sb.AppendLine("                },");
@@ -3859,7 +3859,7 @@ internal static class MapperGenerator
         // Generate index metadata
         foreach (var index in entity.Indexes)
         {
-            PropertyMappingEmitter.EmitIndexMetadata(sb, index, target);
+            PropertyMappingEmitter.EmitIndexMetadata(sb, index, target, MetadataMode.Entity);
         }
 
         sb.AppendLine("                },");

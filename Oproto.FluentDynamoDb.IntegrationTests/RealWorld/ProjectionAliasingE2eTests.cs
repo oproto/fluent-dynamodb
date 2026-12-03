@@ -84,7 +84,7 @@ public class ProjectionAliasingE2eTests : ProjectionE2eTestBase
     }
 
     // Proves #265 for a KeysOnly record whose partition key "status" is a reserved word: the record's names are aliased.
-    // The key condition is manual because the lambda overloads on projection types arrive in stage 5.
+    // This test uses a manual key condition. The lambda forms are covered by the tests below (#259).
     [Fact]
     public async Task KeysOnlyIndex_ReservedWordKey_ReturnsKeys()
     {
@@ -98,6 +98,52 @@ public class ProjectionAliasingE2eTests : ProjectionE2eTestBase
         keys.Should().HaveCount(2);
         keys.Should().AllSatisfy(k => k.Status.Should().Be("active"));
         keys.Select(k => k.Pk + "/" + k.Sk).Should().BeEquivalentTo("p1/s1", "p2/s1");
+    }
+
+    // Proves #259: the lambda key condition on a KeysOnly record whose key "status" is a reserved word works.
+    [Fact]
+    public async Task KeysOnlyIndex_LambdaKeyCondition_ReturnsKeys()
+    {
+        var keys = await AliasTable.StateIndex
+            .Query<ProjectionE2eAliasTable.StateIndexKeysProjection>(x => x.Status == "active")
+            .ToListAsync();
+
+        keys.Should().HaveCount(2);
+        keys.Should().AllSatisfy(k => k.Status.Should().Be("active"));
+        keys.Select(k => k.Pk + "/" + k.Sk).Should().BeEquivalentTo("p1/s1", "p2/s1");
+    }
+
+    // Proves #259: the lambda forms on a KeysOnly record accept a key lambda with a filter lambda on a table key
+    // attribute, and Where() on the builder.
+    [Fact]
+    public async Task KeysOnlyIndex_LambdaKeyConditionWithLambdaFilter_NarrowsTheResult()
+    {
+        var keys = await AliasTable.StateIndex
+            .Query<ProjectionE2eAliasTable.StateIndexKeysProjection>(x => x.Status == "active", x => x.Pk == "p2")
+            .ToListAsync();
+
+        var key = keys.Should().ContainSingle().Subject;
+        key.Pk.Should().Be("p2");
+        key.Sk.Should().Be("s1");
+
+        var viaWhere = await AliasTable.StateIndex
+            .Query<ProjectionE2eAliasTable.StateIndexKeysProjection>()
+            .Where(x => x.Status == "inactive")
+            .ToListAsync();
+        viaWhere.Should().ContainSingle().Which.Sk.Should().Be("s2");
+    }
+
+    // Proves #259: a lambda key condition with a lambda filter on a [UseProjection] index whose projection holds
+    // reserved words (status, name) and a hyphenated name.
+    [Fact]
+    public async Task UseProjectionIndex_LambdaFilterOnReservedWordProperty_NarrowsTheResult()
+    {
+        var summaries = await AliasTable.CategoryIndex
+            .Query(x => x.Category == "books", x => x.Status == "inactive" && x.Name == "n2")
+            .ToListAsync();
+
+        var summary = summaries.Should().ContainSingle().Subject;
+        summary.UserName.Should().Be("u2");
     }
 
     // Proves: a plain index of a single-entity table returns whole entities (guard, passes on the base commit).
@@ -183,6 +229,20 @@ public class ProjectionDiscriminatorE2eTests : ProjectionE2eTestBase
 
         views.Should().HaveCount(2);
         views.Select(v => v.Status).Should().BeEquivalentTo("open", "closed");
+    }
+
+    // Proves #259 for a multi-entity table: a lambda key condition and a lambda filter on a discriminated projection
+    // of the base table, with the discriminator "type" (a reserved word) requested through an alias.
+    [Fact]
+    public async Task MultiEntityTable_LambdaOnDiscriminatedProjection_ReturnsMatchingItems()
+    {
+        var views = await ShapeTable.Query<ProjectionE2eShapeOrderView>()
+            .Where(x => x.Pk == "p1" && x.Sk.StartsWith("ORDER#"))
+            .WithFilter(x => x.Status == "closed")
+            .ToListAsync();
+
+        var view = views.Should().ContainSingle().Subject;
+        view.Sk.Should().Be("ORDER#2");
     }
 
     // Proves #258 for a multi-entity table: the typed index class sends no default projection, so the entity type

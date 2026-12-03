@@ -517,6 +517,10 @@ var table = new OrdersTable(client, "orders");
 var keys = await table.StatusIndex
     .Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", "STATUS#pending")
     .ToListAsync();
+// The record carries the key metadata of the entity, so the lambda form works as well
+var keysByLambda = await table.StatusIndex
+    .Query<OrdersTable.StatusIndexKeysProjection>(x => x.Gsi1Pk == "STATUS#pending")
+    .ToListAsync();
 
 // Use keys to batch-get full entities
 var batch = DynamoDbBatch.Get;
