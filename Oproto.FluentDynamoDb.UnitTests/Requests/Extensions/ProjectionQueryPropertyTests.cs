@@ -182,16 +182,6 @@ public class TestProjection : IReadOnlyEntity, IProjectionModel<TestProjection>
     // IProjectionModel<TSelf> implementation
     public static string ProjectionExpression => "pk, name, status";
 
-    public static TestProjection FromDynamoDb(Dictionary<string, AttributeValue> item)
-    {
-        return new TestProjection
-        {
-            Id = item.TryGetValue("pk", out var pkAttr) ? pkAttr.S ?? string.Empty : string.Empty,
-            Name = item.TryGetValue("name", out var nameAttr) ? nameAttr.S ?? string.Empty : string.Empty,
-            Status = item.TryGetValue("status", out var statusAttr) ? statusAttr.S ?? string.Empty : string.Empty
-        };
-    }
-
     // IReadOnlyEntity implementation
     public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
         where TSelf : IReadOnlyEntity
@@ -200,7 +190,12 @@ public class TestProjection : IReadOnlyEntity, IProjectionModel<TestProjection>
         {
             throw new ArgumentException($"Type parameter must be TestProjection, but was {typeof(TSelf).Name}", nameof(TSelf));
         }
-        return (TSelf)(object)FromDynamoDb(item);
+        return (TSelf)(object)new TestProjection
+        {
+            Id = item.TryGetValue("pk", out var pkAttr) ? pkAttr.S ?? string.Empty : string.Empty,
+            Name = item.TryGetValue("name", out var nameAttr) ? nameAttr.S ?? string.Empty : string.Empty,
+            Status = item.TryGetValue("status", out var statusAttr) ? statusAttr.S ?? string.Empty : string.Empty
+        };
     }
 
     public static string GetPartitionKey(Dictionary<string, AttributeValue> item)
@@ -266,7 +261,7 @@ public class ProjectionQueryResultHydrationPropertyTests
                 };
 
                 // Act - Hydrate using the projection's FromDynamoDb method
-                var result = TestProjection.FromDynamoDb(item);
+                var result = TestProjection.FromDynamoDb<TestProjection>(item);
 
                 // Assert - All attributes should be correctly mapped
                 return result.Id == cleanId &&
@@ -300,7 +295,7 @@ public class ProjectionQueryResultHydrationPropertyTests
                 }
 
                 // Act - Hydrate all items
-                var results = items.Select(item => TestProjection.FromDynamoDb(item)).ToList();
+                var results = items.Select(item => TestProjection.FromDynamoDb<TestProjection>(item)).ToList();
 
                 // Assert - All items should be hydrated with correct values
                 return results.Count == itemCount &&
@@ -330,7 +325,7 @@ public class ProjectionQueryResultHydrationPropertyTests
                 };
 
                 // Act - Hydrate using the projection's FromDynamoDb method
-                var result = TestProjection.FromDynamoDb(item);
+                var result = TestProjection.FromDynamoDb<TestProjection>(item);
 
                 // Assert - Required attribute should be mapped, optional should be empty
                 return result.Id == cleanId &&
@@ -369,7 +364,7 @@ public class ProjectionQueryResultHydrationPropertyTests
     private static T HydrateViaInterface<T>(Dictionary<string, AttributeValue> item)
         where T : IProjectionModel<T>
     {
-        return T.FromDynamoDb(item);
+        return T.FromDynamoDb<T>(item);
     }
 
     private static string SanitizeValue(string value)

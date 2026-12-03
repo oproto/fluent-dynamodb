@@ -52,6 +52,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-02]
+### Newly Documented: encrypted, blob and JSON blob projections and the async mapper
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/core-features/encryption-guide.md`, `.kiro/steering/fluentdynamodb.md`
+- A projection of an entity with `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` properties is read through `FromDynamoDbAsync`, which the query terminals call with the options of the table. The decrypt, the blob load and the JSON blob follow the source property. The pages themselves are rewritten in a later stage of this work.
+- Multi-tenant encryption keys: the context id comes from the ambient `DynamoDbOperationContext.EncryptionContextId` that is set before the query call. `QueryRequestBuilder.WithEncryptionContext(...)` does not affect mapping.
+- Decrypt and blob loads run one item at a time, once per encrypted field and row. `[BlobStorage(LazyLoad = true)]` on the source property keeps list queries cheap.
+
+### Removed or Renamed: `IProjectionModel<T>.FromDynamoDb(item)`
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `.kiro/steering/fluentdynamodb.md`
+- `T.FromDynamoDb(item)` through the `IProjectionModel<T>` constraint is now `T.FromDynamoDb<T>(item, options)` (a member of `IReadOnlyEntity`, which `IProjectionModel<T>` now extends). On a concrete generated projection class, `X.FromDynamoDb(item)` still works.
+
 ## [2026-12-01]
 
 ### Corrected Behavior: projections map every property type and DateTime exactly like entities

@@ -1,0 +1,95 @@
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+namespace Oproto.FluentDynamoDb.AotTests;
+
+/// <summary>
+/// Maps one item through the generated async mapper of a projection with an encrypted and a blob property,
+/// in the native binary (projection stage 3a). Checks that the static virtual interface member, the generated
+/// override and the blob and decrypt paths survive AOT compilation and trimming.
+/// </summary>
+public static class AotProjectionTests
+{
+    public static int Run()
+    {
+        Console.WriteLine("Running AotProjectionTests...");
+        try
+        {
+            RunAsync().GetAwaiter().GetResult();
+            Console.WriteLine("  ✓ Projection with encrypted and blob properties maps through FromDynamoDbAsync");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"  ✗ Projection async mapping failed: {ex.GetType().Name}: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task RunAsync()
+    {
+        var encryptor = new ReversingEncryptor();
+        var blobs = new FixedBlobProvider(new byte[] { 1, 2, 3 });
+        var options = new FluentDynamoDbOptions().WithEncryption(encryptor).WithBlobStorage(blobs);
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new AttributeValue { S = "p1" },
+            ["label"] = new AttributeValue { S = "l1" },
+            ["secret"] = new AttributeValue { B = new MemoryStream(new byte[] { (byte)'t', (byte)'e', (byte)'r', (byte)'c', (byte)'e', (byte)'s' }) },
+            ["doc"] = new AttributeValue { S = "k1" },
+        };
+
+        // Reached through the interface, as the Query executor calls it
+        var summary = await MapAsync<AotIoSummary>(item, options);
+
+        Check(summary.Label == "l1", "label");
+        Check(summary.Secret == "secret", "decrypted secret");
+        Check(summary.Document is { IsLoaded: true } && summary.Document.Value.SequenceEqual(new byte[] { 1, 2, 3 }), "eager blob");
+
+        // A projection without I/O properties uses the static virtual default over the sync mapper
+        var plain = await MapAsync<AotIoPlainSummary>(item, options);
+        Check(plain.Label == "l1", "default async mapper");
+    }
+
+    private static Task<T> MapAsync<T>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions options)
+        where T : IReadOnlyEntity
+        => T.FromDynamoDbAsync<T>(item, options, CancellationToken.None);
+
+    private static void Check(bool condition, string what)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException($"Unexpected value: {what}");
+        }
+    }
+
+    private sealed class ReversingEncryptor : IFieldEncryptor
+    {
+        public Task<byte[]> EncryptAsync(byte[] plaintext, string fieldName, FieldEncryptionContext context, CancellationToken cancellationToken = default)
+            => Task.FromResult(plaintext.Reverse().ToArray());
+
+        public Task<byte[]> DecryptAsync(byte[] ciphertext, string fieldName, FieldEncryptionContext context, CancellationToken cancellationToken = default)
+            => Task.FromResult(ciphertext.Reverse().ToArray());
+    }
+
+    private sealed class FixedBlobProvider : IBlobStorageProvider
+    {
+        private readonly byte[] _data;
+
+        public FixedBlobProvider(byte[] data) => _data = data;
+
+        public Task<string> StoreAsync(Stream data, string? suggestedKey = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(suggestedKey ?? "k1");
+
+        public Task<string> StoreAsync(Stream data, BlobStoreOptions options, string? suggestedKey = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(suggestedKey ?? "k1");
+
+        public Task<Stream> RetrieveAsync(string referenceKey, CancellationToken cancellationToken = default)
+            => Task.FromResult<Stream>(new MemoryStream(_data));
+
+        public Task DeleteAsync(string referenceKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<bool> ExistsAsync(string referenceKey, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    }
+}

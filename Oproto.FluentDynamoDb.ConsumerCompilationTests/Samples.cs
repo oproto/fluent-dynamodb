@@ -87,7 +87,7 @@ public partial class VaultLabel
     [DynamoDbAttribute("address")]
     public ShippingAddress Address { get; set; } = new ShippingAddress();
 }
-// Includes an [Encrypted] property: compiles, and the sync mapper is a NotSupportedException stub.
+// Includes an [Encrypted] property: the sync mapper is a NotSupportedException stub and FromDynamoDbAsync reads it.
 [DynamoDbProjection(typeof(VaultItem))]
 public partial class VaultSecret
 {

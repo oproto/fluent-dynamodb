@@ -264,10 +264,6 @@ internal static class KeysOnlyProjectionGenerator
         
         sb.AppendLine("            };");
         sb.AppendLine("        }");
-        // Explicit implementation of IProjectionModel<T>.FromDynamoDb(item). A static abstract member needs an
-        // exact signature match, and the public overload above has an optional parameter.
-        sb.AppendLine();
-        sb.AppendLine($"        static {projectionName} global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>.FromDynamoDb(Dictionary<string, AttributeValue> item) => FromDynamoDb(item, null);");
     }
 
     private static void GenerateGenericFromDynamoDbMethod(StringBuilder sb, string projectionName, List<KeyPropertyInfo> keyProperties)

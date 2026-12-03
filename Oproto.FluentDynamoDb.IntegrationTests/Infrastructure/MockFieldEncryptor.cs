@@ -20,6 +20,11 @@ internal sealed class MockFieldEncryptor : IFieldEncryptor
     /// </summary>
     public List<EncryptCall> EncryptCalls { get; } = new();
 
+    /// <summary>
+    /// Gets the list of decryption calls made to this encryptor, with the context each call received.
+    /// </summary>
+    public List<DecryptCall> DecryptCalls { get; } = new();
+
     public MockFieldEncryptor(Dictionary<string, byte[]>? contextKeys = null)
     {
         _contextKeys = contextKeys ?? new Dictionary<string, byte[]>();
@@ -80,6 +85,13 @@ internal sealed class MockFieldEncryptor : IFieldEncryptor
         FieldEncryptionContext context,
         CancellationToken cancellationToken = default)
     {
+        // Track the decryption call
+        DecryptCalls.Add(new DecryptCall
+        {
+            FieldName = fieldName,
+            Context = context
+        });
+
         // Get key based on context
         var key = GetKeyForContext(context.ContextId);
         
@@ -173,6 +185,15 @@ internal sealed class MockFieldEncryptor : IFieldEncryptor
 internal sealed class EncryptCall
 {
     public required byte[] Plaintext { get; init; }
+    public required string FieldName { get; init; }
+    public required FieldEncryptionContext Context { get; init; }
+}
+
+/// <summary>
+/// Represents a call to the DecryptAsync method for test verification.
+/// </summary>
+internal sealed class DecryptCall
+{
     public required string FieldName { get; init; }
     public required FieldEncryptionContext Context { get; init; }
 }
