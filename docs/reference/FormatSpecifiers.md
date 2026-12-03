@@ -173,6 +173,47 @@ var schedules2 = await table.Schedules.Query(x => x.ScheduleId == scheduleId)
 ```
 
 
+### char and TimeSpan Values
+
+A `char` and a `TimeSpan` do not use a format specifier. They are converted to the stored form of an entity property:
+
+| Value | Sent as | Example |
+|-------|---------|---------|
+| `char` | S (string), one character | `'A'` is `"A"` |
+| `TimeSpan` | N (number), the tick count | `TimeSpan.FromMinutes(5)` is `3000000000` |
+
+`[DynamoDbAttribute(Format = ...)]` on a `char` or `TimeSpan` property is a build error, see [DYNDB128](../diagnostics/DYNDB/DYNDB128.md). A `TimeSpan` argument with a specifier (`{0:c}`) is sent as the formatted text, which does not match a `TimeSpan` entity property. Leave the specifier out. The tick count compares and sorts in time order, including negative values and values of a day or more.
+
+```csharp
+[DynamoDbTable("workouts")]
+public partial class Workout
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string WorkoutId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("grade")]
+    public char Grade { get; set; }
+
+    [DynamoDbAttribute("elapsed")]
+    public TimeSpan Elapsed { get; set; }
+}
+
+var table = new WorkoutsTable(client, "workouts");
+var workoutId = "workout-1";
+var longRun = TimeSpan.FromMinutes(5);
+
+// PREFERRED: Lambda expression
+var found = await table.Workouts.Query(x => x.WorkoutId == workoutId)
+    .WithFilter(x => x.Grade == 'A' && x.Elapsed > longRun)
+    .ToListAsync();
+
+// ALTERNATIVE: Format string
+var found2 = await table.Workouts.Query(x => x.WorkoutId == workoutId)
+    .WithFilter("grade = {0} AND elapsed > {1}", 'A', longRun)
+    .ToListAsync();
+```
+
 ### Numeric Format Specifiers
 
 Numeric values (`int`, `long`, `decimal`, `double`, and so on) are sent to DynamoDB as the Number type, and the formatted text becomes the number. Use specifiers that produce a plain decimal number (`D`, `F`, `F0`, `F4`). DynamoDB trims leading zeros from a number, so padding such as `D3` has no effect on a stored number. Specifiers that add separators, symbols or letters (`N`, `C`, `P`, `X`) or custom formats with literal text produce a value that is not a valid number. When you need that text, format the value yourself with `ToString(...)` and pass the resulting string, as in the examples below.

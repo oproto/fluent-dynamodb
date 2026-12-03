@@ -136,6 +136,14 @@ public partial class TypeExamples
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
     
+    // Characters: stored as a one-character string
+    [DynamoDbAttribute("grade")]
+    public char Grade { get; set; }
+
+    // Durations: stored as a number of ticks, so they sort and compare in time order
+    [DynamoDbAttribute("duration")]
+    public TimeSpan Duration { get; set; }
+
     // Nullable types
     [DynamoDbAttribute("updatedAt")]
     public DateTime? UpdatedAt { get; set; }
@@ -148,6 +156,8 @@ public partial class TypeExamples
     public Dictionary<string, string> Metadata { get; set; } = new();
 }
 ```
+
+`char` and `TimeSpan` (also nullable, and in a `List<T>`) are supported. A `char` is stored as a one-character string and a `TimeSpan` as its number of ticks. See [`char` and `TimeSpan` Properties](../core-features/EntityDefinition.md#char-and-timespan-properties) for sorting, filters and keys.
 
 ## Partition and Sort Keys
 

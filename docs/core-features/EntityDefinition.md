@@ -416,7 +416,7 @@ public partial class Order
 
 ### Non-String Key Types
 
-Partition keys and sort keys can use non-string .NET types such as enums, numeric types, `Guid`, `DateTime`, `DateOnly`, and `TimeOnly`. The source generator automatically handles the correct DynamoDB serialization:
+Partition keys and sort keys can use non-string .NET types such as enums, numeric types, `Guid`, `DateTime`, `DateOnly`, `TimeOnly`, `char`, and `TimeSpan`. The source generator automatically handles the correct DynamoDB serialization:
 
 ```csharp
 [DynamoDbTable("sensors")]
@@ -463,6 +463,8 @@ await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
 | `DateTime` | S (string) | `.ToString("O")` (ISO 8601) |
 | `DateOnly` | S (string) | `.ToString("O", CultureInfo.InvariantCulture)` |
 | `TimeOnly` | S (string) | `.ToString("O", CultureInfo.InvariantCulture)` |
+| `char` | S (string) | The character, one UTF-16 code unit |
+| `TimeSpan` | N (number) | `Ticks`, invariant decimal digits (see [`char` and `TimeSpan` Properties](#char-and-timespan-properties)) |
 | Enum types | S (string) | `.ToString()` (name) or `.ToString("D")` (numeric) |
 | `bool` | BOOL | Direct value |
 
@@ -494,6 +496,181 @@ public int? Score { get; set; }
 ```
 
 > **Note:** When a non-string key has a `Prefix` configured or is `[Computed]`, the parameter type remains `string` and uses `.WithKey()` as before — the caller supplies the fully-formed prefixed string value.
+
+### `char` and `TimeSpan` Properties
+
+`char`, `char?`, `TimeSpan` and `TimeSpan?` are supported property types, alone and as `List<char>` and `List<TimeSpan>`. The same forms apply to key properties, filters, conditions, updates and projections.
+
+```csharp
+[DynamoDbTable("races")]
+public partial class Race
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string RaceId { get; set; } = string.Empty;
+
+    // TimeSpan sort key: stored as a number, so items sort in time order
+    [SortKey]
+    [DynamoDbAttribute("start_offset")]
+    public TimeSpan StartOffset { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public char Category { get; set; }
+
+    [DynamoDbAttribute("cutoff")]
+    public TimeSpan? Cutoff { get; set; }
+
+    [DynamoDbAttribute("flags")]
+    public List<char> Flags { get; set; } = new();
+
+    [DynamoDbAttribute("splits")]
+    public List<TimeSpan> Splits { get; set; } = new();
+}
+```
+
+**Stored forms:**
+
+| .NET Type | DynamoDB Type | Stored value | Read back with |
+|-----------|--------------|--------------|----------------|
+| `char`, `char?` | S (string) | One character, for example `"A"` | `char.Parse` |
+| `TimeSpan`, `TimeSpan?` | N (number) | `TimeSpan.Ticks` in invariant decimal digits, for example `"36000000000"` for one hour | `TimeSpan.FromTicks` |
+| `List<char>` | L of S | One one-character string per element | element rule above |
+| `List<TimeSpan>` | L of N | One tick count per element | element rule above |
+
+A `null` nullable value is not written, as for every other nullable property. A `HashSet<char>` or `HashSet<TimeSpan>` is not supported and reports [DYNDB106](../diagnostics/DYNDB/DYNDB106.md).
+
+**Why a `TimeSpan` is a number of ticks.** DynamoDB compares numbers numerically, so a sort key query, `BETWEEN`, `<` and `>` on a `TimeSpan` follow time order for negative values, zero, one tick and multi-day values. A text form such as `"c"` does not: in string order `"10.00:00:00"` sorts before `"2.00:00:00"`, and `"-2.00:00:00"` sorts after `"-1.00:00:00"`. A tick count also holds every value exactly, from `TimeSpan.MinValue` to `TimeSpan.MaxValue`, and does not depend on the culture. The cost is that a stored value is not readable in the DynamoDB console: one hour shows as `36000000000`.
+
+**A `TimeSpan` has no `Format`.** `[DynamoDbAttribute(Format = ...)]` on a `char` or `TimeSpan` property is a build error, see [DYNDB128](../diagnostics/DYNDB/DYNDB128.md). If you need a readable text form, store a `string` property and convert it in your own code.
+
+**A `char` is one UTF-16 code unit.** A character outside the Basic Multilingual Plane, such as an emoji, is two `char` values and cannot be a `char` property. A stored string that is empty or longer than one character throws `DynamoDbMappingException` when the item is read. A lone surrogate (`'\uD800'`) cannot travel through a DynamoDB request, because the request body is UTF-8.
+
+**Existing data.** Neither type could be used on an entity before, so no stored attribute needs a migration. A `TimeSpan` attribute that holds a string (for example text you wrote with the raw SDK) throws `DynamoDbMappingException` when it is read.
+
+**Filters, conditions and key conditions.** The expression translators compare a `char` as a one-character string and a `TimeSpan` as its tick count:
+
+```csharp
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+
+// The Race entity from above, abridged
+[DynamoDbTable("races")]
+public partial class Race
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string RaceId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("start_offset")]
+    public TimeSpan StartOffset { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public char Category { get; set; }
+
+    [DynamoDbAttribute("cutoff")]
+    public TimeSpan? Cutoff { get; set; }
+}
+
+var raceId = "race-2024";
+var cutoff = TimeSpan.FromMinutes(30);
+
+// The table class is generated from [DynamoDbTable("races")]
+var table = new RacesTable(client, "races");
+
+// PREFERRED: Lambda expression
+var races = await table.Races.Query(x => x.RaceId == raceId && x.StartOffset >= cutoff)
+    .WithFilter(x => x.Category == 'A')
+    .ToListAsync();
+
+// ALTERNATIVE: Format string
+var races2 = await table.Races.Query("pk = {0} AND start_offset >= {1}", raceId, cutoff)
+    .WithFilter("category = {0}", 'A')
+    .ToListAsync();
+
+// EXPLICIT CONTROL: Manual
+var races3 = await table.Races.Query()
+    .Where("pk = :pk AND start_offset >= :offset")
+    .WithValue(":pk", raceId)
+    .WithValues(values => values[":offset"] = new AttributeValue { N = cutoff.Ticks.ToString(CultureInfo.InvariantCulture) })
+    .WithFilter("category = :category")
+    .WithValue(":category", "A")
+    .ToListAsync();
+```
+
+`Between`, `<`, `>`, `<=`, `>=`, `!=` and `CompareTo` work on both types. On a `TimeSpan` they compare numbers. On a `char` they compare the one-character strings in ordinal order.
+
+**Updates.** `char` and `TimeSpan` values are written in the stored form, and arithmetic on a `TimeSpan` becomes arithmetic on the stored number:
+
+```csharp
+// The Race entity from above, abridged
+[DynamoDbTable("races")]
+public partial class Race
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string RaceId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("start_offset")]
+    public TimeSpan StartOffset { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public char Category { get; set; }
+
+    [DynamoDbAttribute("cutoff")]
+    public TimeSpan? Cutoff { get; set; }
+}
+
+var raceId = "race-2024";
+var extra = TimeSpan.FromSeconds(30);
+var table = new RacesTable(client, "races");
+
+await table.Races.Update(raceId, TimeSpan.FromMinutes(30))
+    .Set(x => new RaceUpdateModel
+    {
+        Category = 'B',
+        Cutoff = x.Cutoff + extra   // SET #cutoff = #cutoff + :v, fails if the attribute is missing
+    })
+    .UpdateAsync();
+```
+
+#### Keys
+
+- **A bare key property** of type `TimeSpan` (key type `N`) or `char` (key type `S`) works for the table and for index keys. The generated accessors take the native type: `table.Races.Get(raceId, TimeSpan.FromMinutes(30))`. A `TimeSpan` key sorts in time order.
+- **A `Prefix` on a `char` or `TimeSpan` key property** is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). The prefixed string could not be read back as a `char` or as a number.
+- **A computed key** (`[Computed]` with a separator or a format) can use `char` and `TimeSpan` components. The generated `Keys.Pk(...)`, `Keys.Sk(...)`, `Keys.Extract*Components(...)` and the entity mapper all use the same text: a `char` component is the character and a `TimeSpan` component is its tick count in invariant decimal digits.
+
+```csharp
+[DynamoDbTable("heats")]
+public partial class Heat
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string HeatId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("LANE#{Lane}#T#{Offset}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public char Lane { get; set; }
+
+    [Extracted("Sk", 1)]
+    public TimeSpan Offset { get; set; }
+}
+
+var sk = Heat.Keys.Sk('B', TimeSpan.FromMinutes(90));          // "LANE#B#T#54000000000"
+var (lane, offset) = Heat.Keys.ExtractSkComponents(sk);        // ('B', 01:30:00)
+```
+
+Limits of computed keys with these types:
+
+- A key built from ticks is a string, so it sorts as text. `"9"` sorts after `"10"`, and negative values do not sort in time order. When the order matters, use a bare `TimeSpan` key property, which is stored as a number.
+- A `char` component that equals the separator breaks the split of the key, as a string component that contains the separator does.
+- Do not put a format specifier on a `TimeSpan` component (`{Offset:c}`). The key then holds your text, and `Keys.Extract*Components` still reads ticks and throws.
+- `char?` and `TimeSpan?` cannot be components of a computed key. The generated `Keys` builder does not compile for a nullable component of any type.
 
 ### Key Prefixes
 
