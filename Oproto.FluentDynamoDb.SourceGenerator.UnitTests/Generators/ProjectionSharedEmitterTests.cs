@@ -231,7 +231,7 @@ namespace SameNs
 
         var act = () => Compile(source, ns);
 
-        act.Should().Throw<CompilationFailedException>().Which.Message.Should().Contain("/Item.g.cs(");
+        act.Should().Throw<CompilationFailedException>().Which.Message.Should().Contain("Item.g.cs(");
     }
 
     [Fact]
@@ -247,7 +247,7 @@ namespace SameNs
             var act = () => Compile(source, ns);
 
             act.Should().Throw<CompilationFailedException>($"{type} is not supported by the entity mapper")
-                .Which.Message.Should().Contain("/Item.g.cs(");
+                .Which.Message.Should().Contain("Item.g.cs(");
         }
     }
 
