@@ -55,6 +55,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-04]
 
+### Corrected Behavior: `[GenerateAccessors]` accepts only `Public` and `Internal`
+
+**Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/InternalArchitecture.md`, `docs/CodeExamples.md`, `docs/diagnostics/FDDB/FDDB007.md`, `docs/diagnostics/README.md`; XML documentation of `GenerateAccessorsAttribute.Modifier` and `AccessModifier`
+
+- `[GenerateAccessors(Modifier = AccessModifier.Private)]` and `Protected` never worked: the operation methods belong to an accessor class nested in the generated table class, and the table class cannot call private or protected members of a nested class. They are now error `FDDB007`. The pages and the attribute documentation recommended `Private` and listed all four values for operations; use `Internal`.
+- To keep an accessor out of other code, set the visibility of the accessor property with `[GenerateEntityProperty(Modifier = AccessModifier.Private)]` (or `Protected`, `Internal`). That attribute accepts all four values, and the table's partial class still calls the accessor.
+- `Internal` on `[GenerateAccessors]` does not hide the table-level shortcuts of the table's default entity (`table.DeleteAsync(pk)`, `table.PutAsync(...)`, `table.Put(...)`); they stay public. `Generate = false` on an operation removes both the accessor method and its shortcut. `docs/CodeExamples.md` no longer says that the repository example exposes no delete.
+- `docs/diagnostics/FDDB/FDDB007.md` is new.
+
+## [2026-12-04]
+
 ### Removed: `[BlobReference]`
 
 **Affected pages:** `docs/reference/AttributeReference.md`, `docs/reference/AdvancedTypesQuickReference.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LogLevelsAndEventIds.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/examples/AdvancedTypesExamples.md`, `docs/INDEX.md`, `docs/core-features/NamedBlobProviders.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `examples/S3BlobDemo/README.md`, `examples/S3BlobDemo/Entities/MediaItem.cs`, XML documentation of `EncryptedAttribute` and `JsonBlobAttribute`

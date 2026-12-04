@@ -3,6 +3,11 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <summary>
 /// Specifies the visibility modifier for generated code elements.
 /// </summary>
+/// <remarks>
+/// <see cref="GenerateEntityPropertyAttribute.Modifier"/> accepts every value.
+/// <see cref="GenerateAccessorsAttribute.Modifier"/> accepts only <see cref="Public"/> and
+/// <see cref="Internal"/>; <see cref="Protected"/> and <see cref="Private"/> are reported as error FDDB007.
+/// </remarks>
 public enum AccessModifier
 {
     /// <summary>

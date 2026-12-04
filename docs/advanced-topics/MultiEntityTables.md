@@ -855,6 +855,8 @@ public partial class OrderLine
 
 Each operation can be configured by only one `[GenerateAccessors]` attribute per entity (FDDB003 otherwise), so list the internal operations explicitly instead of combining `TableOperation.All` with a second attribute for `Query`.
 
+`[GenerateAccessors]` accepts `Public` and `Internal`. `Private` and `Protected` are error [FDDB007](../diagnostics/FDDB/FDDB007.md). To hide the accessor property from other code, use `[GenerateEntityProperty(Modifier = AccessModifier.Private)]`.
+
 **Generated code:**
 ```csharp skip
 // Generated (abridged)
@@ -1554,7 +1556,7 @@ Multi-entity tables enable powerful single-table design patterns:
 **Key Attributes:**
 - `[DynamoDbTable(TableName, IsDefault = true)]` - Mark default entity
 - `[GenerateEntityProperty(Name, Generate, Modifier)]` - Customize accessor properties
-- `[GenerateAccessors(Operations, Generate, Modifier)]` - Customize operation methods
+- `[GenerateAccessors(Operations, Generate, Modifier)]` - Customize operation methods (`Modifier` is `Public` or `Internal`)
 
 **Generated Structure (abridged):**
 ```csharp skip

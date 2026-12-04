@@ -65,7 +65,8 @@ public class GenerateAccessorsAttribute : Attribute
     // Whether to generate the operations
     public bool Generate { get; set; } = true;
     
-    // Visibility modifier for the operations
+    // Visibility modifier for the operations: Public or Internal
+    // (Private and Protected are error FDDB007)
     public AccessModifier Modifier { get; set; } = AccessModifier.Public;
 }
 ```
@@ -83,6 +84,7 @@ public enum AccessModifier
     Private      // Accessible only within class
 }
 ```
+`[GenerateEntityProperty(Modifier = ...)]` accepts all four values. `[GenerateAccessors(Modifier = ...)]` accepts only `Public` and `Internal`. The operation methods are members of an accessor class nested in the table class, and C# does not let the table class call private or protected members of a nested class, so `Private` and `Protected` there are error [FDDB007](../diagnostics/FDDB/FDDB007.md).
 
 ### TableOperation Enum
 
@@ -471,7 +473,7 @@ var lines = await table.GetOrderLinesAsync("customer123", "order456");
 
 ### Protected and Private Accessors
 
-Use `Protected` or `Private` for inheritance scenarios:
+Use `Protected` or `Private` on `[GenerateEntityProperty]` to hide the accessor property (`table.OrderMetrics`) from other code while the table's partial class can still use it. This is the supported way to make an accessor private or protected. `[GenerateAccessors(Modifier = ...)]` cannot do this and rejects `Private` and `Protected` ([FDDB007](../diagnostics/FDDB/FDDB007.md)).
 
 ```csharp
 [DynamoDbTable("ecommerce")]
@@ -656,6 +658,8 @@ public partial class OrderLine
 ```
 
 Each operation can be configured by only one `[GenerateAccessors]` attribute per entity (FDDB003 otherwise), so list the internal operations explicitly instead of combining `TableOperation.All` with a second attribute for `Query`.
+
+`[GenerateAccessors]` accepts `Public` and `Internal`. `Private` and `Protected` are error [FDDB007](../diagnostics/FDDB/FDDB007.md), because the table class cannot call private or protected members of the nested accessor class. To hide the whole accessor property from other code, use `[GenerateEntityProperty(Modifier = AccessModifier.Private)]`.
 
 **Generated code (abridged, signatures only):**
 
@@ -1760,9 +1764,9 @@ Table generation customization provides powerful control over generated code:
 
 1. **Entity Accessor Names** - Use `[GenerateEntityProperty(Name = "...")]` for custom names
 2. **Disable Accessors** - Use `Generate = false` to hide entity accessors
-3. **Accessor Visibility** - Use `Modifier` to control accessor visibility (Public, Internal, Protected, Private)
+3. **Accessor Visibility** - Use `[GenerateEntityProperty(Modifier = ...)]` to control the visibility of the accessor property (Public, Internal, Protected, Private)
 4. **Selective Operations** - Use `[GenerateAccessors(Operations = ...)]` to generate only specific operations
-5. **Operation Visibility** - Use `Modifier` on operations for fine-grained control
+5. **Operation Visibility** - Use `[GenerateAccessors(Modifier = ...)]` with `Public` or `Internal` for fine-grained control of the operation methods
 6. **Partial Classes** - Extend generated code with custom public methods
 
 **Key Pattern:**
