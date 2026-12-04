@@ -44,7 +44,7 @@ public class UpdateExpressionTranslatorCharTimeSpanTests
     private static UpdateExpressionTranslator CreateTranslator()
         => new(logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null);
 
-    private static ExpressionContext CreateContext()
+    private static ExpressionContext CreateContext(params string[] encrypted)
     {
         var metadata = new EntityMetadata
         {
@@ -60,6 +60,8 @@ public class UpdateExpressionTranslatorCharTimeSpanTests
                 Prop("Count", "count", typeof(int))
             }
         };
+        foreach (var property in metadata.Properties.Where(p => encrypted.Contains(p.PropertyName)))
+            property.IsEncrypted = true;
         return new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
     }
 
@@ -248,5 +250,41 @@ public class UpdateExpressionTranslatorCharTimeSpanTests
         result.Should().Contain("list_append");
         context.AttributeValues.AttributeValues[":p0"].L.Single().S.Should().Be("z");
         context.AttributeValues.AttributeValues[":p1"].L.Single().N.Should().Be("30000000");
+    }
+
+    // An encrypted value must reach the request builder as a string (it only encrypts S): the tick count for a
+    // TimeSpan, the text a Put encrypts for a number or a boolean. Ordinary updates keep their N form (tests above).
+    [Fact]
+    public void Set_EncryptedTimeSpan_IsTheTickCountAsString()
+    {
+        var context = CreateContext("Ts", "TsN", "Count");
+        var span = -(TimeSpan.FromDays(2) + TimeSpan.FromTicks(7));
+        TimeSpan? nullableSpan = span;
+        Expression<Func<TestUpdateExpressions, TestUpdateModel>> expression =
+            x => new TestUpdateModel { Ts = span, TsN = nullableSpan, Count = 42 };
+
+        CreateTranslator().TranslateUpdateExpression(expression, context);
+
+        foreach (var name in new[] { ":p0", ":p1", ":p2" })
+        {
+            var value = context.AttributeValues.AttributeValues[name];
+            value.N.Should().BeNull();
+            value.BOOL.Should().BeNull();
+        }
+        context.AttributeValues.AttributeValues[":p0"].S.Should().Be(Ticks(span));
+        context.AttributeValues.AttributeValues[":p1"].S.Should().Be(Ticks(span));
+        context.AttributeValues.AttributeValues[":p2"].S.Should().Be(42.ToString());
+        context.ParameterMetadata.Should().HaveCount(3).And.OnlyContain(p => p.RequiresEncryption);
+    }
+
+    [Fact]
+    public void Set_EncryptedNullTimeSpan_StaysNull()
+    {
+        var context = CreateContext("TsN");
+        Expression<Func<TestUpdateExpressions, TestUpdateModel>> expression = x => new TestUpdateModel { TsN = null };
+
+        CreateTranslator().TranslateUpdateExpression(expression, context);
+
+        context.AttributeValues.AttributeValues[":p0"].NULL.Should().BeTrue();
     }
 }

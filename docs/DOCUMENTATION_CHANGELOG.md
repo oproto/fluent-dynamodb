@@ -54,6 +54,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-03]
 
+### Corrected Behavior: `[Encrypted]` values in expression-based updates
+
+**Affected pages:** `docs/core-features/ExpressionBasedUpdates.md`
+
+- Every `[Encrypted]` property assigned in `Update(...).Set(...)` is stored as ciphertext (`B`), whatever its type. The page said the builder encrypts "the string value", which left the impression that only strings are encrypted; a number, a boolean or a `TimeSpan` was sent as plaintext before this fix.
+- A number, a boolean or a `TimeSpan` is encrypted as the text a Put encrypts (`ToString()`, ticks for a `TimeSpan`).
+
+## [2026-12-03]
+
 ### Newly Documented: `char` and `TimeSpan` properties, stored forms, sorting and keys
 
 **Affected pages:** `docs/core-features/EntityDefinition.md`, `docs/getting-started/FirstEntity.md`, `docs/reference/FormatSpecifiers.md`, `docs/core-features/datetime-kind-guide.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/diagnostics/DYNDB/DYNDB128.md`, `docs/diagnostics/DYNDB/DYNDB129.md`, `.kiro/steering/fluentdynamodb.md`

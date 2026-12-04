@@ -3264,8 +3264,11 @@ public class UpdateExpressionTranslator
 
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
-        // Convert the value to an AttributeValue
-        var attributeValue = ConvertToAttributeValue(value);
+        // Convert the value to an AttributeValue. An encrypted property is converted to the text the generated
+        // mapper encrypts for Put, so the request builder can encrypt it (it only encrypts string values).
+        var attributeValue = propertyMetadata != null && IsEncryptedProperty(propertyMetadata)
+            ? ConvertToEncryptedAttributeValue(value)
+            : ConvertToAttributeValue(value);
 
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
@@ -3308,6 +3311,31 @@ public class UpdateExpressionTranslator
         }
 
         return parameterName;
+    }
+
+    /// <summary>
+    /// Converts the value assigned to an <c>[Encrypted]</c> property to the string the request builder encrypts.
+    /// The request builder encrypts only string (<c>S</c>) values, so a value whose normal form is a number (<c>N</c>)
+    /// or a boolean (<c>BOOL</c>) is converted to the text the generated mapper encrypts on Put
+    /// (<c>value.ToString()</c>, and the invariant tick count for a <see cref="TimeSpan"/>), which the generated
+    /// read mapper parses after decrypting. Values that are already strings (string, char, Guid, enum and the
+    /// ISO 8601 date and time forms), null and collections keep their normal attribute form.
+    /// </summary>
+    private AttributeValue ConvertToEncryptedAttributeValue(object? value)
+    {
+        var attributeValue = ConvertToAttributeValue(value);
+
+        if (value == null || value is System.Collections.IEnumerable)
+            return attributeValue;
+
+        if (attributeValue.N == null && attributeValue.BOOL == null)
+            return attributeValue;
+
+        var text = value is TimeSpan ts
+            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
+            : value.ToString() ?? string.Empty;
+
+        return new AttributeValue { S = text };
     }
 
     private AttributeValue ConvertToAttributeValue(object? value)
