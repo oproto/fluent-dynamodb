@@ -81,7 +81,7 @@ public class ExtractedPropertyWithRelatedEntityBugExplorationTests
         // On unfixed code: appears only in single-item path(s).
         // On fixed code: also appears in multi-item sync AND async paths.
         var extractionCount = CountOccurrences(result,
-            "DateTime.Parse(orderidParts[1])");
+            "DateTime.Parse(orderidParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)");
 
         extractionCount.Should().BeGreaterThanOrEqualTo(2,
             "Generated code should contain DateTime.Parse(orderidParts[1]) in multiple paths including " +
