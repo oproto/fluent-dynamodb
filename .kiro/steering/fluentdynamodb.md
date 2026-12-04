@@ -1092,6 +1092,15 @@ var items = await table.Items.Query(x => x.Key == key)
 // When skipAllFilters is true, entire filter is skipped correctly
 ```
 
+## Encrypted Properties in Expressions
+
+A lambda that compares an `[Encrypted]` property with a value throws `UnsupportedExpressionException` when it is built, in key conditions, `WithFilter()` and `Where()` conditions, on entities, projections, KeysOnly records and nested map members. The attribute is ciphertext that differs on every write, so it never matches, and the value would be sent as plaintext. This covers `==`, `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo`, `Size()` and a bare `bool`. `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` are allowed. Format-string and `WithValue()` expressions are not checked: they do not know their attribute. To find items by an encrypted value, compare after the read, or query a separate non-encrypted attribute such as an HMAC of the value. `table.Encrypt()` and `table.EncryptValue()` do not exist.
+
+```csharp skip
+.WithFilter(x => x.Ssn == ssn)              // ❌ throws: 'Ssn' is [Encrypted]
+.WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
+```
+
 ## Common Patterns
 
 ```csharp

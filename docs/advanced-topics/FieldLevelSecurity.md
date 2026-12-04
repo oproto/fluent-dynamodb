@@ -289,144 +289,41 @@ EncryptionContext.Current = "tenant-123";
 await customerTable.Put(customerData).PutAsync();
 ```
 
-### Manual Encryption in Queries
+### Encrypted Properties in Expressions
 
-For querying encrypted fields, you must manually encrypt the query parameters. This is necessary because automatic encryption would break non-equality operations like range queries and `begins_with`.
-
-#### When to Use Manual Encryption
-
-**Use manual encryption for:**
-- ✅ Equality comparisons (`==`)
-- ✅ IN queries
-
-**Do NOT use manual encryption for:**
-- ❌ Range queries (`>`, `<`, `>=`, `<=`, `BETWEEN`)
-- ❌ String operations (`begins_with`, `contains`)
-- ❌ Numeric operations
-
-**Why?** Encrypted values are opaque ciphertext - they don't preserve ordering or string relationships.
-
-#### Encrypt Method (LINQ Expressions)
-
-Use `table.Encrypt()` directly in LINQ expressions:
+An `[Encrypted]` property cannot be compared with a value in a key condition, a filter or a condition expression. The stored attribute is ciphertext that changes with every write, so the comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that does this throws `UnsupportedExpressionException` when the expression is built:
 
 ```csharp
-[DynamoDbTable("Users")]
-public partial class User
+[DynamoDbTable("patients")]
+public partial class Patient
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("ssn")]
+    public string PatientId { get; set; } = string.Empty;
+
     [Encrypted]
     [Sensitive]
-    public string SocialSecurityNumber { get; set; } = string.Empty;
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
 }
 
-// Set ambient encryption context (same pattern as Put/Get operations)
-EncryptionContext.Current = "tenant-123";
-
-// Encrypt value in LINQ expression
+var patientId = "patient-1";
 var ssn = "123-45-6789";
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ToListAsync();
-```
-
-#### EncryptValue Helper (Pre-Encryption)
-
-Use `table.EncryptValue()` to encrypt values before the query:
-
-```csharp
-// Set ambient encryption context
-EncryptionContext.Current = "tenant-123";
-
-// Pre-encrypt the value
-var ssn = "123-45-6789";
-var encryptedSsn = table.EncryptValue(ssn, "SocialSecurityNumber");
-
-// Use encrypted value in query
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == encryptedSsn)
-    .ToListAsync();
-```
-
-#### String-Based Expressions
-
-Manual encryption also works with string-based expressions:
-
-```csharp
-// With format strings
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = {0}", userId)
-    .WithFilter("ssn = {0}", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-
-// With named parameters
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = :pk")
-    .WithValue(":pk", userId)
-    .WithFilter("ssn = :ssn")
-    .WithValue(":ssn", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-```
-
-#### Encryption Context
-
-Manual encryption uses the same ambient `EncryptionContext.Current` pattern as Put/Get operations:
-
-```csharp
-// Set context before encryption
-EncryptionContext.Current = "tenant-123";
-
-// All encryption operations in this async flow use the context
-var encryptedValue = table.Encrypt(value, fieldName);
-await table.Put(entity).PutAsync();
-await table.Query<User>()
-    .WithFilter<User>(x => x.EncryptedField == table.Encrypt(value, "EncryptedField"))
-    .ToListAsync();
-
-// Context automatically cleared when async flow completes
-```
-
-#### Error Handling
-
-If encryption is not configured, a clear error is thrown:
-
-```csharp
 try
 {
-    var encrypted = table.Encrypt(value, "FieldName");
+    table.Patients.Query(x => x.PatientId == patientId).WithFilter(x => x.Ssn == ssn);
 }
-catch (InvalidOperationException ex)
+catch (UnsupportedExpressionException ex)
 {
-    // "Cannot encrypt value: IFieldEncryptor not configured. 
-    //  Call options.WithEncryption(encryptor) when creating your table."
+    // "Property 'Ssn' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. ..."
+    Console.WriteLine(ex.Message);
 }
 ```
 
-**Solution**: Configure encryption using `FluentDynamoDbOptions`:
-
-```csharp
-var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
-var options = new FluentDynamoDbOptions()
-    .WithEncryption(encryptor);
-var table = new SecretsTable(client, "secrets", options);
-```
-
-#### Important Notes
-
-- Manual encryption is explicit - you control when encryption happens
-- Use ambient `EncryptionContext.Current` for context (same as Put/Get)
-- Only use for equality comparisons
-- Encrypted values cannot be used in range queries or string operations
-- Combine with `[Sensitive]` to redact encrypted values from logs
-- The `Encrypt()` and `EncryptValue()` methods are equivalent (EncryptValue is an alias for clarity)
+- `AttributeExists()` and `AttributeNotExists()` send no value and keep working. A comparison with `null` is not rejected either.
+- The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()`, on entities, projections, KeysOnly records and nested map members.
+- Format strings and `WithValue()` are not checked, because a placeholder does not say which attribute it is compared with. Do not pass the plaintext of an encrypted attribute there.
+- To find items by an encrypted value, compare after the read or keep a separate lookup attribute that is not encrypted. See [Encrypted Properties in Expressions](../core-features/encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide. A searchable-encryption feature is an open decision ([#251](https://github.com/oproto/fluent-dynamodb/issues/251)).
 
 ### Key Resolution
 

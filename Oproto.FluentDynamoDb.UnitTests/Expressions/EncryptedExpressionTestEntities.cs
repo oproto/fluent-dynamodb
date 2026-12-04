@@ -44,6 +44,11 @@ public partial class EeEntity
     [DynamoDbAttribute("vip")]
     public bool Vip { get; set; }
 
+    // Not encrypted: the documented lookup attribute (an HMAC of the SSN computed by the application)
+    [GsiPartitionKey("ssn-lookup-index", Name = "SsnLookupIndex")]
+    [DynamoDbAttribute("ssn_lookup")]
+    public string? SsnLookup { get; set; }
+
     [DynamoDbAttribute("age")]
     public int Age { get; set; }
 

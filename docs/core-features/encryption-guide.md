@@ -2,7 +2,7 @@
 
 ## Overview
 
-Oproto.FluentDynamoDb supports field-level encryption for sensitive data using the `[Encrypted]` attribute. As of the latest version, encryption now works seamlessly in update expressions, providing consistent security across all DynamoDB operations.
+Oproto.FluentDynamoDb supports field-level encryption for sensitive data using the `[Encrypted]` attribute. Encryption works on Put, Get, Query and in update expressions. An encrypted attribute cannot be compared in a key condition, a filter or a condition expression: see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions).
 
 ## Setting Up IFieldEncryptor
 
@@ -276,6 +276,107 @@ var contacts = await usersTable.Users.Query(x => x.UserId == userId)
 - **Cost**: the mapper decrypts one field after the other, row by row. A list of 1,000 rows with 3 encrypted properties makes 3,000 `DecryptAsync` calls. A projection without encrypted or blob properties never calls the encryptor, and the table needs no encryptor for it. For list views, leave the encrypted properties out of the projection.
 
 See [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) for the same rules with blob properties, and [Field-Level Security](../advanced-topics/FieldLevelSecurity.md#encrypted-and-sensitive-properties-in-projections) for log redaction.
+
+## Encrypted Properties in Expressions
+
+An `[Encrypted]` attribute is stored as ciphertext in a binary (`B`) attribute. The ciphertext of a value changes with every write, because the shipped `AwsEncryptionSdkFieldEncryptor` is not deterministic, and ciphertext does not keep the order or the text of the value. DynamoDB cannot compare it with a value that you supply, and the supplied value would travel to DynamoDB as plaintext. A key condition, a filter or a condition expression written as a lambda therefore throws `UnsupportedExpressionException` when a value is compared with an `[Encrypted]` property. The exception is thrown while the expression is built, before a request is sent. The message names the property and does not contain the value.
+
+```csharp
+[DynamoDbTable("patients")]
+public partial class Patient
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string PatientId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+}
+
+var patientId = "patient-1";
+var ssn = "123-45-6789";
+try
+{
+    table.Patients.Query(x => x.PatientId == patientId).WithFilter(x => x.Ssn == ssn);
+}
+catch (UnsupportedExpressionException ex)
+{
+    // "Property 'Ssn' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. ..."
+    Console.WriteLine(ex.Message);
+}
+
+// Existence checks send no value and keep working
+var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
+    .WithFilter(x => x.Ssn.AttributeExists())
+    .ToListAsync();
+```
+
+### What is rejected
+
+| Expression on an `[Encrypted]` property | Result |
+|---|---|
+| `==`, `!=`, `<`, `<=`, `>`, `>=` with a value, in either order | `UnsupportedExpressionException` |
+| `Between`, `StartsWith`, `Contains`, `CompareTo` | `UnsupportedExpressionException` |
+| `Size()` | `UnsupportedExpressionException`: DynamoDB would see the size of the ciphertext, not of the value |
+| A bare `bool` property (`x => x.IsVip`, `x => !x.IsVip`, `x.IsVip == true`) | `UnsupportedExpressionException` |
+| `AttributeExists()`, `AttributeNotExists()` | Works. No value is sent. |
+| `== null`, `!= null` | Builds. It carries no data, so it is not rejected. |
+| A member of a nested map that has `[Encrypted]` (`x.Profile.TaxId == "..."`) | `UnsupportedExpressionException`, and the message names `Profile.TaxId` |
+
+The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.
+
+The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)).
+
+### Format strings and manual values are not checked
+
+`Where("ssn = {0}", value)`, `WithFilter("#s = :s")` and `WithValue(":s", value)` bind a value to a placeholder. The library does not know which attribute a placeholder is compared with, so it cannot tell that the attribute is encrypted. These calls are not rejected and send the value as you pass it. Do not pass the plaintext of an encrypted attribute there: it is sent to DynamoDB and never matches.
+
+### Finding items by an encrypted value
+
+The library has no searchable encryption yet (a deterministic encryptor or a generated blind index): that decision is open in [#251](https://github.com/oproto/fluent-dynamodb/issues/251). Until then:
+
+- **Compare after the read.** Query by the key, read the items (the encrypted properties are decrypted), and compare in your code. This suits a result set that the key condition already keeps small.
+- **Store a lookup attribute.** Keep a second attribute that is not encrypted and holds a keyed hash of the value, compute it in your code on every write, and query that attribute, as a GSI key or in a filter. Use an HMAC with a secret key that is not stored in the table: a plain hash of a value with few possibilities, such as a social security number, can be reversed by trying every value. The lookup attribute allows equality only, and everyone who can read the table sees which items hold the same value.
+
+```csharp
+using System.Security.Cryptography;
+using System.Text;
+
+[DynamoDbTable("customers")]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [Encrypted]
+    [Sensitive]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+
+    // Not encrypted: HMAC-SHA256 of the SSN, computed by the application
+    [GsiPartitionKey("ssn-lookup-index", Name = "SsnLookupIndex")]
+    [DynamoDbAttribute("ssn_lookup")]
+    public string? SsnLookup { get; set; }
+}
+
+static string SsnLookup(string ssn, byte[] hmacKey) =>
+    Convert.ToHexString(HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes(ssn)));
+
+// Write: the encrypted attribute and its lookup attribute together
+var ssn = "123-45-6789";
+var hmacKey = new byte[32]; // load the real key from your secret store
+var customer = new Customer { CustomerId = "c-1", Ssn = ssn, SsnLookup = SsnLookup(ssn, hmacKey) };
+await table.Customers.PutAsync(customer);
+
+// Read: query the index by the lookup value. The plaintext SSN is never sent.
+var lookup = SsnLookup(ssn, hmacKey);
+var matches = await table.SsnLookupIndex.Query<Customer>(x => x.SsnLookup == lookup).ToListAsync();
+```
 
 ## How Encryption Works in Update Expressions
 

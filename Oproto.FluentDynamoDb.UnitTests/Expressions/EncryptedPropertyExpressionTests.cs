@@ -202,6 +202,25 @@ public class EncryptedPropertyExpressionTests
         notNull.ExpressionAttributeValues[":p1"].NULL.Should().BeTrue();
     }
 
+    // ---------------------------------------------------------------- the documented workaround: a separate non-encrypted lookup attribute
+
+    [Fact]
+    public void LookupAttribute_NextToTheEncryptedProperty_CanBeQueriedByIndexAndFilteredOn()
+    {
+        var table = Table();
+        var lookup = "9F2C";
+
+        var byIndex = table.SsnLookupIndex.Query<EeEntity>(x => x.SsnLookup == lookup).ToQueryRequest();
+        var byFilter = table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.SsnLookup == lookup).ToQueryRequest();
+
+        byIndex.IndexName.Should().Be("ssn-lookup-index");
+        byIndex.KeyConditionExpression.Should().Be("#attr0 = :p0");
+        byIndex.ExpressionAttributeNames["#attr0"].Should().Be("ssn_lookup");
+        byIndex.ExpressionAttributeValues[":p0"].S.Should().Be(lookup);
+        byFilter.FilterExpression.Should().Be("#attr1 = :p1");
+        byFilter.ExpressionAttributeValues[":p1"].S.Should().Be(lookup);
+    }
+
     // ---------------------------------------------------------------- scan
 
     [Fact]

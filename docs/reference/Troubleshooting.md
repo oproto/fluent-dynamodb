@@ -800,6 +800,19 @@ var evenAgeUsers = users
 **See Also:**
 - [LINQ Expressions Guide](../core-features/LinqExpressions.md#supported-operators)
 
+### UnsupportedExpressionException - Encrypted Property
+
+**Error Message:**
+```
+UnsupportedExpressionException: Property 'Ssn' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. ...
+```
+
+**Cause:**
+A lambda compares an `[Encrypted]` property (or a nested map member that has `[Encrypted]`) with a value, applies `StartsWith`, `Contains`, `Between`, `CompareTo` or `Size()` to it, or uses it as a bare `bool`. The stored attribute is ciphertext that changes with every write, so the comparison could never match, and the value would be sent to DynamoDB as plaintext. The exception is thrown when the expression is built.
+
+**Solution:**
+Remove the comparison and filter the decrypted items in your code, or query a separate attribute that is not encrypted. `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` are allowed. A format string or `WithValue()` is not checked, so a value passed there is sent as given. See [Encrypted Properties in Expressions](../core-features/encryption-guide.md#encrypted-properties-in-expressions).
+
 ### ExpressionTranslationException - Complex Expression
 
 **Error Message:**

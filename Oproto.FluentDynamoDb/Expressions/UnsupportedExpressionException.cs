@@ -14,6 +14,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// <item><description>Methods referencing entity parameter: x => x.Id == MyFunction(x)</description></item>
 /// <item><description>LINQ operations on entity properties: x => x.Items.Select(...)</description></item>
 /// <item><description>Unsupported operators: %, ^, &amp;, |, etc.</description></item>
+/// <item><description>A value, range, prefix, substring or Size() applied to an [Encrypted] property: x => x.Ssn == "123-45-6789". The stored attribute is ciphertext, so the comparison never matches. AttributeExists() and AttributeNotExists() are allowed</description></item>
 /// <item><description>Complex transformations that can't execute in DynamoDB</description></item>
 /// </list>
 /// 
