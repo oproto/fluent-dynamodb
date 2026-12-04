@@ -732,7 +732,7 @@ A [projection model](../core-features/ProjectionModels.md#discriminator-support)
 
 - **Requested names**: `ProjectedAttributeNames` contains the discriminator attribute, whether or not the projection declares a property for it.
 - **`ToListAsync<TEntity, TProjection>()` is strict**: the first item whose discriminator is missing or different fails the call with a `DynamoDbMappingException`. The innermost exception is a `DiscriminatorMismatchException`.
-- **`ToDiscriminatedListAsync<TEntity, TProjection>()` skips**: it drops the items whose discriminator attribute differs from `DiscriminatorValue` and maps the rest. Only an exact value (`DiscriminatorValue`) filters. For a pattern discriminator, including one derived from a key format, `DiscriminatorValue` is `null`, nothing is skipped, and the mapper throws at the first item that does not match the pattern.
+- **`ToDiscriminatedListAsync<TEntity, TProjection>()` skips**: it drops the items whose discriminator attribute is missing or differs from `DiscriminatorValue` and maps the rest. Only an exact value (`DiscriminatorValue`) filters. For a pattern discriminator, including one derived from a key format, `DiscriminatorValue` is `null`, nothing is skipped, and the mapper throws at the first item that does not match the pattern.
 - **Keys-only records**: the record generated for a `ProjectionType.KeysOnly` index implements `IProjectionModel<T>` only. It does not validate a discriminator, whether or not the discriminator attribute is projected. The record adds the index and base table keys only, so a discriminator that is not one of those keys is not requested.
 
 ```csharp
@@ -789,7 +789,7 @@ var orders = await table.LedgerOrders.Query(x => x.Pk == customerId)
 
 `WithProjection(...)` sends its string as written. It never adds the discriminator attribute or the key attributes, and `status` and `type` are DynamoDB reserved words, so they are written as aliases. Two cases need the attributes in the string:
 
-- **Projection result type** (`ToListAsync<TEntity, TProjection>()`, `ToDiscriminatedListAsync<TEntity, TProjection>()`): a string without the discriminator attribute makes the mapper throw a `DynamoDbMappingException`.
+- **Projection result type**: a string without the discriminator attribute is handled by the terminal. `ToListAsync<TEntity, TProjection>()` throws a `DynamoDbMappingException`, because the mapper finds no discriminator. `ToDiscriminatedListAsync<TEntity, TProjection>()` with an exact-value discriminator skips every item, so the list is empty and there is no error. With a pattern discriminator it installs no filter, and the mapper throws.
 - **Entity result type** (`ToListAsync()`): the entity keeps an item only when its `MatchesEntity` is true. That check needs the key attributes and the discriminator attribute in the item, so a string that leaves them out returns an empty list and no error.
 
 ```csharp

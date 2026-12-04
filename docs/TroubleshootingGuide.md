@@ -226,7 +226,7 @@ DynamoDbMappingException: Failed to execute Query operation and map to User. Err
 
 #### 1. Required Attribute Missing in a Projection
 
-An entity read leaves a property at its initial value when the item has no such attribute. A projection property whose type is a non-nullable value type (for example `int`) throws instead, because a missing attribute would look like a stored `0`:
+An entity read leaves a property at its initial value when the item has no such attribute. A projection property whose type is a non-nullable value-type scalar or enum (for example `int`) throws instead, because a missing attribute would look like a stored `0`:
 
 ```
 DynamoDbMappingException: Failed to execute Query operation and map to UserLogins. Error: Required attribute 'loginCount' is missing from DynamoDB item. Property 'LoginCount' on type UserLogins is not nullable and requires this attribute.

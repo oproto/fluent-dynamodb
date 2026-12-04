@@ -115,9 +115,9 @@ The generator checks each projection against its source entity. A violation is a
 | Source | `Source` is an entity of the same project, with a table name and a partition key. | [PROJ003](../diagnostics/PROJ/PROJ003.md), [FDDB060](../diagnostics/FDDB/FDDB060.md), [FDDB061](../diagnostics/FDDB/FDDB061.md) |
 | Name | Each property has the same C# name as a source property (case-sensitive). | [PROJ001](../diagnostics/PROJ/PROJ001.md) |
 | Type | The type equals the source type. Nullability may differ: a projection property may be nullable where the source is not, and the other way round. | [PROJ002](../diagnostics/PROJ/PROJ002.md) |
-| Stored | The source property has a `[DynamoDbAttribute]` and is not a `[RelatedEntity]`. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |
+| Stored | The source property has a `[DynamoDbAttribute]` and is not a `[RelatedEntity]`. An `[Extracted]` source property has no attribute of its own and is covered by the Extracted rule. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |
 | Setter | The property has a `set` accessor that the generated code can call. `private set` is enough. `init` and get-only are rejected. A constant-key source property (`public string Sk => "PROFILE";`) may be get-only. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |
-| Extracted | An `[Extracted]` source property is projected only together with the property it is extracted from. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |
+| Extracted | An `[Extracted]` source property is valid in a projection only when the property it is extracted from is projected too. It is then filled from that key value. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |
 | Attributes | `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` on a projection property are ignored. The source property is authoritative. | [PROJ008](../diagnostics/PROJ/PROJ008.md) (warning) |
 | Size | A projection with every source property, or with more than 20 properties, offers little benefit. | [PROJ101](../diagnostics/PROJ/PROJ101.md), [PROJ102](../diagnostics/PROJ/PROJ102.md) (warnings) |
 
@@ -287,7 +287,7 @@ public partial class OrderSummary
 }
 ```
 
-The guard also fires when a manual `.WithProjection(...)` leaves out the attribute of a non-nullable value-type property (see [Manual Configuration](#manual-configuration)).
+The guard also fires when a manual `.WithProjection(...)` leaves out the attribute of a non-nullable value-type scalar or enum property (see [Manual Configuration](#manual-configuration)).
 
 ### Read-Only
 
@@ -565,7 +565,7 @@ var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "
 // Fetches only: id, amount, status, created_date
 ```
 
-With a projection result type, the manual projection must still include the attributes that the type needs. A non-nullable value-type property whose attribute is missing throws `DynamoDbMappingException` ([Nullable Properties and Required Attributes](#nullable-properties-and-required-attributes)).
+With a projection result type, the manual projection must still include the attributes that the type needs. A non-nullable value-type scalar or enum property whose attribute is missing throws `DynamoDbMappingException`; strings, collections and nullable properties keep their initial value ([Nullable Properties and Required Attributes](#nullable-properties-and-required-attributes)).
 
 ### Declaring an Index by Hand
 
@@ -847,7 +847,7 @@ The discriminator attribute is added to the requested names, whether or not the 
 
 ### Discriminator-Based Filtering
 
-A partition can hold items of several entity types. `ToDiscriminatedListAsync` skips the items whose discriminator attribute differs from the projection's value and maps the rest. `ToListAsync` is strict: the first item that does not match fails the call with a `DynamoDbMappingException` (the innermost exception is a `DiscriminatorMismatchException`).
+A partition can hold items of several entity types. `ToDiscriminatedListAsync` skips the items whose discriminator attribute is missing or differs from the projection's value and maps the rest. `ToListAsync` is strict: the first item that does not match fails the call with a `DynamoDbMappingException` (the innermost exception is a `DiscriminatorMismatchException`).
 
 Only exact-value discriminators (`DiscriminatorValue`) filter. For a pattern discriminator (`DiscriminatorPattern`), `DiscriminatorValue` of the projection is `null`, `ToDiscriminatedListAsync` skips nothing, and the mapper throws on the first item that does not match the pattern. Restrict such a query with a key condition or a filter instead.
 
