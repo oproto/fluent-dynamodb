@@ -155,30 +155,29 @@ public partial class Race
 
 ## Projection Definition
 
-Projections are read-only entity types representing a subset of attributes. They implement `IReadOnlyEntity` and `IProjectionModel`.
+A projection is a read-only `partial class` with `[DynamoDbProjection(typeof(Source))]`. Each property has the C# name and type of a source property (nullability may differ). The generator adds `IProjectionModel<T>` and `IReadOnlyEntity`, the mapper and `ProjectedAttributeNames`. A query that returns a projection requests only those names, aliased, so reserved words work.
 
 ```csharp
-// Define a projection for an entity
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey(Prefix = "CUSTOMER")] [DynamoDbAttribute("pk")] public string CustomerId { get; set; } = string.Empty;
+    [SortKey(Prefix = "ORDER")] [DynamoDbAttribute("sk")] public string OrderId { get; set; } = string.Empty;
+    [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    [DynamoDbAttribute("totalAmount")] public decimal TotalAmount { get; set; }
+}
+
+// Attribute names and conversions come from the Order properties
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("orderId")]
     public string OrderId { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("totalAmount")]
     public decimal TotalAmount { get; set; }
 }
-
-// Generated code implements:
-// - IReadOnlyEntity (for QueryRequestBuilder compatibility)
-// - IProjectionModel<OrderSummary> (for projection expression)
-// - Inherits metadata from source entity (table name, keys)
 ```
 
-A projection may include properties whose source is `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]`. The query terminals map them through `FromDynamoDbAsync` with the table's options (field encryptor, blob providers, JSON serializer), and the sync `FromDynamoDb` of such a projection throws `NotSupportedException`. For a context-bound encryptor, set `DynamoDbOperationContext.EncryptionContextId` before the query. Blob laziness follows the source property.
+A projection property may be `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` on its source. The query terminals map it through `FromDynamoDbAsync` with the table's options (field encryptor, blob providers, JSON serializer), and the sync `FromDynamoDb` of such a projection throws `NotSupportedException`. For a context-bound encryptor, set `DynamoDbOperationContext.EncryptionContextId` before the query. Blob laziness follows the source property.
 
 ## Composite Entity Definition (Multi-Item Entities)
 
@@ -705,37 +704,34 @@ var nextPage = await table.Users.Query(x => x.TenantId == tenantId).Paginate(new
 
 ```csharp
 // Query GSI/LSI - Query<T>(keyCondition) is shorthand for Query<T>().Where(keyCondition)
-var products = await table.gsi1.Query<Product>(x => x.CategoryId == categoryId).ToListAsync();
+var products = await table.Gsi1.Query<Product>(x => x.CategoryId == "electronics").ToListAsync();
 var orders = await table.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
-var recentOrders = await table.lsi1.Query<Order>(x => x.CustomerId == customerId && x.CreatedAt > startDate).ToListAsync();
-
-// Index with projection type - non-generic Query() defaults to projection
-var projectedOrders = await table.StatusIndex.Query(x => x.Status == "active").ToListAsync();
+var recentOrders = await table.Lsi1.Query<Order>(x => x.CustomerId == customerId && x.CreatedAt > DateTime.UtcNow.AddDays(-7)).ToListAsync();
 ```
 
 ## Automatic Index Projections
 
-Single-entity tables automatically use the entity type as the default projection:
+A typed index class never adds a projection of its own: the result type decides what is requested. `Query<TProjection>()` requests `TProjection.ProjectedAttributeNames`, aliased. `Query<TEntity>()` requests nothing and returns whole items. A manual `WithProjection(string)` is sent as written and wins. In a multi-entity table an index without `[UseProjection]` is a plain `DynamoDbIndex`: use `Query<T>()`.
 
 ```csharp
-// Single-entity: DynamoDbIndex<Order> StatusIndex generated automatically
 [DynamoDbTable("orders")]
 public partial class Order
 {
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
-    [GsiPartitionKey("status-index")]
-    [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    // ProjectionType.All (default), single-entity table: Query() returns Order
+    [GsiPartitionKey("status-index")] [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    // [UseProjection]: Query() returns OrderSummary, in single and multi-entity tables
+    [GsiPartitionKey("customer-index")] [UseProjection(typeof(OrderSummary))] [DynamoDbAttribute("customerId")] public string CustomerId { get; set; } = string.Empty;
+    // KeysOnly: generated record OrdersTable.StateIndexKeysProjection, queried with Query<T>()
+    [GsiPartitionKey("state-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)] [DynamoDbAttribute("state")] public string State { get; set; } = string.Empty;
 }
-var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
-
-// Keys Only: auto-generates {IndexName}KeysProjection record
-[GsiPartitionKey("gsi1", ProjectionType = ProjectionType.KeysOnly)]
+[DynamoDbProjection(typeof(Order))]
+public partial class OrderSummary { public string Pk { get; set; } = string.Empty; public string CustomerId { get; set; } = string.Empty; }
+var table = new OrdersTable(client, "orders");
+List<Order> orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
+List<OrderSummary> summaries = await table.CustomerIndex.Query(x => x.CustomerId == "c1").ToListAsync();
+var keys = await table.StateIndex.Query<OrdersTable.StateIndexKeysProjection>(x => x.State == "open").ToListAsync();
 ```
-
-| ProjectionType | Behavior |
-|----------------|----------|
-| `All` (default) | Single-entity: entity type; Multi-entity: `DynamoDbIndex` |
-| `KeysOnly` | Auto-generates `{IndexName}KeysProjection` record |
 
 ## Multi-Entity Index Consolidation
 
@@ -833,23 +829,20 @@ public partial class TenantCapability
 
 ## Projection Queries
 
-Projections work seamlessly with QueryRequestBuilder through the `IReadOnlyEntity` interface - just use `ToListAsync()` like any other entity.
+A query returns a projection when the projection is its result type. The builder requests `ProjectedAttributeNames`, aliased, and maps each item through the projection's mapper. Lambda key conditions and filters work on a projection type as on its source entity. A projection is read with `Query`: `GetItemAsync()` and the write builders take entities.
 
-```csharp skip
-// Define an index with a default projection type
-public DynamoDbIndex<OrderSummary> StatusIndex => 
-    new DynamoDbIndex<OrderSummary>(this, "status-index");
-
-// Query the index - non-generic Query() uses OrderSummary automatically
-var results = await table.StatusIndex.Query().Where(x => x.Status == "pending").ToListAsync();
-var results = await table.StatusIndex.Query("status = {0}", "pending").ToListAsync();
-
-// Query entity and project to different type
-var summaries = await table.Orders.Query(x => x.CustomerId == customerId).ToListAsync<Order, OrderSummary>();
-
-// Discriminated projections (filter by entity type in multi-entity tables)
-var orderSummaries = await table.gsi1.Query<Order>(x => x.Status == "active").ToDiscriminatedListAsync<Order, OrderSummary>();
+```csharp fixture=projection-models
+// Lambda (preferred): builder typed on the entity, the terminal names the projection
+var summaries = await table.Transactions.Query(x => x.Id == transactionId).ToListAsync<Transaction, TransactionSummary>();
+// Builder typed on the projection (index or table): lambda key condition and filter
+var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE").WithFilter(x => x.Amount > 100m).ToListAsync();
+// Format string: "status" is a reserved word, so alias it
+var byFormat = await table.StatusIndex.Query<TransactionSummary>("#s = {0}", "ACTIVE").WithAttribute("#s", "status").ToListAsync();
+// Manual
+var manual = await table.Transactions.Query().Where("#id = :id").WithAttribute("#id", "id").WithValue(":id", transactionId).ToListAsync<Transaction, TransactionSummary>();
 ```
+
+In a multi-entity table, `ToDiscriminatedListAsync<TEntity, TProjection>()` skips items of other entity types (exact-value discriminators only). `ToListAsync` throws `DynamoDbMappingException` on the first item of another type.
 
 ### Projection Interface Hierarchy
 
@@ -857,15 +850,16 @@ var orderSummaries = await table.gsi1.Query<Order>(x => x.Status == "active").To
 IEntityMetadataProvider
         │
         ▼
-  IReadOnlyEntity ◄── Projections implement this
-        │
-        ▼
-  IDynamoDbEntity ◄── Full entities implement this
+  IReadOnlyEntity ◄── Query builders accept this
+     │         │
+     ▼         ▼
+IProjectionModel<T>   IDynamoDbEntity ◄── full entities, all write builders
 ```
 
-- `IReadOnlyEntity`: Read operations (FromDynamoDb, GetPartitionKey, GetEntityMetadata)
-- `IDynamoDbEntity`: Adds write operations (ToDynamoDb, MatchesEntity, RequiresWriteTransaction)
-- Projections inherit metadata from source entity (table name, keys)
+- `IReadOnlyEntity`: `FromDynamoDb`, `FromDynamoDbAsync` (default calls `FromDynamoDb`), `GetPartitionKey`, `GetEntityMetadata`
+- `IProjectionModel<T>`: adds `ProjectedAttributeNames`. Generated projections and KeysOnly records implement it. `IDiscriminatedProjection<T>` extends it with `DiscriminatorProperty` and `DiscriminatorValue`
+- `IDynamoDbEntity`: adds `ToDynamoDb`, `MatchesEntity`, `RequiresWriteTransaction`
+- Projections inherit metadata from the source entity (table name, keys)
 
 ## Batch Operations
 
@@ -1150,16 +1144,21 @@ await table.Users.Update(pk, sk)
 
 ## Projection Error Handling
 
-| Diagnostic | Code | Description |
-|------------|------|-------------|
-| Source Entity Not Found | FDDB060 | Projection references non-existent source entity |
-| Metadata Inheritance Failure | FDDB061 | Cannot inherit metadata from source entity |
-| Projection Interface Violation | FDDB062 | Projection used in write operation context |
+The generator checks each projection against its source entity at build time:
 
-```csharp
-// Projections are read-only - write operations fail at compile time
-await table.Put(orderSummary).PutAsync();  // ❌ Compile error - use source entity
-await table.Put(order).PutAsync();          // ✅ Correct
+| Code | Severity | Cause |
+|------|----------|-------|
+| PROJ001 | Error | Property has no counterpart on the source (names are case-sensitive) |
+| PROJ002 | Error | Type differs from the source property (nullability may differ) |
+| PROJ004 | Error | Class is not `partial` |
+| PROJ007 | Error | Property cannot be mapped: record, `init` or get-only property, no stored attribute |
+| PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
+| PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
+
+Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311), with no generator diagnostic. FDDB062 is defined but never reported ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+
+```csharp skip
+await table.Put(orderSummary).PutAsync();  // ❌ CS1503: cannot convert OrderSummary to Order
 ```
 
 ## FluentResults API (Result Pattern)
