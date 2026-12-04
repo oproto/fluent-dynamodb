@@ -1,7 +1,7 @@
 // Fixture "encryption-guide": the User entity with [Encrypted] fields that the usage blocks of
 // docs/core-features/encryption-guide.md update and scan, in its own single-entity table (generated class
-// UsersTable: table.Users), plus minimal copies of the page's own KmsFieldEncryptor and AesFieldEncryptor for the
-// blocks that only use them. A snippet that declares the same type shadows the copy.
+// UsersTable: table.Users) with its projection UserContact, plus minimal copies of the page's own KmsFieldEncryptor and
+// AesFieldEncryptor for the blocks that only use them. A snippet that declares the same type shadows the copy.
 // Entities follow .kiro/steering/entity-patterns.md.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.
@@ -38,6 +38,14 @@ public partial class User
 
     [DynamoDbAttribute("ssn_encrypted")]
     public bool SsnEncrypted { get; set; }
+}
+
+[DynamoDbProjection(typeof(User))]
+public partial class UserContact
+{
+    public string UserId { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string SocialSecurityNumber { get; set; } = string.Empty;
 }
 
 public class KmsFieldEncryptor : IFieldEncryptor

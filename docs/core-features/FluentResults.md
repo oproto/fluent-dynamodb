@@ -580,7 +580,7 @@ if (result.IsFailed)
 | `UPDATE_EXPRESSION_CONFLICT` | `UpdateExpressionConflictError` | Mixed update approaches |
 | `MAPPING_ERROR` | `MappingError` | Entity mapping failed |
 | `DISCRIMINATOR_MISMATCH` | `DiscriminatorMismatchError` | Wrong discriminator value |
-| `PROJECTION_VALIDATION_ERROR` | `ProjectionValidationError` | Projection validation failed |
+| `PROJECTION_VALIDATION_FAILED` | `ProjectionValidationError` | GSI projection constraint failed. No built-in operation returns it |
 | `EXPRESSION_TRANSLATION_ERROR` | `ExpressionTranslationError` | Expression translation failed |
 | `SCHEMA_VALIDATION_FAILED` | `SchemaValidationError` | Schema validation failed |
 | `EMPTY_COLLECTION` | `EmptyCollectionError` | Empty collection provided |

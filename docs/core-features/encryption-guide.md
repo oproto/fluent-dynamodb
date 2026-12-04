@@ -172,6 +172,8 @@ DynamoDbOperationContext.EncryptionContextId = "my-app-v1";
 var table = new UsersTable(client, "users", options);
 ```
 
+The ambient id reaches the encryptor on a put and when a query returns a [projection](#encrypted-properties-in-projections). An entity read does not deliver it yet ([#276](https://github.com/oproto/fluent-dynamodb/issues/276)).
+
 ## Marking Properties for Encryption
 
 ### Basic Usage
@@ -220,6 +222,60 @@ public class HealthRecord
     public DateTime TestDate { get; set; }
 }
 ```
+
+## Encrypted Properties in Projections
+
+A [projection model](ProjectionModels.md) can include a property whose source entity property is `[Encrypted]`. The attribute stays on the entity property. An attribute written on the projection property is ignored and reported as [PROJ008](../diagnostics/PROJ/PROJ008.md).
+
+```csharp
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("user_id")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("ssn")]
+    [Encrypted]
+    public string SocialSecurityNumber { get; set; } = string.Empty;
+}
+
+// The projection repeats no attribute: [Encrypted] stays on the entity property
+[DynamoDbProjection(typeof(User))]
+public partial class UserContact
+{
+    public string UserId { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string SocialSecurityNumber { get; set; } = string.Empty;   // Decrypted by the projection's mapper
+}
+```
+
+The query terminals that take a projection type call the async mapper, which decrypts with the encryptor of the table options. Set the ambient `DynamoDbOperationContext.EncryptionContextId` before the query when your encryptor is bound to a context (for example one KMS key per tenant):
+
+```csharp fixture=encryption-guide
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(new KmsFieldEncryptor(kmsClient, kmsKeyId));
+var usersTable = new UsersTable(client, "users", options);
+
+// Context-bound encryptors read this id when the query runs
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+
+var contacts = await usersTable.Users.Query(x => x.UserId == userId)
+    .ToListAsync<User, UserContact>();
+```
+
+- **Field name**: `IFieldEncryptor.DecryptAsync` receives the source property name (`SocialSecurityNumber`). `FieldEncryptionContext.EntityId` is `null` on a read, so a projection without the partition key still decrypts.
+- **Context id**: `FieldEncryptionContext.ContextId` is the ambient `DynamoDbOperationContext.EncryptionContextId` of the calling flow. `WithEncryptionContext(...)` on a query builder does not change it. Without the ambient id, a context-bound encryptor receives `null` and fails.
+- **Entity reads**: `Query(...).ToListAsync()` and `Get(...).GetItemAsync()` of the entity do not deliver the ambient id to the encryptor yet ([#276](https://github.com/oproto/fluent-dynamodb/issues/276)). The projection terminals do. A context-bound encryptor can decrypt a projection that an entity read cannot.
+- **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal, or `FromDynamoDbAsync()` with the table options.
+- **No encryptor configured**: the query throws a `DynamoDbMappingException` whose inner `InvalidOperationException` says the property is marked with `[Encrypted]` and no `IFieldEncryptor` is configured. The property is never left `null` silently.
+- **Decrypt failure**: an exception thrown by the encryptor is the innermost exception of a `DynamoDbMappingException` whose message starts with `Failed to execute Query operation and map to` and the projection name.
+- **Cost**: the mapper decrypts one field after the other, row by row. A list of 1,000 rows with 3 encrypted properties makes 3,000 `DecryptAsync` calls. A projection without encrypted or blob properties never calls the encryptor, and the table needs no encryptor for it. For list views, leave the encrypted properties out of the projection.
+
+See [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) for the same rules with blob properties, and [Field-Level Security](../advanced-topics/FieldLevelSecurity.md#encrypted-and-sensitive-properties-in-projections) for log redaction.
 
 ## How Encryption Works in Update Expressions
 
@@ -338,6 +394,8 @@ public class User
     public string CreditCardNumber { get; set; }      // Encrypted - truly sensitive
 }
 ```
+
+A list query that returns a [projection](#encrypted-properties-in-projections) without the encrypted properties decrypts nothing.
 
 #### 3. Batch Operations
 
@@ -527,9 +585,9 @@ public class MonitoredFieldEncryptor : IFieldEncryptor
 
 ## Troubleshooting Encryption Errors
 
-### Error: "Property 'SocialSecurityNumber' has [Encrypted] attribute but no IFieldEncryptor is configured"
+### Error: "Property SocialSecurityNumber is marked with [Encrypted] but no IFieldEncryptor is configured"
 
-**Cause**: Property marked with `[Encrypted]` but no encryptor configured
+**Cause**: Property marked with `[Encrypted]` but no encryptor configured. A put, get or query (of the entity or of a projection) throws a `DynamoDbMappingException` and the `InvalidOperationException` with this message is its inner exception. An update expression throws an `InvalidOperationException` that starts with "Field encryption is required for properties".
 
 **Solution**: Configure an `IFieldEncryptor` with `FluentDynamoDbOptions.WithEncryption()`
 ```csharp fixture=encryption-guide
@@ -555,6 +613,12 @@ aws kms encrypt \
   --plaintext "test" \
   --encryption-context field=test,context=my-app-v1
 ```
+
+### Error: "Failed to convert DynamoDB attribute 'SocialSecurityNumber' to String" with a context mismatch inside
+
+**Cause**: The encryptor threw while decrypting, for example because it is bound to a context id and `DynamoDbOperationContext.EncryptionContextId` was not set when the query ran. The encryptor's exception is the innermost exception.
+
+**Solution**: Set `DynamoDbOperationContext.EncryptionContextId` in the calling flow before the query. `WithEncryptionContext(...)` on a query builder does not reach the decrypt call. Entity reads do not deliver the ambient id yet ([#276](https://github.com/oproto/fluent-dynamodb/issues/276)); read through a [projection](#encrypted-properties-in-projections) until that is fixed.
 
 ### Error: "Failed to decrypt: Invalid ciphertext"
 
@@ -657,4 +721,5 @@ public async Task<User> GetUserAsync(string userId)
 - [Oproto.FluentDynamoDb.Encryption.Kms Package](../../Oproto.FluentDynamoDb.Encryption.Kms/README.md) - Ready-to-use KMS encryption
 - [AWS KMS Best Practices](https://docs.aws.amazon.com/kms/latest/developerguide/best-practices.html) - Official AWS guidance
 - [AWS Encryption SDK](https://docs.aws.amazon.com/encryption-sdk/latest/developer-guide/introduction.html) - Advanced encryption features
+- [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) - Encrypted and blob properties in projections
 - [Sensitive Attribute Guide](../advanced-topics/FieldLevelSecurity.md#logging-redaction) - Log redaction for sensitive data
