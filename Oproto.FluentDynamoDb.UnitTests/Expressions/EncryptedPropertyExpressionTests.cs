@@ -63,6 +63,39 @@ public class EncryptedPropertyExpressionTests
     }
 
     [Fact]
+    public void Filter_ValueBuiltByAnyExpression_IsRejected()
+    {
+        // A value that is not a constant, a captured variable or a call (a conditional, a concatenation)
+        // takes another path through the translator. It must be rejected like the others.
+        var table = Table();
+        var usePrimary = true;
+        var primary = Plaintext;
+        var fallback = "987-65-4321";
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn == (usePrimary ? primary : fallback)).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => (usePrimary ? primary : fallback) == x.Ssn).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn == "123-" + "45-6789").ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.StartsWith(usePrimary ? primary : fallback)).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.Contains(usePrimary ? primary : fallback)).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.Between(usePrimary ? primary : fallback, "999-99-9999")).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.CompareTo(usePrimary ? primary : fallback) >= 0).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Put(new EeEntity { Pk = "a" }).Where(x => x.Ssn == (usePrimary ? primary : fallback)).ToPutItemRequest(), "Ssn");
+    }
+
+    [Fact]
+    public void Filter_ValueBuiltByAnyExpression_NullIsNotRejectedAndNonEncryptedIsUnchanged()
+    {
+        var table = Table();
+        var usePrimary = true;
+        string? none = null;
+        var request = table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn == (usePrimary ? none : none)).ToQueryRequest();
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext);
+
+        var lookup = table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Name == (usePrimary ? "x" : "y")).ToQueryRequest();
+        lookup.FilterExpression.Should().NotBeNullOrEmpty();
+        lookup.ExpressionAttributeValues.Values.Should().Contain(v => v.S == "x");
+    }
+
+    [Fact]
     public void Filter_NotEqualAndRangeOperators_AreRejected()
     {
         var table = Table();
