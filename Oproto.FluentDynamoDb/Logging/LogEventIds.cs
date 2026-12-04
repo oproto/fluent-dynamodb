@@ -99,10 +99,6 @@ public static class LogEventIds
     /// </summary>
     public const int ConvertingJsonBlob = 2040;
     
-    /// <summary>
-    /// Event ID for when processing a blob reference (e.g., S3 reference).
-    /// </summary>
-    public const int ConvertingBlobReference = 2050;
     
     // ========================================
     // Expression Translation (2500-2599)

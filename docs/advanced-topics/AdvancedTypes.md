@@ -606,7 +606,7 @@ Call .WithSystemTextJson() or .WithNewtonsoftJson() on FluentDynamoDbOptions.
 
 Store large data externally (e.g., S3) with only a reference in DynamoDB using `[BlobStorage]` and `BlobData<T>`:
 
-> **Note**: The `[BlobReference]` attribute is deprecated. Use `[BlobStorage]` with `BlobData<T>` wrapper type instead.
+> **Note**: The `[BlobReference]` attribute was removed. Use `[BlobStorage]` with the `BlobData<T>` wrapper type instead; see [Migration from [BlobReference]](#migration-from-blobreference).
 
 ### BlobData<T> Wrapper Type
 
@@ -754,28 +754,7 @@ public partial class LargeDocument
 
 #### [BlobStorage] + [Encrypted]
 
-Encrypt data before uploading to S3:
-
-```csharp
-[DynamoDbTable("secrets")]
-public partial class SecretDocument
-{
-    [PartitionKey]
-    [DynamoDbAttribute("id")]
-    public string Id { get; set; } = string.Empty;
-    
-    // Encrypt before upload
-    [BlobStorage]
-    [Encrypted]
-    [DynamoDbAttribute("secret")]
-    public BlobData<byte[]> SecretData { get; set; } = default!;
-}
-
-// Requires encryption configuration:
-var options = new FluentDynamoDbOptions()
-    .WithBlobStorage(blobProvider)
-    .WithEncryption(fieldEncryptor);
-```
+`[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<T>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). Use `[Encrypted]` on an inline property, or `[BlobStorage]` with `[Sensitive]`.
 
 #### [BlobStorage] + [Sensitive]
 
@@ -786,17 +765,6 @@ Redact blob reference keys and values in logs:
 [Sensitive]
 [DynamoDbAttribute("pii")]
 public BlobData<byte[]> PersonalData { get; set; } = default!;
-```
-
-#### All Three Combined
-
-```csharp fixture=advanced-types
-// JSON serialize → Encrypt → Upload to S3
-[BlobStorage]
-[JsonBlob]
-[Encrypted]
-[DynamoDbAttribute("encrypted_content")]
-public BlobData<SensitiveContent> EncryptedContent { get; set; } = default!;
 ```
 
 ### Error Handling
@@ -811,8 +779,10 @@ public BlobData<SensitiveContent> EncryptedContent { get; set; } = default!;
 
 ### Migration from [BlobReference]
 
-```csharp
-// Before (deprecated):
+The `[BlobReference]` attribute and the `BlobProvider` enum were removed. The source generator never processed `[BlobReference]`: a property that carried it was stored inline as a plain attribute, with no S3 upload. A project that still uses it fails to compile with CS0246 (type not found). Replace it with `[BlobStorage]` and `BlobData<T>`. Items written by such a property hold the value inline, not an S3 reference. [Scenario 4: Moving Large Data to S3](../reference/AdvancedTypesMigration.md#scenario-4-moving-large-data-to-s3) shows how to move inline data into blob storage.
+
+```csharp skip
+// Before (removed):
 [BlobReference(BlobProvider.S3)]
 [DynamoDbAttribute("data")]
 public byte[] Data { get; set; }

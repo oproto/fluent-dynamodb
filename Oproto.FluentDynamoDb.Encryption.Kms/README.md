@@ -268,9 +268,9 @@ var options = new AwsEncryptionSdkOptions
 
 ### Overview
 
-For large encrypted fields that might exceed DynamoDB's 400KB item size limit, combine encryption with external blob storage.
+For large fields that might exceed DynamoDB's 400KB item size limit, use external blob storage.
 
-### Using BlobReferenceAttribute
+### Large Fields with BlobStorage
 
 ```csharp
 [DynamoDbEntity]
@@ -279,13 +279,14 @@ public partial class Document
     [PartitionKey]
     public string DocumentId { get; set; } = string.Empty;
     
-    // Encrypted AND stored in S3
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-encrypted-blobs", KeyPrefix = "documents/")]
+    // Stored in S3 through the registered blob provider
+    [BlobStorage]
     [Sensitive]
-    public byte[] LargeEncryptedContent { get; set; } = Array.Empty<byte>();
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
+
+`[BlobStorage]` and `[Encrypted]` on the same property do not compile today ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
 
 ### Setup
 
@@ -304,13 +305,6 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(
     blobStorage);  // Pass blob storage provider
 ```
 
-### How It Works
-
-1. **Encryption First** - Data is encrypted using AWS Encryption SDK
-2. **Blob Storage** - Encrypted data is stored in S3
-3. **DynamoDB Reference** - DynamoDB stores the S3 URI
-4. **Transparent Retrieval** - On read, fetches from S3 and decrypts automatically
-
 ### Automatic External Storage
 
 Configure automatic external storage for large fields:
@@ -324,7 +318,7 @@ var options = new AwsEncryptionSdkOptions
 };
 ```
 
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobReference]`.
+When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobStorage]`.
 
 ## Error Handling
 
@@ -611,16 +605,15 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(
     options,
     blobStorage);
 
-// Entity with large encrypted field
+// Entity with a large blob field
 [DynamoDbEntity]
 public partial class Document
 {
     [PartitionKey]
     public string DocumentId { get; set; } = string.Empty;
     
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-bucket", KeyPrefix = "docs/")]
-    public byte[] LargeContent { get; set; } = Array.Empty<byte>();
+    [BlobStorage]
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
 

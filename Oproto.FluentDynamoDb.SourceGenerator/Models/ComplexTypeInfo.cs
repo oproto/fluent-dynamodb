@@ -76,11 +76,6 @@ internal class ComplexTypeInfo
     public string? JsonSerializerType { get; set; }
 
     /// <summary>
-    /// Gets or sets the blob provider configuration.
-    /// </summary>
-    public BlobProviderConfig? BlobProvider { get; set; }
-
-    /// <summary>
     /// Gets a value indicating whether this property uses any complex type features.
     /// </summary>
     public bool HasComplexType => IsMap || IsSet || IsList || IsListOfMaps || IsTtl || IsJsonBlob || IsBlobStorage;

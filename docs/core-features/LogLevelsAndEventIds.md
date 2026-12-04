@@ -185,7 +185,6 @@ Operations related to converting between C# types and DynamoDB attribute types.
 | 2020 | ConvertingList | Debug | Converting List to List |
 | 2030 | ConvertingTtl | Debug | Converting DateTime to TTL |
 | 2040 | ConvertingJsonBlob | Debug | JSON serialization/deserialization |
-| 2050 | ConvertingBlobReference | Debug | Blob storage operation |
 
 **Filter Examples:**
 ```csharp

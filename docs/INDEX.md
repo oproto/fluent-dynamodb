@@ -698,10 +698,6 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - S3 implementation: [Advanced Types](advanced-topics/AdvancedTypes.md#s3-blob-storage)
 - Examples: [Advanced Types Examples](examples/AdvancedTypesExamples.md#blob-reference-examples)
 
-**BlobReference Attribute**
-- Reference: [Attribute Reference](reference/AttributeReference.md#blobreference)
-- Usage: [Advanced Types](advanced-topics/AdvancedTypes.md#external-blob-storage)
-
 ## E
 
 **Empty Collections**

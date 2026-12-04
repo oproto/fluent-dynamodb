@@ -671,7 +671,7 @@ await configTable.Configurations.Put(config).PutAsync();
 
 ## Blob Reference Examples
 
-These examples store large data in S3 and keep only a reference in DynamoDB, using `[BlobStorage]` with the `BlobData<T>` wrapper. The older `[BlobReference]` attribute is deprecated and the source generator no longer processes it; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
+These examples store large data in S3 and keep only a reference in DynamoDB, using `[BlobStorage]` with the `BlobData<T>` wrapper. The `[BlobReference]` attribute was removed; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
 
 ### File Storage with S3
 

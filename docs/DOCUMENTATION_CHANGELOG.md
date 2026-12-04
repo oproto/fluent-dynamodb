@@ -52,6 +52,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-04]
+
+### Removed: `[BlobReference]`
+
+**Affected pages:** `docs/reference/AttributeReference.md`, `docs/reference/AdvancedTypesQuickReference.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LogLevelsAndEventIds.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/examples/AdvancedTypesExamples.md`, `docs/INDEX.md`, `docs/core-features/NamedBlobProviders.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `examples/S3BlobDemo/README.md`, `examples/S3BlobDemo/Entities/MediaItem.cs`, XML documentation of `EncryptedAttribute` and `JsonBlobAttribute`
+
+- The `[BlobReference]` attribute and the `BlobProvider` enum no longer exist. The attribute was never processed by the source generator (the property was stored inline). External blob storage is `[BlobStorage]` with `BlobData<T>`. The reference page has no `[BlobReference]` section and the index has no link to it; the old `[BlobReference(BlobProvider.S3, ...)]` examples on the field-level security page now use `[BlobStorage]`. `AdvancedTypes.md` keeps "Migration from [BlobReference]" as a migration page.
+- The log event `ConvertingBlobReference` (2050) is no longer listed. The event id was never logged.
+- DYNDB104 (incompatible attributes) names `[BlobStorage]`, not `[BlobReference]`, as the attribute that cannot be combined with `[TimeToLive]`.
+- `[BlobStorage]` and `[Encrypted]` on the same property do not compile today ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). `AdvancedTypes.md` no longer has the "`[BlobStorage]` + `[Encrypted]`" and "All Three Combined" examples, the "How It Works" steps of the encryption pipeline are removed from `FieldLevelSecurity.md` and the KMS package README, and the XML documentation of `[Encrypted]` no longer recommends the combination. `[JsonBlob(InlineThreshold)]` is documented as not read by the generator or runtime ([#309](https://github.com/oproto/fluent-dynamodb/issues/309)).
 ## [2026-12-04]
 ### Corrected Behavior: reserved words in a hand-written `WithProjection` string
 **Affected pages:** `docs/core-features/BasicOperations.md`, `docs/core-features/BatchOperations.md`, `docs/core-features/Transactions.md`, `docs/core-features/FluentResults.md`, `docs/advanced-topics/InternalArchitecture.md`, `docs/reference/LoggingTroubleshooting.md`, `docs/TroubleshootingGuide.md`, `docs/reference/Troubleshooting.md`, `.kiro/steering/fluentdynamodb.md`
