@@ -13,15 +13,17 @@
 
 ## Description
 
-All properties in a projection model must exist on the source entity. When you define a projection class with `[DynamoDbProjection(typeof(SourceEntity))]`, every property declared in the projection must have a corresponding property with the same name on the source entity.
+A projection property is mapped to the property of the source entity that has the same C# name. The match is case-sensitive and uses the C# property name, not the DynamoDB attribute name. This diagnostic is emitted for a property of the projection class that has no property of that name on the entity named in `[DynamoDbProjection(typeof(...))]`. A typo, a different capitalization, or a property that was renamed on the entity causes it.
 
-This diagnostic is emitted when a property name in the projection does not match any property on the referenced source entity. This typically occurs due to a typo in the property name or when the source entity has been refactored without updating the projection.
+Every instance property of the projection class is checked, including properties declared in another partial declaration and properties inherited from a base class. Static properties and indexers are skipped. A calculated property such as `public string Label => "x";` is reported too, because it has no source property.
+
+The projection does not need its own `[DynamoDbAttribute]`. The attribute name comes from the source property, so renaming the projection property to match the entity property is the fix. While the error is present the generator emits no code for the projection.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("Orders")]
 public partial class Order
 {
@@ -36,8 +38,7 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    // PROJ001: 'OrderStatus' does not exist on Order
-    [DynamoDbAttribute("status")]
+    // PROJ001: Order has no property named 'OrderStatus'
     public string OrderStatus { get; set; } = string.Empty;
 }
 ```
@@ -61,7 +62,6 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```

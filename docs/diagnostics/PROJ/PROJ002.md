@@ -13,15 +13,15 @@
 
 ## Description
 
-Projection property types must match the corresponding source entity property types. When a projection declares a property that exists on the source entity, the type of that property must be identical.
+A projection property must have the same type as the source entity property it is mapped to. The generator compares the type names as written, so `long` for an `int` property, `string` for a `decimal` property and `IList<string>` for a `List<string>` property are all reported. The diagnostic is emitted at the projection class.
 
-This diagnostic is emitted when a projection property has a different type than the matching property on the source entity. Type mismatches prevent the source generator from producing correct mapping code between the DynamoDB item and the projection model.
+The comparison ignores a trailing `?`, so nullability may differ between the projection and the source. A projection can declare `int?` for an `int` property, or `string` for a `string?` property, without this diagnostic. A property that was already reported with [PROJ007](PROJ007.md) is not compared.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("Orders")]
 public partial class Order
 {
@@ -37,7 +37,6 @@ public partial class Order
 public partial class OrderSummary
 {
     // PROJ002: type 'string' does not match source type 'decimal'
-    [DynamoDbAttribute("totalAmount")]
     public string TotalAmount { get; set; } = string.Empty;
 }
 ```
@@ -61,7 +60,6 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("totalAmount")]
     public decimal TotalAmount { get; set; }
 }
 ```

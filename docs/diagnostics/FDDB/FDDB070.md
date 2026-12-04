@@ -13,9 +13,11 @@
 
 ## Description
 
-When using ProjectionType = Include, you should specify which non-key attributes to project. Without ProjectedProperties, only the key attributes will be included in the index projection.
+This warning is emitted for an index whose `[GsiPartitionKey]`, `[GsiSortKey]` or `[LsiSortKey]` sets `ProjectionType = ProjectionType.Include`. The message asks for the non-key attributes of the index to be listed in `ProjectedProperties`.
 
-This may be intentional for very specialized indexes, but typically indicates a missing configuration. If you only need key attributes, consider using ProjectionType = KeysOnly instead for clarity.
+The index attributes have no setting that lists them, so the generator never finds any and reports every `Include` index. Adding properties cannot clear the warning ([#300](https://github.com/oproto/fluent-dynamodb/issues/300)). `ProjectionType` is metadata that describes the index as it exists in DynamoDB. It does not change what a query requests, because the result type decides that. `CreateTableAsync` builds an `INCLUDE` projection from it without any non-key attributes.
+
+To clear the warning, declare the index with `ProjectionType.All` (the default) or `ProjectionType.KeysOnly`, and read a subset of the attributes with a projection type instead. See [Projection Models](../../core-features/ProjectionModels.md).
 
 ## Example
 
@@ -29,12 +31,9 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [SortKey]
-    [DynamoDbAttribute("sk")]
-    public string Sk { get; set; } = string.Empty;
-
+    // FDDB070: there is no way to list the projected attributes
     [GsiPartitionKey("status-index",
-        ProjectionType = ProjectionType.Include)]
+        ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include)]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 
@@ -45,7 +44,7 @@ public partial class Order
 
 ## Fix
 
-The corrected version:
+The corrected version leaves the projection type at its default and reads the attributes that a caller needs with a projection type:
 
 ```csharp
 [DynamoDbTable("orders")]
@@ -55,17 +54,18 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [SortKey]
-    [DynamoDbAttribute("sk")]
-    public string Sk { get; set; } = string.Empty;
-
-    [GsiPartitionKey("status-index",
-        ProjectionType = ProjectionType.Include,
-        ProjectedProperties = new[] { "total" })]
+    [GsiPartitionKey("status-index")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 
     [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+}
+
+[DynamoDbProjection(typeof(Order))]
+public partial class OrderTotal
+{
+    public string Status { get; set; } = string.Empty;
     public decimal Total { get; set; }
 }
 ```
