@@ -471,12 +471,13 @@ Query a type that reads only projected attributes, such as the generated keys-on
 
 **Error Message:**
 ```
+error CS0029: Cannot implicitly convert type 'int' to 'string'
 error CS0029: Cannot implicitly convert type 'string' to 'System.DateTime'
 ```
-The error is reported in the generated file of the table class (for example `OrdersTable.g.cs`).
+The first line is a non-string base table key, the second a key of the index with an unconverted type. The error is reported in the generated file of the table class (for example `OrdersTable.g.cs`).
 
 **Cause:**
-A `ProjectionType.KeysOnly` index generates a record of the index and table keys, and the generated mapper does not compile when one of those key attributes has a type the keys-only generator cannot convert, such as `DateTime` ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)).
+A `ProjectionType.KeysOnly` index generates a record of the index and table keys ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). The record does not compile when the base table partition key or sort key is not a `string`, because its `GetPartitionKey()` and `GetSortKey()` return `string` (the error is then `Cannot implicitly convert type 'int' to 'string'` for an `int` key). It also does not compile when a key of the index has a type the generator does not convert, such as `DateTime`: it converts `string`, `int`, `long`, `double`, `decimal`, `bool`, `char` and `TimeSpan` and reads any other type as a string.
 
 **Solution:**
 Declare the index without `ProjectionType.KeysOnly`, and make a projection class its default with `[UseProjection(typeof(Projection))]` on the GSI partition key. See [GSI Projection Enforcement](../core-features/ProjectionModels.md#gsi-projection-enforcement).
