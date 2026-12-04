@@ -148,7 +148,7 @@ public string LowFrequencyField { get; set; } = string.Empty;
 
 ### Setting the Context
 
-Set the encryption context of the calling async flow. It reaches the encryptor as `FieldEncryptionContext.ContextId` on writes and on reads. `WithEncryptionContext(...)` on the request builders is obsolete and has no effect.
+Set the encryption context of the calling async flow. It reaches the encryptor as `FieldEncryptionContext.ContextId` on writes and on reads.
 
 ```csharp
 DynamoDbOperationContext.EncryptionContextId = "tenant-123";
@@ -505,7 +505,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** Wrong encryption key used
 
 **Solutions:**
-1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow (`WithEncryptionContext()` is obsolete and has no effect)
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow (`WithEncryptionContext()` was removed; it never had an effect)
 2. Check the value is still set where the operation runs
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic

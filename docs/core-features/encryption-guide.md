@@ -172,7 +172,7 @@ DynamoDbOperationContext.EncryptionContextId = "my-app-v1";
 var table = new UsersTable(client, "users", options);
 ```
 
-The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). `WithEncryptionContext(...)` on a builder is obsolete and has no effect. Batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity at all ([#270](https://github.com/oproto/fluent-dynamodb/issues/270)).
+The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity at all ([#270](https://github.com/oproto/fluent-dynamodb/issues/270)).
 
 ## Marking Properties for Encryption
 
@@ -268,7 +268,7 @@ var contacts = await usersTable.Users.Query(x => x.UserId == userId)
 ```
 
 - **Field name**: `IFieldEncryptor.DecryptAsync` receives the source property name (`SocialSecurityNumber`). `FieldEncryptionContext.EntityId` is `null` on a read, so a projection without the partition key still decrypts.
-- **Context id**: `FieldEncryptionContext.ContextId` is the ambient `DynamoDbOperationContext.EncryptionContextId` of the calling flow. `WithEncryptionContext(...)` on a builder is obsolete and does not change it. Without the ambient id, a context-bound encryptor receives `null` and fails.
+- **Context id**: `FieldEncryptionContext.ContextId` is the ambient `DynamoDbOperationContext.EncryptionContextId` of the calling flow. Without the ambient id, a context-bound encryptor receives `null` and fails.
 - **Entity reads**: `Query(...).ToListAsync()`, `Get(...).GetItemAsync()`, `Scan(...).ToListAsync()` and the composite entity terminals deliver the same ambient id to the encryptor as the projection terminals do, so one `DynamoDbOperationContext.EncryptionContextId` works for both.
 - **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal, or `FromDynamoDbAsync()` with the table options.
 - **No encryptor configured**: the query throws a `DynamoDbMappingException` whose inner `InvalidOperationException` says the property is marked with `[Encrypted]` and no `IFieldEncryptor` is configured. The property is never left `null` silently.
@@ -618,7 +618,7 @@ aws kms encrypt \
 
 **Cause**: The encryptor threw while decrypting, for example because it is bound to a context id and `DynamoDbOperationContext.EncryptionContextId` was not set when the query ran. The encryptor's exception is the innermost exception.
 
-**Solution**: Set `DynamoDbOperationContext.EncryptionContextId` in the calling flow before the query. `WithEncryptionContext(...)` on a builder is obsolete and does not reach the decrypt call.
+**Solution**: Set `DynamoDbOperationContext.EncryptionContextId` in the calling flow before the query. A builder method `WithEncryptionContext(...)` no longer exists; it never reached the decrypt call.
 
 ### Error: "Failed to decrypt: Invalid ciphertext"
 

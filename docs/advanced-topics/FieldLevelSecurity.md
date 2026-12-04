@@ -286,7 +286,6 @@ await table.Customers.Put(customer).PutAsync();
 var found = await table.Customers.Query(x => x.CustomerId == customerId).ToListAsync();
 ```
 
-`WithEncryptionContext(...)` on the request builders is obsolete and has no effect. Set `DynamoDbOperationContext.EncryptionContextId` instead.
 
 ### Manual Encryption in Queries
 
@@ -304,6 +303,8 @@ For querying encrypted fields, you must manually encrypt the query parameters. T
 - ❌ Numeric operations
 
 **Why?** Encrypted values are opaque ciphertext - they don't preserve ordering or string relationships.
+
+The examples below use an API that was removed: `table.Encrypt()` does not exist on generated tables. Where they set `EncryptionContext.Current`, read `DynamoDbOperationContext.EncryptionContextId`, the ambient value that reaches the encryptor.
 
 #### Encrypt Method (LINQ Expressions)
 
@@ -770,7 +771,7 @@ var profiles = await employees.Employees.Query(x => x.Id == "emp-123")
 - **Decryption**: the query terminals map each item through the projection's async mapper, which calls `IFieldEncryptor.DecryptAsync()` with the source property name as the field name. The projection does not need to include the partition key.
 - **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal or `FromDynamoDbAsync()`.
 - **No encryptor configured**: the query fails with a `DynamoDbMappingException` whose inner `InvalidOperationException` names `IFieldEncryptor`. The property is never left `null` silently.
-- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs. `WithEncryptionContext(...)` on a builder is obsolete and has no effect.
+- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs.
 - **Redaction**: a lambda expression on a projection type redacts the values of a `[Sensitive]` source property in the logs, as it does on the entity.
 - **Cost**: decrypts run one after the other, per row and per field. For list views, leave encrypted properties out of the projection.
 
@@ -1182,7 +1183,7 @@ var table = new SecretsTable(client, "secrets", options);
 **Problem**: Wrong encryption key used
 
 **Solutions**:
-1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow before the operation (`WithEncryptionContext()` is obsolete and has no effect)
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow before the operation (`WithEncryptionContext()` was removed; it never had an effect)
 2. Check the value is still set where the operation runs (it flows through an `AsyncLocal`)
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
