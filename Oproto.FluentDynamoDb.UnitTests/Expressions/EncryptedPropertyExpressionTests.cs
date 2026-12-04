@@ -76,7 +76,7 @@ public class EncryptedPropertyExpressionTests
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn == "123-" + "45-6789").ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.StartsWith(usePrimary ? primary : fallback)).ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.Contains(usePrimary ? primary : fallback)).ToQueryRequest(), "Ssn");
-        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.Between(usePrimary ? primary : fallback, "999-99-9999")).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Between(usePrimary ? primary : fallback, "999-99-9999")).ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.CompareTo(usePrimary ? primary : fallback) >= 0).ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.Put(new EeEntity { Pk = "a" }).Where(x => x.Ssn == (usePrimary ? primary : fallback)).ToPutItemRequest(), "Ssn");
     }
