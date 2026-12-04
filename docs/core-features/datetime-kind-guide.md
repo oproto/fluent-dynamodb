@@ -147,28 +147,28 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 ```
 
 ### Deserialization (FromDynamoDb)
-
-When retrieving a DateTime with a specified Kind:
-
+When retrieving a DateTime, the reader parses the stored text and then labels the result with the declared kind. A stored string that ends in `Z` or carries an offset denotes an instant, and a string without a zone denotes a clock time. The reader parses so that the declared kind is the right label for the result, on every machine:
 ```csharp skip
-// If DateTimeKind is Utc
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Utc: the stored instant is converted to UTC, a clock time is taken as UTC
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
 }
-
-// If DateTimeKind is Local
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Local: the stored instant is converted to local time, a clock time is taken as local
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Local);
 }
-
-// If DateTimeKind is Unspecified
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Unspecified: the stored instant becomes its UTC clock time, a clock time is kept, the kind is dropped
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
-    entity.Timestamp = parsed;  // Kind remains as parsed
+    entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
 }
+// If no DateTimeKind is declared, with a Format: parsed with DateTimeStyles.None and returned as parsed
 ```
+Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. Without a declared kind and without a `Format` it parses with `DateTimeStyles.RoundtripKind` and returns the value with `DateTimeKind.Unspecified`. A property that declares a kind returns the same instant, or for a clock time the same clock, with that kind on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
+
+An `[Encrypted]` `DateTime` property is read the same way. The plaintext is parsed with the current culture and then labelled with the declared kind, so text that has no zone (what a put stores) and text that ends in `Z` (what an update stores for a UTC value) both read back as the declared kind. A `Format` is not used for an encrypted property, because the writer does not apply it.
 
 ## Best Practices
 
