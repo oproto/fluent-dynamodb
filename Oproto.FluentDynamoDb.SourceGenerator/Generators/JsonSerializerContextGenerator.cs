@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -49,8 +50,7 @@ internal static class JsonSerializerContextGenerator
         sb.AppendLine();
 
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // Generate JsonSerializerContext class
         sb.AppendLine($"    /// <summary>");
@@ -72,7 +72,7 @@ internal static class JsonSerializerContextGenerator
         sb.AppendLine("    {");
         sb.AppendLine("    }");
 
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

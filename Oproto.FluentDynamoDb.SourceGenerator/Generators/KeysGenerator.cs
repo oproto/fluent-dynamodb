@@ -20,8 +20,7 @@ internal static class KeysGenerator
 
         // File header with auto-generated comment, nullable directive, timestamp, and version
         FileHeaderGenerator.GenerateFileHeader(sb);
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Key builder methods for {entity.ClassName} DynamoDB keys.");
         sb.AppendLine($"    /// </summary>");
@@ -38,7 +37,7 @@ internal static class KeysGenerator
         GenerateGsiKeyBuilderClasses(sb, entity);
 
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

@@ -49,7 +49,7 @@ internal class EntityAnalyzer
         var entityModel = new EntityModel
         {
             ClassName = typeSymbol.Name,
-            Namespace = typeSymbol.ContainingNamespace.ToDisplayString(),
+            Namespace = NamespaceBlock.GetName(typeSymbol.ContainingNamespace),
             ClassDeclaration = classDecl,
             TypeDeclaration = typeDecl,
             SemanticModel = semanticModel,
@@ -163,7 +163,7 @@ internal class EntityAnalyzer
             {
                 entityModel.IsTableTypeReference = true;
                 entityModel.TableTypeName = namedType.Name;
-                entityModel.TableNamespace = namedType.ContainingNamespace.ToDisplayString();
+                entityModel.TableNamespace = NamespaceBlock.GetName(namedType.ContainingNamespace);
                 
                 // Use the type name as the table name for grouping entities
                 entityModel.TableName = namedType.Name;

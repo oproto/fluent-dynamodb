@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -42,7 +43,7 @@ internal static class StreamRegistryGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {primaryNamespace};");
+        NamespaceBlock.FileScoped(sb, primaryNamespace);
         sb.AppendLine();
         
         // Partial class declaration

@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Microsoft.CodeAnalysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
@@ -40,8 +41,7 @@ internal static class UpdateExpressionsGenerator
         sb.AppendLine();
 
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // Class XML documentation
         sb.AppendLine("    /// <summary>");
@@ -121,7 +121,7 @@ internal static class UpdateExpressionsGenerator
         sb.AppendLine("    }");
 
         // Close namespace
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }
@@ -152,8 +152,7 @@ internal static class UpdateExpressionsGenerator
         sb.AppendLine();
 
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // Class XML documentation
         sb.AppendLine("    /// <summary>");
@@ -261,7 +260,7 @@ internal static class UpdateExpressionsGenerator
         sb.AppendLine("    }");
 
         // Close namespace
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -60,8 +61,7 @@ internal static class StreamMapperGenerator
         sb.AppendLine();
 
         // Namespace declaration
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // XML documentation
         sb.AppendLine($"    /// <summary>");
@@ -81,7 +81,7 @@ internal static class StreamMapperGenerator
 
         // Closing braces for class and namespace
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }
