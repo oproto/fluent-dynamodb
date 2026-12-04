@@ -26,6 +26,7 @@ Both features use simple attributes and integrate seamlessly with the source gen
 - [Field Encryption](#field-encryption)
 - [Multi-Context Encryption](#multi-context-encryption)
 - [Per-Property Key Aliases](#per-property-key-aliases)
+- [Projections](#encrypted-and-sensitive-properties-in-projections)
 - [Combined Security Features](#combined-security-features)
 - [Integration with Blob Storage](#integration-with-blob-storage)
 - [Best Practices](#best-practices)
@@ -78,6 +79,7 @@ The `[Sensitive]` attribute affects:
 - String-based expression logging
 - Query parameter logging
 - Query results logging
+- Lambda expressions on a projection type (a projection takes the `[Sensitive]` flag of its source property)
 - Put operation logging
 - Update operation logging
 - Error messages containing entity data
@@ -728,6 +730,51 @@ When both `contextId` and `keyAlias` are available, `DefaultKmsKeyResolver` foll
 
 ---
 
+## Encrypted and Sensitive Properties in Projections
+
+A [projection model](../core-features/ProjectionModels.md) can include properties that its source entity marks `[Encrypted]` or `[Sensitive]`. The settings stay on the source property. An attribute written on the projection property is ignored and reported as [PROJ008](../diagnostics/PROJ/PROJ008.md).
+
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [Encrypted]
+    [Sensitive]
+    [DynamoDbAttribute("ssn")]
+    public string? SocialSecurityNumber { get; set; }
+}
+
+[DynamoDbProjection(typeof(Employee))]
+public partial class EmployeeProfile
+{
+    public string Id { get; set; } = string.Empty;
+    public string? SocialSecurityNumber { get; set; }   // Decrypted by the projection's mapper
+}
+
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var employees = new EmployeesTable(client, "Employees", options);
+
+// A context-bound encryptor reads the ambient id when the query runs
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+
+var profiles = await employees.Employees.Query(x => x.Id == "emp-123")
+    .ToListAsync<Employee, EmployeeProfile>();
+```
+
+- **Decryption**: the query terminals map each item through the projection's async mapper, which calls `IFieldEncryptor.DecryptAsync()` with the source property name as the field name. The projection does not need to include the partition key.
+- **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal or `FromDynamoDbAsync()`.
+- **No encryptor configured**: the query fails with a `DynamoDbMappingException` whose inner `InvalidOperationException` names `IFieldEncryptor`. The property is never left `null` silently.
+- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs. `WithEncryptionContext(...)` on a query builder does not reach the projection's mapper.
+- **Redaction**: a lambda expression on a projection type redacts the values of a `[Sensitive]` source property in the logs, as it does on the entity.
+- **Cost**: decrypts run one after the other, per row and per field. For list views, leave encrypted properties out of the projection.
+
 ## Combined Security Features
 
 ### Using Both Attributes
@@ -1141,6 +1188,7 @@ var table = new SecretsTable(client, "secrets", options);
 2. Check `EncryptionContext.Current` is set
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
+5. For a query that returns a projection, set the ambient `DynamoDbOperationContext.EncryptionContextId` before the query. `WithEncryptionContext()` does not reach the projection's mapper
 
 ### Performance Issues
 
