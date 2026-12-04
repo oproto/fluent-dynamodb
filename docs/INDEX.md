@@ -300,8 +300,8 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 ## I
 
 **IDynamoDbEntity Interface**
-- Overview: [Internal Architecture](advanced-topics/InternalArchitecture.md#idynamodbentity-interface)
-- Static abstract methods: [Internal Architecture](advanced-topics/InternalArchitecture.md#idynamodbentity-interface)
+- Overview: [Internal Architecture](advanced-topics/InternalArchitecture.md#entity-and-projection-interfaces)
+- Static abstract methods: [Internal Architecture](advanced-topics/InternalArchitecture.md#entity-and-projection-interfaces)
 
 **Installation**
 - Complete guide: [Installation](getting-started/Installation.md)
