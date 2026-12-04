@@ -1,3 +1,4 @@
+#pragma warning disable SEC001 // the tests use [Encrypted] with a recording encryptor, no KMS package
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 
@@ -18,6 +19,9 @@ public partial class CtxIdItem
     [Encrypted]
     [DynamoDbAttribute("ssn")]
     public string? Ssn { get; set; }
+    /// <summary>Not in the projection, so the projection does not cover every property (PROJ101).</summary>
+    [DynamoDbAttribute("label")]
+    public string? Label { get; set; }
 }
 
 /// <summary>Projection of <see cref="CtxIdItem"/> with the encrypted property (control: projections already deliver the id).</summary>
@@ -67,7 +71,7 @@ public partial class CtxIdNote
     public string Sk { get; set; } = string.Empty;
 
     [Encrypted]
-    [DynamoDbAttribute("text")]
+    [DynamoDbAttribute("note_text")]
     public string? Text { get; set; }
 }
 

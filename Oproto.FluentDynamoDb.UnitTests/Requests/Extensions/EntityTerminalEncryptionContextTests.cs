@@ -62,7 +62,7 @@ public class EntityTerminalEncryptionContextTests
         {
             ["pk"] = new AttributeValue { S = "CUSTOMER#c1" },
             ["sk"] = new AttributeValue { S = "CUSTOMER#c1#NOTE#n1" },
-            ["text"] = new AttributeValue { B = new MemoryStream(new byte[] { 4, 5, 6 }) },
+            ["note_text"] = new AttributeValue { B = new MemoryStream(new byte[] { 4, 5, 6 }) },
         },
     };
 
@@ -106,6 +106,19 @@ public class EntityTerminalEncryptionContextTests
 
         items.Should().ContainSingle();
         AssertDecryptsSawTheAmbientId();
+    }
+
+    [Fact]
+    public async Task QueryToListAsync_WithoutAmbientEncryptionContextId_DeliversNullToTheEncryptor()
+    {
+        DynamoDbOperationContext.Clear();
+        QueryReturns(CipherItem());
+
+        var items = await _table.CtxIdItems.Query("pk = {0}", "p1").ToListAsync();
+
+        items.Should().ContainSingle();
+        _encryptor.DecryptCalls.Should().ContainSingle();
+        _encryptor.DecryptCalls[0].Context.ContextId.Should().BeNull();
     }
 
     [Fact]

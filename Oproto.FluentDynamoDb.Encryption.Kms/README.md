@@ -166,13 +166,13 @@ Use ambient context for middleware scenarios:
 DynamoDbOperationContext.EncryptionContextId = httpContext.GetTenantId();
 
 // All operations in this async flow use the context
-await customerTable.PutItem(data).ExecuteAsync();
-await customerTable.GetItem("key").ExecuteAsync();
+await customerTable.Customers.Put(data).PutAsync();
+await customerTable.Customers.Get("key").GetItemAsync();
 
 // Context automatically cleared when request completes
 ```
 
-**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` uses `AsyncLocal<string?>`, which:
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls
 - Does NOT leak across threads or requests
 - Is isolated per async execution context
@@ -333,7 +333,7 @@ All encryption errors throw `FieldEncryptionException`:
 try
 {
     DynamoDbOperationContext.EncryptionContextId = "tenant-123";
-    await table.PutItem(data).ExecuteAsync();
+    await table.Customers.Put(data).PutAsync();
 }
 catch (FieldEncryptionException ex)
 {
@@ -562,7 +562,7 @@ var table = new CustomerTable(dynamoClient, "customers", encryptor);
 
 // Usage with context
 DynamoDbOperationContext.EncryptionContextId = "tenant-a";
-await table.PutItem(customer).ExecuteAsync();
+await table.Customers.Put(customer).PutAsync();
 ```
 
 ### Custom Key Resolver

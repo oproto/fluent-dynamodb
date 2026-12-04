@@ -328,13 +328,8 @@
       "detail": "CS0103: The name 'UserFields' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|05841e75514f",
-      "line": 285,
-      "detail": "CS0103: The name 'customerTable' does not exist in the current context"
-    },
-    {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|1237012ef385",
-      "line": 415,
+      "line": 416,
       "detail": "CS0103: The name 'keyResolver' does not exist in the current context"
     },
     {
@@ -344,38 +339,33 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|300d377bd930",
-      "line": 488,
+      "line": 489,
       "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|32165d631add",
-      "line": 541,
+      "line": 542,
       "detail": "CS1002: ; expected"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|3bc5693ca260",
-      "line": 606,
+      "line": 607,
       "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|3c1dcb2ec139",
-      "line": 403,
+      "line": 404,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|451d02bfcbfc",
-      "line": 949,
+      "line": 950,
       "detail": "CS0128: A local variable or function named 'keyResolver' is already defined in this scope"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|51a156c6a2e1",
-      "line": 862,
+      "line": 863,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|5c95732775c6",
-      "line": 333,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|655053b0ff8f",
@@ -383,13 +373,23 @@
       "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|6ccd2d8dc063",
+      "line": 363,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
+    },
+    {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|6fa30062ad76",
-      "line": 889,
+      "line": 890,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
     },
     {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|718110b7f878",
+      "line": 283,
+      "detail": "CS0103: The name 'customerTable' does not exist in the current context"
+    },
+    {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|842247828a06",
-      "line": 836,
+      "line": 837,
       "detail": "DYNDB007: Property 'DocumentId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -399,23 +399,28 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|8d57d6712b57",
-      "line": 1171,
+      "line": 1173,
       "detail": "CS0246: The type or namespace name 'SecretsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|8f405793a831",
-      "line": 1074,
-      "detail": "CS0103: The name 'data' does not exist in the current context"
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|951a8f46682c",
+      "line": 385,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|982126456bed",
+      "line": 328,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|99de55cdae91",
-      "line": 571,
+      "line": 572,
       "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|a4e72819f6be",
-      "line": 521,
-      "detail": "CS0103: The name 'httpContext' does not exist in the current context"
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|b39533f1ec6d",
+      "line": 344,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|b4affb84c6aa",
@@ -433,18 +438,13 @@
       "detail": "CS1061: 'User' does not contain a definition for 'PartitionKey' and no accessible extension method 'PartitionKey' accepting a first argument of type 'User' could be found (are you missing a using dire..."
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|c7894b6e3ebf",
-      "line": 347,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'EncryptValue' and no accessible extension method 'EncryptValue' accepting a first argument of type 'DocsTable' could be found (are you missing a ..."
-    },
-    {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|d8f9a6b2c236",
-      "line": 365,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|d7682de2d9fe",
+      "line": 522,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|e0d5843d154c",
-      "line": 1154,
+      "line": 1156,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -453,13 +453,13 @@
       "detail": "CS0103: The name 'keyResolver' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|fa85dc5e034d",
-      "line": 387,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|eba255f82178",
+      "line": 1074,
+      "detail": "CS0103: The name 'data' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|fd5554579a8a",
-      "line": 788,
+      "line": 789,
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -533,9 +533,19 @@
       "detail": "CS0592: Attribute 'DynamoDbTable' is not valid on this declaration type. It is only valid on 'class' declarations."
     },
     {
-      "key": "docs/core-features/LinqExpressions.md|87c76f525a13",
-      "line": 1451,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
+      "key": "docs/core-features/LinqExpressions.md|5935c8df2421",
+      "line": 1445,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LinqExpressions.md|6ccd2d8dc063",
+      "line": 1498,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LinqExpressions.md|951a8f46682c",
+      "line": 1480,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LinqExpressions.md|a9d79f95b706",
@@ -543,19 +553,9 @@
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
     },
     {
-      "key": "docs/core-features/LinqExpressions.md|c7894b6e3ebf",
-      "line": 1465,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'EncryptValue' and no accessible extension method 'EncryptValue' accepting a first argument of type 'DocsTable' could be found (are you missing a ..."
-    },
-    {
-      "key": "docs/core-features/LinqExpressions.md|d8f9a6b2c236",
-      "line": 1501,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
-    },
-    {
-      "key": "docs/core-features/LinqExpressions.md|fa85dc5e034d",
-      "line": 1483,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Encrypt' and no accessible extension method 'Encrypt' accepting a first argument of type 'DocsTable' could be found (are you missing a using dire..."
+      "key": "docs/core-features/LinqExpressions.md|b39533f1ec6d",
+      "line": 1461,
+      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|0039e61d011f",
@@ -1294,7 +1294,7 @@
     },
     {
       "key": "docs/reference/Troubleshooting.md|41c8c75d6e11",
-      "line": 1290,
+      "line": 1289,
       "detail": "CS0122: 'DynamoDbOperationContextDiagnostics' is inaccessible due to its protection level"
     },
     {

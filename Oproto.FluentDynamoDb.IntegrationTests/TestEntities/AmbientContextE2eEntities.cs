@@ -19,6 +19,9 @@ public partial class AmbientContextE2eItem
     [Encrypted]
     [DynamoDbAttribute("secret")]
     public string? Secret { get; set; }
+    /// <summary>Not in the projection, so the projection does not cover every property (PROJ101).</summary>
+    [DynamoDbAttribute("label")]
+    public string? Label { get; set; }
 }
 
 /// <summary>Projection of <see cref="AmbientContextE2eItem"/> with the encrypted property.</summary>
@@ -70,6 +73,6 @@ public partial class AmbientContextE2eNote
     public string Sk { get; set; } = string.Empty;
 
     [Encrypted]
-    [DynamoDbAttribute("text")]
+    [DynamoDbAttribute("note_text")]
     public string? Text { get; set; }
 }
