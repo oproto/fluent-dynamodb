@@ -146,18 +146,15 @@ public string LowFrequencyField { get; set; } = string.Empty;
 
 ## Multi-Tenant Encryption
 
-### Per-Operation Context
+### Setting the Context
 
-Pass encryption context per operation (recommended):
+Set the encryption context of the calling async flow. It reaches the encryptor as `FieldEncryptionContext.ContextId` on writes and on reads. `WithEncryptionContext(...)` on the request builders is obsolete and has no effect.
 
 ```csharp
-await customerTable.PutItem(customerData)
-    .WithEncryptionContext("tenant-123")
-    .ExecuteAsync();
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
-await customerTable.GetItem("customer-id")
-    .WithEncryptionContext("tenant-123")
-    .ExecuteAsync();
+await customerTable.Customers.PutAsync(customerData);
+var customer = await customerTable.Customers.GetAsync("customer-id");
 ```
 
 ### Ambient Context
@@ -166,16 +163,16 @@ Use ambient context for middleware scenarios:
 
 ```csharp
 // In middleware or request handler
-EncryptionContext.Current = httpContext.GetTenantId();
+DynamoDbOperationContext.EncryptionContextId = httpContext.GetTenantId();
 
 // All operations in this async flow use the context
-await customerTable.PutItem(data).ExecuteAsync();
-await customerTable.GetItem("key").ExecuteAsync();
+await customerTable.Customers.Put(data).PutAsync();
+await customerTable.Customers.Get("key").GetItemAsync();
 
 // Context automatically cleared when request completes
 ```
 
-**Thread Safety:** `EncryptionContext.Current` uses `AsyncLocal<string?>`, which:
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls
 - Does NOT leak across threads or requests
 - Is isolated per async execution context
@@ -335,9 +332,8 @@ All encryption errors throw `FieldEncryptionException`:
 ```csharp
 try
 {
-    await table.PutItem(data)
-        .WithEncryptionContext("tenant-123")
-        .ExecuteAsync();
+    DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+    await table.Customers.Put(data).PutAsync();
 }
 catch (FieldEncryptionException ex)
 {
@@ -509,8 +505,8 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** Wrong encryption key used
 
 **Solutions:**
-1. Verify `WithEncryptionContext()` is called
-2. Check `EncryptionContext.Current` is set
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow (`WithEncryptionContext()` is obsolete and has no effect)
+2. Check the value is still set where the operation runs
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
 
@@ -565,9 +561,8 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
 var table = new CustomerTable(dynamoClient, "customers", encryptor);
 
 // Usage with context
-await table.PutItem(customer)
-    .WithEncryptionContext("tenant-a")
-    .ExecuteAsync();
+DynamoDbOperationContext.EncryptionContextId = "tenant-a";
+await table.Customers.Put(customer).PutAsync();
 ```
 
 ### Custom Key Resolver

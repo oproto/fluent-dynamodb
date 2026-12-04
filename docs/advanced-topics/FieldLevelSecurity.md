@@ -279,15 +279,14 @@ Multi-context encryption allows different encryption keys for different contexts
 The encryption context is passed at runtime, not hardcoded in attributes:
 
 ```csharp
-// Option 1: Per-operation context (recommended - most explicit)
-await customerTable.Put(customerData)
-    .WithEncryptionContext("tenant-123")
-    .PutAsync();
-
-// Option 2: Ambient context (for middleware scenarios)
-EncryptionContext.Current = "tenant-123";
-await customerTable.Put(customerData).PutAsync();
+// The ambient context of the calling async flow (set it in middleware, or before the operation).
+// It reaches the encryptor as FieldEncryptionContext.ContextId on writes and on reads.
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+await table.Customers.Put(customer).PutAsync();
+var found = await table.Customers.Query(x => x.CustomerId == customerId).ToListAsync();
 ```
+
+`WithEncryptionContext(...)` on the request builders is obsolete and has no effect. Set `DynamoDbOperationContext.EncryptionContextId` instead.
 
 ### Manual Encryption in Queries
 
@@ -378,7 +377,7 @@ await table.Query()
 
 #### Encryption Context
 
-Manual encryption uses the same ambient `EncryptionContext.Current` pattern as Put/Get operations:
+Manual encryption uses the same ambient `DynamoDbOperationContext.EncryptionContextId` pattern as Put/Get operations:
 
 ```csharp
 // Set context before encryption
@@ -422,7 +421,7 @@ var table = new SecretsTable(client, "secrets", options);
 #### Important Notes
 
 - Manual encryption is explicit - you control when encryption happens
-- Use ambient `EncryptionContext.Current` for context (same as Put/Get)
+- Use ambient `DynamoDbOperationContext.EncryptionContextId` for context (same as Put/Get)
 - Only use for equality comparisons
 - Encrypted values cannot be used in range queries or string operations
 - Combine with `[Sensitive]` to redact encrypted values from logs
@@ -443,7 +442,7 @@ public interface IKmsKeyResolver
 ```
 
 The resolver receives:
-- `contextId` — A runtime value (e.g., tenant ID) set via `EncryptionContext.Current` or `WithEncryptionContext()`
+- `contextId` — A runtime value (e.g., tenant ID) set via `DynamoDbOperationContext.EncryptionContextId`
 - `keyAlias` — An optional data classification alias from `[Encrypted(KeyAlias = "...")]` on the property
 - `cancellationToken` — For cooperative cancellation of async operations
 
@@ -519,16 +518,16 @@ For middleware scenarios, use the ambient context:
 ```csharp
 // In middleware or request handler
 // AsyncLocal ensures thread-safety and prevents cross-request leakage
-EncryptionContext.Current = httpContext.GetTenantId();
+DynamoDbOperationContext.EncryptionContextId = tenantId;
 
 // All operations in this async flow use the context
-await customerTable.Put(data).PutAsync();
-await customerTable.Get("key").GetItemAsync();
+await table.Customers.Put(customer).PutAsync();
+await table.Customers.Get("key").GetItemAsync();
 
 // Context automatically cleared when request completes
 ```
 
-**Thread Safety:** `EncryptionContext.Current` uses `AsyncLocal<string?>`, which:
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls
 - Does NOT leak across threads or requests
 - Is isolated per async execution context
@@ -771,7 +770,7 @@ var profiles = await employees.Employees.Query(x => x.Id == "emp-123")
 - **Decryption**: the query terminals map each item through the projection's async mapper, which calls `IFieldEncryptor.DecryptAsync()` with the source property name as the field name. The projection does not need to include the partition key.
 - **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal or `FromDynamoDbAsync()`.
 - **No encryptor configured**: the query fails with a `DynamoDbMappingException` whose inner `InvalidOperationException` names `IFieldEncryptor`. The property is never left `null` silently.
-- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs. `WithEncryptionContext(...)` on a query builder does not reach the projection's mapper.
+- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs. `WithEncryptionContext(...)` on a builder is obsolete and has no effect.
 - **Redaction**: a lambda expression on a projection type redacts the values of a `[Sensitive]` source property in the logs, as it does on the entity.
 - **Cost**: decrypts run one after the other, per row and per field. For list views, leave encrypted properties out of the projection.
 
@@ -1043,7 +1042,7 @@ public string CreditCardNumber { get; set; } = string.Empty;
 ### Multi-Tenancy
 
 1. **Per-Tenant Keys**: Use separate KMS keys per tenant for isolation
-2. **Ambient Context**: Use `EncryptionContext.Current` in middleware for automatic context flow
+2. **Ambient Context**: Use `DynamoDbOperationContext.EncryptionContextId` in middleware for automatic context flow
 3. **Validate Context**: Ensure context is set before operations
 4. **Test Isolation**: Verify data encrypted with one tenant's key cannot be decrypted with another's
 
@@ -1071,11 +1070,10 @@ All encryption errors throw `FieldEncryptionException`:
 ```csharp
 try
 {
-    await table.Put(data)
-        .WithEncryptionContext("tenant-123")
-        .PutAsync();
+    DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+    await table.Customers.Put(customer).PutAsync();
 }
-catch (FieldEncryptionException ex)
+catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
 {
     Console.WriteLine($"Field: {ex.FieldName}");
     Console.WriteLine($"Context: {ex.ContextId}");
@@ -1184,11 +1182,11 @@ var table = new SecretsTable(client, "secrets", options);
 **Problem**: Wrong encryption key used
 
 **Solutions**:
-1. Verify `WithEncryptionContext()` is called
-2. Check `EncryptionContext.Current` is set
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow before the operation (`WithEncryptionContext()` is obsolete and has no effect)
+2. Check the value is still set where the operation runs (it flows through an `AsyncLocal`)
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
-5. For a query that returns a projection, set the ambient `DynamoDbOperationContext.EncryptionContextId` before the query. `WithEncryptionContext()` does not reach the projection's mapper
+5. Entity reads and projection reads read the same ambient `DynamoDbOperationContext.EncryptionContextId`
 
 ### Performance Issues
 
