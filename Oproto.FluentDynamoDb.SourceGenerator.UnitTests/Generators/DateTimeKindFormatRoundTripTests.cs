@@ -46,6 +46,11 @@ public class DateTimeKindFormatRoundTripTests
         new("DateTime", "LocalNoFormat", Local, AttributeArgs: ", DateTimeKind = DateTimeKind.Local"),
         new("DateTime", "UnspecifiedO", Unspecified, AttributeArgs: ", DateTimeKind = DateTimeKind.Unspecified, Format = \"o\""),
         new("DateTime", "UnspecifiedNoFormat", Unspecified, AttributeArgs: ", DateTimeKind = DateTimeKind.Unspecified"),
+        new("DateTime?", "LocalONullable", Local, AttributeArgs: ", DateTimeKind = DateTimeKind.Local, Format = \"o\""),
+        new("DateTime?", "LocalNoFormatNullable", Local, AttributeArgs: ", DateTimeKind = DateTimeKind.Local"),
+        new("DateTime", "UnspecifiedPlain", Unspecified, AttributeArgs: ", DateTimeKind = DateTimeKind.Unspecified, Format = \"yyyy-MM-dd HH:mm:ss\""),
+        new("DateTime?", "UnspecifiedONullable", Unspecified, AttributeArgs: ", DateTimeKind = DateTimeKind.Unspecified, Format = \"o\""),
+        new("DateTime?", "UnspecifiedNoFormatNullable", Unspecified, AttributeArgs: ", DateTimeKind = DateTimeKind.Unspecified"),
         new("DateTime", "NoKindO", Unspecified, AttributeArgs: ", Format = \"o\""),
         new("DateTime", "NoKindNoFormat", Unspecified),
     };
@@ -139,6 +144,60 @@ public class DateTimeKindFormatRoundTripTests
         }
     }
 
+    private const string ZoneBearingZ = "2025-03-04T09:30:00.0000000Z";
+    private const string ZoneBearingOffset = "2025-03-04T11:30:00.0000000+02:00";
+    private const string ZoneBearingZeroOffset = "2025-03-04T09:30:00.0000000+00:00";
+    private const string ZoneLess = "2025-03-04T09:30:00.0000000";
+    private const string ZoneLessPlain = "2025-03-04 09:30:00";
+
+    /// <summary>
+    /// The declared kind decides what a stored text means. A string with a zone is an instant: a <c>Local</c>
+    /// property converts it to local time and an <c>Unspecified</c> property returns its UTC clock time with no
+    /// kind. A string without a zone is a clock time that keeps its clock and takes the declared kind.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DeclaredKindCases))]
+    public void LocalAndUnspecifiedKind_ReadEveryStoredShapeAsTheDeclaredKind(string zone, string property, string stored, bool hasZone, DateTimeKind kind)
+    {
+        var sample = Sample.Value;
+        WithTimeZone(zone, () =>
+        {
+            var item = sample.ToItem(sample.CreateEntity());
+            item[$"m_{property.ToLowerInvariant()}"] = new AttributeValue { S = stored };
+            var utc = new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Utc);
+            var expected = kind == DateTimeKind.Local && hasZone ? utc.ToLocalTime()
+                : DateTime.SpecifyKind(new DateTime(2025, 3, 4, 9, 30, 0), kind);
+            foreach (var (label, read) in new[] { ("entity", sample.ReadEntity(item)), ("projection", sample.ReadProjection(item)) })
+            {
+                var value = (DateTime)Get(read, property)!;
+                value.Kind.Should().Be(kind, $"{label} {property} from '{stored}' under {zone}");
+                value.Ticks.Should().Be(expected.Ticks, $"{label} {property} from '{stored}' under {zone}");
+            }
+        });
+    }
+    public static IEnumerable<object[]> DeclaredKindCases()
+    {
+        foreach (var zone in new[] { "UTC", "America/Chicago", "Asia/Tokyo" })
+        {
+            foreach (var (property, kind, texts) in new (string, DateTimeKind, (string Text, bool Zoned)[])[]
+            {
+                ("LocalO", DateTimeKind.Local, new[] { (ZoneBearingZ, true), (ZoneBearingOffset, true), (ZoneBearingZeroOffset, true), (ZoneLess, false) }),
+                ("LocalONullable", DateTimeKind.Local, new[] { (ZoneBearingZ, true), (ZoneLess, false) }),
+                ("LocalPlain", DateTimeKind.Local, new[] { (ZoneLessPlain, false) }),
+                ("LocalNoFormat", DateTimeKind.Local, new[] { (ZoneBearingZ, true), (ZoneBearingOffset, true), (ZoneBearingZeroOffset, true), (ZoneLess, false) }),
+                ("LocalNoFormatNullable", DateTimeKind.Local, new[] { (ZoneBearingZ, true), (ZoneLess, false) }),
+                ("UnspecifiedO", DateTimeKind.Unspecified, new[] { (ZoneBearingZ, true), (ZoneBearingOffset, true), (ZoneBearingZeroOffset, true), (ZoneLess, false) }),
+                ("UnspecifiedONullable", DateTimeKind.Unspecified, new[] { (ZoneBearingZ, true), (ZoneLess, false) }),
+                ("UnspecifiedPlain", DateTimeKind.Unspecified, new[] { (ZoneLessPlain, false) }),
+                ("UnspecifiedNoFormat", DateTimeKind.Unspecified, new[] { (ZoneBearingZ, true), (ZoneBearingOffset, true), (ZoneBearingZeroOffset, true), (ZoneLess, false) }),
+                ("UnspecifiedNoFormatNullable", DateTimeKind.Unspecified, new[] { (ZoneBearingZ, true), (ZoneLess, false) }),
+            })
+            {
+                foreach (var (text, zoned) in texts)
+                    yield return new object[] { zone, property, text, zoned, kind };
+            }
+        }
+    }
     private const string KeySource = """
         using System;
         using Oproto.FluentDynamoDb.Attributes;
@@ -240,7 +299,7 @@ public class DateTimeKindFormatRoundTripTests
     /// restores it afterwards. On Windows the zone cannot be changed in process, so the code runs in the machine's
     /// zone and the "zone really changed" check is skipped.
     /// </summary>
-    private static void WithTimeZone(string zone, Action action)
+    internal static void WithTimeZone(string zone, Action action)
     {
         var originalTz = Environment.GetEnvironmentVariable("TZ");
         var originalCulture = CultureInfo.CurrentCulture;
