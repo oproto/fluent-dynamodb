@@ -91,6 +91,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - Projection operations (the interface hierarchy `IReadOnlyEntity`, `IProjectionModel<T>`, `IDiscriminatedProjection<T>`, `IDynamoDbEntity`, which builders accept which, the three query result paths, `[UseProjection]` and keys-only indexes) are described in `ApiReference.md` and `InternalArchitecture.md`, and `QUICK_REFERENCE.md`, `DeveloperGuide.md` and `FirstEntity.md` show how to declare and query a projection. `ProjectionModels.md` stays the main page.
 - Projection troubleshooting is new in `Troubleshooting.md` and `TroubleshootingGuide.md`: reserved word in a manual projection, empty list, index does not project an attribute, keys-only compile failure ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)), encrypted properties, compile errors when a projection is passed to a write or `Get`, and a table of the PROJ declaration diagnostics with their messages.
 - `QueryingData.md` and `GlobalSecondaryIndexes.md` list which attributes each query shape requests, and `QueryingData.md` shows a projection with a lambda, format-string and manual key condition.
+### Removed or Renamed: `[GlobalSecondaryIndex]` in the StoreLocator example README
+**Affected pages:** `examples/StoreLocator/README.md`
+
+- `[GlobalSecondaryIndex("geohash-index", IsPartitionKey = true)]` is `[GsiPartitionKey("geohash-index")]`. The README showed the removed attribute for the GeoHash, S2 and H3 entities, while the example code already used `[GsiPartitionKey]`.
 ## [2026-12-03]
 ### Removed: `ProjectionValidationException` and the `MappingErrorHandler` table setting
 **Affected pages:** `docs/core-features/ProjectionModels.md`

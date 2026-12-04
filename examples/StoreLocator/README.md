@@ -105,7 +105,7 @@ public partial class StoreGeoHash
 
     // Location with GeoHash encoding - GSI partition key
     // GeoHashPrecision = 7 provides ~76m accuracy
-    [GlobalSecondaryIndex("geohash-index", IsPartitionKey = true)]
+    [GsiPartitionKey("geohash-index")]
     [DynamoDbAttribute("geohash_cell", GeoHashPrecision = 7)]
     [StoreCoordinates(LatitudeAttributeName = "lat", LongitudeAttributeName = "lon")]
     public GeoLocation Location { get; set; }
@@ -137,18 +137,18 @@ public partial class StoreS2
     public string Category { get; set; } = "retail";
 
     // Fine precision (Level 14, ~284m) for radius ≤ 2km
-    [GlobalSecondaryIndex("s2-index-fine", IsPartitionKey = true)]
+    [GsiPartitionKey("s2-index-fine")]
     [DynamoDbAttribute("s2_cell_l14", SpatialIndexType = SpatialIndexType.S2, S2Level = 14)]
     [StoreCoordinates(LatitudeAttributeName = "lat", LongitudeAttributeName = "lon")]
     public GeoLocation Location { get; set; }
 
     // Medium precision (Level 12, ~1.1km) for radius 2-10km
-    [GlobalSecondaryIndex("s2-index-medium", IsPartitionKey = true)]
+    [GsiPartitionKey("s2-index-medium")]
     [DynamoDbAttribute("s2_cell_l12", SpatialIndexType = SpatialIndexType.S2, S2Level = 12)]
     public GeoLocation LocationMedium { get; set; }
 
     // Coarse precision (Level 10, ~4.5km) for radius > 10km
-    [GlobalSecondaryIndex("s2-index-coarse", IsPartitionKey = true)]
+    [GsiPartitionKey("s2-index-coarse")]
     [DynamoDbAttribute("s2_cell_l10", SpatialIndexType = SpatialIndexType.S2, S2Level = 10)]
     public GeoLocation LocationCoarse { get; set; }
 
@@ -177,18 +177,18 @@ public partial class StoreH3
     public string Category { get; set; } = "retail";
 
     // Fine resolution (Resolution 9, ~174m) for radius ≤ 2km
-    [GlobalSecondaryIndex("h3-index-fine", IsPartitionKey = true)]
+    [GsiPartitionKey("h3-index-fine")]
     [DynamoDbAttribute("h3_cell_r9", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 9)]
     [StoreCoordinates(LatitudeAttributeName = "lat", LongitudeAttributeName = "lon")]
     public GeoLocation Location { get; set; }
 
     // Medium resolution (Resolution 7, ~1.2km) for radius 2-10km
-    [GlobalSecondaryIndex("h3-index-medium", IsPartitionKey = true)]
+    [GsiPartitionKey("h3-index-medium")]
     [DynamoDbAttribute("h3_cell_r7", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 7)]
     public GeoLocation LocationMedium { get; set; }
 
     // Coarse resolution (Resolution 5, ~8.5km) for radius > 10km
-    [GlobalSecondaryIndex("h3-index-coarse", IsPartitionKey = true)]
+    [GsiPartitionKey("h3-index-coarse")]
     [DynamoDbAttribute("h3_cell_r5", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 5)]
     public GeoLocation LocationCoarse { get; set; }
 
