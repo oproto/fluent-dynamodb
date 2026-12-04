@@ -570,6 +570,8 @@ With a projection result type, the manual projection must still include the attr
 
 An index that no entity declares can be added to a partial class of the generated table class. `DynamoDbIndex` returns the entity or projection you ask for. `DynamoDbIndex<TDefault>` also fixes a default result type for its non-generic `Query()` methods:
 
+A lambda key condition needs an index that the entity declares with `[GsiPartitionKey]`. The entity of this example declares none, so a key condition on a hand-declared index is a format string (`status` is a reserved word, so it gets an alias). A lambda key condition on an index that the entity does not declare throws `InvalidKeyExpressionException`.
+
 ```csharp
 // Entity without a GSI declaration: the indexes below are declared by hand
 [DynamoDbTable("Transactions")]
@@ -609,10 +611,14 @@ public partial class TransactionsTable
 }
 
 // Usage
-var summaries = await table.SummaryIndex.Query(x => x.Status == "ACTIVE").ToListAsync();
+var summaries = await table.SummaryIndex.Query("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
+    .ToListAsync();
 // Returns List<TransactionSummary>
 
-var transactions = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE").ToListAsync();
+var transactions = await table.StatusIndex.Query<Transaction>("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
+    .ToListAsync();
 // Returns List<Transaction>
 ```
 
@@ -710,17 +716,20 @@ public partial class TransactionsTable
 }
 
 // Query with default type
-var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
+var summaries = await table.StatusIndex.Query("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
     .ToListAsync();
 // Returns List<TransactionSummary>
 
 // Override to use different projection
-var minimal = await table.StatusIndex.Query<MinimalTransaction>(x => x.Status == "ACTIVE")
+var minimal = await table.StatusIndex.Query<MinimalTransaction>("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
     .ToListAsync();
 // Returns List<MinimalTransaction>
 
 // Override to use full entity (no projection)
-var full = await table.StatusIndex.Query<Transaction>(x => x.Status == "ACTIVE")
+var full = await table.StatusIndex.Query<Transaction>("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
     .ToListAsync();
 // Returns List<Transaction>
 ```
@@ -1133,7 +1142,8 @@ public partial class TransactionsTable
 }
 
 // Query with default type
-var summaries = await table.StatusIndex.Query(x => x.Status == "ACTIVE")
+var summaries = await table.StatusIndex.Query("#s = {0}", "ACTIVE")
+    .WithAttribute("#s", "status")
     .ToListAsync();
 ```
 

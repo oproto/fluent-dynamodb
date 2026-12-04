@@ -44,102 +44,102 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1280,
+      "line": 1297,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1226,
+      "line": 1243,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|09449e3b1b74",
-      "line": 649,
+      "line": 666,
       "detail": "CS1061: 'User' does not contain a definition for 'CustomerId' and no accessible extension method 'CustomerId' accepting a first argument of type 'User' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|0c0946d748ee",
-      "line": 479,
+      "line": 496,
       "detail": "CS0128: A local variable or function named 'user' is already defined in this scope"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|0e668f16ee36",
-      "line": 298,
+      "line": 315,
       "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|12128e0e70b4",
-      "line": 1144,
+      "line": 1161,
       "detail": "CS0103: The name 'orderSummary' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|1f0cdb184b3f",
-      "line": 861,
+      "line": 878,
       "detail": "CS0103: The name 'oldUserId' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|21224da544a3",
-      "line": 873,
+      "line": 890,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|2a3795aba1fb",
-      "line": 380,
+      "line": 397,
       "detail": "CS1002: ; expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1260,
+      "line": 1277,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
-      "line": 1071,
+      "line": 1088,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|53d622e8ea70",
-      "line": 715,
+      "line": 732,
       "detail": "CS7014: Attributes are not valid in this context."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
-      "line": 896,
+      "line": 913,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|675963346b1a",
-      "line": 1001,
+      "line": 1018,
       "detail": "CS1529: A using clause must precede all other elements defined in the namespace except extern alias declarations"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1165,
+      "line": 1182,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|6a8b8fe29987",
-      "line": 672,
+      "line": 689,
       "detail": "CS0128: A local variable or function named 'logs' is already defined in this scope"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|6b796dc57521",
-      "line": 888,
+      "line": 905,
       "detail": "CS0103: The name 'name' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1237,
+      "line": 1254,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|76d81173144e",
-      "line": 335,
+      "line": 352,
       "detail": "CS1002: ; expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|7cf2b37f8bed",
-      "line": 691,
+      "line": 708,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'gsi1' and no accessible extension method 'gsi1' accepting a first argument of type 'DocsTable' could be found (are you missing a using directive ..."
     },
     {
@@ -149,32 +149,32 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|83ce37afe154",
-      "line": 455,
+      "line": 472,
       "detail": "CS0103: The name 'lineId' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|8877c9384eda",
-      "line": 284,
+      "line": 301,
       "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|8fe2f5cbc1c1",
-      "line": 942,
+      "line": 959,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|9826c8d72733",
-      "line": 146,
+      "line": 163,
       "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocsHarness.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1114,
+      "line": 1131,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a59583e444c6",
-      "line": 271,
+      "line": 288,
       "detail": "CS1002: ; expected"
     },
     {
@@ -184,42 +184,42 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|c88cdec71b0f",
-      "line": 1034,
+      "line": 1051,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Items' and no accessible extension method 'Items' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1304,
+      "line": 1321,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
-      "line": 1055,
+      "line": 1072,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e1563d88c403",
-      "line": 560,
+      "line": 577,
       "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1323,
+      "line": 1340,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e9c7bdd6d5c4",
-      "line": 631,
+      "line": 648,
       "detail": "CS1503: Argument 1: cannot convert from 'int' to 'string'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|f3bafa1f6bd3",
-      "line": 426,
+      "line": 443,
       "detail": "CS1002: ; expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|f9d79b0a9d43",
-      "line": 581,
+      "line": 598,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
@@ -544,7 +544,7 @@
     },
     {
       "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
-      "line": 475,
+      "line": 477,
       "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -686,41 +686,6 @@
       "key": "docs/core-features/MapsAndLists.md|dda19e3af818",
       "line": 605,
       "detail": "CS1061: 'UpdateExpressionProperty<Metadata>' does not contain a definition for 'Keywords' and no accessible extension method 'Keywords' accepting a first argument of type 'UpdateExpressionProperty<Met..."
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|16e655ee53b1",
-      "line": 923,
-      "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocsHarness.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|19159a405cf4",
-      "line": 564,
-      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|5e9b0b1a9df1",
-      "line": 491,
-      "detail": "FDDB001: Table 'MultiEntity' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|96cbebf48964",
-      "line": 196,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|b9fc8fd2f6bb",
-      "line": 852,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|bb9dcb2e141a",
-      "line": 547,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
-    },
-    {
-      "key": "docs/core-features/ProjectionModels.md|fe74012e41b7",
-      "line": 243,
-      "detail": "CS0119: 'DynamoDbIndex.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
       "key": "docs/core-features/StructuredLogging.md|176891de4a53",
@@ -1088,26 +1053,6 @@
       "detail": "FDDB053: Index 'date-index' has conflicting partition key attributes: 'createdAt' on entity 'Order' vs 'pk' on entity 'Customer'"
     },
     {
-      "key": "docs/diagnostics/FDDB/FDDB060.md|e6381bfac6cf",
-      "line": 33,
-      "detail": "FDDB060: Projection 'OrderSummary' references source entity 'DocSnippets.Order' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [DynamoDb..."
-    },
-    {
-      "key": "docs/diagnostics/FDDB/FDDB061.md|50abc5f9ebed",
-      "line": 27,
-      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/diagnostics/FDDB/FDDB070.md|12d9f80911be",
-      "line": 63,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
-      "key": "docs/diagnostics/FDDB/FDDB070.md|dd52844240f3",
-      "line": 37,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
       "key": "docs/diagnostics/FDDB/FDDB080.md|df56699261b7",
       "line": 31,
       "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'Moth'"
@@ -1283,26 +1228,6 @@
       "detail": "CS0246: The type or namespace name 'ArrayList' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/diagnostics/PROJ/PROJ001.md|2b20d786702e",
-      "line": 41,
-      "detail": "PROJ001: Property 'OrderStatus' on projection 'OrderSummary' does not exist on source entity 'Order'"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ002.md|16830f732ca1",
-      "line": 37,
-      "detail": "PROJ002: Property 'TotalAmount' type 'string' on projection 'OrderSummary' does not match source entity type 'decimal'"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ003.md|3df73df892ad",
-      "line": 26,
-      "detail": "CS0246: The type or namespace name 'OrderEntity' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ004.md|1f46e25cc2a8",
-      "line": 38,
-      "detail": "PROJ004: Projection class 'OrderSummary' must be declared as 'partial' to support source generation"
-    },
-    {
       "key": "docs/diagnostics/PROJ/PROJ005.md|7552d8e24221",
       "line": 34,
       "detail": "CS0246: The type or namespace name 'InvalidProjection' could not be found (are you missing a using directive or an assembly reference?)"
@@ -1326,41 +1251,6 @@
       "key": "docs/examples/AdvancedTypesExamples.md|9d66faa31cbe",
       "line": 135,
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|0e3e319a4945",
-      "line": 570,
-      "detail": "FDDB001: Table 'MultiEntity' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|5be667443643",
-      "line": 80,
-      "detail": "FDDB060: Projection 'ProductMinimal' references source entity 'DocsHarness.Product' which could not be found or is not a valid DynamoDB entity. Ensure the source entity exists and is marked with [Dyna..."
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|79b504ff0296",
-      "line": 207,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|9025228e3c9c",
-      "line": 631,
-      "detail": "FDDB001: Table 'Catalog' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|9b37efeb7dec",
-      "line": 813,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|cda1efcbb063",
-      "line": 697,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
-    },
-    {
-      "key": "docs/examples/ProjectionModelsExamples.md|e0b0e4d7703b",
-      "line": 254,
-      "detail": "DYNDB007: Property 'Id' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
       "key": "docs/reference/AdvancedTypesQuickReference.md|3a0c1fe0316c",
