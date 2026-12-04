@@ -555,7 +555,7 @@ var response = await batch.ExecuteAsync();
 | GSI | GSI partition key, GSI sort key (if any), base table partition key, base table sort key |
 | LSI | Base table partition key, LSI sort key, base table sort key (if different) |
 
-The record property names are the names of the entity properties. A key attribute of the index or the table that is not a string makes the generated table class fail to compile ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). A projection class, as in [Querying with Projections](#querying-with-projections), reads such an index.
+The record property names are the names of the entity properties. A key attribute of the index or the table whose type the keys-only generator cannot convert, such as `DateTime`, makes the generated table class fail to compile ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). `string`, the numeric types, `bool`, `char` and `TimeSpan` are converted. For an unconverted key type, remove `ProjectionType.KeysOnly` from the index declaration, because the record is generated whenever it is set, and read the index with a projection class, as in [Querying with Projections](#querying-with-projections).
 
 ### Querying with Projections
 

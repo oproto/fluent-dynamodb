@@ -547,7 +547,7 @@ var keys = await table.StateIndex
 // Requests state and id, returns the record
 ```
 
-A keys-only index does not compile yet when a key attribute of the index or of its table is not a string ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). Use a projection class and `[UseProjection]` there. See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for index projection types.
+A keys-only index does not compile yet when a key attribute of the index or of its table has a type the keys-only generator cannot convert, such as `DateTime` ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). `string`, the numeric types, `bool`, `char` and `TimeSpan` are converted. For an unconverted key type, declare the index without `ProjectionType.KeysOnly` and set a projection class on it with `[UseProjection]`. Keeping `ProjectionType.KeysOnly` still generates the failing record. See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for index projection types.
 
 ## Manual Configuration
 

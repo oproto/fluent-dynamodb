@@ -476,7 +476,7 @@ error CS0029: Cannot implicitly convert type 'string' to 'System.DateTime'
 The error is reported in the generated file of the table class (for example `OrdersTable.g.cs`).
 
 **Cause:**
-A `ProjectionType.KeysOnly` index generates a record of the index and table keys, and the generated mapper does not compile when one of those key attributes is not a string ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)).
+A `ProjectionType.KeysOnly` index generates a record of the index and table keys, and the generated mapper does not compile when one of those key attributes has a type the keys-only generator cannot convert, such as `DateTime` ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)).
 
 **Solution:**
 Declare the index without `ProjectionType.KeysOnly`, and make a projection class its default with `[UseProjection(typeof(Projection))]` on the GSI partition key. See [GSI Projection Enforcement](../core-features/ProjectionModels.md#gsi-projection-enforcement).
