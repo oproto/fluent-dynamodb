@@ -579,7 +579,7 @@ internal static partial class PropertyMappingEmitter
                 {
                     DateTimeKind.Utc => "DateTime.SpecifyKind(parsed, DateTimeKind.Utc)",
                     DateTimeKind.Local => "DateTime.SpecifyKind(parsed, DateTimeKind.Local)",
-                    _ => "parsed"
+                    _ => "DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified)"
                 };
                 sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = {kindSetting};");
             }
@@ -1174,23 +1174,44 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
-    /// The <c>DateTimeStyles</c> the generated reader parses a stored <see cref="DateTime"/> with.
-    /// A string that ends in <c>Z</c> or carries an offset denotes an instant. For a <c>Utc</c> property the
-    /// reader labels the parsed value UTC afterwards, so it must parse to UTC: <c>AdjustToUniversal</c> converts
-    /// the instant to UTC and leaves a string without a zone unchanged. <c>None</c> and <c>RoundtripKind</c> would
-    /// convert it to local time (or keep a local kind), and relabelling that as UTC shifts it by the machine's
-    /// offset (issue #299). Every other kind keeps its style: <c>RoundtripKind</c> when there is no format and
-    /// <c>None</c> with a format.
+    /// The <c>DateTimeStyles</c> the generated reader parses a stored <see cref="DateTime"/> with. A string that
+    /// ends in <c>Z</c> or carries an offset denotes an instant, a string without a zone denotes a clock time.
+    /// The reader applies the declared kind to the parsed value, so the style must produce a value that the kind
+    /// can take as it is (issue #299):
+    /// <list type="bullet">
+    /// <item><c>Utc</c>: <c>AdjustToUniversal</c> converts the instant to UTC and leaves a clock time unchanged.
+    /// <c>None</c> and <c>RoundtripKind</c> would convert it to local time (or keep a local kind), and relabelling
+    /// that as UTC shifts it by the machine's offset.</item>
+    /// <item><c>Local</c>: <c>AssumeLocal</c> converts the instant to local time and reads a clock time as local.</item>
+    /// <item><c>Unspecified</c>: <c>AdjustToUniversal</c>, so the result does not depend on the machine's zone.
+    /// The reader then drops the kind and keeps the clock time.</item>
+    /// <item>No declared kind: <c>RoundtripKind</c> when there is no format and <c>None</c> with a format, as before.</item>
+    /// </list>
     /// </summary>
     private static string GetDateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
     {
-        if (kind == DateTimeKind.Utc)
-            return "System.Globalization.DateTimeStyles.AdjustToUniversal";
-        return roundtripUnspecified
-            ? "System.Globalization.DateTimeStyles.RoundtripKind"
-            : "System.Globalization.DateTimeStyles.None";
+        return kind switch
+        {
+            DateTimeKind.Utc => "System.Globalization.DateTimeStyles.AdjustToUniversal",
+            DateTimeKind.Local => "System.Globalization.DateTimeStyles.AssumeLocal",
+            DateTimeKind.Unspecified => "System.Globalization.DateTimeStyles.AdjustToUniversal",
+            _ => roundtripUnspecified
+                ? "System.Globalization.DateTimeStyles.RoundtripKind"
+                : "System.Globalization.DateTimeStyles.None"
+        };
     }
-
+    /// <summary>
+    /// Wraps a parse expression (parsed with <see cref="GetDateTimeParseStyles"/>) so the value carries the declared kind.
+    /// </summary>
+    private static string ApplyDeclaredDateTimeKind(DateTimeKind kind, string parseExpression)
+    {
+        return kind switch
+        {
+            DateTimeKind.Utc => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Utc)",
+            DateTimeKind.Local => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Local)",
+            _ => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Unspecified)"
+        };
+    }
     private static string GenerateDateTimeFromAttributeValue(PropertyModel property, string valueExpression)
     {
         var hasFormat = !string.IsNullOrEmpty(property.Format);
@@ -1201,12 +1222,7 @@ internal static partial class PropertyMappingEmitter
             // Parse with format and set Kind
             var parseExpression = $"DateTime.ParseExact({valueExpression}.S, \"{property.Format}\", System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind)})";
             
-            return property.DateTimeKind.Value switch
-            {
-                DateTimeKind.Utc => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Utc)",
-                DateTimeKind.Local => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Local)",
-                _ => parseExpression
-            };
+            return ApplyDeclaredDateTimeKind(property.DateTimeKind.Value, parseExpression);
         }
         else if (hasFormat)
         {
@@ -1218,12 +1234,7 @@ internal static partial class PropertyMappingEmitter
             // Parse with default format and set Kind
             var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind, roundtripUnspecified: true)})";
             
-            return property.DateTimeKind.Value switch
-            {
-                DateTimeKind.Utc => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Utc)",
-                DateTimeKind.Local => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Local)",
-                _ => parseExpression
-            };
+            return ApplyDeclaredDateTimeKind(property.DateTimeKind.Value, parseExpression);
         }
 
         // No format and no Kind specified - default to Unspecified
@@ -1882,6 +1893,20 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("            }");
     }
 
+    /// <summary>
+    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores <c>ToString()</c> (current
+    /// culture, no zone), so the text is parsed with the current culture and stays accepted as it was. The
+    /// declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
+    /// <c>Local</c> read a clock time as that kind and convert a zone-bearing text to it, <c>Unspecified</c> and
+    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>. A <c>Format</c> is
+    /// not used, because the writer does not apply it to an encrypted property.
+    /// </summary>
+    private static string GenerateEncryptedDateTimeParse(DateTimeKind? kind, string stringVariable)
+    {
+        var styles = GetDateTimeParseStyles(kind, roundtripUnspecified: true);
+        var parseExpression = $"DateTime.Parse({stringVariable}, System.Globalization.CultureInfo.CurrentCulture, {styles})";
+        return ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parseExpression);
+    }
     internal static string ConvertStringToPropertyType(PropertyModel property, string stringVariable)
     {
         var baseType = GetBaseType(property.PropertyType);
@@ -1925,7 +1950,7 @@ internal static partial class PropertyMappingEmitter
         // For DateTime
         if (baseType == "DateTime" || baseType == "System.DateTime")
         {
-            return $"DateTime.Parse({stringVariable})";
+            return GenerateEncryptedDateTimeParse(property.DateTimeKind, stringVariable);
         }
 
         // For Guid

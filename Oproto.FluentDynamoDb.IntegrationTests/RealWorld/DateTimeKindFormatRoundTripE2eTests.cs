@@ -54,6 +54,11 @@ public class DateTimeKindFormatRoundTripE2eTests : IntegrationTestBase
             UnspecifiedNoFormat = unspecified,
             NoKindO = unspecified,
             NoKindNoFormat = unspecified,
+            LocalONullable = local,
+            LocalNoFormatNullable = local,
+            UnspecifiedPlain = unspecified,
+            UnspecifiedONullable = unspecified,
+            UnspecifiedNoFormatNullable = unspecified,
         };
     }
     // Proves: each combination of kind and format is read back with the same ticks and kind through the entity query
@@ -98,6 +103,57 @@ public class DateTimeKindFormatRoundTripE2eTests : IntegrationTestBase
             AssertSameTicksAndKind(view.UnspecifiedNoFormat, created.UnspecifiedNoFormat, $"projection UnspecifiedNoFormat under {zone}");
             AssertSameTicksAndKind(view.NoKindO, created.NoKindO, $"projection NoKindO under {zone}");
             AssertSameTicksAndKind(view.NoKindNoFormat, created.NoKindNoFormat, $"projection NoKindNoFormat under {zone}");
+            foreach (var (label, read) in new (string, (DateTime? LocalO, DateTime? LocalNoFormat, DateTime UnspecifiedPlain, DateTime? UnspecifiedO, DateTime? UnspecifiedNoFormat))[]
+            {
+                ("entity", (entity.LocalONullable, entity.LocalNoFormatNullable, entity.UnspecifiedPlain, entity.UnspecifiedONullable, entity.UnspecifiedNoFormatNullable)),
+                ("projection", (view.LocalONullable, view.LocalNoFormatNullable, view.UnspecifiedPlain, view.UnspecifiedONullable, view.UnspecifiedNoFormatNullable)),
+            })
+            {
+                AssertSameTicksAndKind(read.LocalO!.Value, created.LocalONullable!.Value, $"{label} LocalONullable under {zone}");
+                AssertSameTicksAndKind(read.LocalNoFormat!.Value, created.LocalNoFormatNullable!.Value, $"{label} LocalNoFormatNullable under {zone}");
+                AssertSameTicksAndKind(read.UnspecifiedPlain, created.UnspecifiedPlain, $"{label} UnspecifiedPlain under {zone}");
+                AssertSameTicksAndKind(read.UnspecifiedO!.Value, created.UnspecifiedONullable!.Value, $"{label} UnspecifiedONullable under {zone}");
+                AssertSameTicksAndKind(read.UnspecifiedNoFormat!.Value, created.UnspecifiedNoFormatNullable!.Value, $"{label} UnspecifiedNoFormatNullable under {zone}");
+            }
+        });
+    }
+
+    // Proves: an item stored with a zone (Z, +00:00, +02:00) or without one reads on a Local property as the same
+    // instant in local time (a clock time stays as it is), and on an Unspecified property as the UTC clock time with
+    // no kind, in every zone.
+    [Theory]
+    [MemberData(nameof(Zones))]
+    public async Task LocalAndUnspecifiedProperties_ReadItemsStoredWithAnyZone_AsTheDeclaredKind(string zone)
+    {
+        await WithTimeZoneAsync(zone, async () =>
+        {
+            var utc = new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Utc);
+            var clock = new DateTime(2025, 3, 4, 9, 30, 0);
+            foreach (var (pk, text, zoned) in new[]
+            {
+                ("z", "2025-03-04T09:30:00.0000000Z", true),
+                ("zero-offset", "2025-03-04T09:30:00.0000000+00:00", true),
+                ("plus-two", "2025-03-04T11:30:00.0000000+02:00", true),
+                ("zone-less", "2025-03-04T09:30:00.0000000", false),
+            })
+            {
+                var item = DateTimeKindFormatE2eItem.ToDynamoDb(Create(pk));
+                foreach (var name in new[] { "localO", "localONullable", "localNoFormat", "localNoFormatNullable",
+                                             "unspecifiedO", "unspecifiedONullable", "unspecifiedNoFormat", "unspecifiedNoFormatNullable" })
+                    item[name] = new AttributeValue { S = text };
+                await DynamoDb.PutItemAsync(TableName, item).ConfigureAwait(false);
+                var entity = (await _table.DateTimeKindFormatE2eItems.Query(x => x.Pk == pk).ToListAsync().ConfigureAwait(false)).Single();
+                var view = (await _table.DateTimeKindFormatE2eItems.Query(x => x.Pk == pk)
+                    .ToListAsync<DateTimeKindFormatE2eItem, DateTimeKindFormatE2eView>().ConfigureAwait(false)).Single();
+                var expectedLocal = zoned ? utc.ToLocalTime() : DateTime.SpecifyKind(clock, DateTimeKind.Local);
+                var expectedUnspecified = clock;
+                foreach (var value in new[] { entity.LocalO, entity.LocalONullable!.Value, entity.LocalNoFormat, entity.LocalNoFormatNullable!.Value,
+                                              view.LocalO, view.LocalONullable!.Value, view.LocalNoFormat, view.LocalNoFormatNullable!.Value })
+                    AssertSameTicksAndKind(value, expectedLocal, $"Local from '{text}' under {zone}");
+                foreach (var value in new[] { entity.UnspecifiedO, entity.UnspecifiedONullable!.Value, entity.UnspecifiedNoFormat, entity.UnspecifiedNoFormatNullable!.Value,
+                                              view.UnspecifiedO, view.UnspecifiedONullable!.Value, view.UnspecifiedNoFormat, view.UnspecifiedNoFormatNullable!.Value })
+                    AssertSameTicksAndKind(value, expectedUnspecified, $"Unspecified from '{text}' under {zone}");
+            }
         });
     }
     // Proves: an item stored by another writer or an older version (a Z, a +00:00 or a +02:00 offset) reads as the
