@@ -209,10 +209,11 @@ var orders = response.GetItemsRange<Order>(0, 2);
 Retrieve only specific attributes to reduce data transfer:
 
 ```csharp fixture=batch-transactions
+// "name" is a DynamoDB reserved word, so it is written as the alias "#name"
 var response = await DynamoDbBatch.Get
-    .Add(userTable.Get("user1").WithProjection("name, email"))
-    .Add(userTable.Get("user2").WithProjection("name, email"))
-    .Add(userTable.Get("user3").WithProjection("name, email"))
+    .Add(userTable.Get("user1").WithProjection("#name, email").WithAttribute("#name", "name"))
+    .Add(userTable.Get("user2").WithProjection("#name, email").WithAttribute("#name", "name"))
+    .Add(userTable.Get("user3").WithProjection("#name, email").WithAttribute("#name", "name"))
     .ExecuteAsync();
 
 var users = response.GetItemsRange<User>(0, 2);
@@ -760,7 +761,7 @@ await DynamoDbBatch.Write.Add(userTable.Put(user)).ExecuteAsync();
 ```csharp fixture=batch-transactions
 // ✅ Good - only retrieve needed attributes
 await DynamoDbBatch.Get
-    .Add(userTable.Get("user123").WithProjection("name, email"))
+    .Add(userTable.Get("user123").WithProjection("#name, email").WithAttribute("#name", "name"))
     .ExecuteAsync();
 
 // ❌ Avoid - retrieves all attributes
@@ -894,7 +895,7 @@ public class BatchOperationService
         var batch = DynamoDbBatch.Get;
         foreach (var userId in userIds)
         {
-            batch.Add(_userTable.Get(userId).WithProjection("userId, name, email"));
+            batch.Add(_userTable.Get(userId).WithProjection("pk, #name, email").WithAttribute("#name", "name"));
         }
         
         var response = await batch

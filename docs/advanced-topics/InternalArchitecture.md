@@ -409,8 +409,11 @@ The source generator creates shorthand async methods that bypass the builder cha
 **Builder chain approach** (full control):
 ```csharp fixture=internal-architecture
 // Full builder chain - maximum flexibility
+// "name" and "status" are DynamoDB reserved words, so they are written as aliases
 var user = await table.Users.Get(tenantId, userId)
-    .WithProjection("name, email, status")
+    .WithProjection("#name, email, #status")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
     .UsingConsistentRead(true)
     .GetItemAsync();
 ```

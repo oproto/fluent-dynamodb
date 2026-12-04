@@ -68,9 +68,11 @@ var consistentResult = await table.Users.Get(userId)
     .UsingConsistentRead()
     .GetItemAsyncResult();
 
-// With projection
+// With projection: "name" and "status" are DynamoDB reserved words, so they are written as aliases
 var projectionResult = await table.Users.Get(userId)
-    .WithProjection("name, email, status")
+    .WithProjection("#name, email, #status")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
     .GetItemAsyncResult();
 
 // Handle result

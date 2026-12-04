@@ -504,7 +504,7 @@ var evt = await table.Events.GetAsync(2024, 12, 25, "sk");           // Typed pa
 var evt = await table.GetAsync(2024, 12, 25, "sk");                  // Table-level typed
 
 // Options
-var user = await table.Users.Get(userId).UsingConsistentRead().WithProjection("name, email").GetItemAsync();
+var user = await table.Users.Get(userId).UsingConsistentRead().WithProjection("#name, email").WithAttribute("#name", "name").GetItemAsync();  // alias reserved words (name, status, type...)
 ```
 
 ## Put Operations
@@ -676,7 +676,7 @@ var users = await query.ToListAsync();
 var hasMore = query.Response?.HasMorePages ?? false;
 var nextPage = await table.Users.Query(x => x.CustomerId == tenantId).StartAt(query.Response?.LastEvaluatedKey!).ToListAsync();
 
-// Options: UsingConsistentRead(), UsingConsistentRead(false) (override options default), ScanIndexForward(false), WithProjection("name, email")
+// Options: UsingConsistentRead(), UsingConsistentRead(false) (override options default), ScanIndexForward(false), WithProjection("#name, email") + WithAttribute("#name", "name")
 ```
 
 ## Scan Operations

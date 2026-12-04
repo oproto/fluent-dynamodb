@@ -124,7 +124,8 @@ await table.Users.Put(user).IfNotExists().PutAsync();
 // Get a user — prefix auto-detected
 var retrieved = await table.Users.GetAsync("user123");
 
-// Get with projection
+// Get with projection. Write a DynamoDB reserved word such as "status" as an alias:
+// .WithProjection("username, #status").WithAttribute("#status", "status")
 var projected = await table.Users.Get("user123")
     .WithProjection("username, email")
     .GetItemAsync();
