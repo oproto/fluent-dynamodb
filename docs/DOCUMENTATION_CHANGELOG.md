@@ -52,6 +52,27 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-03]
+
+### Corrected Behavior: `[Encrypted]` values in expression-based updates
+
+**Affected pages:** `docs/core-features/ExpressionBasedUpdates.md`
+
+- Every `[Encrypted]` property assigned in `Update(...).Set(...)` is stored as ciphertext (`B`), whatever its type. The page said the builder encrypts "the string value", which left the impression that only strings are encrypted; a number, a boolean or a `TimeSpan` was sent as plaintext before this fix.
+- A number, a boolean or a `TimeSpan` is encrypted as the text a Put encrypts (`ToString()`, ticks for a `TimeSpan`).
+
+## [2026-12-03]
+
+### Newly Documented: `char` and `TimeSpan` properties, stored forms, sorting and keys
+
+**Affected pages:** `docs/core-features/EntityDefinition.md`, `docs/getting-started/FirstEntity.md`, `docs/reference/FormatSpecifiers.md`, `docs/core-features/datetime-kind-guide.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/diagnostics/DYNDB/DYNDB128.md`, `docs/diagnostics/DYNDB/DYNDB129.md`, `.kiro/steering/fluentdynamodb.md`
+
+- `char`, `char?`, `TimeSpan`, `TimeSpan?`, `List<char>` and `List<TimeSpan>` are supported property types. A `char` is stored as a one-character string (`S`) and a `TimeSpan` as its tick count (`N`, `TimeSpan.Ticks`). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (`DYNDB106`).
+- A `TimeSpan` sorts and compares in time order, including negative and multi-day values, because DynamoDB compares numbers numerically. A text form such as `"c"` does not. The stored number is not readable in the DynamoDB console. `datetime-kind-guide.md` no longer implies a text form.
+- `Format` on these types is rejected (`DYNDB128`), and so is a `Prefix` on a key property of these types (`DYNDB129`). Both are documented as new diagnostics, and `DYNDB009` lists the types as supported.
+- Keys: a bare `TimeSpan` or `char` key works and a `TimeSpan` key sorts in time order. In a computed key a `TimeSpan` component is its tick count as text, so the key sorts as text and negative values do not sort in time order. Do not use a format specifier on a `TimeSpan` component, because `Keys.Extract*Components` reads ticks.
+- Filters, conditions, key conditions, update expressions, the format-string API and PartiQL convert both types to the stored form. A `char` in an expression is compared as a one-character string.
+
 
 ## [2026-12-03]
 

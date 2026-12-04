@@ -1112,6 +1112,8 @@ internal static partial class PropertyMappingEmitter
             "DateTimeOffset" or "System.DateTimeOffset" => "x => DateTimeOffset.Parse(x.S)",
             "DateOnly" or "System.DateOnly" => "x => DateOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeOnly" or "System.TimeOnly" => "x => TimeOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
+            "TimeSpan" or "System.TimeSpan" => "x => TimeSpan.FromTicks(long.Parse(x.N, System.Globalization.CultureInfo.InvariantCulture))",
+            "char" or "System.Char" => "x => char.Parse(x.S)",
             "Guid" or "System.Guid" => "x => Guid.Parse(x.S)",
             "Ulid" or "System.Ulid" => "x => Ulid.Parse(x.S)",
             "byte[]" or "System.Byte[]" => "x => x.B.ToArray()",
@@ -1155,6 +1157,8 @@ internal static partial class PropertyMappingEmitter
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression}.S)",
             "DateOnly" or "System.DateOnly" => $"DateOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeOnly" or "System.TimeOnly" => $"TimeOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
+            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}.N, System.Globalization.CultureInfo.InvariantCulture))",
+            "char" or "System.Char" => $"char.Parse({valueExpression}.S)",
             "Guid" or "System.Guid" => $"Guid.Parse({valueExpression}.S)",
             "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression}.S)",
             "byte[]" or "System.Byte[]" => $"{valueExpression}.B.ToArray()",
@@ -1536,6 +1540,8 @@ internal static partial class PropertyMappingEmitter
             "uint" or "UInt32" or "System.UInt32" => "N",
             "ulong" or "UInt64" or "System.UInt64" => "N",
             "ushort" or "UInt16" or "System.UInt16" => "N",
+            // TimeSpan is stored as its tick count
+            "TimeSpan" or "System.TimeSpan" => "N",
             
             // Binary types -> B
             "byte[]" or "Byte[]" or "System.Byte[]" => "B",
@@ -1767,6 +1773,9 @@ internal static partial class PropertyMappingEmitter
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
             "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
+            // A TimeSpan component of a key string is its tick count (see KeysGenerator.GetValueExpression)
+            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
+            "char" or "System.Char" => $"char.Parse({valueExpression})",
             "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
             "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
             // Any non-primitive type in an extracted property context must be an enum —
@@ -1903,6 +1912,18 @@ internal static partial class PropertyMappingEmitter
         if (baseType == "Guid" || baseType == "System.Guid")
         {
             return $"Guid.Parse({stringVariable})";
+        }
+
+        // For TimeSpan (encrypted values hold the tick count as text, see MapperGenerator.GetPropertyValueAsString)
+        if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
+        {
+            return $"TimeSpan.FromTicks(long.Parse({stringVariable}, System.Globalization.CultureInfo.InvariantCulture))";
+        }
+
+        // For char
+        if (baseType == "char" || baseType == "System.Char")
+        {
+            return $"char.Parse({stringVariable})";
         }
 
         // Default: assume the type has a Parse method or constructor that takes a string

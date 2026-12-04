@@ -358,6 +358,13 @@ public class AttributeValueInternal
                 Enum e when string.IsNullOrEmpty(format) => new AttributeValue { S = e.ToString() },
                 Enum e when !string.IsNullOrEmpty(format) => throw new FormatException($"Enum values do not support format strings. Format '{format}' is not valid for enum type {e.GetType().Name}."),
 
+                // TimeSpan without a format is stored as its tick count (a sortable DynamoDB number).
+                // With an explicit format the caller asked for text, so it falls through to the IFormattable branch.
+                TimeSpan ts when string.IsNullOrEmpty(format) => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
+
+                // char without a format is a one-character string.
+                char c when string.IsNullOrEmpty(format) => new AttributeValue { S = c.ToString() },
+
                 // Guid handling
                 Guid g => new AttributeValue { S = string.IsNullOrEmpty(format) ? g.ToString() : g.ToString(format) },
 

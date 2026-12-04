@@ -103,7 +103,7 @@ public class Event
     [DynamoDbAttribute("event_date", DateTimeKind = DateTimeKind.Unspecified, Format = "yyyy-MM-dd")]
     public DateTime EventDate { get; set; }
     
-    // Duration - relative time
+    // Duration - relative time, stored as a number of ticks (N), not as text
     [DynamoDbAttribute("duration")]
     public TimeSpan Duration { get; set; }
 }
@@ -115,6 +115,8 @@ var evt = new Event
     Duration = TimeSpan.FromHours(2)
 };
 ```
+
+A `TimeSpan` is not affected by `DateTimeKind` or `Format`. It is stored as its tick count, so `TimeSpan.FromHours(2)` is stored as `72000000000` and sorts in time order. See [`char` and `TimeSpan` Properties](EntityDefinition.md#char-and-timespan-properties).
 
 ## How DateTime Kind Works
 

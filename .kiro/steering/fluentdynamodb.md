@@ -136,6 +136,23 @@ public partial class Event
 }
 ```
 
+`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters.
+
+```csharp
+[DynamoDbTable("Races")]
+public partial class Race
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string RaceId { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("start_offset")]
+    public TimeSpan StartOffset { get; set; }   // N, sorts in time order
+    [DynamoDbAttribute("category")]
+    public char Category { get; set; }          // S, one character
+}
+```
+
 ## Projection Definition
 
 Projections are read-only entity types representing a subset of attributes. They implement `IReadOnlyEntity` and `IProjectionModel`.

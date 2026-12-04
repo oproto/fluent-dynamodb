@@ -458,7 +458,9 @@ public class ExpressionTranslator
         // More intuitive syntax: x.SortKey.CompareTo("2024-01-01") >= 0
         if (node.Left is MethodCallExpression compareToCall &&
             compareToCall.Method.Name == "CompareTo" &&
-            compareToCall.Method.DeclaringType == typeof(string) &&
+            (compareToCall.Method.DeclaringType == typeof(string) ||
+             compareToCall.Method.DeclaringType == typeof(char) ||
+             compareToCall.Method.DeclaringType == typeof(TimeSpan)) &&
             compareToCall.Arguments.Count == 1 &&
             compareToCall.Object != null &&
             IsEntityPropertyAccess(compareToCall.Object, entityParameter))
@@ -509,8 +511,13 @@ public class ExpressionTranslator
                 .FirstOrDefault(p => p.PropertyName == propertyName);
         }
         
-        var leftSide = VisitWithPropertyMetadata(node.Left, entityParameter, context, propertyMetadata);
-        var rightSide = VisitWithPropertyMetadata(node.Right, entityParameter, context, propertyMetadata);
+        // The compiler widens char to int in expression trees (x.C == 'z' is Convert(x.C, int) == 122).
+        // A char property is stored as a string, so the value side must be converted back to a char.
+        var leftIsCharProperty = IsCharPropertyOperand(node.Left, entityParameter);
+        var rightIsCharProperty = IsCharPropertyOperand(node.Right, entityParameter);
+
+        var leftSide = VisitComparisonOperand(node.Left, entityParameter, context, propertyMetadata, rightIsCharProperty && !leftIsCharProperty);
+        var rightSide = VisitComparisonOperand(node.Right, entityParameter, context, propertyMetadata, leftIsCharProperty && !rightIsCharProperty);
 
         var dynamoDbOperator = node.NodeType switch
         {
@@ -1817,9 +1824,76 @@ public class ExpressionTranslator
             DateTimeOffset dto => new AttributeValue { S = dto.ToString("o", CultureInfo.InvariantCulture) },
             DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
             TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
+            // char is stored as a one-character string, TimeSpan as its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
             _ => new AttributeValue { S = value.ToString() ?? string.Empty }
+        };
+    }
+
+    /// <summary>
+    /// Removes Convert/ConvertChecked wrappers from an expression.
+    /// </summary>
+    private static Expression StripConvert(Expression node)
+    {
+        while (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            node = unary.Operand;
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Checks whether an operand of a comparison is an entity property of type char or char?.
+    /// The C# compiler widens char to int in expression trees, so the property side arrives
+    /// wrapped in a Convert node.
+    /// </summary>
+    private bool IsCharPropertyOperand(Expression node, ParameterExpression entityParameter)
+    {
+        var inner = StripConvert(node);
+        return IsEntityPropertyAccess(inner, entityParameter)
+            && (Nullable.GetUnderlyingType(inner.Type) ?? inner.Type) == typeof(char);
+    }
+
+    /// <summary>
+    /// Visits one operand of a comparison. When the other operand is a char property, a value operand
+    /// that the compiler widened to an integer (for example the constant 122 for 'z') is turned back into a char
+    /// so that it is compared against the stored one-character string.
+    /// </summary>
+    private string VisitComparisonOperand(
+        Expression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        PropertyMetadata? propertyMetadata,
+        bool otherSideIsCharProperty)
+    {
+        if (otherSideIsCharProperty)
+        {
+            var inner = StripConvert(node);
+            if (!ReferencesEntityParameter(inner, entityParameter))
+            {
+                var value = inner is ConstantExpression constant ? constant.Value : EvaluateExpression(inner);
+                return CaptureValue(WidenedIntegerToChar(value), context, propertyMetadata);
+            }
+        }
+
+        return VisitWithPropertyMetadata(node, entityParameter, context, propertyMetadata);
+    }
+
+    private static object? WidenedIntegerToChar(object? value)
+    {
+        return value switch
+        {
+            int i when i >= char.MinValue && i <= char.MaxValue => (char)i,
+            ushort us => (char)us,
+            short s when s >= 0 => (char)s,
+            byte b => (char)b,
+            uint ui when ui <= char.MaxValue => (char)ui,
+            long l when l >= char.MinValue && l <= char.MaxValue => (char)l,
+            _ => value
         };
     }
 

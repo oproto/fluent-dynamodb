@@ -312,10 +312,11 @@ internal class ComplexTypeAnalyzer
         var primitiveTypes = new HashSet<string>
         {
             "string", "int", "long", "double", "float", "decimal", "bool",
-            "DateTime", "DateTimeOffset", "Guid", "byte",
+            "DateTime", "DateTimeOffset", "Guid", "byte", "char", "TimeSpan",
             "System.String", "System.Int32", "System.Int64", "System.Double",
             "System.Single", "System.Decimal", "System.Boolean",
-            "System.DateTime", "System.DateTimeOffset", "System.Guid", "System.Byte"
+            "System.DateTime", "System.DateTimeOffset", "System.Guid", "System.Byte",
+            "System.Char", "System.TimeSpan"
         };
 
         return primitiveTypes.Contains(baseType);

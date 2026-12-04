@@ -13,7 +13,7 @@
 
 ## Description
 
-Only certain .NET types can be automatically mapped to DynamoDB attribute values. The source generator supports primitive types, DateTime, collections (List, HashSet, Dictionary), and types marked with [DynamoDbEntity]. Types that cannot be serialized to a DynamoDB AttributeValue are rejected.
+Only certain .NET types can be automatically mapped to DynamoDB attribute values. The source generator supports primitive types (including `char`), DateTime, DateOnly, TimeOnly, TimeSpan, collections (List, HashSet, Dictionary), and types marked with [DynamoDbEntity]. Types that cannot be serialized to a DynamoDB AttributeValue are rejected. A `char` is stored as a one-character string and a `TimeSpan` as its tick count in a number, see [`char` and `TimeSpan` Properties](../../core-features/EntityDefinition.md#char-and-timespan-properties).
 
 ## Example
 
