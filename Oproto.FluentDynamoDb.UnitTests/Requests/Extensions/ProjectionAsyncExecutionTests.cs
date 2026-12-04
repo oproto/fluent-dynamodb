@@ -78,11 +78,10 @@ public class ProjectionAsyncExecutionTests
     }
 
     /// <summary>
-    /// Probe for #276. The entity terminal replaces <see cref="DynamoDbOperationContext.Current"/> in the same way as the
-    /// projection terminal did, so a decrypt in the entity mapper may see a null context id. The test records
-    /// the outcome and does not change the entity terminal.
+    /// The entity terminal carries the ambient context id into the context data it assigns, like the projection
+    /// terminal does (#276), so the entity mapper's decrypt sees it.
     /// </summary>
-    [Fact(Skip = "#276: entity terminals drop EncryptionContextId (confirmed by this probe, not fixed in #264 stage 3a)")]
+    [Fact]
     public async Task EntityToListAsync_DeliversAmbientEncryptionContextIdToTheEncryptor()
     {
         DynamoDbOperationContext.Clear();

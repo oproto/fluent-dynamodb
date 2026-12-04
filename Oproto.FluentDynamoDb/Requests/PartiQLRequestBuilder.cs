@@ -200,6 +200,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
@@ -271,6 +272,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
@@ -334,6 +336,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
             };

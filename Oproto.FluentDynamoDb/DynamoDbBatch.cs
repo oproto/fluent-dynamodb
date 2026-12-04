@@ -288,6 +288,7 @@ public static class DynamoDbBatch
         DynamoDbOperationContext.Current = new OperationContextData
         {
             OperationType = "BatchWriteItem",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
         };
@@ -351,6 +352,7 @@ public static class DynamoDbBatch
         DynamoDbOperationContext.Current = new OperationContextData
         {
             OperationType = "BatchGetItem",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
         };
