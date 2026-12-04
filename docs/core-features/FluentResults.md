@@ -68,9 +68,11 @@ var consistentResult = await table.Users.Get(userId)
     .UsingConsistentRead()
     .GetItemAsyncResult();
 
-// With projection
+// With projection: "name" and "status" are DynamoDB reserved words, so they are written as aliases
 var projectionResult = await table.Users.Get(userId)
-    .WithProjection("name, email, status")
+    .WithProjection("#name, email, #status")
+    .WithAttribute("#name", "name")
+    .WithAttribute("#status", "status")
     .GetItemAsyncResult();
 
 // Handle result
@@ -580,7 +582,7 @@ if (result.IsFailed)
 | `UPDATE_EXPRESSION_CONFLICT` | `UpdateExpressionConflictError` | Mixed update approaches |
 | `MAPPING_ERROR` | `MappingError` | Entity mapping failed |
 | `DISCRIMINATOR_MISMATCH` | `DiscriminatorMismatchError` | Wrong discriminator value |
-| `PROJECTION_VALIDATION_ERROR` | `ProjectionValidationError` | Projection validation failed |
+| `PROJECTION_VALIDATION_FAILED` | `ProjectionValidationError` | GSI projection constraint failed. No built-in operation returns it |
 | `EXPRESSION_TRANSLATION_ERROR` | `ExpressionTranslationError` | Expression translation failed |
 | `SCHEMA_VALIDATION_FAILED` | `SchemaValidationError` | Schema validation failed |
 | `EMPTY_COLLECTION` | `EmptyCollectionError` | Empty collection provided |

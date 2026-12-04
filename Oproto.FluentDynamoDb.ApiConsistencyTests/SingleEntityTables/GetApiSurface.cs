@@ -45,6 +45,13 @@ public class GetApiSurface
             .UsingConsistentRead()
             .WithProjection("name, age")
             .GetItemAsync();
+
+        // With Projection aliasing a reserved word
+        result = await table.BasicPkEntitys.Get("1234")
+            .UsingConsistentRead()
+            .WithProjection("#name, age")
+            .WithAttribute("#name", "name")
+            .GetItemAsync();
     }
     
     [Fact(Skip = "API Surface Validation")]

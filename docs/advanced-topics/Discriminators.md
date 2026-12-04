@@ -726,18 +726,99 @@ catch (DiscriminatorMismatchException ex)
 }
 ```
 
-### Projection Expressions
+### Projections
 
-Discriminator properties are automatically included in projection expressions:
+A [projection model](../core-features/ProjectionModels.md#discriminator-support) of a discriminated entity implements `IDiscriminatedProjection<T>`, which exposes `DiscriminatorProperty` and `DiscriminatorValue`. Its mapper checks the discriminator before it reads a property:
 
-```csharp fixture=discriminators
-// Generated projection expression includes discriminator
-var users = await table.Users
-    .Query(x => x.TenantId == "TENANT#abc")
-    .WithProjection($"{User.Fields.Name}, {User.Fields.Email}")
+- **Requested names**: `ProjectedAttributeNames` contains the discriminator attribute, whether or not the projection declares a property for it.
+- **`ToListAsync<TEntity, TProjection>()` is strict**: the first item whose discriminator is missing or different fails the call with a `DynamoDbMappingException`. The innermost exception is a `DiscriminatorMismatchException`.
+- **`ToDiscriminatedListAsync<TEntity, TProjection>()` skips**: it drops the items whose discriminator attribute is missing or differs from `DiscriminatorValue` and maps the rest. Only an exact value (`DiscriminatorValue`) filters. For a pattern discriminator, including one derived from a key format, `DiscriminatorValue` is `null`, nothing is skipped, and the mapper throws at the first item that does not match the pattern.
+- **Keys-only records**: the record generated for a `ProjectionType.KeysOnly` index implements `IProjectionModel<T>` only. It does not validate a discriminator, whether or not the discriminator attribute is projected. The record adds the index and base table keys only, so a discriminator that is not one of those keys is not requested.
+
+```csharp
+public partial class LedgerTable;
+
+[DynamoDbTable(typeof(LedgerTable), IsDefault = true, DiscriminatorProperty = "type", DiscriminatorValue = "ORDER")]
+public partial class LedgerOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "ORDER";
+
+    [DynamoDbAttribute("status")]
+    public string? Status { get; set; }
+}
+
+[DynamoDbTable(typeof(LedgerTable), DiscriminatorProperty = "type", DiscriminatorValue = "CUSTOMER")]
+public partial class LedgerCustomer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "CUSTOMER";
+}
+
+[DynamoDbProjection(typeof(LedgerOrder))]
+public partial class LedgerOrderView
+{
+    public string Pk { get; set; } = string.Empty;
+    public string Sk { get; set; } = string.Empty;
+    public string? Status { get; set; }
+}
+
+// The projection requests pk, sk, status and type (the discriminator).
+// Items of other entity types in the partition are skipped.
+var orders = await table.LedgerOrders.Query(x => x.Pk == customerId)
+    .ToDiscriminatedListAsync<LedgerOrder, LedgerOrderView>();
+```
+
+### Manual Projections
+
+`WithProjection(...)` sends its string as written. It never adds the discriminator attribute or the key attributes, and `status` and `type` are DynamoDB reserved words, so they are written as aliases. Two cases need the attributes in the string:
+
+- **Projection result type**: a string without the discriminator attribute is handled by the terminal. `ToListAsync<TEntity, TProjection>()` throws a `DynamoDbMappingException`, because the mapper finds no discriminator. `ToDiscriminatedListAsync<TEntity, TProjection>()` with an exact-value discriminator skips every item, so the list is empty and there is no error. With a pattern discriminator it installs no filter, and the mapper throws.
+- **Entity result type** (`ToListAsync()`): the entity keeps an item only when its `MatchesEntity` is true. That check needs the key attributes and the discriminator attribute in the item, so a string that leaves them out returns an empty list and no error.
+
+```csharp
+public partial class LedgerTable;
+
+[DynamoDbTable(typeof(LedgerTable), DiscriminatorProperty = "type", DiscriminatorValue = "ORDER")]
+public partial class LedgerOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "ORDER";
+
+    [DynamoDbAttribute("status")]
+    public string? Status { get; set; }
+}
+
+var manual = await table.LedgerOrders.Query(x => x.Pk == customerId)
+    .WithProjection("pk, sk, #s, #t")
+    .WithAttribute("#s", "status")
+    .WithAttribute("#t", "type")
     .ToListAsync();
-
-// Actual projection: "name, email, sk" (sk is discriminator property)
+// Requests pk, sk, status and type. Items of other entity types are filtered out by MatchesEntity.
 ```
 
 ## Migration from Legacy Discriminator
@@ -1510,7 +1591,7 @@ DiscriminatorPattern = "USER#*"  // Matches "USER#123"
 **Causes:**
 1. Property name typo
 2. Items don't have discriminator attribute
-3. Projection expression excludes discriminator
+3. A manual `WithProjection(...)` leaves out the discriminator attribute (see [Manual Projections](#manual-projections))
 
 **Solutions:**
 ```csharp
@@ -1528,8 +1609,8 @@ public partial class User
     public string Sk { get; set; } = string.Empty;
 }
 
-// Discriminator automatically included in projections
-// No manual action needed
+// A generated projection type requests the discriminator attribute.
+// A manual WithProjection(...) must list it.
 ```
 
 ## Next Steps

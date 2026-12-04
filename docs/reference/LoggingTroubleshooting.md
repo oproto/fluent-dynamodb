@@ -469,7 +469,8 @@ await table.Query()
 await table.Query()
     .Where("pk = :pk")
     .WithValue(":pk", "product-123")
-    .WithProjection("pk, sk, name") // Exclude large collections
+    .WithProjection("pk, sk, #name") // Exclude large collections ("name" is a reserved word)
+    .WithAttribute("#name", "name")
     .ToListAsync();
 ```
 
@@ -546,7 +547,8 @@ aws dynamodb query --table-name products --key-condition-expression "pk = :pk" -
 await table.Query()
     .Where("pk = :pk")
     .WithValue(":pk", "product-123")
-    .WithProjection("pk, sk, name") // Only needed attributes
+    .WithProjection("pk, sk, #name") // Only needed attributes ("name" is a reserved word)
+    .WithAttribute("#name", "name")
     .ToListAsync();
 ```
 

@@ -3,7 +3,7 @@ title: "Global Secondary Indexes"
 category: "advanced-topics"
 order: 2
 keywords: ["GSI", "global secondary index", "query", "access patterns", "projection"]
-related: ["CompositeEntities.md", "../core-features/EntityDefinition.md", "../core-features/QueryingData.md"]
+related: ["CompositeEntities.md", "../core-features/EntityDefinition.md", "../core-features/QueryingData.md", "../core-features/ProjectionModels.md"]
 ---
 
 [Documentation](../README.md) > [Advanced Topics](README.md) > Global Secondary Indexes
@@ -166,13 +166,13 @@ public partial class Order
 
 | Value | Description | Generated Code |
 |-------|-------------|----------------|
-| `All` (default) | All attributes projected | Single-entity: a typed index class whose `Query()` returns the entity; Multi-entity: `DynamoDbIndex` |
-| `KeysOnly` | Only key attributes | Auto-generates `{IndexName}KeysProjection` record |
-| `Include` | Keys plus specified attributes | Use with `[UseProjection]` for custom projection |
+| `All` (default) | All attributes projected | Single-entity table: a typed index class whose `Query()` returns the entity. Multi-entity table: `DynamoDbIndex` |
+| `KeysOnly` | Only key attributes | A read-only `{Index}KeysProjection` record nested in the table class (for example `StatusIndexKeysProjection`). The index property is a plain `DynamoDbIndex` |
+| `Include` | Keys plus specified attributes | Reported by [FDDB070](../diagnostics/FDDB/FDDB070.md) until the non-key attributes can be listed ([#300](https://github.com/oproto/fluent-dynamodb/issues/300)) |
 
-**Important:** The `ProjectionType` property is metadata only - it does not affect query behavior. It serves these purposes:
+**Important:** The `ProjectionType` property describes the index. It does not change which attributes a query requests: the result type of the query decides that (see [Which Attributes Are Requested](#which-attributes-are-requested)). It serves these purposes:
 1. **Documentation**: Reflects the actual DynamoDB index configuration
-2. **Schema Validation**: Enables validation that the index is configured as expected
+2. **Schema Validation**: Enables validation that the index is configured as expected. A live index whose projection is not `ALL` is reported as a warning (an error in strict mode) unless the entity declares that index with `ProjectionType = KeysOnly`
 3. **Keys Only Auto-Generation**: Triggers generation of a keys-only projection record
 4. **Table Creation**: Used by `TableCreator` to configure the DynamoDB index projection
 
@@ -401,7 +401,7 @@ DynamoDB GSIs support three projection types:
 2. **INCLUDE** - Keys plus specified attributes
 3. **ALL** - All attributes (default)
 
-**Note:** Projection type is configured in your DynamoDB table definition, not in the entity class.
+A table that the library creates takes the projection type from the `ProjectionType` property of the index attributes ([GSI with ProjectionType](#gsi-with-projectiontype)). For a table created elsewhere, the projection type is part of the table definition in DynamoDB.
 
 ### Automatic Entity Projections for Single-Entity Tables
 
@@ -432,14 +432,31 @@ var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsy
 
 **Behavior by Table Type:**
 
-| Table Type | Index Without `[UseProjection]` | Generated Index Type |
-|------------|--------------------------------|---------------------|
-| Single-entity | Uses entity as default projection | Generated `{Name}Index` class (a `DynamoDbIndex` subclass) |
-| Multi-entity | No default projection | `DynamoDbIndex` (generic required) |
+| Index declaration | Single-entity table | Multi-entity table |
+|-------------------|---------------------|--------------------|
+| No `[UseProjection]`, `ProjectionType.All` | Generated `{Name}Index` class (a `DynamoDbIndex` subclass). Its non-generic `Query()` returns the entity and requests no attributes | `DynamoDbIndex`. The result type is chosen with `Query<T>()` |
+| `[UseProjection(typeof(P))]` | Generated `{Name}Index` class. Its non-generic `Query()` returns `P` and requests the attributes of `P` | Generated `{Name}Index` class, the same |
+| `ProjectionType.KeysOnly` | `DynamoDbIndex` and the keys-only record | `DynamoDbIndex` and the keys-only record |
+
+The index class never adds an attribute list of its own: the next section lists what each query requests.
+
+### Which Attributes Are Requested
+
+The result type of the query decides. This holds for single-entity and multi-entity tables alike:
+
+| Query | Attributes requested |
+|-------|----------------------|
+| `Index.Query<TProjection>(...)`, or the non-generic `Query()` of a `[UseProjection]` index | `TProjection.ProjectedAttributeNames`, aliased (`#proj0`, `#proj1`, ...) |
+| `Index.Query<TEntity>(...)` | None: whatever the index holds, mapped as `TEntity` |
+| Non-generic `Query()` of a single-entity index without `[UseProjection]` | None: it returns the entity |
+| Keys-only record | The key attributes of the index and the table, aliased |
+| Any query with a manual `.WithProjection(...)` | The string as written. It wins over the result type |
+
+A query on a GSI can only request attributes that the index projects ([Query API reference](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html)). DynamoDB rejects any other request, and the terminal reports it as a `DynamoDbMappingException` with the `AmazonDynamoDBException` inside. A projection class used with a `KEYS_ONLY` or `INCLUDE` index must therefore read only the projected attributes. See [Projection Models](../core-features/ProjectionModels.md#gsi-projection-enforcement) for `[UseProjection]` and the precedence rules.
 
 ### Keys Only Projection Auto-Generation
 
-When `ProjectionType = KeysOnly` is specified on an index, the source generator automatically creates a read-only projection record containing only the key attributes:
+When `ProjectionType = KeysOnly` is specified on an index, the source generator automatically creates a read-only projection record containing only the key attributes. The record is nested in the table class and named after the index property:
 
 ```csharp
 [DynamoDbTable("orders")]
@@ -538,19 +555,56 @@ var response = await batch.ExecuteAsync();
 | GSI | GSI partition key, GSI sort key (if any), base table partition key, base table sort key |
 | LSI | Base table partition key, LSI sort key, base table sort key (if different) |
 
+The record property names are the names of the entity properties. Two cases make the generated table class fail to compile ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)). A base table partition key or sort key that is not a `string` (for example `int`, `Guid`, `DateOnly`, an enum, `char` or `TimeSpan`) fails because the record's instance `GetPartitionKey()` and `GetSortKey()` return `string`. A key of the index whose type the generator does not convert fails too: it converts `string`, `int`, `long`, `double`, `decimal`, `bool`, `char` and `TimeSpan` (and their nullable forms) and reads any other type as a string, so `float`, `DateTime` and `Guid` do not compile. In both cases, remove `ProjectionType.KeysOnly` from the index declaration, because the record is generated whenever it is set, and read the index with a projection class, as in [Querying with Projections](#querying-with-projections).
+
 ### Querying with Projections
 
-When using KEYS_ONLY or INCLUDE projections, only projected attributes are returned:
+An index that projects only some attributes (`KEYS_ONLY` or `INCLUDE`) holds only those attributes. A query with the entity type requests no attribute list and maps whatever the index returns. The attributes that the index does not project keep their default values:
 
 ```csharp
 // GSI configured with KEYS_ONLY projection
-// Only returns: pk, status, createdAt
+// The index holds: pk, status, createdAt
 var orders = await table.StatusIndex.Query<Order>()
     .Where(x => x.Status == "pending")
     .ToListAsync();
 
 // order.OrderId, order.Status, order.CreatedAt are populated
-// order.CustomerId, order.Total may be null/default
+// order.CustomerId and order.Total keep their default values
+```
+
+To read exactly the projected attributes, use a projection class that names only those properties. The request lists them (aliased) and the compiler checks the names against the entity:
+
+```csharp
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [GsiSortKey("StatusIndex")]
+    [DynamoDbAttribute("createdAt")]
+    public string CreatedAt { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+}
+
+// The projection holds the key properties of the index and nothing else
+[DynamoDbProjection(typeof(Order))]
+public partial class OrderStatusRef
+{
+    public string Pk { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+}
+
+var table = new OrdersTable(client, "orders");
+var refs = await table.StatusIndex.Query<OrderStatusRef>(x => x.Status == "pending").ToListAsync();
 ```
 
 ### Fetching Full Items
@@ -1005,6 +1059,7 @@ Console.WriteLine($"Consumed capacity: {query.Response?.ConsumedCapacity?.Capaci
 - **[Composite Entities](CompositeEntities.md)** - Combine GSIs with multi-item entities
 - **[Performance Optimization](PerformanceOptimization.md)** - Optimize GSI queries
 - **[Querying Data](../core-features/QueryingData.md)** - Advanced query patterns
+- **[Projection Models](../core-features/ProjectionModels.md)** - Read a subset of the attributes of an index, `[UseProjection]` and manual projections
 - **[Entity Definition](../core-features/EntityDefinition.md)** - GSI attribute configuration
 
 ---

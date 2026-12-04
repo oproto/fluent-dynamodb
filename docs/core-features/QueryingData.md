@@ -3,7 +3,7 @@ title: "Querying Data"
 category: "core-features"
 order: 3
 keywords: ["query", "scan", "filter", "pagination", "GSI", "key condition", "expression formatting"]
-related: ["BasicOperations.md", "ExpressionFormatting.md", "EntityDefinition.md", "../advanced-topics/GlobalSecondaryIndexes.md"]
+related: ["BasicOperations.md", "ExpressionFormatting.md", "EntityDefinition.md", "ProjectionModels.md", "../advanced-topics/GlobalSecondaryIndexes.md"]
 ---
 
 [Documentation](../README.md) > [Core Features](README.md) > Querying Data
@@ -668,7 +668,69 @@ var recent = await table.Orders
 
 ## Projection Expressions
 
-Retrieve only specific attributes to reduce data transfer and improve performance. `WithProjection` takes DynamoDB attribute names (the names in `[DynamoDbAttribute]`), not C# property names.
+Retrieve only specific attributes to reduce data transfer and improve performance. A [projection model](ProjectionModels.md) does this with a typed result. `WithProjection` does it with a string of DynamoDB attribute names (the names in `[DynamoDbAttribute]`), not C# property names.
+
+### Projection Models
+
+A projection model is a `partial class` with `[DynamoDbProjection(typeof(Source))]` that lists the properties you need. Use it as the result type of the query. The result type decides which attributes are requested:
+
+```csharp
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("totalAmount")]
+    public decimal TotalAmount { get; set; }
+
+    [DynamoDbAttribute("category")]
+    public string Category { get; set; } = string.Empty;
+}
+
+[DynamoDbProjection(typeof(Order))]
+public partial class OrderSummary
+{
+    public string CustomerId { get; set; } = string.Empty;
+    public string OrderId { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+}
+
+var ordersTable = new OrdersTable(client, "orders");
+
+// PREFERRED: Lambda expression, the filter is optional
+var byLambda = await ordersTable
+    .Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.Status == "ACTIVE")
+    .ToListAsync<Order, OrderSummary>();
+
+// ALTERNATIVE: Format string
+var byFormat = await ordersTable
+    .Query("pk = {0}", customerId)
+    .ToListAsync<Order, OrderSummary>();
+
+// EXPLICIT CONTROL: Manual
+var byManual = await ordersTable
+    .Query("#pk = :pk")
+    .WithAttribute("#pk", "pk")
+    .WithValue(":pk", customerId)
+    .ToListAsync<Order, OrderSummary>();
+```
+
+- **Request**: the query asks for the attribute names of `OrderSummary` only (`pk`, `sk`, `totalAmount`). Each name is sent as an alias (`#proj0`, `#proj1`, ...), so a name that is a DynamoDB reserved word works.
+- **Result**: each item is mapped to `OrderSummary`. The properties of `Order` that the projection leaves out do not exist on the result.
+- **`WithProjection` wins**: a string given to `WithProjection` is sent as written and replaces the attribute names of the projection model. The projection model still has to find the attributes it maps in the response, so the string must list them.
+- **Encrypted and blob properties**: a projection can include them. See [Encrypted Properties in Projections](encryption-guide.md#encrypted-properties-in-projections) and [Named Blob Providers](NamedBlobProviders.md#projections).
+
+See [Projection Models](ProjectionModels.md) for the mapping rules, index queries and discriminated projections.
 
 ### Basic Projection
 
@@ -686,6 +748,8 @@ foreach (var order in orders)
     // order.Category and other properties that were not projected keep their default values
 }
 ```
+
+`WithProjection` on an entity query sends the string as written, with no aliasing. Include the key attributes (and the discriminator attribute, if the entity has one) in the string. The query recognizes an entity by its key attributes, and an item that lacks them is dropped without an error, so the list can come back empty.
 
 ### Projection with Nested Attributes
 
@@ -802,6 +866,8 @@ foreach (var order in orders)
     Console.WriteLine($"{order.OrderId}: {order.Status} {order.TotalAmount}");
 }
 ```
+
+An attribute that the index does not project cannot be requested. A projection model that names one makes DynamoDB reject the query. Query with a projection model whose properties the index projects, or see [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for the typed index classes and the keys-only record.
 
 See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for advanced GSI patterns.
 
@@ -1030,6 +1096,8 @@ var full = await table.Orders
     .ToListAsync();
 ```
 
+A [projection model](#projection-models) as the result type does the same without a string of attribute names to maintain.
+
 ### 3. Prefer Key Conditions Over Filters
 
 ```csharp
@@ -1198,6 +1266,7 @@ See [Manual Patterns](../advanced-topics/ManualPatterns.md) for more details on 
 - **[LINQ Expressions](LinqExpressions.md)** - Type-safe lambda expressions
 - **[Expression Formatting](ExpressionFormatting.md)** - Complete format specifier reference
 - **[Batch Operations](BatchOperations.md)** - Batch get operations
+- **[Projection Models](ProjectionModels.md)** - Typed results that request only the attributes you need
 - **[Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md)** - Advanced GSI patterns
 - **[Performance Optimization](../advanced-topics/PerformanceOptimization.md)** - Query optimization strategies
 

@@ -304,6 +304,8 @@ var restored = User.FromDynamoDb<User>(attributeMap);
 - Type-safe conversions
 - Optimized performance
 
+A class marked `[DynamoDbProjection(typeof(User))]` maps some of the attributes of `User`. The generator gives it `FromDynamoDb` and `ProjectedAttributeNames` (the attribute names to request), so a projection is read-only: it maps from DynamoDB and cannot be written back. See [Projection Models](../core-features/ProjectionModels.md).
+
 ## Common Patterns
 
 ### Pattern 1: Simple Entity (Partition Key Only)
@@ -635,6 +637,7 @@ public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
 - **[Entity Definition](../core-features/EntityDefinition.md)** - Advanced entity patterns (GSIs, relationships)
 - **[Basic Operations](../core-features/BasicOperations.md)** - CRUD operations with your entities
+- **[Projection Models](../core-features/ProjectionModels.md)** - Read part of an entity
 - **[Expression Formatting](../core-features/ExpressionFormatting.md)** - Advanced format specifiers
 - **[Attribute Reference](../reference/AttributeReference.md)** - Complete attribute documentation
 

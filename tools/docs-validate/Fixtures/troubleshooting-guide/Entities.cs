@@ -1,6 +1,7 @@
 // Fixture "troubleshooting-guide": the User entity the usage blocks of docs/TroubleshootingGuide.md work with
 // (prefixed partition key, a tenant GSI and a status GSI, a version for optimistic locking) in its own
-// single-entity table (generated class UsersTable: table.Users, table.TenantIndex, table.StatusIndex).
+// single-entity table (generated class UsersTable: table.Users, table.TenantIndex, table.StatusIndex), and its
+// projection UserSummary.
 // Entities follow .kiro/steering/entity-patterns.md.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.
@@ -31,4 +32,12 @@ public partial class User
 
     [DynamoDbAttribute("version")]
     public int Version { get; set; }
+}
+[DynamoDbProjection(typeof(User))]
+public partial class UserSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public string TenantId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
 }

@@ -219,25 +219,56 @@ public partial class User  // ✅ Must be partial for interface implementation
 
 **Error Message:**
 ```
-DynamoDbMappingException: Failed to map DynamoDB item to User. Property 'Name' not found in item.
+DynamoDbMappingException: Failed to execute Query operation and map to User. Error: Failed to convert DynamoDB attribute 'LoginCount' to Int32. Attribute type: String, Attribute value: "abc"
 ```
 
 **Causes and Solutions:**
 
-#### 1. Missing Property in DynamoDB Item
-```csharp
-// ❌ Problem: Property marked as required but missing from DynamoDB
-[DynamoDbAttribute("name")]
-public string Name { get; set; } = string.Empty;
+#### 1. Required Attribute Missing in a Projection
+
+An entity read leaves a property at its initial value when the item has no such attribute. A projection property whose type is a non-nullable value-type scalar or enum (for example `int`) throws instead, because a missing attribute would look like a stored `0`:
+
+```
+DynamoDbMappingException: Failed to execute Query operation and map to UserLogins. Error: Required attribute 'loginCount' is missing from DynamoDB item. Property 'LoginCount' on type UserLogins is not nullable and requires this attribute.
+```
+
+```csharp skip
+// ❌ Problem: an item without "loginCount" throws
+[DynamoDbProjection(typeof(User))]
+public partial class UserLogins
+{
+    public string UserId { get; set; } = string.Empty;
+    public int LoginCount { get; set; }
+}
 ```
 
 ```csharp
-// ✅ Solution: Make property nullable if it might be missing
-[DynamoDbAttribute("name")]
-public string? Name { get; set; }
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("loginCount")]
+    public int LoginCount { get; set; }
+}
+
+// ✅ Solution: make the projection property nullable if the attribute might be missing
+[DynamoDbProjection(typeof(User))]
+public partial class UserLogins
+{
+    public string UserId { get; set; } = string.Empty;
+    public int? LoginCount { get; set; }
+}
 ```
+
+A manual `.WithProjection(...)` that leaves out the attribute causes the same error. Include the attribute in the string. See [Projection Models](core-features/ProjectionModels.md#nullable-properties-and-required-attributes) for the types that this applies to.
 
 #### 2. Attribute Name Mismatch
+
+A name that matches no attribute of the item does not throw on read: the property keeps its initial value. Compare the `[DynamoDbAttribute]` names with the stored names when a property comes back empty.
+
 ```csharp
 // ❌ Problem: Attribute name doesn't match DynamoDB
 [DynamoDbAttribute("user_name")]  // DynamoDB has "name"
@@ -251,6 +282,9 @@ public string Name { get; set; } = string.Empty;
 ```
 
 #### 3. Type Conversion Issues
+
+The stored attribute type differs from the property type, for example a string stored where the property is an `int`. Fix the stored data or the property type.
+
 ```csharp
 // ❌ Problem: Type mismatch
 [DynamoDbAttribute("created_at")]
@@ -415,16 +449,27 @@ var activeUsers = await _table.StatusIndex.Query<User>(x => x.Status == "active"
 ```
 
 #### 3. Optimize Projections
+
 ```csharp fixture=troubleshooting-guide
 // ❌ Inefficient - returns all attributes
 var users = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
     .ToListAsync();
 
-// ✅ Efficient - project only needed attributes
-var userSummaries = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
-    .WithProjection($"{User.Fields.Id}, {User.Fields.Name}, {User.Fields.Email}")
+// ✅ Efficient - a projection model requests only the attributes it reads
+var userSummaries = await _table.TenantIndex.Query<UserSummary>(x => x.TenantId == tenantId)
     .ToListAsync();
 ```
+
+A manual projection is the alternative. The string is sent as written, so alias reserved words such as `name` and include the key attributes (without them an entity query returns an empty list):
+
+```csharp fixture=troubleshooting-guide
+var manualSummaries = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .WithProjection("pk, #n, email")
+    .WithAttribute("#n", "name")
+    .ToListAsync();
+```
+
+See [Projection Models](core-features/ProjectionModels.md) and [Troubleshooting: Projection Errors](reference/Troubleshooting.md#projection-errors).
 
 ### Memory Usage Issues
 
@@ -659,6 +704,20 @@ public partial class User
     public string Id { get; set; } = string.Empty;
 }
 ```
+
+### PROJ001, PROJ002, PROJ004, PROJ007, PROJ008: Projection Declarations
+
+A class marked `[DynamoDbProjection(typeof(Source))]` is checked against its source entity at compile time:
+
+| Code | Message | Fix |
+|------|---------|-----|
+| [PROJ001](diagnostics/PROJ/PROJ001.md) | `Property 'Nope' on projection 'UserSummary' does not exist on source entity 'User'` | Rename the property to match a property of the source entity (case-sensitive). |
+| [PROJ002](diagnostics/PROJ/PROJ002.md) | `Property 'Name' type 'int' on projection 'UserSummary' does not match source entity type 'string'` | Use the source property's type. Only nullability may differ. |
+| [PROJ004](diagnostics/PROJ/PROJ004.md) | `Projection class 'UserSummary' must be declared as 'partial' to support source generation` | Add `partial`. |
+| [PROJ007](diagnostics/PROJ/PROJ007.md) | `Property 'UserId' on projection 'UserSummary' cannot be mapped: its setter is 'init', which the generated mapper cannot call. Declare it with '{ get; set; }'` | Use `{ get; set; }`. The same code reports a `record` projection: declare a `partial class`. |
+| [PROJ008](diagnostics/PROJ/PROJ008.md) (warning) | `Attribute 'DynamoDbAttribute' on projection property 'Name' is ignored. Mapping settings come from source property 'Name'.` | Remove the attribute from the projection property. Change the source property instead. |
+
+See [Projection Models](core-features/ProjectionModels.md#mapping-rules) for all mapping rules.
 
 ## Getting Help
 

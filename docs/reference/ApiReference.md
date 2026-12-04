@@ -28,18 +28,20 @@ Query operations efficiently retrieve items using the primary key and optional s
 | `UsingIndex(indexName)` | 🔧 | Query a secondary index |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
 | `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `WithProjection(expression)` | 🔧 | Set the projection expression of this query. The string is sent as written and wins over a projection result type. Write `#` aliases for reserved words and add them with `WithAttribute` |
 | `StartAt(exclusiveStartKey)` | 🔧 | Set pagination start point |
 | `OrderAscending()` | 🔧 | Sort by sort key ascending |
 | `OrderDescending()` | 🔧 | Sort by sort key descending |
 | `Count()` | 🔧 | Return only item count |
 | `ReturnTotalConsumedCapacity()` | 🔧 | Include capacity info in response |
-| `ToListAsync()` | 📦 | Execute and return mapped entities |
+| `ToListAsync()` | 📦 | Execute and return mapped entities (or projections, when the builder is typed on a projection) |
+| `ToListAsync<TEntity, TProjection>()` | 📦 | Execute and return projection instances, requesting only the attributes the projection reads |
+| `ToDiscriminatedListAsync<TEntity, TProjection>()` | 📦 | Same as above, and skip items whose discriminator value does not match |
 | `ToCompositeEntityAsync()` | 📦 | Execute and return single composite entity |
 | `ToCompositeEntityListAsync()` | 📦 | Execute and return composite entity list |
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
 
-**Detailed docs:** [QueryingData.md](../core-features/QueryingData.md)
+**Detailed docs:** [QueryingData.md](../core-features/QueryingData.md), [ProjectionModels.md](../core-features/ProjectionModels.md)
 
 ---
 
@@ -55,7 +57,7 @@ Get operations retrieve a single item by its primary key.
 | `WithKey(lambda, value)` | ⚡ | Set key using lambda expression (preferred) |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
 | `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve. The string is sent as written, so write `#` aliases for reserved words |
 | `ReturnTotalConsumedCapacity()` | 🔧 | Include capacity info in response |
 | `GetItemAsync()` | 📦 | Execute and return mapped entity |
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
@@ -150,7 +152,7 @@ Scan operations read every item in a table. Use Query instead whenever possible.
 | `UsingIndex(indexName)` | 🔧 | Scan a secondary index |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
 | `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve. The string is sent as written, so write `#` aliases for reserved words |
 | `StartAt(exclusiveStartKey)` | 🔧 | Set pagination start point |
 | `WithSegment(segment, total)` | 🔧 | Configure parallel scan segment |
 | `Count()` | 🔧 | Return only item count |
@@ -159,6 +161,49 @@ Scan operations read every item in a table. Use Query instead whenever possible.
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
 
 **Detailed docs:** [QueryingData.md](../core-features/QueryingData.md)
+
+---
+
+## Projection Operations
+
+A projection model is a read-only class that maps some of the attributes of one entity. A Query whose result type is a projection requests only the attributes the projection reads, aliases them (reserved words work) and maps each item with the projection's mapper.
+
+```csharp fixture=projection-models
+// Entity-typed builder, projection chosen at the call
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+
+// Builder typed on the projection (a typed index)
+var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE")
+    .ToListAsync();
+```
+
+### Attributes
+
+| Attribute | Applies To | Description |
+|-----------|------------|-------------|
+| `[DynamoDbProjection(typeof(TEntity))]` | `partial class` | Declares a projection of `TEntity`. The generator implements the interfaces below |
+| `[UseProjection(typeof(TProjection))]` | GSI partition key property | Makes `TProjection` the result type of the non-generic `Query()` methods of the generated index class |
+
+### Interfaces
+
+| Interface | Members | Implemented By |
+|-----------|---------|----------------|
+| `IReadOnlyEntity` | `FromDynamoDb<TSelf>(item, options)`, `FromDynamoDbAsync<TSelf>(item, options, cancellationToken)` (the default calls `FromDynamoDb`), `GetPartitionKey(item)`, entity metadata | Entities and projections. Query, Scan and Get builders require it |
+| `IDynamoDbEntity` | Adds `ToDynamoDb`, `MatchesEntity` and the multi-item mappers | Entities. Put, Update and Delete builders require it |
+| `IProjectionModel<TSelf>` | `ProjectedAttributeNames`: the stored attribute names the mapper reads | Projections |
+| `IDiscriminatedProjection<TSelf>` | `DiscriminatorProperty`, `DiscriminatorValue` | Projections of an entity that has a discriminator |
+
+### Index Classes
+
+| Type | Constructor | Query Methods |
+|------|-------------|---------------|
+| `DynamoDbIndex` | `(IDynamoDbTable table, string indexName)` | `Query<T>()`, `Query<T>(keyCondition)` and `Query<T>(keyCondition, filterCondition)` as lambdas, and `Query<T>(format, values)`, for any entity or projection type `T` |
+| `DynamoDbIndex<TDefault>` | `(IDynamoDbTable table, string indexName)` | The methods above, and non-generic `Query(...)` methods that return `TDefault` |
+
+An index class adds no projection of its own. The result type decides what is requested: a projection type requests its `ProjectedAttributeNames`, and an entity type requests nothing and returns what the index holds. The generator emits the typed index classes of the table, and a `ProjectionType.KeysOnly` index also gets a nested record named after the index property, for example `StatusIndexKeysProjection`.
+
+**Detailed docs:** [ProjectionModels.md](../core-features/ProjectionModels.md), [GlobalSecondaryIndexes.md](../advanced-topics/GlobalSecondaryIndexes.md)
 
 ---
 
@@ -376,8 +421,11 @@ These extension methods are available across multiple builder types.
 
 | Method | Applies To | Description |
 |--------|------------|-------------|
-| `WithProjection(lambda)` | Query, Get, Scan | Lambda projection expression |
-| `WithProjection(expression)` | Query, Get, Scan | String projection expression |
+| `WithProjection(expression)` | Query, Get, Scan | String projection expression, sent as written |
+| `ToListAsync<TEntity, TProjection>()` | Query | Projection instances, requesting the projection's attributes |
+| `ToDiscriminatedListAsync<TEntity, TProjection>()` | Query | Projection instances filtered by discriminator value |
+
+`WithProjection` takes a string of DynamoDB attribute names. Projection types are queried through Query builders.
 
 **Detailed docs:** [ManualPatterns.md](../advanced-topics/ManualPatterns.md)
 

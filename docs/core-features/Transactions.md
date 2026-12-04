@@ -581,10 +581,10 @@ var rawResponse = response.RawResponse;
 ### Read Transaction with Projection
 
 ```csharp fixture=batch-transactions
-// With projection expressions
+// With projection expressions: "name" and "status" are DynamoDB reserved words, so they are written as aliases
 var response = await DynamoDbTransactions.Get
-    .Add(userTable.Get(userId).WithProjection("name, email"))
-    .Add(accountTable.Get(accountId).WithProjection("balance, status"))
+    .Add(userTable.Get(userId).WithProjection("#name, email").WithAttribute("#name", "name"))
+    .Add(accountTable.Get(accountId).WithProjection("balance, #status").WithAttribute("#status", "status"))
     .ExecuteAsync();
 
 var user = response.GetItem<User>(0);

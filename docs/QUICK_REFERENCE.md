@@ -23,6 +23,7 @@ Quick lookup for common Oproto.FluentDynamoDb operations and syntax patterns.
 - [Batch Operations](#batch-operations)
 - [Transactions](#transactions)
 - [GSI Operations](#gsi-operations)
+- [Projection Models](#projection-models)
 - [Composite Entities](#composite-entities)
 - [Error Handling](#error-handling)
 
@@ -946,6 +947,78 @@ var items = await productsTable.CategoryIndex
 
 ---
 
+## Projection Models
+
+A projection model reads some of the attributes of one entity. A query whose result type is the projection requests only those attributes.
+
+### Define a Projection
+
+```csharp
+[DynamoDbTable("Transactions")]
+public partial class Transaction
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("description")]
+    public string Description { get; set; } = string.Empty;
+}
+
+// Properties are named like the entity's properties and take their attribute names from them
+[DynamoDbProjection(typeof(Transaction))]
+public partial class TransactionSummary
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+```
+
+**Details:** [Projection Models](core-features/ProjectionModels.md#defining-projection-models)
+
+### Query a Projection
+
+```csharp fixture=projection-models
+// 1. Expression-based (recommended): the result type decides what is requested
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+
+// 2. Format string
+var byFormat = await table.Transactions.Query("id = {0}", transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+
+// 3. Manual parameters
+var manual = await table.Transactions.Query()
+    .Where("#id = :id")
+    .WithAttribute("#id", "id")
+    .WithValue(":id", transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+
+// Builder typed on the projection (index query, lambda key condition)
+var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE")
+    .ToListAsync();
+```
+
+**Details:** [Projection Models](core-features/ProjectionModels.md#querying-projections)
+
+### Projection Rules
+
+- A projection is read-only. Use the entity for `Put`, `Update` and `Delete`.
+- The attribute names a projection requests are aliased for you, so reserved words such as `status` work.
+- A manual `.WithProjection("...")` is sent as written and wins over the projection. Alias reserved words yourself with `WithAttribute`.
+- Encrypted, blob and JSON blob properties of the source entity work in a projection. See [Projection Models](core-features/ProjectionModels.md#encrypted-blob-and-json-blob-properties).
+- `ProjectionType.KeysOnly` on a GSI key generates a record with the index and table keys. See [Projection Models](core-features/ProjectionModels.md#keys-only-records).
+
+---
+
 ## Composite Entities
 
 ### Multi-Item Entity
@@ -1154,7 +1227,15 @@ foreach (var newUser in newUsers)
 
 **Details:** [Performance Optimization](advanced-topics/PerformanceOptimization.md#batch-operations-vs-individual-calls)
 
-### Use Projection Expressions
+### Use Projection Models or Projection Expressions
+
+A projection model requests only the attributes it reads, and the query builder aliases them.
+
+```csharp fixture=projection-models
+// ✅ Good - the projection type decides which attributes are retrieved
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
 
 `WithProjection` takes DynamoDB attribute names (the names in `[DynamoDbAttribute]`), not C# property names.
 
@@ -1165,7 +1246,7 @@ var items = await productsTable.Query(x => x.ProductId == pk)
     .ToListAsync();
 ```
 
-**Details:** [Performance Optimization](advanced-topics/PerformanceOptimization.md#projection-expressions)
+**Details:** [Projection Models](core-features/ProjectionModels.md), [Performance Optimization](advanced-topics/PerformanceOptimization.md#projection-expressions)
 
 ### Use Eventually Consistent Reads
 
@@ -1194,6 +1275,7 @@ var consistent = await usersTable.Get(userId)
 - [Entity Definition](core-features/EntityDefinition.md)
 - [Basic Operations](core-features/BasicOperations.md)
 - [Querying Data](core-features/QueryingData.md)
+- [Projection Models](core-features/ProjectionModels.md)
 - [LINQ Expressions](core-features/LinqExpressions.md)
 - [Expression Formatting](core-features/ExpressionFormatting.md)
 

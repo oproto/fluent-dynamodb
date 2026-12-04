@@ -490,6 +490,99 @@ public class ProjectionInterfaceApiSurface
         var resultCount = query.Response?.ResultCount;
         var consumedCapacity = query.Response?.ConsumedCapacity;
     }
-    
+
+    #endregion
+
+    #region Steering Patterns (fluentdynamodb.md: Projection Queries, Interface Hierarchy)
+
+    /// <summary>
+    /// Mirrors the "Projection Queries" snippet of the steering document: lambda first, then format string,
+    /// then manual, on a builder typed on the entity and on a builder typed on the projection.
+    /// </summary>
+    [Fact(Skip = "API Surface Validation")]
+    public async Task ProjectionQueries_SteeringPatterns_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        ProjectionTestTable table = new ProjectionTestTable(client, "projectionTest", options: null);
+
+        // Lambda (preferred): builder typed on the entity, the terminal names the projection
+        List<ProjectionTestProjection> summaries = await table.ProjectionTestEntitys
+            .Query(x => x.PartitionKey == "p1")
+            .ToListAsync<ProjectionTestEntity, ProjectionTestProjection>();
+
+        // Builder typed on the projection: lambda key condition and filter
+        List<ProjectionTestProjection> active = await table.StatusIndex
+            .Query<ProjectionTestProjection>(x => x.Status == "ACTIVE")
+            .WithFilter(x => x.Quantity > 10)
+            .ToListAsync();
+
+        // Format string with an alias for the key attribute
+        List<ProjectionTestProjection> byFormat = await table.StatusIndex
+            .Query<ProjectionTestProjection>("#s = {0}", "ACTIVE")
+            .WithAttribute("#s", "gsi1pk")
+            .ToListAsync();
+
+        // Manual
+        List<ProjectionTestProjection> manual = await table.ProjectionTestEntitys.Query()
+            .Where("#pk = :pk")
+            .WithAttribute("#pk", "pk")
+            .WithValue(":pk", "p1")
+            .ToListAsync<ProjectionTestEntity, ProjectionTestProjection>();
+    }
+
+    /// <summary>
+    /// Mirrors the discriminated projection sentence of the steering document: a projection of an entity with an
+    /// exact-value discriminator implements <c>IDiscriminatedProjection</c> and has its own terminal.
+    /// </summary>
+    [Fact(Skip = "API Surface Validation")]
+    public async Task DiscriminatedProjection_SteeringPatterns_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        ProjectionLedgerTable table = new ProjectionLedgerTable(client, "ledger", options: null);
+
+        List<ProjectionLedgerOrderView> orders = await table.ProjectionLedgerOrders
+            .Query(x => x.Pk == "c1")
+            .ToDiscriminatedListAsync<ProjectionLedgerOrder, ProjectionLedgerOrderView>();
+
+        // The strict terminal on the same builder shape
+        List<ProjectionLedgerOrderView> strict = await table.ProjectionLedgerOrders
+            .Query(x => x.Pk == "c1")
+            .ToListAsync<ProjectionLedgerOrder, ProjectionLedgerOrderView>();
+
+        string? discriminatorProperty = ProjectionLedgerOrderView.DiscriminatorProperty;
+        string? discriminatorValue = ProjectionLedgerOrderView.DiscriminatorValue;
+        RequireDiscriminatedProjection<ProjectionLedgerOrderView>();
+    }
+
+    /// <summary>
+    /// Mirrors the "Projection Interface Hierarchy" of the steering document. The constraints are the
+    /// compile-time proof: a projection is an <c>IProjectionModel</c> and an <c>IReadOnlyEntity</c>, an entity is
+    /// an <c>IDynamoDbEntity</c> and therefore also an <c>IReadOnlyEntity</c>.
+    /// </summary>
+    [Fact(Skip = "API Surface Validation")]
+    public void InterfaceHierarchy_SteeringPatterns_ShouldCompile()
+    {
+        RequireProjection<ProjectionTestProjection>();
+        RequireReadOnlyEntity<ProjectionTestProjection>();
+        RequireReadOnlyEntity<ProjectionTestEntity>();
+        RequireEntity<ProjectionTestEntity>();
+
+        // IReadOnlyEntity members named in the steering document
+        var item = new Dictionary<string, AttributeValue>();
+        _ = ProjectionTestProjection.FromDynamoDb(item);
+        _ = ProjectionTestProjection.GetPartitionKey(item);
+        _ = ProjectionTestProjection.GetEntityMetadata();
+
+        // IDynamoDbEntity members named in the steering document
+        _ = ProjectionTestEntity.MatchesEntity(item);
+        _ = ProjectionTestEntity.RequiresWriteTransaction;
+        _ = ProjectionTestEntity.ToDynamoDb(new ProjectionTestEntity());
+    }
+
+    private static void RequireProjection<T>() where T : IProjectionModel<T> { }
+    private static void RequireDiscriminatedProjection<T>() where T : IDiscriminatedProjection<T> { }
+    private static void RequireReadOnlyEntity<T>() where T : IReadOnlyEntity { }
+    private static void RequireEntity<T>() where T : IDynamoDbEntity { }
+
     #endregion
 }

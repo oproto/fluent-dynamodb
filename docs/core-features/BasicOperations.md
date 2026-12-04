@@ -685,8 +685,10 @@ Retrieve only specific attributes to reduce data transfer and improve performanc
 
 ```csharp
 // Builder API required for projections
+// "name" is a DynamoDB reserved word, so it is written as the alias "#name"
 var user = await table.Users.Get("user123")
-    .WithProjection($"{User.Fields.Name}, {User.Fields.Email}")
+    .WithProjection($"#name, {User.Fields.Email}")
+    .WithAttribute("#name", User.Fields.Name)
     .GetItemAsync();
 
 // Note: Other properties will have default values
@@ -1409,9 +1411,10 @@ See [Batch Operations](BatchOperations.md) for detailed batch operation patterns
 
 1. **Use Projection Expressions**
    ```csharp
-   // ✅ Good - only retrieve needed attributes
+   // ✅ Good - only retrieve needed attributes ("name" is a reserved word, so it is aliased)
    var user = await table.Users.Get("user123")
-       .WithProjection($"{User.Fields.Name}, {User.Fields.Email}")
+       .WithProjection($"#name, {User.Fields.Email}")
+       .WithAttribute("#name", User.Fields.Name)
        .GetItemAsync();
 
    // ❌ Avoid - retrieves all attributes without projection

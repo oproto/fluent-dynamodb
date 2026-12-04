@@ -1,7 +1,7 @@
 // Fixture "named-blob-providers": the entities of docs/core-features/NamedBlobProviders.md. MediaItem (table "Media", generated
 // class MediaTable) with blob properties on the default, "images" and "documents" providers, TenantDocument (table
 // "TenantDocuments", generated class TenantDocumentsTable) with blob properties on four providers, and the plain
-// DocumentMetadata and AuditEntry types stored as JSON blobs. Entities follow .kiro/steering/entity-patterns.md.
+// DocumentMetadata and AuditEntry types stored as JSON blobs, and the projection MediaThumbnail of MediaItem. Entities follow .kiro/steering/entity-patterns.md.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.
 // Never add members, methods or attributes just to make a nonexistent LIBRARY API compile.
@@ -69,4 +69,11 @@ public partial class TenantDocument
     [JsonBlob]
     [DynamoDbAttribute("auditLog")]
     public BlobData<AuditEntry[]> AuditLog { get; set; }
+}
+
+[DynamoDbProjection(typeof(MediaItem))]
+public partial class MediaThumbnail
+{
+    public string Pk { get; set; } = string.Empty;
+    public BlobData<byte[]>? Thumbnail { get; set; }
 }
