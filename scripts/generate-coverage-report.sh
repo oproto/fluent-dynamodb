@@ -46,14 +46,20 @@ echo -e "${BLUE}Running tests with coverage collection...${NC}"
 echo ""
 
 echo -e "${YELLOW}Unit Tests:${NC}"
-dotnet test \
-    --configuration Release \
-    --filter "Category=Unit" \
-    --collect:"XPlat Code Coverage" \
-    --results-directory "$COVERAGE_DIR/Unit" \
-    --settings coverlet.runsettings \
-    --verbosity minimal \
-    || true
+# Same project selection as the unit-tests job in .github/workflows/test.yml: every test project in the
+# solution except IntegrationTests (needs DynamoDB Local), Examples.Tests and AotTests (not a test host).
+# The tests are not selected by trait, because most unit tests carry no Category trait.
+UNIT_PROJECTS=$(dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+    | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$') || true
+for proj in $UNIT_PROJECTS; do
+    dotnet test "$proj" \
+        --configuration Release \
+        --collect:"XPlat Code Coverage" \
+        --results-directory "$COVERAGE_DIR/Unit" \
+        --settings coverlet.runsettings \
+        --verbosity minimal \
+        || true
+done
 
 echo ""
 echo -e "${YELLOW}Integration Tests:${NC}"

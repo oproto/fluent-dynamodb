@@ -48,10 +48,17 @@ echo ""
 
 # Run unit tests
 echo -e "${BLUE}Running Unit Tests...${NC}"
-dotnet test --filter "Category=Unit" \
-    --logger "console;verbosity=minimal" \
-    --results-directory ./TestResults/Metrics/Unit \
-    || true
+# Same project selection as the unit-tests job in .github/workflows/test.yml: every test project in the
+# solution except IntegrationTests (run below), Examples.Tests and AotTests (not a test host).
+# The tests are not selected by trait, because most unit tests carry no Category trait.
+UNIT_PROJECTS=$(dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+    | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$') || true
+for proj in $UNIT_PROJECTS; do
+    dotnet test "$proj" \
+        --logger "console;verbosity=minimal" \
+        --results-directory ./TestResults/Metrics/Unit \
+        || true
+done
 
 echo ""
 
