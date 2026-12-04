@@ -225,8 +225,8 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Category:** API Correction
 **Affected pages:** `docs/advanced-topics/GlobalSecondaryIndexes.md`
 
-- A KeysOnly index has no default projection type, so the non-generic `table.StatusIndex.Query(x => ...)` shown for it does not exist. Query the generated record with the record type as the type argument: `table.StatusIndex.Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", value).ToListAsync()`. The record implements `IProjectionModel<TSelf>` (not `IDiscriminatedProjection<TSelf>`) and sends its `ProjectionExpression`: the index keys followed by the base table keys.
-- Lambda key conditions on the record compile but throw `UnsupportedExpressionException` at runtime today (the same limitation as every generated projection type), so the page shows the format string form.
+- A KeysOnly index has no default projection type, so the non-generic `table.StatusIndex.Query(x => ...)` shown for it does not exist. Query the generated record with the record type as the type argument: `table.StatusIndex.Query<OrdersTable.StatusIndexKeysProjection>("gsi1pk = {0}", value).ToListAsync()`. The record implements `IProjectionModel<TSelf>` (not `IDiscriminatedProjection<TSelf>`) and requests its `ProjectedAttributeNames`, aliased as `#proj0`, `#proj1`, ... in the request: the index keys followed by the base table keys.
+- Lambda key conditions and filters work on the record (`Query<OrdersTable.StatusIndexKeysProjection>(x => x.Gsi1Pk == value)`), and so does the format string form. The page shows both.
 
 ---
 

@@ -733,7 +733,7 @@ A [projection model](../core-features/ProjectionModels.md#discriminator-support)
 - **Requested names**: `ProjectedAttributeNames` contains the discriminator attribute, whether or not the projection declares a property for it.
 - **`ToListAsync<TEntity, TProjection>()` is strict**: the first item whose discriminator is missing or different fails the call with a `DynamoDbMappingException`. The innermost exception is a `DiscriminatorMismatchException`.
 - **`ToDiscriminatedListAsync<TEntity, TProjection>()` skips**: it drops the items whose discriminator attribute differs from `DiscriminatorValue` and maps the rest. Only an exact value (`DiscriminatorValue`) filters. For a pattern discriminator, including one derived from a key format, `DiscriminatorValue` is `null`, nothing is skipped, and the mapper throws at the first item that does not match the pattern.
-- **Keys-only records**: the record generated for a `ProjectionType.KeysOnly` index implements `IProjectionModel<T>` only. It does not validate a discriminator, because a keys-only index does not project the discriminator attribute.
+- **Keys-only records**: the record generated for a `ProjectionType.KeysOnly` index implements `IProjectionModel<T>` only. It does not validate a discriminator, whether or not the discriminator attribute is projected. The record adds the index and base table keys only, so a discriminator that is not one of those keys is not requested.
 
 ```csharp
 public partial class LedgerTable;
