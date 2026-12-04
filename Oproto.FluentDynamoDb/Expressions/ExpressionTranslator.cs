@@ -748,6 +748,13 @@ public class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata, encryptedProperty);
         }
         
+        // A value built by another expression (a conditional, a concatenation) that is compared with an
+        // [Encrypted] property is evaluated and captured here, so the encrypted guard in CaptureValue applies to it too.
+        if (encryptedProperty != null && !ReferencesEntityParameter(node, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(node), context, propertyMetadata, encryptedProperty);
+        }
+
         // For other expressions, use standard visit
         return Visit(node, entityParameter, context);
     }
