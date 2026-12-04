@@ -312,6 +312,7 @@ aws dynamodb get-item \
 **See Also:**
 - [Entity Definition](../core-features/EntityDefinition.md)
 - [Error Handling](ErrorHandling.md#dynamodbmappingexception)
+- [Projection Errors](#projection-errors) (missing required attribute, encrypted properties)
 
 ### Type Conversion Errors
 
@@ -390,6 +391,150 @@ table.Users.Query().Where("email = {0} AND age = {1}", "user@example.com", 30);
 **See Also:**
 - [Format Specifiers Reference](FormatSpecifiers.md)
 - [Expression Formatting Guide](../core-features/ExpressionFormatting.md)
+
+## Projection Errors
+
+A projection model is a class marked `[DynamoDbProjection(typeof(Entity))]`. See [Projection Models](../core-features/ProjectionModels.md) for how projections work. The declaration diagnostics (`PROJ001`, `PROJ002`, `PROJ004`, `PROJ007`, `PROJ008`) are in the [Troubleshooting Guide](../TroubleshootingGuide.md#proj001-proj002-proj004-proj007-proj008-projection-declarations), and a missing required attribute is covered under [DynamoDbMappingException](../TroubleshootingGuide.md#dynamodbmappingexception).
+
+### Reserved Word in a Manual Projection
+
+**Error Message:**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to Product. Error: Invalid ProjectionExpression: Attribute name is a reserved keyword; reserved keyword: name
+```
+The inner exception is an `AmazonDynamoDBException` with the same text. A `Get` builder throws the same error as a `DynamoDbMappingException` that names the GetItem operation.
+
+**Cause:**
+A string given to `WithProjection` is sent as written. The names that a projection result type requests are aliased for you, so the error only comes from a hand-written string.
+
+**Solution:**
+Query a projection type, or alias the reserved word and add the alias with `WithAttribute`:
+```csharp skip
+// ❌ Wrong - 'name' is a reserved word
+var failing = await productsTable.Products.Query(x => x.Id == "p1")
+    .WithProjection("id, name, price")
+    .ToListAsync();
+```
+```csharp fixture=projection-models
+// ✅ Correct - the projection type requests aliased names
+var items = await productsTable.Products.Query(x => x.Id == "p1")
+    .ToListAsync<Product, ProductListItem>();
+
+// ✅ Correct - an alias for the reserved word
+var manual = await productsTable.Products.Query(x => x.Id == "p1")
+    .WithProjection("id, #n, price")
+    .WithAttribute("#n", "name")
+    .ToListAsync();
+```
+
+### Empty List With a Manual Projection
+
+**Symptoms:**
+An entity query with `WithProjection(...)` returns an empty list and throws nothing, although the items exist.
+
+**Cause:**
+The entity mapper only accepts items that carry the key attributes of the entity (and the discriminator attribute, if it has one). A projection string that leaves them out returns items that the mapper skips.
+
+**Solution:**
+Include the key attributes in the string, or query a projection type:
+```csharp fixture=projection-models
+// ❌ Returns an empty list: the key attribute "id" is not requested
+var none = await table.Transactions.Query(x => x.Id == transactionId)
+    .WithProjection("amount")
+    .ToListAsync();
+
+// ✅ The key attribute is requested
+var items = await table.Transactions.Query(x => x.Id == transactionId)
+    .WithProjection("id, amount")
+    .ToListAsync();
+
+// ✅ A projection type requests what it needs
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
+
+### Index Does Not Project an Attribute
+
+**Error Message:**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to UserSummary. Error: One or more parameter values were invalid: Global secondary index status-index does not project [name, email]
+```
+The inner exception is an `AmazonDynamoDBException`.
+
+**Cause:**
+The projection type reads attributes that the index does not store. A keys-only index stores the keys of the index and the table.
+
+**Solution:**
+Query a type that reads only projected attributes, such as the generated keys-only record, or give the index a projection type that includes the attributes. See [Keys-Only Records](../core-features/ProjectionModels.md#keys-only-records) and [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md).
+
+### Keys-Only Record Does Not Compile
+
+**Error Message:**
+```
+error CS0029: Cannot implicitly convert type 'string' to 'System.DateTime'
+```
+The error is reported in the generated file of the table class (for example `OrdersTable.g.cs`).
+
+**Cause:**
+A `ProjectionType.KeysOnly` index generates a record of the index and table keys, and the generated mapper does not compile when one of those key attributes is not a string ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)).
+
+**Solution:**
+Declare the index without `ProjectionType.KeysOnly`, and make a projection class its default with `[UseProjection(typeof(Projection))]` on the GSI partition key. See [GSI Projection Enforcement](../core-features/ProjectionModels.md#gsi-projection-enforcement).
+
+### Encrypted Property in a Projection
+
+**Error Message (no field encryptor configured):**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to EmployeeProfile. Error: Property SocialSecurityNumber is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.
+```
+The inner exception is an `InvalidOperationException` with the same text.
+
+**Error Message (context-bound encryptor without an ambient context id):**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to EmployeeProfile. Error: Failed to convert DynamoDB attribute 'SocialSecurityNumber' to String. ...
+```
+The innermost exception comes from your encryptor, because it was called without the context id that encrypted the value.
+
+**Cause:**
+A projection decrypts the encrypted properties of its source entity with the encryptor of the table's options. A context-bound encryptor (for example KMS) reads the ambient `DynamoDbOperationContext.EncryptionContextId`.
+
+**Solution:**
+Configure the encryptor, and set the ambient context id before the query:
+```csharp fixture=projection-models
+var options = new FluentDynamoDbOptions().WithEncryption(fieldEncryptor);
+var employees = new EmployeesTable(client, "Employees", options);
+
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+
+var profiles = await employees.Employees.Query(x => x.Id == employeeId)
+    .ToListAsync<Employee, EmployeeProfile>();
+```
+See [Encrypted, Blob and JSON Blob Properties](../core-features/ProjectionModels.md#encrypted-blob-and-json-blob-properties) and the [Encryption Guide](../core-features/encryption-guide.md).
+
+### Compile Errors With Projection Types
+
+| Code | Message | Cause and Fix |
+|------|---------|---------------|
+| CS0311 or CS1503 | `The type 'TransactionSummary' cannot be used as type parameter 'TEntity' ...` or `Argument 1: cannot convert from 'TransactionSummary' to 'Transaction'` | A projection is read-only. Pass `Put`, `Update` and `Delete` the entity. |
+| CS0311 | `The type 'TransactionSummary' cannot be used as type parameter 'T' in ... GetItemAsync<T>` | `GetItemAsync()` returns entities. Read a projection with `Query(...)` and `ToListAsync<Transaction, TransactionSummary>()`. |
+| CS1660 | `Cannot convert lambda expression to type 'string' because it is not a delegate type` | `WithProjection` takes a string of attribute names. Query a projection type to select attributes with C# types. |
+| CS0117 | `'TransactionSummary' does not contain a definition for 'ProjectionExpression'` | The generated member is `ProjectedAttributeNames`, a list of attribute names. |
+| CS1729 | `'DynamoDbIndex<TransactionSummary>' does not contain a constructor that takes 3 arguments` | The index constructors take the table and the index name. Choose the result type with the projection type, or call `WithProjection(...)` on the query. |
+
+```csharp fixture=projection-models
+// ✅ Write the entity
+await table.Transactions.PutAsync(new Transaction { Id = transactionId, Amount = 10m, Status = "ACTIVE" });
+
+// ✅ Read one item as a projection
+var summary = (await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>()).FirstOrDefault();
+
+// ✅ Names of the attributes a projection requests
+IReadOnlyList<string> names = TransactionSummary.ProjectedAttributeNames;
+
+// ✅ An index with a default result type
+var summaryIndex = new DynamoDbIndex<TransactionSummary>(table, "StatusIndex");
+```
 
 ## LINQ Expression Errors
 
@@ -732,6 +877,7 @@ var activeUsers = await table.Users.Query(x => x.UserId == "user123")
 **See Also:**
 - [AWS DynamoDB Reserved Words](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html)
 - [Expression Formatting](../core-features/ExpressionFormatting.md#reserved-word-handling)
+- [Reserved Word in a Manual Projection](#reserved-word-in-a-manual-projection)
 
 ## Performance Issues
 
@@ -807,7 +953,13 @@ if (query.Response?.HasMorePages == true)
 }
 ```
 
-4. **Use projection expressions:**
+4. **Use a projection model or a projection expression:**
+
+```csharp fixture=projection-models
+// ✅ The projection type decides which attributes are retrieved
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
 
 ```csharp fixture=quick-reference
 // ❌ Retrieves all attributes
@@ -823,6 +975,7 @@ var projected = await usersTable.Query(x => x.UserId == userId)
 **See Also:**
 - [Performance Optimization](../advanced-topics/PerformanceOptimization.md)
 - [Querying Data](../core-features/QueryingData.md)
+- [Projection Models](../core-features/ProjectionModels.md)
 
 
 ### High Consumed Capacity

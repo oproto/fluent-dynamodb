@@ -263,6 +263,8 @@ public partial class User : IDynamoDbEntity
 }
 ```
 
+A class marked `[DynamoDbProjection(typeof(User))]` gets `IReadOnlyEntity` and `IProjectionModel<T>` instead. It can be queried and mapped but never written ([Projection Models](core-features/ProjectionModels.md)).
+
 ## Expression Formatting
 
 The library supports string.Format-style parameter syntax for concise, readable expressions.
@@ -366,6 +368,16 @@ var recentProducts = await productsTable.StatusIndex
     .Query<Product>(x => x.Status == "active" && x.CreatedDate > DateTime.UtcNow.AddDays(-30))
     .ToListAsync();
 ```
+
+#### Projections
+
+```csharp fixture=projection-models
+// Query a projection: only the attributes the projection reads are requested
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
+
+> **Detailed Guide**: See [Projection Models](core-features/ProjectionModels.md) for declaring projections and querying them through an index.
 
 ### Batch Operations
 
@@ -603,12 +615,16 @@ await DynamoDbTransactions.Write
    // public LargeObject Details { get; set; } // Don't map if not needed
    ```
 
-2. **Use Projection for GSIs**
+2. **Read Only the Attributes You Need**
+
+   Query a projection model instead of the entity (see [Projections](#projections) above), and give a GSI that only needs keys a keys-only projection type. See [Projection Models](core-features/ProjectionModels.md) for the details.
+
    ```csharp
    // Only project the keys to the GSI
    [GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
    public string Status { get; set; } = string.Empty;
    ```
+   A keys-only index stores the table and index keys only. The generator adds a read-only record of those keys to the table class, which you query like any projection ([Keys-Only Records](core-features/ProjectionModels.md#keys-only-records)).
 
 3. **Batch Operations When Possible**
    ```csharp fixture=developer-guide
@@ -690,6 +706,7 @@ Console.WriteLine($"Consumed RCU: {query.Response?.ConsumedCapacity?.ReadCapacit
 - [Entity Definition](core-features/EntityDefinition.md) - Complete entity definition guide
 - [Basic Operations](core-features/BasicOperations.md) - CRUD operations
 - [Querying Data](core-features/QueryingData.md) - Query and scan operations
+- [Projection Models](core-features/ProjectionModels.md) - Read part of an entity
 - [Expression Formatting](core-features/ExpressionFormatting.md) - Format string reference
 - [Composite Entities](advanced-topics/CompositeEntities.md) - Multi-item entities
 - [Troubleshooting](reference/Troubleshooting.md) - Common issues and solutions
