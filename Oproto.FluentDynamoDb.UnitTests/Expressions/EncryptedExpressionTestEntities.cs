@@ -27,7 +27,7 @@ public partial class EeEntity
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 
-    [DynamoDbAttribute("name")]
+    [DynamoDbAttribute("full_name")]
     public string? Name { get; set; }
 
     [Encrypted]
@@ -45,7 +45,6 @@ public partial class EeEntity
     public bool Vip { get; set; }
 
     // Not encrypted: the documented lookup attribute (an HMAC of the SSN computed by the application)
-    [GsiPartitionKey("ssn-lookup-index", Name = "SsnLookupIndex")]
     [DynamoDbAttribute("ssn_lookup")]
     public string? SsnLookup { get; set; }
 
@@ -79,7 +78,7 @@ public partial class EeSummary
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [DynamoDbAttribute("name")]
+    [DynamoDbAttribute("full_name")]
     public string? Name { get; set; }
 
     [DynamoDbAttribute("ssn")]

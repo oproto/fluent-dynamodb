@@ -25,6 +25,24 @@ public partial class AotIoItem
     [BlobStorage]
     [DynamoDbAttribute("doc")]
     public BlobData<byte[]>? Document { get; set; }
+
+    // Nested map with an encrypted member: AotProjectionTests checks that an expression on it is rejected (#251).
+    [DynamoDbMap]
+    [DynamoDbAttribute("profile")]
+    public AotIoProfile? Profile { get; set; }
+}
+
+[DynamoDbEntity]
+public partial class AotIoProfile
+{
+    [DynamoDbAttribute("city")]
+    public string? City { get; set; }
+
+#pragma warning disable SEC001
+    [Encrypted]
+    [DynamoDbAttribute("tax_id")]
+    public string? TaxId { get; set; }
+#pragma warning restore SEC001
 }
 
 [DynamoDbProjection(typeof(AotIoItem))]

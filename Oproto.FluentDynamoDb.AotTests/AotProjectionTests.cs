@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Requests;
@@ -23,6 +24,8 @@ public static class AotProjectionTests
             Console.WriteLine("  ✓ Projection with encrypted and blob properties maps through FromDynamoDbAsync");
             RunLambdaMetadata();
             Console.WriteLine("  ✓ Lambda key condition on a projection validates against its generated metadata");
+            RunEncryptedExpressions();
+            Console.WriteLine("  ✓ A comparison with an [Encrypted] property is rejected, an existence check is not (#251)");
             return 0;
         }
         catch (Exception ex)
@@ -70,6 +73,39 @@ public static class AotProjectionTests
         var translated = new ExpressionTranslator().Translate(keyCondition, context);
         Check(translated == "#attr0 = :p0", "lambda key condition on a projection");
         Check(context.AttributeNames.AttributeNames["#attr0"] == "pk", "attribute name of the projection property");
+    }
+
+    // #251: a value compared with an [Encrypted] property is rejected, on a projection property (flag from the generated
+    // metadata) and on a nested map member (attribute read from the member), in the native binary.
+    private static void RunEncryptedExpressions()
+    {
+        ExpressionContext NewContext(EntityMetadata metadata) => new(
+            new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+        var translator = new ExpressionTranslator();
+
+        Expression<Func<AotIoSummary, bool>> projectionFilter = x => x.Secret == "123-45-6789";
+        ExpectRejected(() => translator.Translate(projectionFilter, NewContext(AotIoSummary.GetEntityMetadata())), "'Secret'");
+
+        Expression<Func<AotIoItem, bool>> nestedFilter = x => x.Profile!.TaxId == "T-1";
+        ExpectRejected(() => translator.Translate(nestedFilter, NewContext(AotIoItem.GetEntityMetadata())), "'Profile.TaxId'");
+
+        Expression<Func<AotIoItem, bool>> existence = x => x.Secret.AttributeExists() && x.Profile!.City == "Oslo";
+        Check(translator.Translate(existence, NewContext(AotIoItem.GetEntityMetadata())).Contains("attribute_exists("), "existence check on an encrypted property");
+    }
+
+    private static void ExpectRejected(Action translate, string propertyName)
+    {
+        try
+        {
+            translate();
+        }
+        catch (UnsupportedExpressionException ex)
+        {
+            Check(ex.Message.Contains(propertyName) && !ex.Message.Contains("123-45-6789"), $"message names {propertyName} without the value");
+            return;
+        }
+
+        throw new InvalidOperationException($"Unexpected value: no UnsupportedExpressionException for {propertyName}");
     }
 
     private static Task<T> MapAsync<T>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions options)
