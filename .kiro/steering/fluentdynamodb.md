@@ -492,21 +492,19 @@ var rawOrderId = order.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
 ```csharp
 // Builder pattern
 var user = await table.Get<User>().WithKey("pk", userId).GetItemAsync();
-var user = await table.Get(userId).GetItemAsync();                    // Generated shortcut
-var user = await table.Users.Get(userId).GetItemAsync();              // Entity accessor
-
+var user2 = await table.Get(userId).GetItemAsync();                   // Generated shortcut
+var user3 = await table.Users.Get(userId).GetItemAsync();             // Entity accessor
 // Convenience methods
-var user = await table.GetAsync(userId);
-var user = await table.Users.GetAsync(userId);
-
+var user4 = await table.GetAsync(userId);
+var user5 = await table.Users.GetAsync(userId);
+// Options
+var user6 = await table.Users.Get(userId).UsingConsistentRead().WithProjection("#name, email").WithAttribute("#name", "name").GetItemAsync();  // alias reserved words (name, status, type...)
+```
+```csharp fixture=computed-keys
 // Typed async convenience (computed key entities)
 var evt = await table.Events.GetAsync(2024, 12, 25, "sk");           // Typed params, one-shot
-var evt = await table.GetAsync(2024, 12, 25, "sk");                  // Table-level typed
-
-// Options
-var user = await table.Users.Get(userId).UsingConsistentRead().WithProjection("#name, email").WithAttribute("#name", "name").GetItemAsync();  // alias reserved words (name, status, type...)
+var evt2 = await table.GetAsync(2024, 12, 25, "sk");                 // Table-level typed
 ```
-
 ## Put Operations
 
 ```csharp
@@ -662,19 +660,19 @@ await table.Orders.DeleteAsync(customerId, orderId, KeyCondition.MustExist);
 
 ```csharp
 // Lambda (Preferred) - Query(keyCondition) is shorthand for Query().Where(keyCondition)
-var users = await table.Users.Query(x => x.CustomerId == tenantId && x.OrderId.StartsWith("2024")).ToListAsync();
+var orders = await table.Orders.Query(x => x.CustomerId == tenantId && x.OrderId.StartsWith("2024")).ToListAsync();
 
 // Format String
-var users = await table.Users.Query("pk = {0} AND begins_with(sk, {1})", tenantId, "2024").ToListAsync();
+var orders2 = await table.Orders.Query("pk = {0} AND begins_with(sk, {1})", tenantId, "2024").ToListAsync();
 
 // With filter - Query(keyCondition, filterCondition)
-var users = await table.Users.Query(x => x.CustomerId == tenantId, x => x.Status == "active").ToListAsync();
+var orders3 = await table.Orders.Query(x => x.CustomerId == tenantId, x => x.Status == "active").ToListAsync();
 
 // Pagination
-var query = table.Users.Query(x => x.CustomerId == tenantId).Take(25);
-var users = await query.ToListAsync();
+var query = table.Orders.Query(x => x.CustomerId == tenantId).Take(25);
+var orders4 = await query.ToListAsync();
 var hasMore = query.Response?.HasMorePages ?? false;
-var nextPage = await table.Users.Query(x => x.CustomerId == tenantId).StartAt(query.Response?.LastEvaluatedKey!).ToListAsync();
+var nextPage = await table.Orders.Query(x => x.CustomerId == tenantId).StartAt(query.Response?.LastEvaluatedKey!).ToListAsync();
 
 // Options: UsingConsistentRead(), UsingConsistentRead(false) (override options default), ScanIndexForward(false), WithProjection("#name, email") + WithAttribute("#name", "name")
 ```
