@@ -325,6 +325,7 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 | A bare `bool` property (`x => x.IsVip`, `x => !x.IsVip`, `x.IsVip == true`) | `UnsupportedExpressionException` |
 | `AttributeExists()`, `AttributeNotExists()` | Works. No value is sent. |
 | `== null`, `!= null` | Builds. It carries no data, so it is not rejected. |
+| A clause that a [conditional filter pattern](LinqExpressions.md#conditional-filter-patterns-orand-with-local-conditions) skips (`string.IsNullOrEmpty(ssn) || x.Ssn == ssn` with an empty `ssn`) | Builds without the clause and does not throw, because nothing is compared. With a value it throws. |
 | A member of a nested map that has `[Encrypted]` (`x.Profile.TaxId == "..."`) | `UnsupportedExpressionException`, and the message names `Profile.TaxId` |
 
 The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.

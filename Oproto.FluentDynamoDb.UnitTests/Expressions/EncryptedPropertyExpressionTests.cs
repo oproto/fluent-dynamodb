@@ -141,6 +141,17 @@ public class EncryptedPropertyExpressionTests
     }
 
     [Fact]
+    public void Filter_ConditionalFilterPatternOnEncryptedProperty_BuildsNothingWhenTheClauseIsSkipped()
+    {
+        var table = Table();
+        string? ssn = null;
+
+        var request = table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => string.IsNullOrEmpty(ssn) || x.Ssn == ssn).ToQueryRequest();
+
+        request.FilterExpression.Should().BeNullOrEmpty("a skipped clause compares nothing and sends no value");
+    }
+
+    [Fact]
     public void Query_FilterOverload_IsRejected()
     {
         var table = Table();
