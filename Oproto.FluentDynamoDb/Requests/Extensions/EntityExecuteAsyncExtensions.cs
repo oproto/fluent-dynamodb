@@ -44,6 +44,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "GetItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 ConsumedCapacity = response.ConsumedCapacity,
                 RawItem = response.Item,
@@ -111,6 +112,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Query",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 IndexName = request.IndexName,
                 ConsumedCapacity = response.ConsumedCapacity,
@@ -196,6 +198,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Query",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 IndexName = request.IndexName,
                 ConsumedCapacity = response.ConsumedCapacity,
@@ -290,6 +293,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Query",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 IndexName = request.IndexName,
                 ConsumedCapacity = response.ConsumedCapacity,
@@ -383,6 +387,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Scan",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 IndexName = request.IndexName,
                 ConsumedCapacity = response.ConsumedCapacity,
@@ -451,6 +456,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Scan",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 IndexName = request.IndexName,
                 ConsumedCapacity = response.ConsumedCapacity,
@@ -548,6 +554,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "PutItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 ConsumedCapacity = response.ConsumedCapacity,
                 ItemCollectionMetrics = response.ItemCollectionMetrics,
@@ -604,6 +611,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "UpdateItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 ConsumedCapacity = response.ConsumedCapacity,
                 ItemCollectionMetrics = response.ItemCollectionMetrics,
@@ -653,6 +661,7 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "DeleteItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 TableName = request.TableName,
                 ConsumedCapacity = response.ConsumedCapacity,
                 ItemCollectionMetrics = response.ItemCollectionMetrics,

@@ -4,33 +4,19 @@ using Oproto.FluentDynamoDb.Entities;
 namespace Oproto.FluentDynamoDb.Requests.Extensions;
 
 /// <summary>
-/// Extension methods for adding encryption context to request builders.
-/// Encryption context is used by IFieldEncryptor implementations to determine
-/// which encryption key to use for field-level encryption.
+/// Obsolete builder extension methods that were meant to set an encryption context per operation.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The encryption context (e.g., tenant ID, customer ID, region) is passed to
-/// IKmsKeyResolver at runtime to determine the appropriate encryption key.
-/// The context identifier is NOT the encryption key itself.
+/// These methods have no effect. The <c>FieldEncryptionContext.ContextId</c> that an <c>IFieldEncryptor</c>
+/// receives is the ambient <see cref="DynamoDbOperationContext.EncryptionContextId"/> of the calling async flow,
+/// for both encryption and decryption. Set it before the operation:
 /// </para>
-/// <para>
-/// <strong>Usage Pattern:</strong>
 /// <code>
-/// // Option 1: Per-operation context (recommended - most explicit)
-/// await userTable.PutItem(user)
-///     .WithEncryptionContext("tenant-123")
-///     .ExecuteAsync();
-/// 
-/// // Option 2: Ambient context (for middleware scenarios)
 /// DynamoDbOperationContext.EncryptionContextId = "tenant-123";
-/// await userTable.PutItem(user).ExecuteAsync();
+/// await table.Users.Put(user).PutAsync();
+/// var users = await table.Users.Query(x => x.UserId == "u1").ToListAsync();
 /// </code>
-/// </para>
-/// <para>
-/// When both per-operation and ambient context are set, the per-operation
-/// context takes precedence.
-/// </para>
 /// </remarks>
 public static class EncryptionExtensions
 {
@@ -40,21 +26,13 @@ public static class EncryptionExtensions
     private static readonly AsyncLocal<string?> _operationContext = new();
 
     /// <summary>
-    /// Sets the encryption context for a PutItem operation.
-    /// This context is used to determine which encryption key to use for encrypted fields.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the PutItem operation instead.
     /// </summary>
     /// <typeparam name="TEntity">The entity type being put.</typeparam>
     /// <param name="builder">The PutItemRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.Put&lt;MyEntity&gt;()
-    ///     .WithItem(item)
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static PutItemRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this PutItemRequestBuilder<TEntity> builder,
         string context)
@@ -65,20 +43,12 @@ public static class EncryptionExtensions
     }
 
     /// <summary>
-    /// Sets the encryption context for a GetItem operation.
-    /// This context is used to determine which encryption key to use for decrypting encrypted fields.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the GetItem operation instead.
     /// </summary>
     /// <param name="builder">The GetItemRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.GetItem()
-    ///     .WithKey("id", "123")
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static GetItemRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this GetItemRequestBuilder<TEntity> builder,
         string context)
@@ -89,21 +59,12 @@ public static class EncryptionExtensions
     }
 
     /// <summary>
-    /// Sets the encryption context for a Query operation.
-    /// This context is used to determine which encryption key to use for decrypting encrypted fields.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the Query operation instead.
     /// </summary>
     /// <param name="builder">The QueryRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.Query()
-    ///     .Where("pk = :pk")
-    ///     .WithValue(":pk", "USER#123")
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static QueryRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this QueryRequestBuilder<TEntity> builder,
         string context)
@@ -114,22 +75,12 @@ public static class EncryptionExtensions
     }
 
     /// <summary>
-    /// Sets the encryption context for an UpdateItem operation.
-    /// This context is used to determine which encryption key to use for encrypted fields.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the UpdateItem operation instead.
     /// </summary>
     /// <param name="builder">The UpdateItemRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.UpdateItem()
-    ///     .WithKey("id", "123")
-    ///     .Set("SET #name = :name")
-    ///     .WithValue(":name", "John")
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static UpdateItemRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this UpdateItemRequestBuilder<TEntity> builder,
         string context)
@@ -140,22 +91,12 @@ public static class EncryptionExtensions
     }
 
     /// <summary>
-    /// Sets the encryption context for a DeleteItem operation.
-    /// This context is used to determine which encryption key to use for decrypting encrypted fields
-    /// when returning old values.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the DeleteItem operation instead.
     /// </summary>
     /// <param name="builder">The DeleteItemRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.DeleteItem()
-    ///     .WithKey("id", "123")
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ReturnAllOldValues()
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static DeleteItemRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this DeleteItemRequestBuilder<TEntity> builder,
         string context)
@@ -166,21 +107,12 @@ public static class EncryptionExtensions
     }
 
     /// <summary>
-    /// Sets the encryption context for a Scan operation.
-    /// This context is used to determine which encryption key to use for decrypting encrypted fields.
+    /// Has no effect. Set <see cref="DynamoDbOperationContext.EncryptionContextId"/> before the Scan operation instead.
     /// </summary>
     /// <param name="builder">The ScanRequestBuilder instance.</param>
     /// <param name="context">The encryption context identifier (e.g., tenant ID, customer ID).</param>
     /// <returns>The builder instance for method chaining.</returns>
-    /// <example>
-    /// <code>
-    /// await table.AsScannable().Scan()
-    ///     .WithFilter("#status = :active")
-    ///     .WithValue(":active", "ACTIVE")
-    ///     .WithEncryptionContext("tenant-123")
-    ///     .ExecuteAsync();
-    /// </code>
-    /// </example>
+    [Obsolete("Has no effect. The encryptor receives the ambient DynamoDbOperationContext.EncryptionContextId as FieldEncryptionContext.ContextId. Set DynamoDbOperationContext.EncryptionContextId before the operation instead.")]
     public static ScanRequestBuilder<TEntity> WithEncryptionContext<TEntity>(
         this ScanRequestBuilder<TEntity> builder,
         string context)

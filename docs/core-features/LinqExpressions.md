@@ -1406,7 +1406,7 @@ await table.Users.Query()
 
 ### Overview
 
-> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. Use `WithEncryptionContext()` for the encryption context of Put, Get, Query and Update operations (see the [Field-Level Security Guide](../advanced-topics/FieldLevelSecurity.md)). This section is kept until the intended way to query encrypted equality values is decided.
+> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. Set the ambient `DynamoDbOperationContext.EncryptionContextId` for the encryption context of Put, Get, Query and Update operations (see the [Field-Level Security Guide](../advanced-topics/FieldLevelSecurity.md)). This section is kept until the intended way to query encrypted equality values is decided.
 
 For properties marked with `[Encrypted]`, you can manually encrypt query parameters using the `table.Encrypt()` method or `table.EncryptValue()` helper. This is necessary because automatic encryption would break non-equality operations like range queries and `begins_with`.
 
@@ -1442,7 +1442,7 @@ public partial class User
 }
 
 // Set ambient encryption context (same pattern as Put/Get operations)
-EncryptionContext.Current = "tenant-123";
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
 // Encrypt value in LINQ expression
 var ssn = "123-45-6789";
@@ -1458,7 +1458,7 @@ Use `table.EncryptValue()` to encrypt values before the query:
 
 ```csharp
 // Set ambient encryption context
-EncryptionContext.Current = "tenant-123";
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
 // Pre-encrypt the value
 var ssn = "123-45-6789";
@@ -1473,11 +1473,11 @@ var users = await table.Query<User>()
 
 ### Encryption Context
 
-Manual encryption uses the same ambient `EncryptionContext.Current` pattern as Put/Get operations:
+Manual encryption uses the same ambient `DynamoDbOperationContext.EncryptionContextId` pattern as Put/Get operations:
 
 ```csharp
 // Set context before encryption
-EncryptionContext.Current = "tenant-123";
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
 // All encryption operations in this async flow use the context
 var encryptedValue = table.Encrypt(value, fieldName);
@@ -1495,14 +1495,14 @@ Manual encryption also works with string-based expressions:
 
 ```csharp
 // With format strings
-EncryptionContext.Current = "tenant-123";
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 await table.Query()
     .Where("pk = {0}", userId)
     .WithFilter("ssn = {0}", table.Encrypt(ssn, "SocialSecurityNumber"))
     .ExecuteAsync();
 
 // With named parameters
-EncryptionContext.Current = "tenant-123";
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 await table.Query()
     .Where("pk = :pk")
     .WithValue(":pk", userId)
@@ -1530,7 +1530,7 @@ catch (InvalidOperationException ex)
 ### Important Notes
 
 - Manual encryption is explicit - you control when encryption happens
-- Use ambient `EncryptionContext.Current` for context (same as Put/Get)
+- Use ambient `DynamoDbOperationContext.EncryptionContextId` for context (same as Put/Get)
 - Only use for equality comparisons
 - Encrypted values cannot be used in range queries or string operations
 - Combine with `[Sensitive]` to redact encrypted values from logs

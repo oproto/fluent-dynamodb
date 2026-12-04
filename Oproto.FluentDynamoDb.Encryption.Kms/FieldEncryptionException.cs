@@ -32,9 +32,8 @@ namespace Oproto.FluentDynamoDb.Encryption.Kms;
 /// <code>
 /// try
 /// {
-///     await table.PutItem(entity)
-///         .WithEncryptionContext("tenant-123")
-///         .ExecuteAsync();
+///     DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+///     await table.PutItem(entity).ExecuteAsync();
 /// }
 /// catch (FieldEncryptionException ex)
 /// {

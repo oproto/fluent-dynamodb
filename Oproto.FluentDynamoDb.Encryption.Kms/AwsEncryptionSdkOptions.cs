@@ -73,7 +73,7 @@ public sealed class AwsEncryptionSdkOptions
     /// <para>
     /// This allows different contexts (e.g., tenants, customers, regions) to use different KMS keys
     /// for data isolation and security. The context identifier is passed at runtime via
-    /// <c>WithEncryptionContext()</c> or <c>EncryptionContext.Current</c>.
+    /// <c>DynamoDbOperationContext.EncryptionContextId</c>.
     /// </para>
     /// <para>
     /// Example:
