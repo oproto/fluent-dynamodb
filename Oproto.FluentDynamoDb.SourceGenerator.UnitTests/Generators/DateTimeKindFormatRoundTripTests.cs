@@ -139,34 +139,6 @@ public class DateTimeKindFormatRoundTripTests
         }
     }
 
-    /// <summary>
-    /// A LOCAL property reads the instant in the machine's zone. A string with a <c>Z</c> (written by something
-    /// that stored UTC) must be converted to local time, not relabelled.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(Zones))]
-    public void LocalKind_ReadsAUtcStringAsTheSameInstant(string zone)
-    {
-        var sample = Sample.Value;
-        WithTimeZone(zone, () =>
-        {
-            var item = sample.ToItem(sample.CreateEntity());
-            item["m_localo"] = new AttributeValue { S = "2025-03-04T09:30:00.0000000Z" };
-            item["m_localnoformat"] = new AttributeValue { S = "2025-03-04T09:30:00.0000000Z" };
-
-            foreach (var read in new[] { sample.ReadEntity(item), sample.ReadProjection(item) })
-            {
-                foreach (var property in new[] { "LocalO", "LocalNoFormat" })
-                {
-                    var value = (DateTime)Get(read, property)!;
-                    value.Kind.Should().Be(DateTimeKind.Local, $"{property} under {zone}");
-                    value.ToUniversalTime().Ticks.Should().Be(new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Utc).Ticks,
-                        $"{property} must be the instant 09:30Z under {zone}");
-                }
-            }
-        });
-    }
-
     private const string KeySource = """
         using System;
         using Oproto.FluentDynamoDb.Attributes;

@@ -147,29 +147,25 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 ```
 
 ### Deserialization (FromDynamoDb)
-
-When retrieving a DateTime with a specified Kind:
-
+When retrieving a DateTime, the reader parses the stored text and then labels the result with the declared kind. The text a UTC property stores ends in `Z`, so the reader must convert a stored instant to UTC before it labels the value UTC:
 ```csharp skip
-// If DateTimeKind is Utc
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Utc: the stored instant is converted to UTC, text without a zone is taken as UTC
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
 }
-
-// If DateTimeKind is Local
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Local (with a Format)
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Local);
 }
-
-// If DateTimeKind is Unspecified
-if (DateTime.TryParse(item["timestamp"].S, out var parsed))
+// If DateTimeKind is Unspecified (or not specified)
+if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
 {
     entity.Timestamp = parsed;  // Kind remains as parsed
 }
 ```
-
+Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. A `UTC` property returns the same instant, with `DateTimeKind.Utc`, on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
 ## Best Practices
 
 ### 1. Always Use UTC for Timestamps

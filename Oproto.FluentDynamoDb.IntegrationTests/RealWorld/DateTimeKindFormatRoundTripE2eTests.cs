@@ -98,7 +98,7 @@ public class DateTimeKindFormatRoundTripE2eTests : IntegrationTestBase
             AssertSameTicksAndKind(view.UnspecifiedNoFormat, created.UnspecifiedNoFormat, $"projection UnspecifiedNoFormat under {zone}");
             AssertSameTicksAndKind(view.NoKindO, created.NoKindO, $"projection NoKindO under {zone}");
             AssertSameTicksAndKind(view.NoKindNoFormat, created.NoKindNoFormat, $"projection NoKindNoFormat under {zone}");
-        }).ConfigureAwait(false);
+        });
     }
     // Proves: an item stored by another writer or an older version (a Z, a +00:00 or a +02:00 offset) reads as the
     // same UTC instant on a UTC property in every zone.
@@ -128,7 +128,7 @@ public class DateTimeKindFormatRoundTripE2eTests : IntegrationTestBase
                                               view.UtcO, view.UtcONullable!.Value, view.UtcNoFormat, view.UtcPlain })
                     AssertSameTicksAndKind(value, expected, $"'{text}' under {zone}");
             }
-        }).ConfigureAwait(false);
+        });
     }
     private static void AssertSameTicksAndKind(DateTime actual, DateTime expected, string because)
     {

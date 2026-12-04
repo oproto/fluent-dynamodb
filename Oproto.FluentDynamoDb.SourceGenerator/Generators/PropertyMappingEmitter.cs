@@ -569,7 +569,7 @@ internal static partial class PropertyMappingEmitter
         // Handle DateTime with format
         if (baseType is "DateTime" or "System.DateTime")
         {
-            sb.AppendLine($"{indentation}        if (DateTime.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if (DateTime.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind)}, out var parsed))");
             sb.AppendLine($"{indentation}        {{");
             
             // Apply DateTime Kind if specified
@@ -1108,7 +1108,7 @@ internal static partial class PropertyMappingEmitter
             "sbyte" or "System.SByte" => "x => sbyte.Parse(x.N)",
             "short" or "System.Int16" => "x => short.Parse(x.N)",
             "bool" or "System.Boolean" => "x => x.BOOL ?? false",
-            "DateTime" or "System.DateTime" => "x => DateTime.Parse(x.S)",
+            "DateTime" or "System.DateTime" => "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "DateTimeOffset" or "System.DateTimeOffset" => "x => DateTimeOffset.Parse(x.S)",
             "DateOnly" or "System.DateOnly" => "x => DateOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeOnly" or "System.TimeOnly" => "x => TimeOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
@@ -1173,6 +1173,24 @@ internal static partial class PropertyMappingEmitter
         return conversion;
     }
 
+    /// <summary>
+    /// The <c>DateTimeStyles</c> the generated reader parses a stored <see cref="DateTime"/> with.
+    /// A string that ends in <c>Z</c> or carries an offset denotes an instant. For a <c>Utc</c> property the
+    /// reader labels the parsed value UTC afterwards, so it must parse to UTC: <c>AdjustToUniversal</c> converts
+    /// the instant to UTC and leaves a string without a zone unchanged. <c>None</c> and <c>RoundtripKind</c> would
+    /// convert it to local time (or keep a local kind), and relabelling that as UTC shifts it by the machine's
+    /// offset (issue #299). Every other kind keeps its style: <c>RoundtripKind</c> when there is no format and
+    /// <c>None</c> with a format.
+    /// </summary>
+    private static string GetDateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
+    {
+        if (kind == DateTimeKind.Utc)
+            return "System.Globalization.DateTimeStyles.AdjustToUniversal";
+        return roundtripUnspecified
+            ? "System.Globalization.DateTimeStyles.RoundtripKind"
+            : "System.Globalization.DateTimeStyles.None";
+    }
+
     private static string GenerateDateTimeFromAttributeValue(PropertyModel property, string valueExpression)
     {
         var hasFormat = !string.IsNullOrEmpty(property.Format);
@@ -1181,7 +1199,7 @@ internal static partial class PropertyMappingEmitter
         if (hasFormat && hasKind)
         {
             // Parse with format and set Kind
-            var parseExpression = $"DateTime.ParseExact({valueExpression}.S, \"{property.Format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
+            var parseExpression = $"DateTime.ParseExact({valueExpression}.S, \"{property.Format}\", System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind)})";
             
             return property.DateTimeKind.Value switch
             {
@@ -1198,7 +1216,7 @@ internal static partial class PropertyMappingEmitter
         else if (hasKind)
         {
             // Parse with default format and set Kind
-            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)";
+            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind, roundtripUnspecified: true)})";
             
             return property.DateTimeKind.Value switch
             {
@@ -1769,7 +1787,9 @@ internal static partial class PropertyMappingEmitter
             "float" or "System.Single" => $"float.Parse({valueExpression})",
             "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
+            // A key text ends in Z (Keys.GetValueExpression) and must keep its clock time, so it is not converted
+            // to local time. The current culture is kept for keys that were written with string.Format.
+            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
             "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
