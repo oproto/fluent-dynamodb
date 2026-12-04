@@ -347,19 +347,19 @@ public class ExpressionTranslatorProjectionMetadataTests
         var table = OrdersTable(new FluentDynamoDbOptions().WithLogger(logger));
         var pk = QmOrder.Keys.Pk("c1");
 
-        table.Query<QmOrderSummary>().Where(x => x.Pk == pk).WithFilter(x => x.Ssn == "123-45-6789").ToQueryRequest();
+        table.Query<QmOrderSummary>().Where(x => x.Pk == pk).WithFilter(x => x.Phone == "555-0100").ToQueryRequest();
 
         logger.Received(1).LogDebug(
             LogEventIds.ExpressionTranslation,
             Arg.Is<string>(s => s.Contains("Expression parameter")),
             Arg.Any<string>(),
             "[REDACTED]",
-            "Ssn");
+            "Phone");
         logger.DidNotReceive().LogDebug(
             LogEventIds.ExpressionTranslation,
             Arg.Any<string>(),
             Arg.Any<string>(),
-            "123-45-6789",
+            "555-0100",
             Arg.Any<string>());
     }
 

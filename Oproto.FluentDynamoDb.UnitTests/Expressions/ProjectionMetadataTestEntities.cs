@@ -53,6 +53,11 @@ public partial class QmOrder
 
     [DynamoDbAttribute("title")]
     public string? Title { get; set; }
+
+    // Sensitive but not encrypted: a filter on it is allowed, and its value must be redacted in the log (#251).
+    [Sensitive]
+    [DynamoDbAttribute("phone")]
+    public string? Phone { get; set; }
 }
 
 /// <summary>Projection declared on the status index. Holds the table keys, the status index keys, a non-key and a sensitive property.</summary>
@@ -79,6 +84,9 @@ public partial class QmOrderSummary
 
     [DynamoDbAttribute("ssn")]
     public string? Ssn { get; set; }
+
+    [DynamoDbAttribute("phone")]
+    public string? Phone { get; set; }
 }
 
 /// <summary>Projection without any key property.</summary>

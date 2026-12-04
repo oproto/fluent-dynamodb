@@ -3,6 +3,8 @@ using Amazon.DynamoDBv2.Model;
 using AwesomeAssertions;
 using NSubstitute;
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Requests;
@@ -439,6 +441,31 @@ public class EncryptedPropertyExpressionTests
         public string Id { get; set; } = string.Empty;
         public string Secret { get; set; } = string.Empty;
         public string Plain { get; set; } = string.Empty;
+    }
+
+    [Fact]
+    public void Translator_EncryptedGeoLocation_WithinDistanceAndBoundingBox_AreRejected()
+    {
+        var metadata = new EntityMetadata
+        {
+            TableName = "t",
+            Properties = new[]
+            {
+                new PropertyMetadata { PropertyName = "Where", AttributeName = "where", PropertyType = typeof(GeoLocation), IsEncrypted = true, SupportedOperations = null! },
+            }
+        };
+        var translator = new ExpressionTranslator(new FluentDynamoDbOptions().AddGeospatial(Substitute.For<IGeospatialProvider>()));
+        ExpressionContext NewContext() => new(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+        var center = new GeoLocation(59.9, 10.7);
+        var corner = new GeoLocation(60.0, 10.8);
+
+        ShouldBeRejected(() => translator.Translate<HandBuiltGeo>(x => x.Where.WithinDistanceMeters(center, 500), NewContext()), "Where");
+        ShouldBeRejected(() => translator.Translate<HandBuiltGeo>(x => x.Where.WithinBoundingBox(center, corner), NewContext()), "Where");
+    }
+
+    private class HandBuiltGeo
+    {
+        public GeoLocation Where { get; set; }
     }
 
     // ---------------------------------------------------------------- the rejection happens before any logging of the value

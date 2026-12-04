@@ -209,6 +209,9 @@ public class ExpressionTranslator
             && actualBody.Type == typeof(bool)
             && IsEntityPropertyAccess(actualBody, entityParameter))
         {
+            // An encrypted boolean is stored as ciphertext, so "= true" can never match it
+            RejectIfEncrypted(actualBody, entityParameter, context);
+
             // Visit the body to get the attribute path, then translate as equality with true
             var attributePath = Visit(body, entityParameter, context);
             return TranslateBooleanMemberAsCondition(attributePath, true, context);
@@ -431,7 +434,8 @@ public class ExpressionTranslator
             // Extract the property and value from CompareOrdinal
             var comparePropertyMetadata = GetPropertyMetadata(methodCall.Arguments[0], entityParameter, context);
             var attributeName = Visit(methodCall.Arguments[0], entityParameter, context);
-            var compareValue = VisitWithPropertyMetadata(methodCall.Arguments[1], entityParameter, context, comparePropertyMetadata);
+            var compareValue = VisitWithPropertyMetadata(methodCall.Arguments[1], entityParameter, context, comparePropertyMetadata,
+                GetEncryptedPropertyPath(methodCall.Arguments[0], entityParameter, context));
             
             // The right side should be 0 (the comparison result)
             // Map the comparison operator: CompareOrdinal(...) >= 0 means attr >= value
@@ -468,7 +472,8 @@ public class ExpressionTranslator
             // Extract the property (x.SortKey) and value ("2024-01-01") from CompareTo
             var comparePropertyMetadata = GetPropertyMetadata(compareToCall.Object, entityParameter, context);
             var attributeName = Visit(compareToCall.Object, entityParameter, context);
-            var compareValue = VisitWithPropertyMetadata(compareToCall.Arguments[0], entityParameter, context, comparePropertyMetadata);
+            var compareValue = VisitWithPropertyMetadata(compareToCall.Arguments[0], entityParameter, context, comparePropertyMetadata,
+                GetEncryptedPropertyPath(compareToCall.Object, entityParameter, context));
             
             // The right side should be 0 (the comparison result)
             // Map the comparison operator: CompareTo(...) >= 0 means attr >= value
@@ -516,8 +521,12 @@ public class ExpressionTranslator
         var leftIsCharProperty = IsCharPropertyOperand(node.Left, entityParameter);
         var rightIsCharProperty = IsCharPropertyOperand(node.Right, entityParameter);
 
-        var leftSide = VisitComparisonOperand(node.Left, entityParameter, context, propertyMetadata, rightIsCharProperty && !leftIsCharProperty);
-        var rightSide = VisitComparisonOperand(node.Right, entityParameter, context, propertyMetadata, leftIsCharProperty && !rightIsCharProperty);
+        // A value compared with an [Encrypted] property is rejected when it is captured (see CaptureValue)
+        var encryptedProperty = GetEncryptedPropertyPath(node.Left, entityParameter, context)
+            ?? GetEncryptedPropertyPath(node.Right, entityParameter, context);
+
+        var leftSide = VisitComparisonOperand(node.Left, entityParameter, context, propertyMetadata, rightIsCharProperty && !leftIsCharProperty, encryptedProperty);
+        var rightSide = VisitComparisonOperand(node.Right, entityParameter, context, propertyMetadata, leftIsCharProperty && !rightIsCharProperty, encryptedProperty);
 
         var dynamoDbOperator = node.NodeType switch
         {
@@ -681,7 +690,8 @@ public class ExpressionTranslator
         var attributeName = Visit(baseProperty, entityParameter, context);
 
         // Evaluate and capture the string value
-        var value = VisitWithPropertyMetadata(valueExpr, entityParameter, context, propertyMetadata);
+        var value = VisitWithPropertyMetadata(valueExpr, entityParameter, context, propertyMetadata,
+            GetEncryptedPropertyPath(baseProperty, entityParameter, context));
 
         // Map the comparison operator (only == and != are supported)
         var dynamoDbOperator = node.NodeType switch
@@ -706,7 +716,7 @@ public class ExpressionTranslator
     /// <summary>
     /// Visits an expression node with property metadata for format application.
     /// </summary>
-    private string VisitWithPropertyMetadata(Expression node, ParameterExpression entityParameter, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    private string VisitWithPropertyMetadata(Expression node, ParameterExpression entityParameter, ExpressionContext context, PropertyMetadata? propertyMetadata, string? encryptedProperty = null)
     {
         // For entity property access, don't pass metadata (it's the attribute name, not a value)
         if (IsEntityPropertyAccess(node, entityParameter))
@@ -717,25 +727,25 @@ public class ExpressionTranslator
         // Handle type conversions (like nullable to non-nullable) by unwrapping and continuing
         if (node is UnaryExpression unary && (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
         {
-            return VisitWithPropertyMetadata(unary.Operand, entityParameter, context, propertyMetadata);
+            return VisitWithPropertyMetadata(unary.Operand, entityParameter, context, propertyMetadata, encryptedProperty);
         }
         
         // For value expressions, evaluate and capture with format
         if (node is ConstantExpression constant)
         {
-            return CaptureValue(constant.Value, context, propertyMetadata);
+            return CaptureValue(constant.Value, context, propertyMetadata, encryptedProperty);
         }
         
         if (node is MemberExpression member && !IsEntityPropertyAccess(member, entityParameter))
         {
             var value = EvaluateExpression(member);
-            return CaptureValue(value, context, propertyMetadata);
+            return CaptureValue(value, context, propertyMetadata, encryptedProperty);
         }
         
         if (node is MethodCallExpression methodCall && !ReferencesEntityParameter(methodCall, entityParameter))
         {
             var value = EvaluateExpression(methodCall);
-            return CaptureValue(value, context, propertyMetadata);
+            return CaptureValue(value, context, propertyMetadata, encryptedProperty);
         }
         
         // For other expressions, use standard visit
@@ -928,6 +938,7 @@ public class ExpressionTranslator
             && actualOperand.Type == typeof(bool)
             && IsEntityPropertyAccess(actualOperand, entityParameter))
         {
+            RejectIfEncrypted(actualOperand, entityParameter, context);
             var attributePath = Visit(operand, entityParameter, context);
             return TranslateBooleanMemberAsCondition(attributePath, true, context);
         }
@@ -957,6 +968,8 @@ public class ExpressionTranslator
                 && actualOperand.Type == typeof(bool)
                 && IsEntityPropertyAccess(actualOperand, entityParameter))
             {
+                RejectIfEncrypted(actualOperand, entityParameter, context);
+
                 // Visit the operand to get the attribute path (e.g., "#attr0" or "#attr0.#attr1")
                 var attributePath = Visit(node.Operand, entityParameter, context);
                 // Translate as equality comparison with false
@@ -1307,7 +1320,8 @@ public class ExpressionTranslator
             {
                 var propertyMetadata = GetPropertyMetadata(node.Object, entityParameter, context);
                 var attributeName = Visit(node.Object, entityParameter, context);
-                var value = VisitWithPropertyMetadata(node.Arguments[0], entityParameter, context, propertyMetadata);
+                var value = VisitWithPropertyMetadata(node.Arguments[0], entityParameter, context, propertyMetadata,
+                    GetEncryptedPropertyPath(node.Object, entityParameter, context));
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + value.Length + 16);
@@ -1328,7 +1342,8 @@ public class ExpressionTranslator
             {
                 var propertyMetadata = GetPropertyMetadata(node.Object, entityParameter, context);
                 var attributeName = Visit(node.Object, entityParameter, context);
-                var value = VisitWithPropertyMetadata(node.Arguments[0], entityParameter, context, propertyMetadata);
+                var value = VisitWithPropertyMetadata(node.Arguments[0], entityParameter, context, propertyMetadata,
+                    GetEncryptedPropertyPath(node.Object, entityParameter, context));
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + value.Length + 13);
@@ -1353,8 +1368,9 @@ public class ExpressionTranslator
             {
                 var propertyMetadata = GetPropertyMetadata(node.Arguments[0], entityParameter, context);
                 var attributeName = Visit(node.Arguments[0], entityParameter, context);
-                var low = VisitWithPropertyMetadata(node.Arguments[1], entityParameter, context, propertyMetadata);
-                var high = VisitWithPropertyMetadata(node.Arguments[2], entityParameter, context, propertyMetadata);
+                var encryptedProperty = GetEncryptedPropertyPath(node.Arguments[0], entityParameter, context);
+                var low = VisitWithPropertyMetadata(node.Arguments[1], entityParameter, context, propertyMetadata, encryptedProperty);
+                var high = VisitWithPropertyMetadata(node.Arguments[2], entityParameter, context, propertyMetadata, encryptedProperty);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + low.Length + high.Length + 17);
@@ -1408,6 +1424,9 @@ public class ExpressionTranslator
             // The argument is the collection property (x.Items)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
+                // size() of an encrypted attribute is the size of the ciphertext, not of the value
+                RejectIfEncrypted(node.Arguments[0], entityParameter, context);
+
                 var attributeName = Visit(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
@@ -1421,6 +1440,93 @@ public class ExpressionTranslator
         return false;
     }
     
+    /// <summary>
+    /// Returns the path (for example <c>Ssn</c> or <c>Profile.TaxId</c>) of the <c>[Encrypted]</c> property that an
+    /// expression reads, or null when the expression is not an entity property or the property is not encrypted.
+    /// A top-level property is encrypted when its entity metadata says so (so a projection follows its source entity).
+    /// A member of a nested map is encrypted when it carries <see cref="EncryptedAttribute"/>.
+    /// </summary>
+    private string? GetEncryptedPropertyPath(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var inner = StripConvert(node);
+        if (!IsEntityPropertyAccess(inner, entityParameter))
+        {
+            return null;
+        }
+
+        var names = new List<string>();
+        var encrypted = false;
+        Expression? current = inner;
+        while (current != null && current != entityParameter)
+        {
+            if (current is MemberExpression member)
+            {
+                names.Add(member.Member.Name);
+                if (member.Expression == entityParameter)
+                {
+                    var propertyMetadata = context.EntityMetadata?.Properties
+                        .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+                    encrypted |= propertyMetadata != null
+                        ? propertyMetadata.IsEncrypted
+                        : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+                }
+                else
+                {
+                    encrypted |= member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+                }
+
+                current = member.Expression;
+            }
+            else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
+            {
+                current = indexerCall.Object;
+            }
+            else if (current is IndexExpression indexExpression)
+            {
+                current = indexExpression.Object;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (!encrypted)
+        {
+            return null;
+        }
+
+        names.Reverse();
+        return string.Join(".", names);
+    }
+
+    /// <summary>
+    /// Throws when the expression reads an <c>[Encrypted]</c> property. Used where the translation puts a value
+    /// or a function of the stored value in the expression, so existence checks do not call it.
+    /// </summary>
+    private void RejectIfEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var encryptedProperty = GetEncryptedPropertyPath(node, entityParameter, context);
+        if (encryptedProperty != null)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, node);
+        }
+    }
+
+    /// <summary>
+    /// Builds the exception for an <c>[Encrypted]</c> property used in a comparison. The message names the property and never contains the value.
+    /// </summary>
+    private static UnsupportedExpressionException EncryptedPropertyInExpression(string propertyPath, Expression? expression)
+    {
+        return new UnsupportedExpressionException(
+            $"Property '{propertyPath}' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. " +
+            "The stored attribute is ciphertext that is different on every write, so the comparison can never match, " +
+            "and the plaintext value would be sent to DynamoDB. Encrypted attributes cannot be searched or measured on the server " +
+            "(Size() would see the ciphertext length). Read the items and compare the decrypted values in application code, " +
+            "or filter on a separate attribute that is not encrypted. AttributeExists() and AttributeNotExists() are still supported.",
+            expression);
+    }
+
     /// <summary>
     /// Gets property metadata for an entity property access expression.
     /// </summary>
@@ -1725,8 +1831,18 @@ public class ExpressionTranslator
     /// <param name="value">The value to capture.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
-    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    /// <param name="encryptedProperty">
+    /// The name of the <c>[Encrypted]</c> property the value is compared with, or null. A non-null value
+    /// is rejected: the stored attribute is ciphertext, so the comparison can never match, and the value would be sent as plaintext.
+    /// A null value is allowed because it carries no data.
+    /// </param>
+    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata, string? encryptedProperty = null)
     {
+        if (encryptedProperty != null && value != null)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, expression: null);
+        }
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -1868,7 +1984,8 @@ public class ExpressionTranslator
         ParameterExpression entityParameter,
         ExpressionContext context,
         PropertyMetadata? propertyMetadata,
-        bool otherSideIsCharProperty)
+        bool otherSideIsCharProperty,
+        string? encryptedProperty = null)
     {
         if (otherSideIsCharProperty)
         {
@@ -1876,11 +1993,11 @@ public class ExpressionTranslator
             if (!ReferencesEntityParameter(inner, entityParameter))
             {
                 var value = inner is ConstantExpression constant ? constant.Value : EvaluateExpression(inner);
-                return CaptureValue(WidenedIntegerToChar(value), context, propertyMetadata);
+                return CaptureValue(WidenedIntegerToChar(value), context, propertyMetadata, encryptedProperty);
             }
         }
 
-        return VisitWithPropertyMetadata(node, entityParameter, context, propertyMetadata);
+        return VisitWithPropertyMetadata(node, entityParameter, context, propertyMetadata, encryptedProperty);
     }
 
     private static object? WidenedIntegerToChar(object? value)
@@ -2014,6 +2131,8 @@ public class ExpressionTranslator
                 node);
         }
 
+        RejectIfEncrypted(locationExpr, entityParameter, context);
+
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;
         if (geospatialProvider == null)
@@ -2125,6 +2244,8 @@ public class ExpressionTranslator
                 node.Method.Name,
                 node);
         }
+
+        RejectIfEncrypted(locationExpr, entityParameter, context);
 
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;
