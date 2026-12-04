@@ -13,55 +13,58 @@
 
 ## Description
 
-Projections inherit metadata (table name, partition key, sort key) from their source entity. The source entity must have valid metadata configuration for inheritance to succeed.
+A projection inherits the table name and the key definitions of its source entity, so that queries and `GetPartitionKey` work on it. This error is emitted when the source entity was found but has no table name or no partition key. In practice that is a type marked with `[DynamoDbEntity]`: a nested map type that is stored inside another entity and has no table of its own.
 
-This error occurs when the source entity exists but is missing critical configuration such as a partition key, or has invalid attribute definitions that prevent the projection from inheriting the necessary metadata for query operations.
+A `[DynamoDbTable]` entity without a partition key is not reported here. It gets [DYNDB001](../DYNDB/DYNDB001.md) and the projection gets [FDDB060](FDDB060.md). The generator emits no code for the projection.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
-// Source entity exists but is missing partition key
-[DynamoDbTable("orders")]
-public partial class Order
+```csharp skip
+// Address is stored as a map inside another entity. It has no table and no keys.
+[DynamoDbEntity]
+public partial class Address
 {
-    // Missing [PartitionKey] attribute
-    [DynamoDbAttribute("pk")]
-    public string Pk { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("orderId")]
-    public string OrderId { get; set; } = string.Empty;
+    [DynamoDbAttribute("city")]
+    public string City { get; set; } = string.Empty;
 }
 
-[DynamoDbProjection(typeof(Order))]
-public partial class OrderSummary
+// FDDB061: Address has no table name and no partition key
+[DynamoDbProjection(typeof(Address))]
+public partial class AddressSummary
 {
-    [DynamoDbAttribute("orderId")]
-    public string OrderId { get; set; } = string.Empty;
+    public string City { get; set; } = string.Empty;
 }
 ```
 
 ## Fix
 
-The corrected version:
+Project from the entity that is stored in a table, and read the nested type through its property. The corrected version:
 
 ```csharp
-[DynamoDbTable("orders")]
-public partial class Order
+[DynamoDbEntity]
+public partial class Address
+{
+    [DynamoDbAttribute("city")]
+    public string City { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("Customers")]
+public partial class Customer
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [DynamoDbAttribute("orderId")]
-    public string OrderId { get; set; } = string.Empty;
+    [DynamoDbMap]
+    [DynamoDbAttribute("address")]
+    public Address ShippingAddress { get; set; } = new();
 }
 
-[DynamoDbProjection(typeof(Order))]
-public partial class OrderSummary
+[DynamoDbProjection(typeof(Customer))]
+public partial class CustomerShipping
 {
-    [DynamoDbAttribute("orderId")]
-    public string OrderId { get; set; } = string.Empty;
+    public Address ShippingAddress { get; set; } = new();
 }
 ```

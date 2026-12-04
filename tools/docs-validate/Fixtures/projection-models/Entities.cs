@@ -3,6 +3,9 @@
 //   - Transaction (single-entity table "Transactions", StatusIndex GSI) with the projections TransactionSummary and
 //     MinimalTransaction (generated class TransactionsTable: table.Transactions, table.StatusIndex).
 //   - Product (single-entity table "Products") with the projection ProductListItem (generated class ProductsTable).
+//   - Employee (single-entity table "Employees") with an [Encrypted] social security number and a lazy [BlobStorage]
+//     resume, and the projections EmployeeProfile (both of them) and EmployeeListItem (neither), generated class
+//     EmployeesTable.
 // A block that declares a projection must also declare the source entity itself: the generator only sees entities
 // of the same compilation (FDDB060 otherwise), so those blocks stay self-contained and do not use this fixture.
 // Projections of entities with EntityDiscriminator are not in the fixture: their generated code does not compile
@@ -81,4 +84,37 @@ public partial class ProductListItem
     public string Name { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public int StockQuantity { get; set; }
+}
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+    [DynamoDbAttribute("department")]
+    public string Department { get; set; } = string.Empty;
+    [Encrypted]
+    [Sensitive]
+    [DynamoDbAttribute("ssn")]
+    public string? SocialSecurityNumber { get; set; }
+    [BlobStorage(LazyLoad = true)]
+    [DynamoDbAttribute("resume")]
+    public BlobData<byte[]>? Resume { get; set; }
+}
+[DynamoDbProjection(typeof(Employee))]
+public partial class EmployeeProfile
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? SocialSecurityNumber { get; set; }
+    public BlobData<byte[]>? Resume { get; set; }
+}
+[DynamoDbProjection(typeof(Employee))]
+public partial class EmployeeListItem
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Department { get; set; } = string.Empty;
 }

@@ -13,20 +13,30 @@
 
 ## Description
 
-Projection source entity must be a valid DynamoDB entity class. The type passed to `[DynamoDbProjection(typeof(...))]` must reference an existing class that is decorated with `[DynamoDbTable]`.
+The first argument of `[DynamoDbProjection]` names the source entity and must be a `typeof(...)` expression. This diagnostic is emitted when the generator cannot read a type from that argument, for example `[DynamoDbProjection(null)]`. The first placeholder is then the text `Unknown`, because no type name is available.
 
-This diagnostic is emitted when the source entity type cannot be found at compile time or when the referenced type is not a valid DynamoDB entity. This can occur when the type name is misspelled, the referenced class has been removed, or the type exists but lacks the `[DynamoDbTable]` attribute.
+A `typeof(...)` that names a type which does not exist, or a class that is not a DynamoDB entity, is reported with [FDDB060](../FDDB/FDDB060.md) instead, and a missing type is also a compiler error (CS0246). While PROJ003 is reported the generator emits no code for the projection.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
-// PROJ003: 'OrderEntity' does not exist or is not a DynamoDB entity
-[DynamoDbProjection(typeof(OrderEntity))]
+```csharp skip
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
+
+// PROJ003: the argument is not a typeof(...) expression
+[DynamoDbProjection(null)]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```
@@ -50,7 +60,6 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```

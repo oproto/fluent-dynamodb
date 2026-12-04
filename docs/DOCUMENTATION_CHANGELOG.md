@@ -53,6 +53,30 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-03]
+### Removed: `ProjectionValidationException` and the `MappingErrorHandler` table setting
+**Affected pages:** `docs/core-features/ProjectionModels.md`
+- The "Runtime Validation" section said a query with a wrong projection type throws `ProjectionValidationException` ("GSI requires projection type ..."). Nothing threw it and the type is deleted. A projection terminal reports every failure as `DynamoDbMappingException` with the cause as inner exception. The section is gone.
+- The page configured discriminator handling with `MappingErrorHandler = MappingErrorHandler.Skip` inside a table constructor. `DynamoDbTableBase` has no such member. `ToDiscriminatedListAsync` skips items of other entity types, and `ToListAsync` on a discriminated projection throws `DiscriminatorMismatchException` inside `DynamoDbMappingException`.
+### Corrected Behavior: a projection does not reduce read capacity
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/diagnostics/PROJ/PROJ101.md`, `docs/diagnostics/PROJ/PROJ102.md`
+- Pages said that a projection lowers read capacity consumption and query cost. DynamoDB bills by the size of the items it reads, so a projection only reduces the data in the response. The pages now say so.
+### Corrected Behavior: required attributes and nullable properties of a projection
+**Affected pages:** `docs/core-features/ProjectionModels.md`
+- A projection read throws `DynamoDbMappingException` (a missing required attribute) when the attribute of a non-nullable value-type scalar or enum property is absent from the item. This guard is specific to projections: the entity reads the same item without an error and leaves the property at its default. Nullable properties and collections stay `null` or empty, and a `string` keeps its initial value. The guard also applies when `WithProjection(...)` leaves the attribute out. The page said only that nullable properties "are handled correctly".
+### Corrected Behavior: queries on a projection and on an index
+**Affected pages:** `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`
+- `table.StatusIndex.Query.Where(...)` (a property) is `table.StatusIndex.Query<Summary>().Where(...)`, or the non-generic `Query()` of an index with `[UseProjection]`. `Query` is a method.
+- `[GlobalSecondaryIndex("StatusIndex")]` on a projected entity is `[GsiPartitionKey("StatusIndex")]` and `[GsiSortKey("StatusIndex")]`, with `[UseProjection(typeof(Summary))]` for the default result type.
+- A projection class needs no `[DynamoDbAttribute]` on its properties. The attribute names come from the source entity, and a projection property is matched to the source property by its C# name. A different `[DynamoDbAttribute]` name on a projection property is ignored (`PROJ008`).
+### Corrected Behavior: projection diagnostics
+**Affected pages:** `docs/diagnostics/PROJ/PROJ001.md`, `PROJ002.md`, `PROJ003.md`, `PROJ004.md`, `PROJ101.md`, `PROJ102.md`, `docs/diagnostics/FDDB/FDDB060.md`, `FDDB061.md`, `FDDB070.md`, `FDDB072.md`, `docs/diagnostics/DYNDB/DYNDB021.md`, `docs/diagnostics/README.md`
+- `PROJ001` matches the C# property name, case-sensitive, and ignores the attribute name. `PROJ002` compares the displayed type names after it removes a trailing `?` and writes common `System.*` names as C# aliases, so `int?` over `int` is accepted. `PROJ003` is reported only when the argument of `[DynamoDbProjection]` is not a `typeof(...)` expression. A type that is missing or is not an entity is `FDDB060`. A `[DynamoDbTable]` entity without a partition key gets `DYNDB001` and `FDDB060`. `FDDB061` is for a source type that has no table and no partition key, such as a `[DynamoDbEntity]` nested map type. `PROJ004`: without `partial` the generator emits no code for the projection.
+- `PROJ101` fires when the projection maps every source property, and `PROJ102` when it maps more than 20. The old `PROJ102` example had 9 properties and did not trigger it.
+- `FDDB070`: `[GsiPartitionKey(ProjectedProperties = ...)]` does not exist and the old fix did not compile. No setting lists the projected properties of an `Include` index, so every `Include` index is reported ([#300](https://github.com/oproto/fluent-dynamodb/issues/300)). Use `ProjectionType.All` or `KeysOnly`, and read a subset with a projection type.
+- `FDDB072`: `[UseProjection]` wins for the non-generic `Query()` of the typed index class. The `{IndexName}KeysProjection` record is still generated, contrary to the message text ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+- `DYNDB021`: the library aliases reserved words in lambda expressions (`#attrN`) and in the generated projection (`#projN`). Only a hand-written expression string needs its own alias.
+- `docs/diagnostics/README.md` says `PROJ005`, `PROJ006` and `FDDB062` are defined but never reported ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+## [2026-12-03]
 
 ### Corrected Behavior: `[Encrypted]` values in expression-based updates
 

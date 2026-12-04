@@ -54,12 +54,6 @@ public static class DynamoDbErrors
                 dmex.ActualDiscriminator,
                 dmex.ProjectionType?.FullName,
                 dmex),
-            ProjectionValidationException pvex => new ProjectionValidationError(
-                pvex.Message,
-                pvex.IndexName,
-                pvex.ExpectedType?.FullName,
-                pvex.ActualType?.FullName,
-                pvex),
 
             // Custom Library Exceptions - Expression Translation
             ExpressionTranslationException etex => new ExpressionTranslationError(

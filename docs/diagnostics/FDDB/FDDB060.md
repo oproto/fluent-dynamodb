@@ -13,29 +13,26 @@
 
 ## Description
 
-Projections must reference a valid DynamoDB entity as their source. The source entity must exist in the compilation and be properly configured with [DynamoDbTable] attribute.
+A projection takes its table, keys and attribute names from the source entity named in `[DynamoDbProjection(typeof(...))]`. This error is emitted when that type is not one of the entities the generator found in the same compilation. The second placeholder is the name of the type as the compiler resolves it, with its namespace.
 
-The [DynamoDbProjection] attribute's type parameter must point to an existing entity class that has been configured with [DynamoDbTable]. If the referenced type doesn't exist or isn't a valid entity, the projection cannot inherit the required metadata.
+Three cases cause it: the type does not exist (the compiler also reports CS0246), the type is an ordinary class without `[DynamoDbTable]` or `[DynamoDbEntity]`, or the entity has an error of its own, such as [DYNDB001](../DYNDB/DYNDB001.md) for a missing partition key, so no model was built for it. The entity must be declared in the same project as the projection. The generator emits no code for the projection.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
-// Source entity doesn't exist or is missing [DynamoDbTable]
+```csharp skip
+// Order is an ordinary class: no [DynamoDbTable]
 public class Order
 {
     public string OrderId { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
 }
 
+// FDDB060: Order is not a DynamoDB entity
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("orderId")]
-    public string OrderId { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```
@@ -62,10 +59,7 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("orderId")]
     public string OrderId { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```
