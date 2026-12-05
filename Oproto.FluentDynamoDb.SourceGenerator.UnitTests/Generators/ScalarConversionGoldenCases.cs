@@ -2430,9 +2430,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
             Entity.static | return (GoldenProp: bool.Parse(parts[1]), Marker: parts[3]);
             """),
+        // Issue #326: the mapper writes a DateTime without a format specifier as the key text of Keys.Pk
+        // (ScalarConversionEmitter.KeyFormatArgument), not as the culture's default DateTime text.
         new(ScalarConversionForm.KeyTextPartitionFormat, "DateTime", null, null,
             """
-            Entity.ToDynamoDb | typedEntity.Pk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
+            Entity.ToDynamoDb | typedEntity.Pk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.Parse(pkParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind);
             Entity.Pk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), marker);
             Entity.static | return (GoldenProp: DateTime.Parse(parts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), Marker: parts[3]);
@@ -2740,9 +2742,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: bool.Parse(parts[1]), Marker: parts[3]);
             """),
+        // Issue #326: the mapper writes a DateTime without a format specifier as the key text of Keys.Sk
+        // (ScalarConversionEmitter.KeyFormatArgument), not as the culture's default DateTime text.
         new(ScalarConversionForm.KeyTextSortFormat, "DateTime", null, null,
             """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
+            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.Parse(skParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), marker);
             Entity.static | return (GoldenProp: DateTime.Parse(parts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), Marker: parts[3]);
@@ -3039,9 +3043,10 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}", goldenProp.ToString());
             Entity.ExtractSkComponents | return bool.Parse(parts[1]);
             """),
+        // Issue #326: the mapper writes a DateTime without a format specifier as the key text of Keys.Sk.
         new(ScalarConversionForm.KeyTextSortSingle, "DateTime", null, null,
             """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}", typedEntity.GoldenProp);
+            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}", typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"));
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.Parse(skParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind);
             Entity.Sk | var keyValue = string.Format("G#{0}", goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"));
             Entity.ExtractSkComponents | return DateTime.Parse(parts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind);

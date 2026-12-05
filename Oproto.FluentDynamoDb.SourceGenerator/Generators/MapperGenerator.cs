@@ -3966,35 +3966,22 @@ internal static class MapperGenerator
 
         if (computedKey.HasCustomFormat)
         {
-            // Use custom format string
-            // A TimeSpan component without a format specifier is written as its tick count, exactly like
-            // Keys.Pk/Keys.Sk and the Keys.Extract*Components helpers expect. All other types keep passing
-            // the typed value to string.Format.
+            // Use custom format string. ScalarConversionEmitter.KeyFormatArgument and KeyFormatCall choose the
+            // text of every component and the culture, the same code that Keys.Pk/Keys.Sk use (issue #326).
             var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
+            var anySpecifier = FormatSpecifierHelper.HasAnyFormatSpecifier(computedKey.Format);
             var formatArgs = string.Join(", ", computedKey.SourceProperties.Select((sp, idx) =>
             {
                 var expr = $"typedEntity.{EscapePropertyName(sp)}";
                 var sourceProperty = entityProperties.FirstOrDefault(p => p.PropertyName == sp);
-                if (sourceProperty != null
-                    && (GetBaseType(sourceProperty.PropertyType) is "TimeSpan" or "System.TimeSpan")
-                    && !specifierIndices.Contains(idx))
+                if (sourceProperty == null)
                 {
-                    return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
+                    return expr;
                 }
-
-                return expr;
+                return ScalarConversionEmitter.KeyFormatArgument(expr, sourceProperty.PropertyType,
+                    specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Mapper);
             }));
-
-            if (FormatSpecifierHelper.HasAnyFormatSpecifier(computedKey.Format))
-            {
-                // Format specifiers present — use InvariantCulture for locale-safe formatting
-                sb.AppendLine($"            typedEntity.{escapedPropertyName} = string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{computedKey.Format}\", {formatArgs});");
-            }
-            else
-            {
-                // No format specifiers — keep existing behavior for backwards compatibility
-                sb.AppendLine($"            typedEntity.{escapedPropertyName} = string.Format(\"{computedKey.Format}\", {formatArgs});");
-            }
+            sb.AppendLine($"            typedEntity.{escapedPropertyName} = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
         }
         else
         {
