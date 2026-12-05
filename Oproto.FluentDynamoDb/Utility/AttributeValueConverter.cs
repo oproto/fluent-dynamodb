@@ -190,7 +190,7 @@ public static class AttributeValueConverter
         if (av?.NS == null || av.NS.Count == 0)
             return null;
 
-        return new HashSet<int>(av.NS.Select(int.Parse));
+        return new HashSet<int>(av.NS.Select(n => int.Parse(n, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -203,7 +203,7 @@ public static class AttributeValueConverter
         if (av?.NS == null || av.NS.Count == 0)
             return null;
 
-        return new HashSet<long>(av.NS.Select(long.Parse));
+        return new HashSet<long>(av.NS.Select(n => long.Parse(n, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ public static class AttributeValueConverter
         if (av?.NS == null || av.NS.Count == 0)
             return null;
 
-        return new HashSet<decimal>(av.NS.Select(decimal.Parse));
+        return new HashSet<decimal>(av.NS.Select(n => decimal.Parse(n, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>

@@ -235,8 +235,10 @@ internal static class ScalarConversionEmitter
     /// <summary>
     /// Parses a number from text that <see cref="NumberToText"/> wrote:
     /// <c>{type}.Parse(text, NumberStyles.X, CultureInfo.InvariantCulture)</c> (issue #277). The styles are
-    /// <c>Integer</c> for the integer types and <c>Float</c> for <c>float</c>, <c>double</c> and <c>decimal</c>.
-    /// Neither allows a group separator, because a write never emits one. A text such as <c>3,5</c> that an older
+    /// <c>Integer</c> for the integer types, <c>Float</c> for <c>float</c> and <c>double</c> (their round-trip text can
+    /// have an exponent) and <c>AllowLeadingSign | AllowDecimalPoint</c> for <c>decimal</c> (its text never has an
+    /// exponent, and <c>decimal.Parse("1E-300", NumberStyles.Float)</c> would silently read 0).
+    /// None allows a group separator, because a write never emits one. A text such as <c>3,5</c> that an older
     /// version wrote in a comma culture therefore fails with a <see cref="FormatException"/>. With the default
     /// styles of <c>double.Parse</c> (<c>AllowThousands</c>) the same text would read as 35.
     /// </summary>
@@ -244,7 +246,12 @@ internal static class ScalarConversionEmitter
     /// <param name="textExpression">The string expression to parse.</param>
     internal static string NumberFromText(string typeKeyword, string textExpression)
     {
-        var styles = typeKeyword is "float" or "double" or "decimal" ? "Float" : "Integer";
+        var styles = typeKeyword switch
+        {
+            "float" or "double" => "Float",
+            "decimal" => "AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint",
+            _ => "Integer"
+        };
         return $"{typeKeyword}.Parse({textExpression}, System.Globalization.NumberStyles.{styles}, System.Globalization.CultureInfo.InvariantCulture)";
     }
 

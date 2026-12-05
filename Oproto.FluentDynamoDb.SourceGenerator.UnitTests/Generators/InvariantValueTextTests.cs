@@ -294,6 +294,60 @@ namespace {Ns}
         });
     }
 
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void Plain_DecimalRejectsExponentAndGroupTextButDoubleAndFloatKeepTheExponent(string culture)
+    {
+        // decimal.Parse("1E-300", NumberStyles.Float) silently returns 0. A decimal is written without an exponent, so
+        // the read does not allow one. A double or float round-trip text can have one.
+        WithCulture(culture, () =>
+        {
+            foreach (var text in new[] { "1E-300", "1E5", "1e5", "1E+2", "3,5", "1,234.5", " 3.5", "3.5 ", "1\u00A0234.5" })
+            {
+                var item = ToItem(Types.Value.Plain, NewPlain(), options: null);
+                item["price"] = new AttributeValue { N = text };
+                Action read = () => ReadSync(Types.Value.Plain, item);
+                var thrown = read.Should().Throw<Exception>($"decimal '{text}' under {culture} must not read as another value").Which;
+                FormatExceptionIn(thrown).Should().BeTrue($"price = '{text}': {thrown.Message}");
+            }
+            foreach (var (property, text, expected) in new (string, string, object)[]
+            {
+                ("rate", "1E-05", 1E-05d), ("rate", "1.5E+20", 1.5E+20d), ("ratio", "1E-05", 1E-05f), ("ratio", "-1.5", -1.5f),
+            })
+            {
+                var item = ToItem(Types.Value.Plain, NewPlain(), options: null);
+                item[property] = new AttributeValue { N = text };
+                Get(ReadSync(Types.Value.Plain, item), property == "rate" ? "Rate" : "Ratio").Should().Be(expected, $"{property} '{text}' under {culture}");
+            }
+            var plain = ToItem(Types.Value.Plain, NewPlain(), options: null);
+            plain["price"] = new AttributeValue { N = "-0.0000000000000000000000000001" };
+            Get(ReadSync(Types.Value.Plain, plain), "Price").Should().Be(-0.0000000000000000000000000001m);
+        });
+    }
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void Encrypted_DecimalRejectsExponentTextButDoubleAndFloatKeepTheExponent(string culture)
+    {
+        WithCulture(culture, () =>
+        {
+            foreach (var text in new[] { "1E-300", "1E5", "1e5", "3,5", "1,234.5", " 3.5" })
+            {
+                var encryptor = new TestEncryptor();
+                var item = ToItemAsync(Types.Value.Secret, NewSecret(), encryptor);
+                Replace(item, encryptor, "price", text);
+                Action read = () => ReadAsync(Types.Value.Secret, item, encryptor);
+                var thrown = read.Should().Throw<Exception>($"decimal '{text}' under {culture} must not read as another value").Which;
+                FormatExceptionIn(thrown).Should().BeTrue($"price = '{text}': {thrown.Message}");
+            }
+            var ok = new TestEncryptor();
+            var secret = ToItemAsync(Types.Value.Secret, NewSecret(), ok);
+            Replace(secret, ok, "rate", "1E-05");
+            Replace(secret, ok, "ratio", "1E-05");
+            var read2 = ReadAsync(Types.Value.Secret, secret, ok);
+            Get(read2, "Rate").Should().Be(1E-05d);
+            Get(read2, "Ratio").Should().Be(1E-05f);
+        });
+    }
     // ---- Integers under a culture with a non-ASCII negative sign (maintainer decision I2) --------------------
 
     [Fact]
