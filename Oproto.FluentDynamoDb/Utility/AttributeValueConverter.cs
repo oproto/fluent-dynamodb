@@ -113,7 +113,7 @@ public static class AttributeValueConverter
         if (set == null || set.Count == 0)
             return null;
 
-        return new AttributeValue { NS = set.Select(n => n.ToString()).ToList() };
+        return new AttributeValue { NS = set.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() };
     }
 
     /// <summary>
@@ -130,7 +130,7 @@ public static class AttributeValueConverter
         if (set == null || set.Count == 0)
             return null;
 
-        return new AttributeValue { NS = set.Select(n => n.ToString()).ToList() };
+        return new AttributeValue { NS = set.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() };
     }
 
     /// <summary>
@@ -147,7 +147,7 @@ public static class AttributeValueConverter
         if (set == null || set.Count == 0)
             return null;
 
-        return new AttributeValue { NS = set.Select(n => n.ToString()).ToList() };
+        return new AttributeValue { NS = set.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() };
     }
 
     /// <summary>
@@ -306,7 +306,7 @@ public static class AttributeValueConverter
 
         var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var seconds = (long)(dateTime.Value.ToUniversalTime() - epoch).TotalSeconds;
-        return new AttributeValue { N = seconds.ToString() };
+        return new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
     }
 
     /// <summary>
@@ -324,7 +324,7 @@ public static class AttributeValueConverter
             return null;
 
         var seconds = dateTimeOffset.Value.ToUnixTimeSeconds();
-        return new AttributeValue { N = seconds.ToString() };
+        return new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
     }
 
     /// <summary>
@@ -340,7 +340,7 @@ public static class AttributeValueConverter
         if (av?.N == null)
             return null;
 
-        var seconds = long.Parse(av.N);
+        var seconds = long.Parse(av.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
         var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         return epoch.AddSeconds(seconds);
     }
@@ -355,7 +355,7 @@ public static class AttributeValueConverter
         if (av?.N == null)
             return null;
 
-        var seconds = long.Parse(av.N);
+        var seconds = long.Parse(av.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
         return DateTimeOffset.FromUnixTimeSeconds(seconds);
     }
 

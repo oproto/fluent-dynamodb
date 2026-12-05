@@ -3361,25 +3361,21 @@ public class UpdateExpressionTranslator
     /// <summary>
     /// Converts the value assigned to an <c>[Encrypted]</c> property to the string the request builder encrypts.
     /// The request builder encrypts only string (<c>S</c>) values, so a value whose normal form is a number (<c>N</c>)
-    /// or a boolean (<c>BOOL</c>) is converted to the text the generated mapper encrypts on Put
-    /// (<c>value.ToString()</c>, and the invariant tick count for a <see cref="TimeSpan"/>), which the generated
-    /// read mapper parses after decrypting. Values that are already strings (string, char, Guid, enum and the
-    /// ISO 8601 date and time forms), null and collections keep their normal attribute form.
+    /// or a boolean (<c>BOOL</c>) is converted to the text the generated mapper encrypts on Put: the invariant
+    /// number text that <see cref="ConvertToAttributeValue"/> already wrote (a <see cref="TimeSpan"/> is its tick count),
+    /// and <c>True</c> or <c>False</c> for a <see cref="bool"/>. The generated read mapper parses this text after
+    /// decrypting. Values that are already strings (string, char, Guid, enum and the ISO 8601 <c>"O"</c> forms of
+    /// <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/> and <see cref="TimeOnly"/>,
+    /// which is the text Put encrypts), null and collections keep their normal attribute form.
     /// </summary>
     private AttributeValue ConvertToEncryptedAttributeValue(object? value)
     {
         var attributeValue = ConvertToAttributeValue(value);
-
         if (value == null || value is System.Collections.IEnumerable)
             return attributeValue;
-
         if (attributeValue.N == null && attributeValue.BOOL == null)
             return attributeValue;
-
-        var text = value is TimeSpan ts
-            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
-            : value.ToString() ?? string.Empty;
-
+        var text = attributeValue.N ?? value.ToString() ?? string.Empty;
         return new AttributeValue { S = text };
     }
 

@@ -466,17 +466,17 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             bool b => new AttributeValue { BOOL = b, IsBOOLSet = true },
 
             // Numeric types - all stored as N in DynamoDB
-            byte n => new AttributeValue { N = n.ToString() },
-            sbyte n => new AttributeValue { N = n.ToString() },
-            short n => new AttributeValue { N = n.ToString() },
-            ushort n => new AttributeValue { N = n.ToString() },
-            int n => new AttributeValue { N = n.ToString() },
-            uint n => new AttributeValue { N = n.ToString() },
-            long n => new AttributeValue { N = n.ToString() },
-            ulong n => new AttributeValue { N = n.ToString() },
-            float n => new AttributeValue { N = n.ToString() },
-            double n => new AttributeValue { N = n.ToString() },
-            decimal n => new AttributeValue { N = n.ToString() },
+            byte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            sbyte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            short n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ushort n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            int n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            uint n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            long n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ulong n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            float n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            double n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            decimal n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
 
             // Binary
             byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
@@ -497,13 +497,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             HashSet<string> ss when ss.Count > 0 => new AttributeValue { SS = ss.ToList() },
 
             // Collections - Number Set (int)
-            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (long)
-            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (decimal)
-            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - List of strings
             List<string> list when list.Count > 0 => new AttributeValue
@@ -514,7 +514,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             // Collections - List of integers
             List<int> list when list.Count > 0 => new AttributeValue
             {
-                L = list.Select(n => new AttributeValue { N = n.ToString() }).ToList()
+                L = list.Select(n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             },
 
             // Map (Dictionary<string, string>)
