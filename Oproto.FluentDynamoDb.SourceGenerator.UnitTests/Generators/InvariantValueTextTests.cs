@@ -25,6 +25,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 [SuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "Source generator tests load generated code by reflection")]
 [SuppressMessage("Trimming", "IL2070:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
 [SuppressMessage("Trimming", "IL2075:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
+[SuppressMessage("Trimming", "IL2077:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
 [SuppressMessage("Trimming", "IL2060:MakeGenericMethod", Justification = "Source generator tests load generated code by reflection")]
 [SuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "Source generator tests load generated code by reflection")]
 public class InvariantValueTextTests
