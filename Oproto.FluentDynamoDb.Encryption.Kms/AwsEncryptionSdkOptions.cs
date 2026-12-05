@@ -108,33 +108,30 @@ public sealed class AwsEncryptionSdkOptions
     public bool EnableCaching { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the algorithm suite identifier to use for encryption.
-    /// Default is "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384".
+    /// Gets or sets the name of the algorithm suite used to encrypt new values.
+    /// Default is "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384".
+    /// The names are those of the AWS Encryption SDK <c>ESDKAlgorithmSuiteId</c> members, with the <c>ALG_</c> prefix.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// AWS Encryption SDK 3.x uses key commitment by default to prevent key substitution attacks.
-    /// The default algorithm provides:
+    /// Both accepted suites use AES-256-GCM, HKDF-SHA512 key derivation and key commitment,
+    /// which prevents key substitution attacks:
     /// </para>
     /// <list type="bullet">
-    /// <item>AES-256-GCM encryption</item>
-    /// <item>HKDF-SHA512 key derivation</item>
-    /// <item>Key commitment (prevents key substitution attacks)</item>
-    /// <item>ECDSA P-384 signature for non-repudiation</item>
+    /// <item>ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384 (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.</item>
+    /// <item>ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY: unsigned. The message has no signature.</item>
     /// </list>
     /// <para>
-    /// Valid values include:
+    /// The value is read when <see cref="AwsEncryptionSdkFieldEncryptor"/> is created. Any other value, including
+    /// a null or empty one and the names above without the <c>ALG_</c> prefix, makes the constructor throw <see cref="ArgumentException"/>. Suites without key commitment
+    /// are not accepted: the encryptor uses the AWS Encryption SDK default commitment policy, which refuses to
+    /// encrypt with them.
     /// </para>
-    /// <list type="bullet">
-    /// <item>AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384 (recommended, default)</item>
-    /// <item>AES_256_GCM_HKDF_SHA512_COMMIT_KEY</item>
-    /// <item>AES_192_GCM_HKDF_SHA384_ECDSA_P384</item>
-    /// </list>
     /// <para>
-    /// <strong>Security Note:</strong> Always use algorithms with key commitment (COMMIT_KEY) to prevent
-    /// key substitution attacks.
+    /// The setting applies to encryption only. The suite is stored in each message, so decryption reads values
+    /// written with either suite, whichever is configured.
     /// </para>
     /// </remarks>
-    public string Algorithm { get; set; } = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+    public string Algorithm { get; set; } = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
 
 }

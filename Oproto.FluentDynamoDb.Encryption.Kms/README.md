@@ -43,7 +43,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 This package uses `AWS.Cryptography.EncryptionSDK` (v4.x) - the current AWS Encryption SDK for .NET. This package provides:
 - Standardized encryption message format compatible with AWS Encryption SDK implementations in other languages
 - Key commitment to prevent key substitution attacks
-- Algorithm agility for future-proofing
+- A choice of two committing algorithm suites (`AwsEncryptionSdkOptions.Algorithm`)
 
 ## Quick Start
 
@@ -122,8 +122,9 @@ var options = new AwsEncryptionSdkOptions
     // Enable keyring caching (recommended)
     EnableCaching = true,
     
-    // Algorithm suite (default uses key commitment)
-    Algorithm = CryptoAlgorithm.AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384,
+    // Algorithm suite used to encrypt (default shown). The only other accepted value is
+    // "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY"; anything else throws ArgumentException.
+    Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384",
     
     // External blob storage configuration
     ExternalBlobBucket = "my-encrypted-blobs",
@@ -131,6 +132,13 @@ var options = new AwsEncryptionSdkOptions
     AutoExternalBlobThreshold = 350 * 1024  // 350KB
 };
 ```
+
+Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `ESDKAlgorithmSuiteId` members) and need the `ALG_` prefix: the same names without it are rejected. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
+
+- `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.
+- `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY`: unsigned. The message has no signature.
+
+The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted.
 
 ### Per-Field Configuration
 
@@ -218,10 +226,10 @@ This package uses `AWS.Cryptography.EncryptionSDK` v4.x, the current AWS Encrypt
 
 The AWS Encryption SDK provides:
 - **Standardized Format** - Recognized by AWS services and tools
-- **Algorithm Agility** - Easy to upgrade encryption algorithms
+- **Algorithm Suite Stored in the Message** - Decryption reads the suite from the message header
 - **Key Commitment** - Prevents key substitution attacks
 - **Encryption Context** - Additional authenticated data (AAD)
-- **Digital Signatures** - Non-repudiation
+- **Digital Signatures** - With the signed default suite only
 
 ### Encryption Context
 

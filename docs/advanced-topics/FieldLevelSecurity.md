@@ -254,12 +254,12 @@ Encrypted fields use the AWS Encryption SDK message format, which includes:
 - Initialization vector (IV)
 - Encrypted content
 - Authentication tag
-- Digital signature (for key commitment)
+- Digital signature (only with the signed default suite; see `AwsEncryptionSdkOptions.Algorithm`)
 
 This format is:
 - Industry-standard and interoperable with other AWS services
 - Includes built-in integrity checking
-- Supports algorithm agility
+- Stores the algorithm suite in each message, so decryption does not depend on the configured suite
 - Prevents key substitution attacks (key commitment)
 
 ---
@@ -821,13 +821,22 @@ public class AwsEncryptionSdkOptions
     public bool EnableCaching { get; set; } = true;
     
     /// <summary>
-    /// Algorithm suite to use (default: AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
-    /// AWS Encryption SDK 3.x uses key commitment by default.
+    /// Algorithm suite used to encrypt new values (default: ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
+    /// Any value other than the two names below makes the encryptor constructor throw ArgumentException.
     /// </summary>
     public string Algorithm { get; set; } = 
-        "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+        "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
 }
 ```
+
+Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `ESDKAlgorithmSuiteId` members) and need the `ALG_` prefix: the same names without it are rejected. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
+
+| Value | Meaning |
+|-------|---------|
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default) | Signed: each message also carries an ECDSA P-384 signature, a public-key algorithm. |
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` | Unsigned: the message has no signature. |
+
+The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted, because the encryptor uses the AWS Encryption SDK default commitment policy, which refuses them.
 
 ### DefaultKmsKeyResolver
 
