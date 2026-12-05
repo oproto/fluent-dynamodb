@@ -103,6 +103,29 @@ public class OperationContextData
     /// </summary>
     public ResponseMetadata? ResponseMetadata { get; set; }
 
+    /// <summary>
+    /// Returns a shallow copy: every property of the copy refers to the same value as this instance.
+    /// <see cref="DynamoDbOperationContext"/> uses it to change one property without writing into an object
+    /// that other async flows may hold. Add every new property here.
+    /// </summary>
+    internal OperationContextData Copy() => new()
+    {
+        OperationType = OperationType,
+        TableName = TableName,
+        IndexName = IndexName,
+        ConsumedCapacity = ConsumedCapacity,
+        ItemCount = ItemCount,
+        ScannedCount = ScannedCount,
+        ItemCollectionMetrics = ItemCollectionMetrics,
+        LastEvaluatedKey = LastEvaluatedKey,
+        RawItems = RawItems,
+        RawItem = RawItem,
+        PreOperationValues = PreOperationValues,
+        PostOperationValues = PostOperationValues,
+        EncryptionContextId = EncryptionContextId,
+        ResponseMetadata = ResponseMetadata,
+    };
+
     // === Deserialization Helpers ===
     
     /// <summary>

@@ -413,7 +413,7 @@ For middleware scenarios, use the ambient context:
 
 ```csharp
 // In middleware or request handler
-// AsyncLocal ensures thread-safety and prevents cross-request leakage
+// AsyncLocal keeps the id per async flow, so concurrent requests do not share it
 DynamoDbOperationContext.EncryptionContextId = tenantId;
 
 // All operations in this async flow use the context
@@ -424,9 +424,10 @@ await table.Customers.Get("key").GetItemAsync();
 ```
 
 **Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
-- Flows through async/await calls
-- Does NOT leak across threads or requests
-- Is isolated per async execution context
+- Flows through async/await calls and into child tasks (`Task.Run`), which start with the id of the flow that created them
+- Is isolated per async flow: setting the id in a child task or an awaited async method replaces the value for that flow only, so the parent and sibling flows keep their own ids (the setter stores a copy, it does not write into a shared object)
+- Is not visible to the caller when it is set inside an awaited async method, so set it in the request-level code that starts the work
+- Does not protect an `OperationContextData` object that you modify yourself: do not change properties of `DynamoDbOperationContext.Current`
 
 ### Encryption Context in AWS Encryption SDK
 
