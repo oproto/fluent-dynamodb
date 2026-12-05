@@ -358,32 +358,14 @@ internal static class KeysGenerator
 
             if (computedKey.HasCustomFormat)
             {
-                // Determine which indices have format specifiers
+                // ScalarConversionEmitter.KeyFormatArgument and KeyFormatCall choose the text of every component and
+                // the culture, the same code that the mapper uses (issue #326).
                 var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
-
+                var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
-                {
-                    if (specifierIndices.Contains(idx))
-                    {
-                        // Pass typed value cast to object — let string.Format apply the format specifier via IFormattable
-                        return $"(object){GetParameterName(p!.PropertyName)}";
-                    }
-                    else
-                    {
-                        // No format specifier at this index — use existing pre-stringification logic
-                        return ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p!.PropertyType);
-                    }
-                }));
-
-                if (specifierIndices.Count > 0)
-                {
-                    // Use CultureInfo.InvariantCulture when format specifiers are present
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{computedKey.Format}\", {formatArgs});");
-                }
-                else
-                {
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(\"{computedKey.Format}\", {formatArgs});");
-                }
+                    ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
+                        specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Keys)));
+                sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else
             {
@@ -528,32 +510,14 @@ internal static class KeysGenerator
 
             if (computedKey.HasCustomFormat)
             {
-                // Determine which indices have format specifiers
+                // ScalarConversionEmitter.KeyFormatArgument and KeyFormatCall choose the text of every component and
+                // the culture, the same code that the mapper uses (issue #326).
                 var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
-
+                var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
-                {
-                    if (specifierIndices.Contains(idx))
-                    {
-                        // Pass typed value cast to object — let string.Format apply the format specifier via IFormattable
-                        return $"(object){GetParameterName(p!.PropertyName)}";
-                    }
-                    else
-                    {
-                        // No format specifier at this index — use existing pre-stringification logic
-                        return ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p!.PropertyType);
-                    }
-                }));
-
-                if (specifierIndices.Count > 0)
-                {
-                    // Use CultureInfo.InvariantCulture when format specifiers are present
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{computedKey.Format}\", {formatArgs});");
-                }
-                else
-                {
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(\"{computedKey.Format}\", {formatArgs});");
-                }
+                    ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
+                        specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Keys)));
+                sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else
             {
