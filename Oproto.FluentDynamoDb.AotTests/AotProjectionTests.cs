@@ -96,6 +96,11 @@ public static class AotProjectionTests
         ExpectRejected(() => translator.Translate(nullArgument, NewContext(AotIoItem.GetEntityMetadata())), "'Secret'");
         Expression<Func<AotIoItem, bool>> asArgument = x => x.Label.Contains(x.Secret!);
         ExpectRejected(() => translator.Translate(asArgument, NewContext(AotIoItem.GetEntityMetadata())), "'Secret'");
+        // A rejected expression leaves the values it captured before the rejection out of the (reused) context
+        var reused = NewContext(AotIoItem.GetEntityMetadata());
+        Expression<Func<AotIoItem, bool>> valueOnTheLeft = x => x.Label == "first" && "123-45-6789" == x.Secret;
+        ExpectRejected(() => translator.Translate(valueOnTheLeft, reused), "'Secret'");
+        Check(reused.AttributeValues.AttributeValues.Count == 0 && reused.AttributeNames.AttributeNames.Count == 0, "a rejected expression leaves nothing in the context");
         Expression<Func<AotIoItem, bool>> nullComparison = x => x.Secret == null;
         Check(translator.Translate(nullComparison, NewContext(AotIoItem.GetEntityMetadata())) == "#attr0 = :p0", "comparison of an encrypted property with null");
         Expression<Func<AotIoItem, bool>> existence = x => x.Secret.AttributeExists() && x.Profile!.City == "Oslo";
