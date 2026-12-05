@@ -52,6 +52,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-05]
+### Corrected Behavior: key text of a `[Computed]` `Format` key is the same in the mapper and in `Keys.*`
+**Affected pages:** `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`
+- Newly documented: which component types write the same text in the mapper (`Put`) and in the generated `Keys.Pk`/`Keys.Sk` (and the typed `Get`, `Delete`, `Update` overloads) for a `Format` key. They agree for `string`, `int`, `long`, `bool`, `Guid`, enums, `char`, `TimeSpan` (tick count), `DateTime`, `decimal`, `double`, and for every component with a format specifier, checked in `en-US`, `de-DE` and `en-GB`. In a format that mixes specified and unspecified placeholders, a negative `int` or `long` can still differ in a culture with a non-ASCII minus sign such as `sv-SE`. A `Format` with at least one specifier is formatted with `InvariantCulture`, without any specifier with the current culture.
+- Corrected behavior: a `DateTime` component without a specifier is stored as `yyyy-MM-ddTHH:mm:ss.fffZ`. Before, the mapper stored the culture's default `DateTime` text and the lookup text never matched ([#326](https://github.com/oproto/fluent-dynamodb/issues/326)).
+- Still different between mapper and `Keys.*`: `DateTimeOffset` in every `Format` form, and `DateOnly`, `TimeOnly` and `float` without a specifier in a format that has a specifier on another placeholder. The documented workaround is a specifier on the component.
+- A `TimeSpan` specifier (`{Duration:c}`) writes text that `Keys.Extract*Components` cannot read back; leave out the specifier to store the tick count.
 
 ## [2026-12-05]
 

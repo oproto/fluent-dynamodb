@@ -1462,6 +1462,76 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
+    /// The two places that build a computed key with a <c>Format</c>: the mapper writes the stored text, the
+    /// generated <c>Keys</c> class builds the lookup text. Both call <see cref="KeyFormatArgument"/> and
+    /// <see cref="KeyFormatCall"/>, so they choose the text of a component by one rule (issue #326).
+    /// </summary>
+    internal enum KeyFormatSide
+    {
+        /// <summary>The mapper (<c>ToDynamoDb</c>): the component is a property of the entity and is passed as the typed value unless the rule says otherwise.</summary>
+        Mapper,
+        /// <summary>The <c>Keys.Pk</c>/<c>Keys.Sk</c> builder: the component is a parameter and is passed as text unless the rule says otherwise.</summary>
+        Keys,
+    }
+
+    /// <summary>
+    /// The argument that <c>string.Format</c> receives for one placeholder of a computed key <c>Format</c>. The rule
+    /// is the same for the mapper and the key builder (issue #326):
+    /// <list type="number">
+    /// <item>A placeholder with a format specifier gets the typed value (cast to <c>object</c> in the key
+    /// builder), and <c>string.Format</c> applies the specifier.</item>
+    /// <item><c>TimeSpan</c> and <c>DateTime</c> get <see cref="KeyTextWrite"/> (the tick count, and
+    /// <c>yyyy-MM-ddTHH:mm:ss.fffZ</c>), the text that <c>Keys.Extract*Components</c> reads.</item>
+    /// <item>When another placeholder has a specifier, <c>string.Format</c> runs with the invariant culture
+    /// (<see cref="KeyFormatCall"/>). <c>decimal</c> and <c>double</c> then get the typed value, so the builder
+    /// looks up the invariant text that the mapper stores and not the current culture's text.</item>
+    /// <item>Every other component keeps the form it had: the typed value in the mapper, <see cref="KeyTextWrite"/>
+    /// in the key builder. Their text is the same in both.</item>
+    /// </list>
+    /// <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c> and <c>float</c> are not in this rule: their text is
+    /// part of the breaking change that moves every type to one invariant text (issues #295 and #304), so the
+    /// mapper and the builder keep the text they write today.
+    /// </summary>
+    /// <param name="expression">The expression of the component: <c>typedEntity.X</c> or a parameter name.</param>
+    /// <param name="propertyType">The type name as it is declared, with its nullable marker.</param>
+    /// <param name="hasSpecifier">Whether the placeholder of this component has a format specifier.</param>
+    /// <param name="anyPlaceholderHasSpecifier">Whether any placeholder of the format has a format specifier.</param>
+    /// <param name="side">Which generated code calls this method.</param>
+    internal static string KeyFormatArgument(string expression, string propertyType, bool hasSpecifier, bool anyPlaceholderHasSpecifier, KeyFormatSide side)
+    {
+        if (hasSpecifier)
+        {
+            return side == KeyFormatSide.Keys ? $"(object){expression}" : expression;
+        }
+        var isTimeSpan = propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan";
+        var isDateTime = propertyType is "DateTime" or "System.DateTime";
+        if (isTimeSpan || isDateTime)
+        {
+            return KeyTextWrite(expression, propertyType);
+        }
+        if (anyPlaceholderHasSpecifier && propertyType is "decimal" or "System.Decimal" or "double" or "System.Double")
+        {
+            // string.Format boxes the value and formats it with the culture of the call, no cast is needed
+            return expression;
+        }
+        return side == KeyFormatSide.Keys ? KeyTextWrite(expression, propertyType) : expression;
+    }
+
+    /// <summary>
+    /// The <c>string.Format</c> call of a computed key <c>Format</c>. It uses the invariant culture as soon as one
+    /// placeholder has a format specifier, and the current culture otherwise.
+    /// </summary>
+    /// <param name="format">The composite format string, as it appears in the generated string literal.</param>
+    /// <param name="arguments">The arguments, joined with <c>, </c> (see <see cref="KeyFormatArgument"/>).</param>
+    /// <param name="anyPlaceholderHasSpecifier">Whether any placeholder of the format has a format specifier.</param>
+    internal static string KeyFormatCall(string format, string arguments, bool anyPlaceholderHasSpecifier)
+    {
+        return anyPlaceholderHasSpecifier
+            ? $"string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{format}\", {arguments})"
+            : $"string.Format(\"{format}\", {arguments})";
+    }
+
+    /// <summary>
     /// Reads a component of a key string in the generated <c>Keys</c> class (<c>Extract*Components</c>). Only
     /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>float</c>, <c>decimal</c>, <c>bool</c>,
     /// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>TimeSpan</c>, <c>char</c>, <c>Guid</c> and <c>Ulid</c> have an
