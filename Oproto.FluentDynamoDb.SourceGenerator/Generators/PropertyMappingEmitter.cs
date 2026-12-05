@@ -1075,23 +1075,7 @@ internal static partial class PropertyMappingEmitter
     
     internal static string GetFromAttributeValueExpression(PropertyModel property, string valueExpression)
     {
-        var baseType = GetBaseType(property.PropertyType);
-
-        // A property with a format string reads through GenerateFormattedFromAttributeValue. No caller passes
-        // one: EmitRead sends a property with a format string to the formatted block, and the other caller
-        // builds a PropertyModel without Format. The DateTime is read by the shared emitter, with its Kind.
-        if (!ScalarConversionEmitter.IsDateTime(baseType) && !string.IsNullOrEmpty(property.Format))
-        {
-            return GenerateFormattedFromAttributeValue(property, valueExpression);
-        }
-
         return ScalarConversionEmitter.AttributeValueRead(property.PropertyType, property.IsEnum, property.IsNullable, property.DateTimeKind, valueExpression);
-    }
-
-    private static string GenerateFormattedFromAttributeValue(PropertyModel property, string valueExpression)
-    {
-        // Default: parse as string
-        return $"{valueExpression}.S";
     }
 
     /// <summary>
