@@ -3296,6 +3296,18 @@ public class UpdateExpressionTranslator
 
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // The request builder encrypts only string (S) values, and the generated mapper encrypts value.ToString() on Put,
+        // so a collection or byte array has no ciphertext form. Capturing it would send every element in plaintext.
+        if (value is System.Collections.IEnumerable and not string &&
+            propertyMetadata != null && IsEncryptedProperty(propertyMetadata))
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyMetadata.PropertyName}' (DynamoDB attribute: '{propertyMetadata.AttributeName}') is marked [Encrypted], " +
+                "so a collection or byte array (including the set that Add() and Delete() build) cannot be used as its value in an update expression. " +
+                "The elements would be sent to DynamoDB unencrypted, because only a single string value is encrypted. " +
+                "Store the sensitive values in separate [Encrypted] string properties, or in one encrypted string such as serialized JSON.");
+        }
+
         // Convert the value to an AttributeValue. An encrypted property is converted to the text the generated
         // mapper encrypts for Put, so the request builder can encrypt it (it only encrypts string values).
         var attributeValue = propertyMetadata != null && IsEncryptedProperty(propertyMetadata)

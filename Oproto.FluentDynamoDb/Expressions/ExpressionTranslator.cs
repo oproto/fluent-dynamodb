@@ -193,6 +193,37 @@ public class ExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
+        // The context writes into the dictionaries of the request builder. A translation that throws half way (for example
+        // plaintext == x.Ssn, where the left value is captured before the encrypted right side is rejected) must not leave
+        // the values it already captured behind: a caller that catches the exception and reuses the builder would send them.
+        var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
+        var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
+        var metadataCount = context.ParameterMetadata.Count;
+        try
+        {
+            return TranslateCore(expression, context);
+        }
+        catch
+        {
+            foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
+            {
+                context.AttributeValues.AttributeValues.Remove(key);
+            }
+
+            foreach (var key in context.AttributeNames.AttributeNames.Keys.Where(k => !nameKeys.Contains(k)).ToList())
+            {
+                context.AttributeNames.AttributeNames.Remove(key);
+            }
+
+            context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
+            throw;
+        }
+    }
+
+    private string TranslateCore<TEntity>(
+        Expression<Func<TEntity, bool>> expression,
+        ExpressionContext context)
+    {
         // Get the entity parameter (the 'x' in 'x => x.Id == value')
         var entityParameter = expression.Parameters[0];
 
@@ -457,6 +488,14 @@ public class ExpressionTranslator
     /// </summary>
     private string VisitComparison(BinaryExpression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        // Reject before either operand is visited: visiting captures (and may log) the value of the other operand,
+        // which for plaintext == x.Ssn would be the plaintext.
+        if (!context.AllowEncryptedPropertyRead)
+        {
+            RejectIfEncrypted(node.Left, entityParameter, context);
+            RejectIfEncrypted(node.Right, entityParameter, context);
+        }
+
         // Special handling for GeoLocation comparisons
         // Detects patterns like: x.Location == cell or x.Location.SpatialIndex == cell
         // These use the implicit cast operator or explicit SpatialIndex property access
@@ -1516,36 +1555,34 @@ public class ExpressionTranslator
             return null;
         }
 
-        var encrypted = false;
-        foreach (var member in members)
+        // The members are collected from the leaf to the root. The path ends at the first encrypted member
+        // (x.Profile.TaxId, and Ssn for x.Ssn.Length), so the message names the property that is encrypted.
+        var names = new List<string>(members.Count);
+        for (var i = members.Count - 1; i >= 0; i--)
         {
+            var member = members[i];
+            names.Add(member.Member.Name);
+            bool encrypted;
             if (member.Expression == entityParameter)
             {
                 var propertyMetadata = context.EntityMetadata?.Properties
                     .FirstOrDefault(p => p.PropertyName == member.Member.Name);
-                encrypted |= propertyMetadata != null
+                encrypted = propertyMetadata != null
                     ? propertyMetadata.IsEncrypted
                     : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
             }
             else
             {
-                encrypted |= member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+                encrypted = member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+
+            if (encrypted)
+            {
+                return string.Join(".", names);
             }
         }
 
-        if (!encrypted)
-        {
-            return null;
-        }
-
-        // The members are collected from the leaf to the root
-        var names = new List<string>(members.Count);
-        for (var i = members.Count - 1; i >= 0; i--)
-        {
-            names.Add(members[i].Member.Name);
-        }
-
-        return string.Join(".", names);
+        return null;
     }
 
     /// <summary>
