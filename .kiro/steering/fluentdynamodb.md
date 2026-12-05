@@ -453,6 +453,10 @@ Common format specifiers:
 | int | `{Seq:D8}` or `{0:D8}` | `42` | `00000042` |
 | decimal | `{Amount:F2}` or `{0:F2}` | `3.5` | `3.50` |
 
+#### Key Text of a Format Key: Mapper vs `Keys.*`
+
+`Put` (mapper) and `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`) write the same text for a `Format` key for `string`, `int`, `long`, `bool`, `Guid`, enum, `char`, `TimeSpan` (tick count), `DateTime` (`yyyy-MM-ddTHH:mm:ss.fffZ` without a specifier), `decimal` and `double`, and for every component with a specifier (invariant culture). A format that mixes specified and unspecified placeholders is formatted with `InvariantCulture`. Not equal yet: `DateTimeOffset` ([#304](https://github.com/oproto/fluent-dynamodb/issues/304)), and `DateOnly`, `TimeOnly`, `float` without a specifier in a mixed format. Put a specifier on those components (`{Created:O}`, `{Day:yyyy-MM-dd}`). `{Duration:c}` on a `TimeSpan` cannot be read back by `Extract*Components`; omit the specifier.
+
 ### Key Handling Summary
 
 | Operation | What You Pass | What's Stored in DynamoDB |
