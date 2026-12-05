@@ -467,9 +467,12 @@ public class ExpressionTranslator
 
         // A comparison of an [Encrypted] property with null sends no data about the value, so it is allowed.
         // Any other reference to an encrypted property in the comparison (a value, another property, a range operator) throws in Visit.
+        // The non-entity operand is evaluated once here and replaced by a null constant, so the translation below
+        // cannot evaluate it again (a stateful operand could return null first and the plaintext second).
         var previousAllow = context.AllowEncryptedPropertyRead;
-        if (IsComparisonOfEncryptedPropertyWithNull(node, entityParameter, context))
+        if (TryFreezeNullComparisonOfEncryptedProperty(node, entityParameter, context, out var frozenNode))
         {
+            node = frozenNode;
             context.AllowEncryptedPropertyRead = true;
         }
 
@@ -1598,29 +1601,41 @@ public class ExpressionTranslator
     }
 
     /// <summary>
-    /// True for <c>x.Secret == null</c> and <c>x.Secret != null</c> (either operand order, the null can be a captured variable):
-    /// the translation sends no data about the property, so an <c>[Encrypted]</c> property is allowed there.
+    /// For <c>x.Secret == null</c> and <c>x.Secret != null</c> (either operand order, the null can be a captured variable)
+    /// returns true and a copy of the comparison whose non-entity operand is the null constant that was evaluated once.
+    /// The translation sends no data about the property, so an <c>[Encrypted]</c> property is allowed there.
     /// </summary>
-    private bool IsComparisonOfEncryptedPropertyWithNull(BinaryExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    private bool TryFreezeNullComparisonOfEncryptedProperty(
+        BinaryExpression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        out BinaryExpression frozenNode)
     {
+        frozenNode = node;
         if (node.NodeType != ExpressionType.Equal && node.NodeType != ExpressionType.NotEqual)
         {
             return false;
         }
-
         if (GetEncryptedPropertyPath(node.Left, entityParameter, context) != null)
         {
-            return !ReferencesEntityParameter(node.Right, entityParameter) && EvaluateExpression(node.Right) == null;
+            if (ReferencesEntityParameter(node.Right, entityParameter) || EvaluateExpression(node.Right) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(node.Left, node.Conversion, Expression.Constant(null, node.Right.Type));
+            return true;
         }
-
         if (GetEncryptedPropertyPath(node.Right, entityParameter, context) != null)
         {
-            return !ReferencesEntityParameter(node.Left, entityParameter) && EvaluateExpression(node.Left) == null;
+            if (ReferencesEntityParameter(node.Left, entityParameter) || EvaluateExpression(node.Left) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(Expression.Constant(null, node.Left.Type), node.Conversion, node.Right);
+            return true;
         }
-
         return false;
     }
-
     /// <summary>
     /// Builds the exception for an <c>[Encrypted]</c> property used in a comparison. The message names the property and never contains the value.
     /// </summary>

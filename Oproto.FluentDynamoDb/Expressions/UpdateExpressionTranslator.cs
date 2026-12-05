@@ -2919,7 +2919,8 @@ public class UpdateExpressionTranslator
             throw new UnsupportedExpressionException(
                 $"Property '{propertyName}' (DynamoDB attribute: '{propertyMetadata.AttributeName}') is marked [Encrypted], so {operation}() " +
                 "cannot be used on it in an update expression. The value would be sent to DynamoDB unencrypted, and DynamoDB cannot " +
-                "append to or index into ciphertext. Read the item, change the list in application code and assign the whole new value with Set().",
+                "append to or index into ciphertext, and a collection has no encrypted form. Store the sensitive values in separate [Encrypted] string properties, " +
+                "or in one encrypted string such as serialized JSON.",
                 operation,
                 expression);
         }
