@@ -387,4 +387,61 @@ namespace {NextNamespace("Cpfx")}
         descriptor.Id.Should().Be("DYNDB128");
         descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
     }
+    [Theory]
+    [InlineData("G#{Duration:c}#M#{Marker}")]
+    [InlineData("G#{Duration:g}#M#{Marker}")]
+    [InlineData("G#{Duration:G}#M#{Marker}")]
+    public void FormatSpecifierOnATimeSpanComputedKeyComponent_IsReportedAsDyndb130(string format)
+    {
+        // The component is written with the specifier (01:30:00.1234567), and Extract*Components and [Extracted]
+        // read a tick count, so the text could not be read back.
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Cts")}
+{{
+    [DynamoDbTable(""slots"")]
+    public partial class Slot
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")][Computed(""{format}"")] public string Pk {{ get; set; }} = string.Empty;
+        [Extracted(""Pk"", 0)] public TimeSpan Duration {{ get; set; }}
+        [Extracted(""Pk"", 1)] public string Marker {{ get; set; }} = string.Empty;
+    }}
+}}";
+        var (_, diagnostics) = Generate(source);
+        var error = Errors(diagnostics).Should().ContainSingle().Subject;
+        error.Id.Should().Be("DYNDB130");
+        error.GetMessage().Should().Contain("'Pk'").And.Contain("'Duration'");
+    }
+    [Fact]
+    public void TimeSpanComputedKeyComponentWithoutASpecifier_HasNoDyndb130()
+    {
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Cts2")}
+{{
+    [DynamoDbTable(""slots"")]
+    public partial class Slot
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")][Computed(""G#{{Duration}}#M#{{Marker:D4}}"")] public string Pk {{ get; set; }} = string.Empty;
+        [Extracted(""Pk"", 0)] public TimeSpan Duration {{ get; set; }}
+        [Extracted(""Pk"", 1)] public int Marker {{ get; set; }}
+    }}
+}}";
+        var (_, diagnostics) = Generate(source);
+        diagnostics.Should().NotContain(d => d.Id == "DYNDB130");
+    }
+    [Fact]
+    public void TimeSpanKeyComponentDiagnostic_MessageSatisfiesRs1032()
+    {
+        var descriptor = Oproto.FluentDynamoDb.SourceGenerator.Diagnostics.DiagnosticDescriptors.FormatSpecifierNotSupportedOnTimeSpanKeyComponent;
+        var message = descriptor.MessageFormat.ToString();
+        message.Should().NotContain("\n").And.NotContain("\r");
+        message.Should().Be(message.Trim());
+        message.Should().NotEndWith(".");
+        message.Should().NotContain(". ");
+        descriptor.Id.Should().Be("DYNDB130");
+        descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
+    }
 }
