@@ -223,24 +223,24 @@ internal static class KeysGenerator
         return baseType switch
         {
             "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => $"int.Parse({valueExpression})",
-            "long" or "System.Int64" => $"long.Parse({valueExpression})",
-            "double" or "System.Double" => $"double.Parse({valueExpression})",
-            "float" or "System.Single" => $"float.Parse({valueExpression})",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
-            "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
+            "int" or "System.Int32" => ScalarConversionEmitter.NumberFromText("int", valueExpression),
+            "long" or "System.Int64" => ScalarConversionEmitter.NumberFromText("long", valueExpression),
+            "double" or "System.Double" => ScalarConversionEmitter.NumberFromText("double", valueExpression),
+            "float" or "System.Single" => ScalarConversionEmitter.NumberFromText("float", valueExpression),
+            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
+            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
             "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => $"char.Parse({valueExpression})",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
+            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
+            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
             // Any non-primitive type in an extracted property context must be an enum —
             // extracted properties can only be simple types parseable from string split parts.
             // The isEnum flag is set from Roslyn semantic analysis; this fallback handles
             // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => $"Enum.Parse<{baseType}>({valueExpression})"
+            _ => ScalarConversionEmitter.EnumFromText(baseType, valueExpression)
         };
     }
 
@@ -871,13 +871,13 @@ internal static class KeysGenerator
         // Handle Guid types
         if (propertyType.Contains("Guid"))
         {
-            return $"{parameterName}.ToString()";
+            return ScalarConversionEmitter.GuidToText(parameterName);
         }
 
         // Handle Ulid types (common in DynamoDB scenarios)
         if (propertyType.Contains("Ulid"))
         {
-            return $"{parameterName}.ToString()";
+            return ScalarConversionEmitter.UlidToText(parameterName);
         }
 
         // Handle DateTime types (the name test also matches DateTimeOffset, see ScalarConversionEmitter.DateTimeKeyTextWrite)
@@ -895,11 +895,11 @@ internal static class KeysGenerator
         // Handle numeric types
         if (IsNumericType(propertyType))
         {
-            return $"{parameterName}.ToString()";
+            return ScalarConversionEmitter.NumberToText(parameterName);
         }
 
         // Default to ToString() for other types (including enums)
-        return $"{parameterName}.ToString()";
+        return ScalarConversionEmitter.ToStringText(parameterName);
     }
 
     /// <summary>

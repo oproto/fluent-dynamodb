@@ -439,15 +439,15 @@ internal static class KeysOnlyProjectionGenerator
         
         return baseType switch
         {
-            "string" or "String" or "System.String" => $"{varName}.S ?? string.Empty",
-            "int" or "Int32" or "System.Int32" => $"int.Parse({varName}.N)",
-            "long" or "Int64" or "System.Int64" => $"long.Parse({varName}.N)",
-            "double" or "Double" or "System.Double" => $"double.Parse({varName}.N)",
-            "decimal" or "Decimal" or "System.Decimal" => $"decimal.Parse({varName}.N)",
-            "bool" or "Boolean" or "System.Boolean" => $"{varName}.BOOL",
+            "string" or "String" or "System.String" => ScalarConversionEmitter.KeysOnlyStringRead(varName),
+            "int" or "Int32" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueRead("int", varName),
+            "long" or "Int64" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueRead("long", varName),
+            "double" or "Double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueRead("double", varName),
+            "decimal" or "Decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueRead("decimal", varName),
+            "bool" or "Boolean" or "System.Boolean" => ScalarConversionEmitter.KeysOnlyBoolRead(varName),
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({varName}.N, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => $"char.Parse({varName}.S)",
-            _ => $"{varName}.S ?? string.Empty"
+            _ => ScalarConversionEmitter.KeysOnlyStringRead(varName)
         };
     }
 

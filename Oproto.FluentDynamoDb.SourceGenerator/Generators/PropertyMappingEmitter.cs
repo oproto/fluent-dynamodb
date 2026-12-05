@@ -629,7 +629,7 @@ internal static partial class PropertyMappingEmitter
         // Handle int
         else if (baseType is "int" or "System.Int32")
         {
-            sb.AppendLine($"{indentation}        if (int.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("int", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -644,7 +644,7 @@ internal static partial class PropertyMappingEmitter
         // Handle long
         else if (baseType is "long" or "System.Int64")
         {
-            sb.AppendLine($"{indentation}        if (long.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("long", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -659,7 +659,7 @@ internal static partial class PropertyMappingEmitter
         // Handle double
         else if (baseType is "double" or "System.Double")
         {
-            sb.AppendLine($"{indentation}        if (double.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("double", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -674,7 +674,7 @@ internal static partial class PropertyMappingEmitter
         // Handle float
         else if (baseType is "float" or "System.Single")
         {
-            sb.AppendLine($"{indentation}        if (float.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("float", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -689,7 +689,7 @@ internal static partial class PropertyMappingEmitter
         // Handle decimal
         else if (baseType is "decimal" or "System.Decimal")
         {
-            sb.AppendLine($"{indentation}        if (decimal.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("decimal", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -704,7 +704,7 @@ internal static partial class PropertyMappingEmitter
         else
         {
             // Fallback to string
-            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.S;");
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {ScalarConversionEmitter.FormattedReadFallback(varName)};");
         }
 
         sb.AppendLine($"{indentation}    }}");
@@ -1024,7 +1024,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    {");
             // Generate logging for Set conversion
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Number Set", $"{propertyName.ToLowerInvariant()}Value.NS.Count", "FromDynamoDb"));
-            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.NS.Select({GetNumericConversionExpression(baseElementType)}));");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.NS.Select({ScalarConversionEmitter.NumberSetReadElement(baseElementType)}));");
             sb.AppendLine("                    }");
             sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty set means null)");
         }
@@ -1079,29 +1079,29 @@ internal static partial class PropertyMappingEmitter
         
         return baseType switch
         {
-            "string" or "System.String" => "x => x.S",
-            "int" or "System.Int32" => "x => int.Parse(x.N)",
-            "long" or "System.Int64" => "x => long.Parse(x.N)",
-            "double" or "System.Double" => "x => double.Parse(x.N)",
-            "float" or "System.Single" => "x => float.Parse(x.N)",
-            "decimal" or "System.Decimal" => "x => decimal.Parse(x.N)",
-            "ulong" or "System.UInt64" => "x => ulong.Parse(x.N)",
-            "uint" or "System.UInt32" => "x => uint.Parse(x.N)",
-            "ushort" or "System.UInt16" => "x => ushort.Parse(x.N)",
-            "byte" or "System.Byte" => "x => byte.Parse(x.N)",
-            "sbyte" or "System.SByte" => "x => sbyte.Parse(x.N)",
-            "short" or "System.Int16" => "x => short.Parse(x.N)",
-            "bool" or "System.Boolean" => "x => x.BOOL ?? false",
+            "string" or "System.String" => ScalarConversionEmitter.StringAttributeValueReadElement(),
+            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueReadElement("int"),
+            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueReadElement("long"),
+            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueReadElement("double"),
+            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueReadElement("float"),
+            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueReadElement("decimal"),
+            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueReadElement("ulong"),
+            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueReadElement("uint"),
+            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueReadElement("ushort"),
+            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueReadElement("byte"),
+            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueReadElement("sbyte"),
+            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueReadElement("short"),
+            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueReadElement(),
             "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeAttributeValueReadElement(),
             "DateTimeOffset" or "System.DateTimeOffset" => "x => DateTimeOffset.Parse(x.S)",
             "DateOnly" or "System.DateOnly" => "x => DateOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeOnly" or "System.TimeOnly" => "x => TimeOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeSpan" or "System.TimeSpan" => "x => TimeSpan.FromTicks(long.Parse(x.N, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => "x => char.Parse(x.S)",
-            "Guid" or "System.Guid" => "x => Guid.Parse(x.S)",
-            "Ulid" or "System.Ulid" => "x => Ulid.Parse(x.S)",
-            "byte[]" or "System.Byte[]" => "x => x.B.ToArray()",
-            _ => "x => x.S"
+            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueReadElement(),
+            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueReadElement(),
+            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueReadElement(),
+            _ => ScalarConversionEmitter.StringAttributeValueReadElement()
         };
     }
 
@@ -1124,33 +1124,33 @@ internal static partial class PropertyMappingEmitter
 
         var conversion = baseType switch
         {
-            "string" => $"{valueExpression}.S",
-            "int" or "System.Int32" => $"int.Parse({valueExpression}.N)",
-            "long" or "System.Int64" => $"long.Parse({valueExpression}.N)",
-            "double" or "System.Double" => $"double.Parse({valueExpression}.N)",
-            "float" or "System.Single" => $"float.Parse({valueExpression}.N)",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression}.N)",
-            "ulong" or "System.UInt64" => $"ulong.Parse({valueExpression}.N)",
-            "uint" or "System.UInt32" => $"uint.Parse({valueExpression}.N)",
-            "ushort" or "System.UInt16" => $"ushort.Parse({valueExpression}.N)",
-            "byte" or "System.Byte" => $"byte.Parse({valueExpression}.N)",
-            "sbyte" or "System.SByte" => $"sbyte.Parse({valueExpression}.N)",
-            "short" or "System.Int16" => $"short.Parse({valueExpression}.N)",
-            "bool" or "System.Boolean" => property.IsNullable ? $"{valueExpression}.BOOL" : $"{valueExpression}.BOOL ?? false",
+            "string" => ScalarConversionEmitter.StringAttributeValueRead(valueExpression),
+            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueRead("int", valueExpression),
+            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueRead("long", valueExpression),
+            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueRead("double", valueExpression),
+            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueRead("float", valueExpression),
+            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueRead("decimal", valueExpression),
+            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueRead("ulong", valueExpression),
+            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueRead("uint", valueExpression),
+            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueRead("ushort", valueExpression),
+            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueRead("byte", valueExpression),
+            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueRead("sbyte", valueExpression),
+            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueRead("short", valueExpression),
+            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueRead(valueExpression, property.IsNullable),
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression}.S)",
             "DateOnly" or "System.DateOnly" => $"DateOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeOnly" or "System.TimeOnly" => $"TimeOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}.N, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => $"char.Parse({valueExpression}.S)",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression}.S)",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression}.S)",
-            "byte[]" or "System.Byte[]" => $"{valueExpression}.B.ToArray()",
-            _ when property.IsEnum => $"Enum.Parse<{baseType}>({valueExpression}.S)",
+            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueRead(valueExpression),
+            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueRead(valueExpression),
+            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueRead(valueExpression),
+            _ when property.IsEnum => ScalarConversionEmitter.EnumAttributeValueRead(baseType, valueExpression),
             // Fallback for unrecognized non-primitive types: treat as enum (matches the
             // ToDynamoDb pattern where unknown types serialize via .ToString()).
             // This ensures correct behavior both when IsEnum is explicitly set by the
             // EntityAnalyzer and when PropertyModel is constructed without semantic analysis.
-            _ => $"Enum.Parse<{baseType}>({valueExpression}.S)"
+            _ => ScalarConversionEmitter.EnumAttributeValueRead(baseType, valueExpression)
         };
 
         return conversion;
@@ -1160,28 +1160,6 @@ internal static partial class PropertyMappingEmitter
     {
         var baseType = GetBaseType(property.PropertyType);
         var format = property.Format!;
-
-        // For numeric types, parse from formatted string
-        if (baseType is "int" or "System.Int32")
-        {
-            return $"int.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "long" or "System.Int64")
-        {
-            return $"long.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "double" or "System.Double")
-        {
-            return $"double.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "float" or "System.Single")
-        {
-            return $"float.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "decimal" or "System.Decimal")
-        {
-            return $"decimal.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
 
         // For DateTimeOffset with format
         if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
@@ -1636,23 +1614,6 @@ internal static partial class PropertyMappingEmitter
         return numericTypes.Contains(baseType);
     }
 
-    private static string GetNumericConversionExpression(string numericType)
-    {
-        return numericType switch
-        {
-            "int" or "System.Int32" => "x => int.Parse(x)",
-            "long" or "System.Int64" => "x => long.Parse(x)",
-            "double" or "System.Double" => "x => double.Parse(x)",
-            "float" or "System.Single" => "x => float.Parse(x)",
-            "decimal" or "System.Decimal" => "x => decimal.Parse(x)",
-            "byte" or "System.Byte" => "x => byte.Parse(x)",
-            "short" or "System.Int16" => "x => short.Parse(x)",
-            "uint" or "System.UInt32" => "x => uint.Parse(x)",
-            "ulong" or "System.UInt64" => "x => ulong.Parse(x)",
-            "ushort" or "System.UInt16" => "x => ushort.Parse(x)",
-            _ => "x => x" // fallback to string
-        };
-    }
     private static void GenerateExtractedKeyLogic(StringBuilder sb, PropertyModel extractedProperty, MappingTarget target)
     {
         var extractedKey = extractedProperty.ExtractedKey!;
@@ -1700,18 +1661,18 @@ internal static partial class PropertyMappingEmitter
         // Check enum first using the reliable Roslyn-based IsEnum flag
         if (extractedProperty.IsEnum)
         {
-            return $"Enum.Parse<{baseType}>({valueExpression})";
+            return ScalarConversionEmitter.EnumFromText(baseType, valueExpression);
         }
 
         return baseType switch
         {
             "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => $"int.Parse({valueExpression})",
-            "long" or "System.Int64" => $"long.Parse({valueExpression})",
-            "double" or "System.Double" => $"double.Parse({valueExpression})",
-            "float" or "System.Single" => $"float.Parse({valueExpression})",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
-            "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
+            "int" or "System.Int32" => ScalarConversionEmitter.NumberFromText("int", valueExpression),
+            "long" or "System.Int64" => ScalarConversionEmitter.NumberFromText("long", valueExpression),
+            "double" or "System.Double" => ScalarConversionEmitter.NumberFromText("double", valueExpression),
+            "float" or "System.Single" => ScalarConversionEmitter.NumberFromText("float", valueExpression),
+            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
+            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
             "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
@@ -1719,13 +1680,13 @@ internal static partial class PropertyMappingEmitter
             // A TimeSpan component of a key string is its tick count (see KeysGenerator.GetValueExpression)
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
             "char" or "System.Char" => $"char.Parse({valueExpression})",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
+            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
+            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
             // Any non-primitive type in an extracted property context must be an enum —
             // extracted properties can only be simple types parseable from string split parts.
             // The IsEnum flag is set from Roslyn semantic analysis; this fallback handles
             // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => $"Enum.Parse<{baseType}>({valueExpression})"
+            _ => ScalarConversionEmitter.EnumFromText(baseType, valueExpression)
         };
     }
 
@@ -1818,31 +1779,31 @@ internal static partial class PropertyMappingEmitter
         // For int
         if (baseType == "int" || baseType == "System.Int32")
         {
-            return $"int.Parse({stringVariable})";
+            return ScalarConversionEmitter.NumberFromText("int", stringVariable);
         }
 
         // For long
         if (baseType == "long" || baseType == "System.Int64")
         {
-            return $"long.Parse({stringVariable})";
+            return ScalarConversionEmitter.NumberFromText("long", stringVariable);
         }
 
         // For double
         if (baseType == "double" || baseType == "System.Double")
         {
-            return $"double.Parse({stringVariable})";
+            return ScalarConversionEmitter.NumberFromText("double", stringVariable);
         }
 
         // For decimal
         if (baseType == "decimal" || baseType == "System.Decimal")
         {
-            return $"decimal.Parse({stringVariable})";
+            return ScalarConversionEmitter.NumberFromText("decimal", stringVariable);
         }
 
         // For bool
         if (baseType == "bool" || baseType == "System.Boolean")
         {
-            return $"bool.Parse({stringVariable})";
+            return ScalarConversionEmitter.BoolFromText(stringVariable);
         }
 
         // For DateTime
@@ -1854,7 +1815,7 @@ internal static partial class PropertyMappingEmitter
         // For Guid
         if (baseType == "Guid" || baseType == "System.Guid")
         {
-            return $"Guid.Parse({stringVariable})";
+            return ScalarConversionEmitter.GuidFromText(stringVariable);
         }
 
         // For TimeSpan (encrypted values hold the tick count as text, see MapperGenerator.GetPropertyValueAsString)
@@ -1870,7 +1831,7 @@ internal static partial class PropertyMappingEmitter
         }
 
         // Default: assume the type has a Parse method or constructor that takes a string
-        return $"{baseType}.Parse({stringVariable})";
+        return ScalarConversionEmitter.ParseFromText(baseType, stringVariable);
     }
 
     /// <summary>
