@@ -174,6 +174,12 @@ var table = new UsersTable(client, "users", options);
 
 The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity at all ([#270](https://github.com/oproto/fluent-dynamodb/issues/270)).
 
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
+- Flows through async/await calls and into child tasks (`Task.Run`), which start with the id of the flow that created them
+- Is isolated per async flow: setting the id in a child task or an awaited async method replaces the value for that flow only, so the parent and sibling flows keep their own ids (the setter stores a copy, it does not write into a shared object)
+- Is not visible to the caller when it is set inside an awaited async method, so set it in the request-level code that starts the work
+- Does not protect an `OperationContextData` object that you modify yourself: do not change properties of `DynamoDbOperationContext.Current`
+
 ## Marking Properties for Encryption
 
 ### Basic Usage

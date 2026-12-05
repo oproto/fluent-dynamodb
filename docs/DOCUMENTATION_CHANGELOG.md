@@ -56,7 +56,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ### Corrected Behavior: ambient `EncryptionContextId` isolation between concurrent flows
 
-**Affected pages:** `docs/advanced-topics/FieldLevelSecurity.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `DynamoDbOperationContext`
+**Affected pages:** `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/encryption-guide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `DynamoDbOperationContext`
 
 - The "Thread Safety" text said the `AsyncLocal` "does NOT leak across threads or requests". That was not true when a parent flow had already set an id: the setter wrote into an object shared with child tasks ([#311](https://github.com/oproto/fluent-dynamodb/issues/311)). It is now true: each async flow keeps its own id, a child task starts with the parent's id, and setting the id in a child task or awaited async method does not change the parent or sibling flows.
 - A value set inside an awaited async method is not visible to the caller. Set the id in the request-level code (middleware) that starts the work. Properties of the `OperationContextData` returned by `Current` are still plain mutable properties and are shared by reference.
