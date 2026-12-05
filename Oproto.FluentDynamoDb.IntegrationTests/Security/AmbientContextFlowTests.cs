@@ -128,10 +128,10 @@ public class AmbientContextFlowTests : IntegrationTestBase
             innerContext2.Should().Be("inner-context");
         });
 
-        // Assert - Outer context is affected because AsyncLocal flows bidirectionally through Task.Run
-        // This is the expected behavior of AsyncLocal in .NET
-        DynamoDbOperationContext.EncryptionContextId.Should().Be("inner-context", 
-            "AsyncLocal flows bidirectionally through Task.Run, so inner changes affect outer context");
+        // Assert - The child's change is local to the child flow. AsyncLocal copies the value into the child and
+        // does not flow it back to the parent (#311: the setter used to write into an object that the parent shared).
+        DynamoDbOperationContext.EncryptionContextId.Should().Be("outer-context",
+            "a child task's change must not affect the parent flow");
 
         // Cleanup
         DynamoDbOperationContext.EncryptionContextId = null;
