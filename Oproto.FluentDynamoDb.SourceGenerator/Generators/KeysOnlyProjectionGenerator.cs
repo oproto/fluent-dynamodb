@@ -436,19 +436,7 @@ internal static class KeysOnlyProjectionGenerator
     {
         var baseType = GetBaseType(keyProp.PropertyType);
         var varName = $"{keyProp.PropertyName.ToLower()}Attr";
-        
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => $"{varName}.S ?? string.Empty",
-            "int" or "Int32" or "System.Int32" => $"int.Parse({varName}.N)",
-            "long" or "Int64" or "System.Int64" => $"long.Parse({varName}.N)",
-            "double" or "Double" or "System.Double" => $"double.Parse({varName}.N)",
-            "decimal" or "Decimal" or "System.Decimal" => $"decimal.Parse({varName}.N)",
-            "bool" or "Boolean" or "System.Boolean" => $"{varName}.BOOL",
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({varName}.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({varName}.S)",
-            _ => $"{varName}.S ?? string.Empty"
-        };
+        return ScalarConversionEmitter.KeysOnlyAttributeValueRead(baseType, varName);
     }
 
     private static string GetBaseType(string propertyType)

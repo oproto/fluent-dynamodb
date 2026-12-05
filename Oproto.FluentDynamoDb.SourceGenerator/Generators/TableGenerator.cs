@@ -4932,7 +4932,7 @@ internal static class TableGenerator
     /// </summary>
     private static string GenerateSetKeySingle(PropertyModel key, string paramName)
     {
-        var avExpression = MapperGenerator.GetToAttributeValueExpression(key, paramName);
+        var avExpression = ScalarConversionEmitter.AttributeValueWrite(key.PropertyType, key.IsEnum, key.DateTimeKind, key.Format, paramName);
         return $".SetKey(k => {{ k[\"{key.AttributeName}\"] = {avExpression}; }})";
     }
 
@@ -4942,8 +4942,8 @@ internal static class TableGenerator
     /// </summary>
     private static string GenerateSetKeyComposite(PropertyModel partitionKey, string pkParamName, PropertyModel sortKey, string skParamName)
     {
-        var pkAvExpression = MapperGenerator.GetToAttributeValueExpression(partitionKey, pkParamName);
-        var skAvExpression = MapperGenerator.GetToAttributeValueExpression(sortKey, skParamName);
+        var pkAvExpression = ScalarConversionEmitter.AttributeValueWrite(partitionKey.PropertyType, partitionKey.IsEnum, partitionKey.DateTimeKind, partitionKey.Format, pkParamName);
+        var skAvExpression = ScalarConversionEmitter.AttributeValueWrite(sortKey.PropertyType, sortKey.IsEnum, sortKey.DateTimeKind, sortKey.Format, skParamName);
         return $".SetKey(k => {{ k[\"{partitionKey.AttributeName}\"] = {pkAvExpression}; k[\"{sortKey.AttributeName}\"] = {skAvExpression}; }})";
     }
 

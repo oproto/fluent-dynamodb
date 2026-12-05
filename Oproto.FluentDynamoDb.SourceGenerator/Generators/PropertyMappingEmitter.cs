@@ -111,15 +111,15 @@ internal static partial class PropertyMappingEmitter
         if (baseType == "DateTime" || baseType == "System.DateTime")
         {
             // DateTime TTL reconstruction
-            sb.AppendLine($"                    var seconds = long.Parse({varName}Value.N);");
+            sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlSecondsRead($"{varName}Value")};");
             sb.AppendLine("                    var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = epoch.AddSeconds(seconds);");
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {ScalarConversionEmitter.TtlDateTimeRead()};");
         }
         else if (baseType == "DateTimeOffset" || baseType == "System.DateTimeOffset")
         {
             // DateTimeOffset TTL reconstruction
-            sb.AppendLine($"                    var seconds = long.Parse({varName}Value.N);");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = DateTimeOffset.FromUnixTimeSeconds(seconds);");
+            sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlSecondsRead($"{varName}Value")};");
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {ScalarConversionEmitter.TtlDateTimeOffsetRead()};");
         }
 
         sb.AppendLine("                }");
@@ -353,7 +353,7 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
-            sb.AppendLine($"{indentation}            kvp => kvp.Value.S);");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")});");
         }
         // Check if it's Dictionary<string, object>
         else if (propertyType.Contains("Dictionary<string, object>") ||
@@ -361,7 +361,7 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
-            sb.AppendLine($"{indentation}            kvp => (object)kvp.Value);");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryObjectValueRead("kvp.Value")});");
         }
         // Check if it's Dictionary<string, AttributeValue>
         else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
@@ -567,40 +567,24 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    {{");
 
         // Handle DateTime with format
-        if (baseType is "DateTime" or "System.DateTime")
+        if (ScalarConversionEmitter.IsDateTime(baseType))
         {
-            sb.AppendLine($"{indentation}        if (DateTime.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind)}, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.DateTimeFormattedTryParse(varName, format, property.DateTimeKind)})");
             sb.AppendLine($"{indentation}        {{");
-            
-            // Apply DateTime Kind if specified
-            if (property.DateTimeKind.HasValue)
-            {
-                var kindSetting = property.DateTimeKind.Value switch
-                {
-                    DateTimeKind.Utc => "DateTime.SpecifyKind(parsed, DateTimeKind.Utc)",
-                    DateTimeKind.Local => "DateTime.SpecifyKind(parsed, DateTimeKind.Local)",
-                    _ => "DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified)"
-                };
-                sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = {kindSetting};");
-            }
-            else
-            {
-                sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
-            }
-            
+            sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = {ScalarConversionEmitter.DateTimeFormattedParsedValue(property.DateTimeKind)};");
             sb.AppendLine($"{indentation}        }}");
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse DateTime value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).\");");
+            sb.AppendLine($"{indentation}                $\"Common DateTime formats: {ScalarConversionEmitter.DateTimeFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle DateTimeOffset
         else if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
         {
-            sb.AppendLine($"{indentation}        if (DateTimeOffset.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.DateTimeOffsetFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -609,13 +593,13 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse DateTimeOffset value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common DateTimeOffset formats: 'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone).\");");
+            sb.AppendLine($"{indentation}                $\"Common DateTimeOffset formats: {ScalarConversionEmitter.DateTimeOffsetFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle DateOnly
         else if (baseType is "DateOnly" or "System.DateOnly")
         {
-            sb.AppendLine($"{indentation}        if (DateOnly.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.DateOnlyFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -624,13 +608,13 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse DateOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common DateOnly formats: 'yyyy-MM-dd' (ISO 8601), 'MM/dd/yyyy' (US format).\");");
+            sb.AppendLine($"{indentation}                $\"Common DateOnly formats: {ScalarConversionEmitter.DateOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle TimeOnly
         else if (baseType is "TimeOnly" or "System.TimeOnly")
         {
-            sb.AppendLine($"{indentation}        if (TimeOnly.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.TimeOnlyFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -639,13 +623,13 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse TimeOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM).\");");
+            sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: {ScalarConversionEmitter.TimeOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle int
         else if (baseType is "int" or "System.Int32")
         {
-            sb.AppendLine($"{indentation}        if (int.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("int", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -660,7 +644,7 @@ internal static partial class PropertyMappingEmitter
         // Handle long
         else if (baseType is "long" or "System.Int64")
         {
-            sb.AppendLine($"{indentation}        if (long.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("long", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -675,7 +659,7 @@ internal static partial class PropertyMappingEmitter
         // Handle double
         else if (baseType is "double" or "System.Double")
         {
-            sb.AppendLine($"{indentation}        if (double.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("double", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -690,7 +674,7 @@ internal static partial class PropertyMappingEmitter
         // Handle float
         else if (baseType is "float" or "System.Single")
         {
-            sb.AppendLine($"{indentation}        if (float.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("float", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -705,7 +689,7 @@ internal static partial class PropertyMappingEmitter
         // Handle decimal
         else if (baseType is "decimal" or "System.Decimal")
         {
-            sb.AppendLine($"{indentation}        if (decimal.TryParse({varName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("decimal", varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -720,7 +704,7 @@ internal static partial class PropertyMappingEmitter
         else
         {
             // Fallback to string
-            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.S;");
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {ScalarConversionEmitter.FormattedReadFallback(varName)};");
         }
 
         sb.AppendLine($"{indentation}    }}");
@@ -1040,7 +1024,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    {");
             // Generate logging for Set conversion
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Number Set", $"{propertyName.ToLowerInvariant()}Value.NS.Count", "FromDynamoDb"));
-            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.NS.Select({GetNumericConversionExpression(baseElementType)}));");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.NS.Select({ScalarConversionEmitter.NumberSetReadElement(baseElementType)}));");
             sb.AppendLine("                    }");
             sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty set means null)");
         }
@@ -1052,7 +1036,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    {");
             // Generate logging for Set conversion
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", $"{propertyName.ToLowerInvariant()}Value.BS.Count", "FromDynamoDb"));
-            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.BS.Select(x => x.ToArray()));");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.BS.Select({ScalarConversionEmitter.BinarySetReadElement()}));");
             sb.AppendLine("                    }");
             sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty set means null)");
         }
@@ -1083,212 +1067,15 @@ internal static partial class PropertyMappingEmitter
         var collectionTypeName = GetCollectionTypeName(property.PropertyType);
         var nonNullablePropertyType = $"{collectionTypeName}<{nonNullableElementType}>";
         
-        var conversionExpression = GetFromAttributeValueExpressionForCollectionElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
         sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");
     }
     
-    private static string GetFromAttributeValueExpressionForCollectionElement(string elementType)
-    {
-        var baseType = GetBaseType(elementType);
-        
-        return baseType switch
-        {
-            "string" or "System.String" => "x => x.S",
-            "int" or "System.Int32" => "x => int.Parse(x.N)",
-            "long" or "System.Int64" => "x => long.Parse(x.N)",
-            "double" or "System.Double" => "x => double.Parse(x.N)",
-            "float" or "System.Single" => "x => float.Parse(x.N)",
-            "decimal" or "System.Decimal" => "x => decimal.Parse(x.N)",
-            "ulong" or "System.UInt64" => "x => ulong.Parse(x.N)",
-            "uint" or "System.UInt32" => "x => uint.Parse(x.N)",
-            "ushort" or "System.UInt16" => "x => ushort.Parse(x.N)",
-            "byte" or "System.Byte" => "x => byte.Parse(x.N)",
-            "sbyte" or "System.SByte" => "x => sbyte.Parse(x.N)",
-            "short" or "System.Int16" => "x => short.Parse(x.N)",
-            "bool" or "System.Boolean" => "x => x.BOOL ?? false",
-            "DateTime" or "System.DateTime" => "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
-            "DateTimeOffset" or "System.DateTimeOffset" => "x => DateTimeOffset.Parse(x.S)",
-            "DateOnly" or "System.DateOnly" => "x => DateOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeOnly" or "System.TimeOnly" => "x => TimeOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeSpan" or "System.TimeSpan" => "x => TimeSpan.FromTicks(long.Parse(x.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => "x => char.Parse(x.S)",
-            "Guid" or "System.Guid" => "x => Guid.Parse(x.S)",
-            "Ulid" or "System.Ulid" => "x => Ulid.Parse(x.S)",
-            "byte[]" or "System.Byte[]" => "x => x.B.ToArray()",
-            _ => "x => x.S"
-        };
-    }
-
     internal static string GetFromAttributeValueExpression(PropertyModel property, string valueExpression)
     {
-        var baseType = GetBaseType(property.PropertyType);
-        var isNullable = property.IsNullable;
-
-        // Handle DateTime with Kind and/or format string
-        if ((baseType == "DateTime" || baseType == "System.DateTime") && (property.DateTimeKind.HasValue || !string.IsNullOrEmpty(property.Format)))
-        {
-            return GenerateDateTimeFromAttributeValue(property, valueExpression);
-        }
-
-        // Handle format strings for other types
-        if (!string.IsNullOrEmpty(property.Format))
-        {
-            return GenerateFormattedFromAttributeValue(property, valueExpression);
-        }
-
-        var conversion = baseType switch
-        {
-            "string" => $"{valueExpression}.S",
-            "int" or "System.Int32" => $"int.Parse({valueExpression}.N)",
-            "long" or "System.Int64" => $"long.Parse({valueExpression}.N)",
-            "double" or "System.Double" => $"double.Parse({valueExpression}.N)",
-            "float" or "System.Single" => $"float.Parse({valueExpression}.N)",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression}.N)",
-            "ulong" or "System.UInt64" => $"ulong.Parse({valueExpression}.N)",
-            "uint" or "System.UInt32" => $"uint.Parse({valueExpression}.N)",
-            "ushort" or "System.UInt16" => $"ushort.Parse({valueExpression}.N)",
-            "byte" or "System.Byte" => $"byte.Parse({valueExpression}.N)",
-            "sbyte" or "System.SByte" => $"sbyte.Parse({valueExpression}.N)",
-            "short" or "System.Int16" => $"short.Parse({valueExpression}.N)",
-            "bool" or "System.Boolean" => property.IsNullable ? $"{valueExpression}.BOOL" : $"{valueExpression}.BOOL ?? false",
-            "DateTime" or "System.DateTime" => $"DateTime.SpecifyKind(DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified)",
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression}.S)",
-            "DateOnly" or "System.DateOnly" => $"DateOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({valueExpression}.S)",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression}.S)",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression}.S)",
-            "byte[]" or "System.Byte[]" => $"{valueExpression}.B.ToArray()",
-            _ when property.IsEnum => $"Enum.Parse<{baseType}>({valueExpression}.S)",
-            // Fallback for unrecognized non-primitive types: treat as enum (matches the
-            // ToDynamoDb pattern where unknown types serialize via .ToString()).
-            // This ensures correct behavior both when IsEnum is explicitly set by the
-            // EntityAnalyzer and when PropertyModel is constructed without semantic analysis.
-            _ => $"Enum.Parse<{baseType}>({valueExpression}.S)"
-        };
-
-        return conversion;
-    }
-
-    /// <summary>
-    /// The <c>DateTimeStyles</c> the generated reader parses a stored <see cref="DateTime"/> with. A string that
-    /// ends in <c>Z</c> or carries an offset denotes an instant, a string without a zone denotes a clock time.
-    /// The reader applies the declared kind to the parsed value, so the style must produce a value that the kind
-    /// can take as it is (issue #299):
-    /// <list type="bullet">
-    /// <item><c>Utc</c>: <c>AdjustToUniversal</c> converts the instant to UTC and leaves a clock time unchanged.
-    /// <c>None</c> and <c>RoundtripKind</c> would convert it to local time (or keep a local kind), and relabelling
-    /// that as UTC shifts it by the machine's offset.</item>
-    /// <item><c>Local</c>: <c>AssumeLocal</c> converts the instant to local time and reads a clock time as local.</item>
-    /// <item><c>Unspecified</c>: <c>AdjustToUniversal</c>, so the result does not depend on the machine's zone.
-    /// The reader then drops the kind and keeps the clock time.</item>
-    /// <item>No declared kind: <c>RoundtripKind</c> when there is no format and <c>None</c> with a format, as before.</item>
-    /// </list>
-    /// </summary>
-    private static string GetDateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
-    {
-        return kind switch
-        {
-            DateTimeKind.Utc => "System.Globalization.DateTimeStyles.AdjustToUniversal",
-            DateTimeKind.Local => "System.Globalization.DateTimeStyles.AssumeLocal",
-            DateTimeKind.Unspecified => "System.Globalization.DateTimeStyles.AdjustToUniversal",
-            _ => roundtripUnspecified
-                ? "System.Globalization.DateTimeStyles.RoundtripKind"
-                : "System.Globalization.DateTimeStyles.None"
-        };
-    }
-    /// <summary>
-    /// Wraps a parse expression (parsed with <see cref="GetDateTimeParseStyles"/>) so the value carries the declared kind.
-    /// </summary>
-    private static string ApplyDeclaredDateTimeKind(DateTimeKind kind, string parseExpression)
-    {
-        return kind switch
-        {
-            DateTimeKind.Utc => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Utc)",
-            DateTimeKind.Local => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Local)",
-            _ => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Unspecified)"
-        };
-    }
-    private static string GenerateDateTimeFromAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var hasFormat = !string.IsNullOrEmpty(property.Format);
-        var hasKind = property.DateTimeKind.HasValue;
-
-        if (hasFormat && hasKind)
-        {
-            // Parse with format and set Kind
-            var parseExpression = $"DateTime.ParseExact({valueExpression}.S, \"{property.Format}\", System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind)})";
-            
-            return ApplyDeclaredDateTimeKind(property.DateTimeKind.Value, parseExpression);
-        }
-        else if (hasFormat)
-        {
-            // Parse with format only
-            return $"DateTime.ParseExact({valueExpression}.S, \"{property.Format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
-        }
-        else if (hasKind)
-        {
-            // Parse with default format and set Kind
-            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {GetDateTimeParseStyles(property.DateTimeKind, roundtripUnspecified: true)})";
-            
-            return ApplyDeclaredDateTimeKind(property.DateTimeKind.Value, parseExpression);
-        }
-
-        // No format and no Kind specified - default to Unspecified
-        // Parse and explicitly set Kind to Unspecified to ensure consistent behavior
-        return $"DateTime.SpecifyKind(DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified)";
-    }
-
-    private static string GenerateFormattedFromAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var format = property.Format!;
-
-        // For numeric types, parse from formatted string
-        if (baseType is "int" or "System.Int32")
-        {
-            return $"int.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "long" or "System.Int64")
-        {
-            return $"long.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "double" or "System.Double")
-        {
-            return $"double.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "float" or "System.Single")
-        {
-            return $"float.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-        if (baseType is "decimal" or "System.Decimal")
-        {
-            return $"decimal.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // For DateTimeOffset with format
-        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
-        {
-            return $"DateTimeOffset.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
-        }
-
-        // For DateOnly with format
-        if (baseType is "DateOnly" or "System.DateOnly")
-        {
-            return $"DateOnly.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // For TimeOnly with format
-        if (baseType is "TimeOnly" or "System.TimeOnly")
-        {
-            return $"TimeOnly.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // Default: parse as string
-        return $"{valueExpression}.S";
+        return ScalarConversionEmitter.AttributeValueRead(property.PropertyType, property.IsEnum, property.IsNullable, property.DateTimeKind, valueExpression);
     }
 
     /// <summary>
@@ -1722,23 +1509,6 @@ internal static partial class PropertyMappingEmitter
         return numericTypes.Contains(baseType);
     }
 
-    private static string GetNumericConversionExpression(string numericType)
-    {
-        return numericType switch
-        {
-            "int" or "System.Int32" => "x => int.Parse(x)",
-            "long" or "System.Int64" => "x => long.Parse(x)",
-            "double" or "System.Double" => "x => double.Parse(x)",
-            "float" or "System.Single" => "x => float.Parse(x)",
-            "decimal" or "System.Decimal" => "x => decimal.Parse(x)",
-            "byte" or "System.Byte" => "x => byte.Parse(x)",
-            "short" or "System.Int16" => "x => short.Parse(x)",
-            "uint" or "System.UInt32" => "x => uint.Parse(x)",
-            "ulong" or "System.UInt64" => "x => ulong.Parse(x)",
-            "ushort" or "System.UInt16" => "x => ushort.Parse(x)",
-            _ => "x => x" // fallback to string
-        };
-    }
     private static void GenerateExtractedKeyLogic(StringBuilder sb, PropertyModel extractedProperty, MappingTarget target)
     {
         var extractedKey = extractedProperty.ExtractedKey!;
@@ -1762,7 +1532,7 @@ internal static partial class PropertyMappingEmitter
 
         var partsVariable = $"{sourcePropertyName.ToLowerInvariant()}Parts";
         var valueExpression = $"{partsVariable}[{actualIndex}]";
-        var conversionExpression = GetExtractedPropertyConversionExpression(extractedProperty, valueExpression);
+        var conversionExpression = ScalarConversionEmitter.KeyTextReadForMapper(valueExpression, GetBaseType(extractedProperty.PropertyType), extractedProperty.IsEnum);
 
         sb.AppendLine($"            if (!string.IsNullOrEmpty(entity.{escapedSourceProperty}))");
         sb.AppendLine("            {");
@@ -1772,49 +1542,6 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
-    }
-
-    /// <summary>
-    /// Gets the type-aware conversion expression for an extracted property value.
-    /// Mirrors KeysGenerator.GetExtractionExpression logic but uses PropertyModel.IsEnum
-    /// for reliable enum detection instead of name-based heuristics.
-    /// </summary>
-    private static string GetExtractedPropertyConversionExpression(PropertyModel extractedProperty, string valueExpression)
-    {
-        var baseType = GetBaseType(extractedProperty.PropertyType);
-
-        // Check enum first using the reliable Roslyn-based IsEnum flag
-        if (extractedProperty.IsEnum)
-        {
-            return $"Enum.Parse<{baseType}>({valueExpression})";
-        }
-
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => $"int.Parse({valueExpression})",
-            "long" or "System.Int64" => $"long.Parse({valueExpression})",
-            "double" or "System.Double" => $"double.Parse({valueExpression})",
-            "float" or "System.Single" => $"float.Parse({valueExpression})",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
-            "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            // A key text ends in Z (Keys.GetValueExpression) and must keep its clock time, so it is not converted
-            // to local time. The current culture is kept for keys that were written with string.Format.
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
-            "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
-            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
-            // A TimeSpan component of a key string is its tick count (see KeysGenerator.GetValueExpression)
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({valueExpression})",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
-            // Any non-primitive type in an extracted property context must be an enum —
-            // extracted properties can only be simple types parseable from string split parts.
-            // The IsEnum flag is set from Roslyn semantic analysis; this fallback handles
-            // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => $"Enum.Parse<{baseType}>({valueExpression})"
-        };
     }
 
     private static void GenerateEncryptedPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
@@ -1872,7 +1599,7 @@ internal static partial class PropertyMappingEmitter
 
         // Convert bytes back to property type
         sb.AppendLine($"                            var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"                            entity.{escapedPropertyName} = {ConvertStringToPropertyType(property, $"{propertyName}String")};");
+        sb.AppendLine($"                            entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
         
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
@@ -1891,88 +1618,6 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                    throw new InvalidOperationException(\"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.\");");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
-    }
-
-    /// <summary>
-    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores <c>ToString()</c> (current
-    /// culture, no zone), so the text is parsed with the current culture and stays accepted as it was. The
-    /// declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
-    /// <c>Local</c> read a clock time as that kind and convert a zone-bearing text to it, <c>Unspecified</c> and
-    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>. A <c>Format</c> is
-    /// not used, because the writer does not apply it to an encrypted property.
-    /// </summary>
-    private static string GenerateEncryptedDateTimeParse(DateTimeKind? kind, string stringVariable)
-    {
-        var styles = GetDateTimeParseStyles(kind, roundtripUnspecified: true);
-        var parseExpression = $"DateTime.Parse({stringVariable}, System.Globalization.CultureInfo.CurrentCulture, {styles})";
-        return ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parseExpression);
-    }
-    internal static string ConvertStringToPropertyType(PropertyModel property, string stringVariable)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-
-        // For string properties, use directly
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return stringVariable;
-        }
-
-        // For int
-        if (baseType == "int" || baseType == "System.Int32")
-        {
-            return $"int.Parse({stringVariable})";
-        }
-
-        // For long
-        if (baseType == "long" || baseType == "System.Int64")
-        {
-            return $"long.Parse({stringVariable})";
-        }
-
-        // For double
-        if (baseType == "double" || baseType == "System.Double")
-        {
-            return $"double.Parse({stringVariable})";
-        }
-
-        // For decimal
-        if (baseType == "decimal" || baseType == "System.Decimal")
-        {
-            return $"decimal.Parse({stringVariable})";
-        }
-
-        // For bool
-        if (baseType == "bool" || baseType == "System.Boolean")
-        {
-            return $"bool.Parse({stringVariable})";
-        }
-
-        // For DateTime
-        if (baseType == "DateTime" || baseType == "System.DateTime")
-        {
-            return GenerateEncryptedDateTimeParse(property.DateTimeKind, stringVariable);
-        }
-
-        // For Guid
-        if (baseType == "Guid" || baseType == "System.Guid")
-        {
-            return $"Guid.Parse({stringVariable})";
-        }
-
-        // For TimeSpan (encrypted values hold the tick count as text, see MapperGenerator.GetPropertyValueAsString)
-        if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
-        {
-            return $"TimeSpan.FromTicks(long.Parse({stringVariable}, System.Globalization.CultureInfo.InvariantCulture))";
-        }
-
-        // For char
-        if (baseType == "char" || baseType == "System.Char")
-        {
-            return $"char.Parse({stringVariable})";
-        }
-
-        // Default: assume the type has a Parse method or constructor that takes a string
-        return $"{baseType}.Parse({stringVariable})";
     }
 
     /// <summary>
@@ -2148,8 +1793,8 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                // Reconstruct from exact coordinates");
             sb.AppendLine("                try");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    var latitude = double.Parse({propertyName.ToLowerInvariant()}LatValue.N, System.Globalization.CultureInfo.InvariantCulture);");
-            sb.AppendLine($"                    var longitude = double.Parse({propertyName.ToLowerInvariant()}LonValue.N, System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var latitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LatValue.N")};");
+            sb.AppendLine($"                    var longitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LonValue.N")};");
             sb.AppendLine($"                    // Also read the spatial index if available to preserve it");
             sb.AppendLine($"                    string? spatialIndexValue = null;");
             sb.AppendLine($"                    if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");

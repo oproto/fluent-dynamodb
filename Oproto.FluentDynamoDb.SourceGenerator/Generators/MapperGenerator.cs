@@ -304,7 +304,7 @@ internal static class MapperGenerator
             var escapedPropertyName = EscapePropertyName(property.PropertyName);
             var prefix = property.KeyFormat!.Prefix!;
             var separator = property.KeyFormat.Separator;
-            var valueExpr = KeysGenerator.GetValueExpression($"typedEntity.{escapedPropertyName}", property.PropertyType);
+            var valueExpr = ScalarConversionEmitter.KeyTextWrite($"typedEntity.{escapedPropertyName}", property.PropertyType);
 
             // Null check before prefix application
             sb.AppendLine($"                ArgumentNullException.ThrowIfNull(typedEntity.{escapedPropertyName}, nameof(typedEntity.{escapedPropertyName}));");
@@ -675,11 +675,11 @@ internal static class MapperGenerator
         }
 
         // Check if property has format string
-        // For DateTime: format string is always handled by GetToAttributeValueExpression (which calls GenerateDateTimeToAttributeValue)
+        // For DateTime: format string is always handled by ScalarConversionEmitter.AttributeValueWrite (which calls DateTimeAttributeValueWrite)
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
-        var isDateTime = baseType is "DateTime" or "System.DateTime";
+        var isDateTime = ScalarConversionEmitter.IsDateTime(baseType);
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
@@ -697,7 +697,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
             
             sb.AppendLine("            }");
@@ -719,7 +719,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
         }
     }
@@ -802,11 +802,11 @@ internal static class MapperGenerator
         }
 
         // Check if property has format string
-        // For DateTime: format string is always handled by GetToAttributeValueExpression
+        // For DateTime: format string is always handled by ScalarConversionEmitter.AttributeValueWrite
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
-        var isDateTime = baseType is "DateTime" or "System.DateTime";
+        var isDateTime = ScalarConversionEmitter.IsDateTime(baseType);
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
@@ -822,7 +822,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
             
             sb.AppendLine("            }");
@@ -836,7 +836,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
         }
     }
@@ -1015,6 +1015,12 @@ internal static class MapperGenerator
         var escapedPropertyName = EscapePropertyName(propertyName);
         var propertyType = property.PropertyType;
         var baseType = GetBaseType(propertyType);
+        // The conversion expressions come from ScalarConversionEmitter; this method adds the surrounding statements
+        var utcOfValue = ScalarConversionEmitter.TtlDateTimeToUtc($"typedEntity.{escapedPropertyName}.Value");
+        var utcOfNonNullable = ScalarConversionEmitter.TtlDateTimeToUtc($"typedEntity.{escapedPropertyName}");
+        var errorTextOfValue = ScalarConversionEmitter.TtlValueErrorText($"typedEntity.{escapedPropertyName}.Value");
+        var errorTextOfNonNullable = ScalarConversionEmitter.TtlValueErrorText($"typedEntity.{escapedPropertyName}");
+        var attributeValueOfSeconds = ScalarConversionEmitter.TtlAttributeValueWrite();
 
         sb.AppendLine($"            // Convert TTL property {propertyName} to Unix epoch seconds");
         // Generate logging for TTL conversion
@@ -1031,26 +1037,26 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine("                    var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
                 sb.AppendLine("                    // Validate DateTime is within valid Unix epoch range");
-                sb.AppendLine($"                    if (typedEntity.{escapedPropertyName}.Value.ToUniversalTime() < epoch)");
+                sb.AppendLine($"                    if ({utcOfValue} < epoch)");
                 sb.AppendLine("                    {");
-                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{typedEntity.{escapedPropertyName}.Value.ToUniversalTime()}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
+                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    if (typedEntity.{escapedPropertyName}.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
+                sb.AppendLine($"                    if ({utcOfValue} > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
                 sb.AppendLine("                    {");
-                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{typedEntity.{escapedPropertyName}.Value.ToUniversalTime()}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
+                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    var seconds = (long)(typedEntity.{escapedPropertyName}.Value.ToUniversalTime() - epoch).TotalSeconds;");
-                sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds(utcOfValue)};");
+                sb.AppendLine($"                    item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
-                sb.AppendLine($"                        new AttributeValue {{ S = typedEntity.{escapedPropertyName}.Value.ToString(\"O\") }},");
+                sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.Value.ToString(\"O\"))");
+                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1060,7 +1066,7 @@ internal static class MapperGenerator
                 sb.AppendLine("            try");
                 sb.AppendLine("            {");
                 sb.AppendLine("                var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
-                sb.AppendLine($"                var dateTimeUtc = typedEntity.{escapedPropertyName}.ToUniversalTime();");
+                sb.AppendLine($"                var dateTimeUtc = {utcOfNonNullable};");
                 sb.AppendLine("                // Validate DateTime is within valid Unix epoch range");
                 sb.AppendLine("                if (dateTimeUtc < epoch)");
                 sb.AppendLine("                {");
@@ -1070,18 +1076,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{dateTimeUtc}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
                 sb.AppendLine("                }");
-                sb.AppendLine("                var seconds = (long)(dateTimeUtc - epoch).TotalSeconds;");
-                sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds("dateTimeUtc")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
                 sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
-                sb.AppendLine($"                    new AttributeValue {{ S = typedEntity.{escapedPropertyName}.ToString(\"O\") }},");
+                sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.ToString(\"O\"))");
+                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1100,18 +1106,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                    {");
                 sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTimeOffset value {{typedEntity.{escapedPropertyName}.Value}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    var seconds = typedEntity.{escapedPropertyName}.Value.ToUnixTimeSeconds();");
-                sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlDateTimeOffsetSeconds($"typedEntity.{escapedPropertyName}.Value")};");
+                sb.AppendLine($"                    item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
-                sb.AppendLine($"                        new AttributeValue {{ S = typedEntity.{escapedPropertyName}.Value.ToString(\"O\") }},");
+                sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.Value.ToString(\"O\"))");
+                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1125,18 +1131,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTimeOffset value {{typedEntity.{escapedPropertyName}}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                }");
-                sb.AppendLine($"                var seconds = typedEntity.{escapedPropertyName}.ToUnixTimeSeconds();");
-                sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                var seconds = {ScalarConversionEmitter.TtlDateTimeOffsetSeconds($"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
                 sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
-                sb.AppendLine($"                    new AttributeValue {{ S = typedEntity.{escapedPropertyName}.ToString(\"O\") }},");
+                sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.ToString(\"O\"))");
+                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1292,7 +1298,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                    var {propertyName.ToLowerInvariant()}Map = new Dictionary<string, AttributeValue>();");
             sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Map[kvp.Key] = new AttributeValue {{ S = kvp.Value }};");
+            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                }");
@@ -1330,7 +1336,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        if (kvp.Value is AttributeValue av)");
             sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = av;");
             sb.AppendLine($"                        else");
-            sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = new AttributeValue {{ S = kvp.Value?.ToString() ?? string.Empty }};");
+            sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryObjectValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                }");
@@ -1526,7 +1532,7 @@ internal static class MapperGenerator
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Number Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    NS = typedEntity.{escapedPropertyName}.Select(x => x.ToString()).ToList()");
+            sb.AppendLine($"                    NS = typedEntity.{escapedPropertyName}.Select({ScalarConversionEmitter.NumberSetWriteElement()}).ToList()");
             sb.AppendLine("                };");
         }
         else if (baseElementType == "byte[]" || baseElementType == "System.Byte[]")
@@ -1536,7 +1542,7 @@ internal static class MapperGenerator
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    BS = typedEntity.{escapedPropertyName}.Select(x => new MemoryStream(x)).ToList()");
+            sb.AppendLine($"                    BS = typedEntity.{escapedPropertyName}.Select({ScalarConversionEmitter.BinarySetWriteElement()}).ToList()");
             sb.AppendLine("                };");
         }
         else
@@ -1563,162 +1569,15 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = GetToAttributeValueExpressionForCollectionElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType);
         sb.AppendLine($"                    L = typedEntity.{escapedPropertyName}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }
     
-    private static string GetToAttributeValueExpressionForCollectionElement(string elementType)
-    {
-        var baseType = GetBaseType(elementType);
-        
-        return baseType switch
-        {
-            "string" or "System.String" => "new AttributeValue { S = x }",
-            "int" or "System.Int32" => "new AttributeValue { N = x.ToString() }",
-            "long" or "System.Int64" => "new AttributeValue { N = x.ToString() }",
-            "double" or "System.Double" => "new AttributeValue { N = x.ToString() }",
-            "float" or "System.Single" => "new AttributeValue { N = x.ToString() }",
-            "decimal" or "System.Decimal" => "new AttributeValue { N = x.ToString() }",
-            "ulong" or "System.UInt64" => "new AttributeValue { N = x.ToString() }",
-            "uint" or "System.UInt32" => "new AttributeValue { N = x.ToString() }",
-            "ushort" or "System.UInt16" => "new AttributeValue { N = x.ToString() }",
-            "byte" or "System.Byte" => "new AttributeValue { N = x.ToString() }",
-            "sbyte" or "System.SByte" => "new AttributeValue { N = x.ToString() }",
-            "short" or "System.Int16" => "new AttributeValue { N = x.ToString() }",
-            "bool" or "System.Boolean" => "new AttributeValue { BOOL = x }",
-            "DateTime" or "System.DateTime" => "new AttributeValue { S = x.ToString(\"O\") }",
-            "DateTimeOffset" or "System.DateTimeOffset" => "new AttributeValue { S = x.ToString(\"O\") }",
-            "DateOnly" or "System.DateOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
-            "TimeOnly" or "System.TimeOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
-            "TimeSpan" or "System.TimeSpan" => "new AttributeValue { N = x.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }",
-            "char" or "System.Char" => "new AttributeValue { S = x.ToString() }",
-            "Guid" or "System.Guid" => "new AttributeValue { S = x.ToString() }",
-            "Ulid" or "System.Ulid" => "new AttributeValue { S = x.ToString() }",
-            "byte[]" or "System.Byte[]" => "new AttributeValue { B = new MemoryStream(x) }",
-            _ => "new AttributeValue { S = x != null ? x.ToString() : string.Empty }"
-        };
-    }
-
-    internal static string GetToAttributeValueExpression(PropertyModel property, string valueExpression)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        
-        // For nullable value types (e.g., DateTime?, int?), we need to access .Value before calling ToString
-        // Check if the property type contains "?" which indicates a nullable value type
-        // Exclude string since it's a reference type and doesn't have .Value
-        var isNullableValueType = property.PropertyType.Contains("?") && baseType != "string";
-        var actualValue = isNullableValueType ? $"{valueExpression}.Value" : valueExpression;
-
-        // Handle DateTime with Kind conversion and/or format string
-        if ((baseType == "DateTime" || baseType == "System.DateTime") && (property.DateTimeKind.HasValue || !string.IsNullOrEmpty(property.Format)))
-        {
-            return GenerateDateTimeToAttributeValue(property, actualValue);
-        }
-
-        // Handle format strings for other types
-        if (!string.IsNullOrEmpty(property.Format))
-        {
-            return GenerateFormattedToAttributeValue(property, actualValue);
-        }
-
-        return baseType switch
-        {
-            "string" => $"new AttributeValue {{ S = {valueExpression} }}",
-            "int" or "System.Int32" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "long" or "System.Int64" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "double" or "System.Double" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "float" or "System.Single" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "decimal" or "System.Decimal" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "ulong" or "System.UInt64" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "uint" or "System.UInt32" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "ushort" or "System.UInt16" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "byte" or "System.Byte" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "sbyte" or "System.SByte" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "short" or "System.Int16" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
-            "bool" or "System.Boolean" => $"new AttributeValue {{ BOOL = {actualValue} }}",
-            "DateTime" or "System.DateTime" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
-            "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
-            "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ N = {actualValue}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }}",
-            "char" or "System.Char" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
-            "Guid" or "System.Guid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
-            "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
-            "byte[]" or "System.Byte[]" => $"new AttributeValue {{ B = new System.IO.MemoryStream({valueExpression}) }}",
-            _ when property.IsEnum => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
-            _ => $"new AttributeValue {{ S = {actualValue}.ToString() }}"
-        };
-    }
-
-    internal static string GenerateDateTimeToAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var convertedValue = valueExpression;
-        
-        // Apply DateTime Kind conversion if specified
-        if (property.DateTimeKind.HasValue)
-        {
-            convertedValue = property.DateTimeKind.Value switch
-            {
-                DateTimeKind.Utc => $"{valueExpression}.ToUniversalTime()",
-                DateTimeKind.Local => $"{valueExpression}.ToLocalTime()",
-                _ => valueExpression
-            };
-        }
-
-        // Apply format string if specified, otherwise use ISO 8601 (O format)
-        var format = !string.IsNullOrEmpty(property.Format) ? property.Format : "O";
-        
-        return $"new AttributeValue {{ S = {convertedValue}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-    }
-
-    internal static string GenerateFormattedToAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var format = property.Format!;
-
-        // For numeric types and other IFormattable types, apply format string
-        if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
-            "double" or "System.Double" or "float" or "System.Single" or 
-            "decimal" or "System.Decimal" or
-            "ulong" or "System.UInt64" or "uint" or "System.UInt32" or
-            "ushort" or "System.UInt16" or "byte" or "System.Byte" or
-            "sbyte" or "System.SByte" or "short" or "System.Int16")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For DateTimeOffset with format
-        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For DateOnly with format
-        if (baseType is "DateOnly" or "System.DateOnly")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For TimeOnly with format
-        if (baseType is "TimeOnly" or "System.TimeOnly")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For enum types with format (e.g., Format="D" for numeric representation)
-        if (property.IsEnum)
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // Default: no format application
-        return $"new AttributeValue {{ S = {valueExpression}.ToString() }}";
-    }
-
     /// <summary>
     /// Generates code for serializing a property with format string application.
-    /// Supports DateTime, decimal, double, float, int, and IFormattable types.
+    /// Supports decimal, double, float, int, and IFormattable types. A DateTime property is not formatted here:
+    /// its Kind and format string are applied by ScalarConversionEmitter.DateTimeAttributeValueWrite.
     /// Uses CultureInfo.InvariantCulture for all formatting.
     /// </summary>
     private static void GenerateFormattedPropertySerialization(StringBuilder sb, PropertyModel property, string valueExpression, string attributeName)
@@ -1734,54 +1593,35 @@ internal static class MapperGenerator
         sb.AppendLine("                try");
         sb.AppendLine("                {");
 
-        // Handle DateTime with Kind conversion
-        if (baseType is "DateTime" or "System.DateTime")
-        {
-            if (property.DateTimeKind.HasValue)
-            {
-                var convertedValue = property.DateTimeKind.Value switch
-                {
-                    DateTimeKind.Utc => $"{valueExpression}.ToUniversalTime()",
-                    DateTimeKind.Local => $"{valueExpression}.ToLocalTime()",
-                    _ => valueExpression
-                };
-                sb.AppendLine($"                    var convertedValue = {convertedValue};");
-                sb.AppendLine($"                    var formatted = convertedValue.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
-            }
-            else
-            {
-                sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
-            }
-        }
         // Handle numeric types
-        else if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
+        if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
                  "double" or "System.Double" or "float" or "System.Single" or 
                  "decimal" or "System.Decimal" or
                  "ulong" or "System.UInt64" or "uint" or "System.UInt32" or
                  "ushort" or "System.UInt16" or "byte" or "System.Byte" or
                  "sbyte" or "System.SByte" or "short" or "System.Int16")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.NumberFormattedText(valueExpression, format)};");
         }
         // Handle DateTimeOffset
         else if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.DateTimeOffsetFormattedText(valueExpression, format)};");
         }
         // Handle DateOnly
         else if (baseType is "DateOnly" or "System.DateOnly")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.DateOnlyFormattedText(valueExpression, format)};");
         }
         // Handle TimeOnly
         else if (baseType is "TimeOnly" or "System.TimeOnly")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.TimeOnlyFormattedText(valueExpression, format)};");
         }
         // Handle IFormattable types
         else
         {
-            sb.AppendLine($"                    var formatted = ((IFormattable){valueExpression}).ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.FormattableText(valueExpression, format)};");
         }
 
         sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ S = formatted }};");
@@ -1790,194 +1630,12 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate enhanced error message with examples
-        var exampleFormats = GetExampleFormatsForType(baseType);
+        var exampleFormats = ScalarConversionEmitter.FormattedWriteExamples(baseType);
         sb.AppendLine($"                    throw new FormatException(");
         sb.AppendLine($"                        $\"Invalid format string '{format}' for property '{propertyName}' (DynamoDB attribute: '{attributeName}') of type '{baseType}'. \" +");
         sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
         sb.AppendLine($"                        $\"Common format strings for {baseType}: {exampleFormats}. \" +");
         sb.AppendLine($"                        \"Ensure the format string is valid for the property type.\",");
-        sb.AppendLine($"                        ex);");
-        sb.AppendLine("                }");
-    }
-
-    /// <summary>
-    /// Generates code for deserializing a property with format string parsing.
-    /// Supports parsing DateTime with TryParseExact and numeric types with TryParse.
-    /// Adds error handling with DynamoDbMappingException for parsing failures.
-    /// </summary>
-    private static void GenerateFormattedPropertyDeserialization(StringBuilder sb, PropertyModel property, EntityModel entity, string valueExpression, string propertyName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var format = property.Format!;
-        var escapedPropertyName = EscapePropertyName(propertyName);
-
-        // Generate logging for format string parsing
-        sb.Append(LoggingCodeGenerator.GenerateFormatStringParsingLogging(propertyName, format, baseType));
-        sb.AppendLine();
-
-        sb.AppendLine("                try");
-        sb.AppendLine("                {");
-
-        // Handle DateTime with format
-        if (baseType is "DateTime" or "System.DateTime")
-        {
-            sb.AppendLine($"                    if (DateTime.TryParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
-            sb.AppendLine("                    {");
-            
-            // Apply DateTime Kind if specified
-            if (property.DateTimeKind.HasValue)
-            {
-                var kindSetting = property.DateTimeKind.Value switch
-                {
-                    DateTimeKind.Utc => "DateTime.SpecifyKind(parsed, DateTimeKind.Utc)",
-                    DateTimeKind.Local => "DateTime.SpecifyKind(parsed, DateTimeKind.Local)",
-                    _ => "parsed"
-                };
-                sb.AppendLine($"                        entity.{escapedPropertyName} = {kindSetting};");
-            }
-            else
-            {
-                sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            }
-            
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse DateTime value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"                            $\"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle decimal
-        else if (baseType is "decimal" or "System.Decimal")
-        {
-            sb.AppendLine($"                    if (decimal.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse decimal value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid decimal number. \" +");
-            sb.AppendLine($"                            $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle int
-        else if (baseType is "int" or "System.Int32")
-        {
-            sb.AppendLine($"                    if (int.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse int value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid integer. \" +");
-            sb.AppendLine($"                            $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle long
-        else if (baseType is "long" or "System.Int64")
-        {
-            sb.AppendLine($"                    if (long.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse long value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid long integer. \" +");
-            sb.AppendLine($"                            $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle double
-        else if (baseType is "double" or "System.Double")
-        {
-            sb.AppendLine($"                    if (double.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse double value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid double-precision number. \" +");
-            sb.AppendLine($"                            $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle float
-        else if (baseType is "float" or "System.Single")
-        {
-            sb.AppendLine($"                    if (float.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse float value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid single-precision number. \" +");
-            sb.AppendLine($"                            $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle DateTimeOffset
-        else if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
-        {
-            sb.AppendLine($"                    if (DateTimeOffset.TryParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse DateTimeOffset value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"                            $\"Common DateTimeOffset formats: 'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone).\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle DateOnly
-        else if (baseType is "DateOnly" or "System.DateOnly")
-        {
-            sb.AppendLine($"                    if (DateOnly.TryParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse DateOnly value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"                            $\"Common DateOnly formats: 'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format).\");");
-            sb.AppendLine("                    }");
-        }
-        // Handle TimeOnly
-        else if (baseType is "TimeOnly" or "System.TimeOnly")
-        {
-            sb.AppendLine($"                    if (TimeOnly.TryParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse TimeOnly value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"                            $\"Common TimeOnly formats: 'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM).\");");
-            sb.AppendLine("                    }");
-        }
-
-        sb.AppendLine("                }");
-        sb.AppendLine("                catch (Exception ex) when (ex is not DynamoDbMappingException)");
-        sb.AppendLine("                {");
-        sb.AppendLine($"                    throw new DynamoDbMappingException(");
-        sb.AppendLine($"                        $\"Failed to deserialize property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') of type '{baseType}'. \" +");
-        sb.AppendLine($"                        $\"Stored value: '{{{valueExpression}.S}}'. \" +");
-        sb.AppendLine($"                        $\"Error: {{{{ex.Message}}}}. \" +");
-        sb.AppendLine($"                        $\"Verify the format string matches the stored data format.\",");
         sb.AppendLine($"                        ex);");
         sb.AppendLine("                }");
     }
@@ -2500,7 +2158,7 @@ internal static class MapperGenerator
         sb.AppendLine($"{indentation}                    cancellationToken).ConfigureAwait(false);");
         sb.AppendLine();
         sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ConvertStringToPropertyType(property, $"{propertyName}String")};");
+        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -2818,72 +2476,6 @@ internal static class MapperGenerator
         }
     }
 
-    private static void GenerateMapPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
-    {
-        var attributeName = property.AttributeName;
-        var propertyName = property.PropertyName;
-        var escapedPropertyName = EscapePropertyName(propertyName);
-        var propertyType = property.PropertyType;
-
-        sb.AppendLine($"            // Convert Map property {propertyName} from DynamoDB Map (M)");
-        sb.AppendLine($"            // Note: Custom types use nested FromDynamoDb calls (NO REFLECTION) for AOT compatibility");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.M != null)");
-        sb.AppendLine("            {");
-        // Generate logging for Map conversion
-        sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.M.Count", "FromDynamoDb"));
-        sb.AppendLine("                try");
-        sb.AppendLine("                {");
-
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
-        {
-            // Dictionary<string, string> - reconstruct from string map
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M.ToDictionary(");
-            sb.AppendLine("                        kvp => kvp.Key,");
-            sb.AppendLine("                        kvp => kvp.Value.S);");
-        }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
-        {
-            // Dictionary<string, object> - convert AttributeValue to object
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M.ToDictionary(");
-            sb.AppendLine("                        kvp => kvp.Key,");
-            sb.AppendLine("                        kvp => (object)kvp.Value);");
-        }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
-        {
-            // Dictionary<string, AttributeValue> - direct assignment
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M;");
-        }
-        else
-        {
-            // Custom object with [DynamoDbMap] - use nested FromDynamoDb call
-            // The nested type must also be marked with [DynamoDbEntity] to have its own mapping generated
-            var simpleTypeName = GetSimpleTypeName(propertyType);
-            sb.AppendLine($"                    // Convert map back to nested entity using its generated FromDynamoDb method");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {simpleTypeName}.FromDynamoDb<{simpleTypeName}>({propertyName.ToLowerInvariant()}Value.M, options);");
-        }
-
-        sb.AppendLine("                }");
-        sb.AppendLine("                catch (Exception ex)");
-        sb.AppendLine("                {");
-        
-        // Generate error logging for Map conversion
-        sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "DynamoDB Map", propertyType, "ex"));
-        
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                        typeof({entity.ClassName}),");
-        sb.AppendLine($"                        \"{propertyName}\",");
-        sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value,");
-        sb.AppendLine($"                        typeof({GetTypeForMetadata(property.PropertyType)}),");
-        sb.AppendLine("                        ex);");
-        sb.AppendLine("                }");
-        sb.AppendLine("            }");
-    }
 
     /// <summary>
     /// Generates code for deserializing a List&lt;T&gt; property with [DynamoDbMap] attribute.
@@ -3974,40 +3566,6 @@ internal static class MapperGenerator
         return !primitiveTypes.Contains(baseType);
     }
 
-    private static string GetToAttributeValueExpressionForCollectionElement(string elementType, string valueExpression)
-    {
-        var baseType = GetBaseType(elementType);
-
-        return baseType switch
-        {
-            "string" => $"new AttributeValue {{ S = {valueExpression} }}",
-            "int" or "System.Int32" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "long" or "System.Int64" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "double" or "System.Double" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "float" or "System.Single" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "decimal" or "System.Decimal" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "ulong" or "System.UInt64" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "uint" or "System.UInt32" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "ushort" or "System.UInt16" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "byte" or "System.Byte" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "sbyte" or "System.SByte" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "short" or "System.Int16" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
-            "bool" or "System.Boolean" => $"new AttributeValue {{ BOOL = {valueExpression} }}",
-            "DateTime" or "System.DateTime" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
-            "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
-            "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ N = {valueExpression}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }}",
-            "char" or "System.Char" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
-            "Guid" or "System.Guid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
-            "Ulid" or "System.Ulid" => $"new AttributeValue {{ S = {valueExpression}.ToString() }}",
-            // Heuristic for collection elements: if it's not a known primitive type, it's likely
-            // an enum or user-defined type that serializes via .ToString(). No PropertyModel is
-            // available here, so we use a negative-match against known primitives.
-            _ => $"new AttributeValue {{ S = {valueExpression}.ToString() }}"
-        };
-    }
-
     private static void GenerateRelatedEntityMapping(StringBuilder sb, EntityModel entity)
     {
         sb.AppendLine("            // Populate related entity properties based on sort key patterns");
@@ -4421,7 +3979,7 @@ internal static class MapperGenerator
                     && (GetBaseType(sourceProperty.PropertyType) is "TimeSpan" or "System.TimeSpan")
                     && !specifierIndices.Contains(idx))
                 {
-                    return KeysGenerator.GetValueExpression(expr, sourceProperty.PropertyType);
+                    return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
                 }
 
                 return expr;
@@ -4440,14 +3998,14 @@ internal static class MapperGenerator
         }
         else
         {
-            // Use separator-based concatenation with proper type conversion via GetValueExpression
+            // Use separator-based concatenation with proper type conversion via ScalarConversionEmitter.KeyTextWrite
             var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ", computedKey.SourceProperties.Select(sp =>
             {
                 var sourceProperty = entityProperties.FirstOrDefault(p => p.PropertyName == sp);
                 var expr = $"typedEntity.{EscapePropertyName(sp)}";
                 if (sourceProperty != null)
                 {
-                    return KeysGenerator.GetValueExpression(expr, sourceProperty.PropertyType);
+                    return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
                 }
                 return expr;
             }));
@@ -4475,9 +4033,10 @@ internal static class MapperGenerator
         }
 
         // Convert property value to bytes - use null-forgiving operator for nullable properties since we've already checked for null
-        var propertyValueExpression = property.IsNullable 
-            ? GetPropertyValueAsStringWithNullForgiving(property, propertyName)
-            : GetPropertyValueAsString(property, propertyName);
+        var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
+            GetBaseType(property.PropertyType),
+            $"typedEntity.{EscapePropertyName(propertyName)}",
+            nullForgiving: property.IsNullable);
         sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
         sb.AppendLine();
 
@@ -4528,52 +4087,6 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine($"                throw new InvalidOperationException(\"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.\");");
         sb.AppendLine("            }");
-    }
-
-    private static string GetPropertyValueAsString(PropertyModel property, string propertyName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var escapedPropertyName = EscapePropertyName(propertyName);
-
-        // For string properties, use directly
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return $"typedEntity.{escapedPropertyName}";
-        }
-
-        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
-        if (baseType is "TimeSpan" or "System.TimeSpan")
-        {
-            return $"typedEntity.{escapedPropertyName}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // For other types, convert to string first
-        return $"typedEntity.{escapedPropertyName}.ToString()";
-    }
-
-    /// <summary>
-    /// Gets the property value as a string expression with null-forgiving operator.
-    /// Used when we've already checked for null and need to suppress nullable warnings.
-    /// </summary>
-    private static string GetPropertyValueAsStringWithNullForgiving(PropertyModel property, string propertyName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var escapedPropertyName = EscapePropertyName(propertyName);
-
-        // For string properties, use directly with null-forgiving operator
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return $"typedEntity.{escapedPropertyName}!";
-        }
-
-        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
-        if (baseType is "TimeSpan" or "System.TimeSpan")
-        {
-            return $"typedEntity.{escapedPropertyName}!.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // For other types, convert to string first (ToString() on nullable value types after null check is safe)
-        return $"typedEntity.{escapedPropertyName}!.ToString()!";
     }
 
     /// <summary>
@@ -4704,8 +4217,8 @@ internal static class MapperGenerator
             if (hasCoordinateStorage)
             {
                 sb.AppendLine($"                // Store full-resolution coordinates");
-                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Value.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
-                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Value.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
+                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Value.Latitude")};");
+                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Value.Longitude")};");
             }
             
             sb.AppendLine("            }");
@@ -4722,30 +4235,12 @@ internal static class MapperGenerator
             if (hasCoordinateStorage)
             {
                 sb.AppendLine($"                // Store full-resolution coordinates");
-                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
-                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
+                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Latitude")};");
+                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Longitude")};");
             }
             
             sb.AppendLine("            }");
         }
-    }
-
-    /// <summary>
-    /// Gets example format strings for a given type to include in error messages.
-    /// </summary>
-    private static string GetExampleFormatsForType(string baseType)
-    {
-        return baseType switch
-        {
-            "DateTime" or "System.DateTime" => "'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time)",
-            "DateTimeOffset" or "System.DateTimeOffset" => "'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone)",
-            "DateOnly" or "System.DateOnly" => "'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format), 'd' (short date)",
-            "TimeOnly" or "System.TimeOnly" => "'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM), 't' (short time)",
-            "decimal" or "System.Decimal" => "'F2' (2 decimal places), 'F4' (4 decimal places), 'N2' (with thousand separators)",
-            "double" or "System.Double" or "float" or "System.Single" => "'F2' (2 decimal places), 'E' (scientific notation), 'G' (general)",
-            "int" or "System.Int32" or "long" or "System.Int64" => "'D5' (zero-padded to 5 digits), 'N0' (with thousand separators), 'X' (hexadecimal)",
-            _ => "'G' (general format)"
-        };
     }
 
 }

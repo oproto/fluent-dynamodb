@@ -224,34 +224,34 @@ internal static class StreamMapperGenerator
         if (IsStringType(baseType))
         {
             sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {varName}.S;");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StringAttributeValueRead(varName)};");
         }
         else if (IsNumericType(baseType))
         {
             sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {GetNumericConversion(baseType, varName + ".N")};");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamNumberRead(baseType, varName + ".N")};");
         }
         else if (IsBoolType(baseType))
         {
             sb.AppendLine($"                if ({varName}.BOOL.HasValue)");
-            sb.AppendLine($"                    entity.{propertyName} = {varName}.BOOL.Value;");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamBoolRead(varName)};");
         }
         else if (IsBinaryType(baseType))
         {
             sb.AppendLine($"                if ({varName}.B != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {varName}.B.ToArray();");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.ByteArrayAttributeValueRead(varName)};");
         }
         else if (IsCharType(baseType))
         {
             // A char is stored as a one-character string
             sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{propertyName} = char.Parse({varName}.S);");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamCharRead(varName)};");
         }
         else if (IsTimeSpanType(baseType))
         {
             // A TimeSpan is stored as its tick count
             sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {GetTimeSpanConversion(varName + ".N")};");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamTimeSpanRead(varName + ".N")};");
         }
         else if (IsListType(baseType))
         {
@@ -373,15 +373,15 @@ internal static class StreamMapperGenerator
 
         if (IsStringType(elementType))
         {
-            sb.AppendLine("                        if (item.S != null) list.Add(item.S);");
+            sb.AppendLine($"                        if (item.S != null) list.Add({ScalarConversionEmitter.StringAttributeValueRead("item")});");
         }
         else if (IsNumericType(elementType))
         {
-            sb.AppendLine($"                        if (item.N != null) list.Add({GetNumericConversion(elementType, "item.N")});");
+            sb.AppendLine($"                        if (item.N != null) list.Add({ScalarConversionEmitter.StreamNumberRead(elementType, "item.N")});");
         }
         else if (IsBoolType(elementType))
         {
-            sb.AppendLine("                        if (item.BOOL.HasValue) list.Add(item.BOOL.Value);");
+            sb.AppendLine($"                        if (item.BOOL.HasValue) list.Add({ScalarConversionEmitter.StreamBoolRead("item")});");
         }
 
         sb.AppendLine("                    }");
@@ -406,7 +406,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine("                {");
             sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
             sb.AppendLine($"                    foreach (var item in {varName}.NS)");
-            sb.AppendLine($"                        set.Add({GetNumericConversion(elementType, "item")});");
+            sb.AppendLine($"                        set.Add({ScalarConversionEmitter.StreamNumberRead(elementType, "item")});");
             sb.AppendLine($"                    entity.{propertyName} = set;");
             sb.AppendLine("                }");
         }
@@ -416,7 +416,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine("                {");
             sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
             sb.AppendLine($"                    foreach (var item in {varName}.BS)");
-            sb.AppendLine("                        set.Add(item.ToArray());");
+            sb.AppendLine($"                        set.Add({ScalarConversionEmitter.BinarySetElementRead("item")});");
             sb.AppendLine($"                    entity.{propertyName} = set;");
             sb.AppendLine("                }");
         }
@@ -435,8 +435,8 @@ internal static class StreamMapperGenerator
             sb.AppendLine("                    var dict = new Dictionary<string, string>();");
             sb.AppendLine($"                    foreach (var kvp in {varName}.M)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        if (kvp.Value.S != null)");
-            sb.AppendLine("                            dict[kvp.Key] = kvp.Value.S;");
+            sb.AppendLine($"                        if ({ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")} != null)");
+            sb.AppendLine($"                            dict[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    entity.{propertyName} = dict;");
             sb.AppendLine("                }");
@@ -485,10 +485,6 @@ internal static class StreamMapperGenerator
     {
         return type is "TimeSpan" or "System.TimeSpan";
     }
-    private static string GetTimeSpanConversion(string value)
-    {
-        return $"TimeSpan.FromTicks(long.Parse({value}, System.Globalization.CultureInfo.InvariantCulture))";
-    }
     private static bool IsBoolType(string type)
     {
         return type == "bool" || type == "Boolean" || type == "System.Boolean";
@@ -529,20 +525,5 @@ internal static class StreamMapperGenerator
         var start = type.IndexOf('<') + 1;
         var end = type.LastIndexOf('>');
         return type.Substring(start, end - start);
-    }
-
-    private static string GetNumericConversion(string type, string value)
-    {
-        return type switch
-        {
-            "int" or "Int32" or "System.Int32" => $"int.Parse({value})",
-            "long" or "Int64" or "System.Int64" => $"long.Parse({value})",
-            "decimal" or "Decimal" or "System.Decimal" => $"decimal.Parse({value})",
-            "double" or "Double" or "System.Double" => $"double.Parse({value})",
-            "float" or "Single" or "System.Single" => $"float.Parse({value})",
-            "short" or "Int16" or "System.Int16" => $"short.Parse({value})",
-            "byte" or "Byte" or "System.Byte" => $"byte.Parse({value})",
-            _ => $"Convert.ChangeType({value}, typeof({type}))"
-        };
     }
 }

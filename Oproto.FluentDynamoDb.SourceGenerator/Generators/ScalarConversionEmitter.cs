@@ -1,0 +1,1692 @@
+namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
+
+/// <summary>
+/// The one place that builds the C# expression the generator emits to convert a scalar value between a .NET
+/// type and its stored text or <c>AttributeValue</c>. A conversion is chosen by the form it appears in
+/// (attribute value, key text, encrypted plaintext text), the direction (write or read), the type, and the
+/// <c>DateTimeKind</c> and <c>Format</c> declared on the property. Every call site in the generators calls a
+/// method here and none builds a conversion of its own.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The methods return an expression and not statements. A caller adds the surrounding statement, the null and
+/// nullable handling and the error scaffolding.
+/// </para>
+/// <para>
+/// The conversions are migrated type family by family. This class holds the <see cref="DateTime"/>,
+/// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, <see cref="TimeSpan"/> and
+/// <see cref="char"/> families and the number, <see cref="bool"/>, <see cref="Guid"/>, enum and <c>Ulid</c>
+/// families, together with the string, <c>byte[]</c> and default arms of the sites that handle them, the
+/// <c>[TimeToLive]</c> epoch seconds, the <c>GeoLocation</c> coordinates, the dictionary values and the binary
+/// set elements. The text
+/// that each method emits is the text the generator emitted before the conversions were consolidated,
+/// including the differences between forms (for example the invariant culture of the attribute value form
+/// against the current culture of the key text and encrypted text forms). The golden table in
+/// <c>ScalarConversionGoldenCases</c> pins every one of them, so that a later change of a conversion is an edit
+/// of one method here and of the rows it changes.
+/// </para>
+/// </remarks>
+internal static class ScalarConversionEmitter
+{
+    /// <summary>
+    /// The example formats that the generated error messages of a failed <see cref="DateTime"/> format parse list.
+    /// </summary>
+    internal const string DateTimeFormatExamples = "'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time)";
+
+    /// <summary>
+    /// The example formats that the generated error messages of a failed <see cref="DateTimeOffset"/> format
+    /// parse and format list.
+    /// </summary>
+    internal const string DateTimeOffsetFormatExamples = "'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone)";
+
+    /// <summary>The example formats that the generated error message of a failed <see cref="DateOnly"/> format parse lists.</summary>
+    internal const string DateOnlyFormatExamples = "'yyyy-MM-dd' (ISO 8601), 'MM/dd/yyyy' (US format)";
+
+    /// <summary>The example formats that the generated error message of a failed <see cref="TimeOnly"/> format parse lists.</summary>
+    internal const string TimeOnlyFormatExamples = "'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM)";
+
+    /// <summary>
+    /// Whether a type name, without its nullable marker, is <see cref="DateTime"/> (it does not match
+    /// <see cref="DateTimeOffset"/>).
+    /// </summary>
+    /// <param name="baseType">The type name without a trailing <c>?</c>.</param>
+    internal static bool IsDateTime(string baseType)
+    {
+        return baseType is "DateTime" or "System.DateTime";
+    }
+
+    // ---- Attribute value form --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a <see cref="DateTime"/>. Without a declared kind or format the value
+    /// is written as <c>ToString("O")</c>. With either, the value is converted to the declared kind first
+    /// (<c>Utc</c> and <c>Local</c> convert, <c>Unspecified</c> leaves the value as it is) and formatted with the
+    /// declared format, or <c>O</c>, in the invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the <see cref="DateTime"/> value (already unwrapped from <c>DateTime?</c>).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="format">The declared format string, or null or empty.</param>
+    internal static string DateTimeAttributeValueWrite(string valueExpression, DateTimeKind? kind, string? format)
+    {
+        var hasFormat = !string.IsNullOrEmpty(format);
+
+        if (!kind.HasValue && !hasFormat)
+        {
+            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}";
+        }
+
+        var convertedValue = valueExpression;
+
+        // Apply DateTime Kind conversion if specified
+        if (kind.HasValue)
+        {
+            convertedValue = kind.Value switch
+            {
+                DateTimeKind.Utc => $"{valueExpression}.ToUniversalTime()",
+                DateTimeKind.Local => $"{valueExpression}.ToLocalTime()",
+                _ => valueExpression
+            };
+        }
+
+        // Apply format string if specified, otherwise use ISO 8601 (O format)
+        var effectiveFormat = hasFormat ? format : "O";
+        return $"new AttributeValue {{ S = {convertedValue}.ToString(\"{effectiveFormat}\", System.Globalization.CultureInfo.InvariantCulture) }}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores one <see cref="DateTime"/> element of a list. The declared kind and
+    /// format of the property are not applied to an element.
+    /// </summary>
+    internal static string DateTimeAttributeValueWriteElement()
+    {
+        return "new AttributeValue { S = x.ToString(\"O\") }";
+    }
+
+    /// <summary>
+    /// Reads a <see cref="DateTime"/> that was stored without a format string (a property with a format reads
+    /// through <see cref="DateTimeFormattedTryParse"/>). The text is parsed in the invariant culture and the
+    /// declared kind is applied (issue #299). Without a declared kind the value is <c>Unspecified</c>.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression to read (its <c>S</c> member is parsed).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    internal static string DateTimeAttributeValueRead(string valueExpression, DateTimeKind? kind)
+    {
+        if (kind.HasValue)
+        {
+            // Parse with default format and set Kind
+            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind, roundtripUnspecified: true)})";
+            return ApplyDeclaredDateTimeKind(kind.Value, parseExpression);
+        }
+
+        // No Kind specified - default to Unspecified
+        // Parse and explicitly set Kind to Unspecified to ensure consistent behavior
+        return $"DateTime.SpecifyKind(DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified)";
+    }
+
+    /// <summary>
+    /// The lambda that reads one <see cref="DateTime"/> element of a list. The declared kind of the property is
+    /// not applied to an element and the value keeps the kind that the parse gives it.
+    /// </summary>
+    internal static string DateTimeAttributeValueReadElement()
+    {
+        return "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)";
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a <see cref="DateTime"/> stored with a format string. The text is
+    /// parsed in the invariant culture with the styles of the declared kind and the parsed value is
+    /// <c>out var parsed</c>.
+    /// </summary>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    /// <param name="format">The declared format string.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    internal static string DateTimeFormattedTryParse(string variableName, string format, DateTimeKind? kind)
+    {
+        return $"DateTime.TryParseExact({variableName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind)}, out var parsed)";
+    }
+
+    /// <summary>
+    /// The value assigned after <see cref="DateTimeFormattedTryParse"/> succeeded: <c>parsed</c> with the declared
+    /// kind applied, or <c>parsed</c> itself when no kind is declared.
+    /// </summary>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    internal static string DateTimeFormattedParsedValue(DateTimeKind? kind)
+    {
+        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed";
+    }
+
+    // ---- Key text form ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The text of a <see cref="DateTime"/> inside a key string: <c>yyyy-MM-ddTHH:mm:ss.fffZ</c> in the current
+    /// culture, without a conversion to UTC. The caller selects this for every type name that contains
+    /// <c>DateTime</c>, which includes <see cref="DateTimeOffset"/> (issue #304).
+    /// </summary>
+    /// <param name="parameterName">The expression of the value.</param>
+    internal static string DateTimeKeyTextWrite(string parameterName)
+    {
+        return $"{parameterName}.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
+    }
+
+    /// <summary>
+    /// Reads a <see cref="DateTime"/> from a component of a key string. A key text ends in <c>Z</c>
+    /// (<see cref="DateTimeKeyTextWrite"/>) and must keep its clock time, so it is not converted to local time. The
+    /// current culture is kept for keys that were written with <c>string.Format</c>.
+    /// </summary>
+    /// <param name="valueExpression">The string expression to parse (for example <c>parts[0]</c>).</param>
+    internal static string DateTimeKeyTextRead(string valueExpression)
+    {
+        return $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)";
+    }
+
+    // ---- Encrypted text form ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores <c>ToString()</c> (current
+    /// culture, no zone), so the text is parsed with the current culture and stays accepted as it was. The
+    /// declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
+    /// <c>Local</c> read a clock time as that kind and convert a zone-bearing text to it, <c>Unspecified</c> and
+    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>. A <c>Format</c> is
+    /// not used, because the writer does not apply it to an encrypted property.
+    /// </summary>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
+    internal static string DateTimeEncryptedTextRead(DateTimeKind? kind, string stringVariable)
+    {
+        var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
+        var parseExpression = $"DateTime.Parse({stringVariable}, System.Globalization.CultureInfo.CurrentCulture, {styles})";
+        return ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parseExpression);
+    }
+
+    // ---- Numbers, bool, Guid, Ulid and enums: text primitives ------------------------------------------------
+    // Every form that converts one of these types to or from text goes through one of these methods, so that a
+    // change of the text of a type (for example the culture of a number, issue #277) is an edit here.
+
+    /// <summary>
+    /// The text of a number: <c>ToString()</c> in the current culture. The attribute value, key text, encrypted
+    /// text and set forms all use it (issue #277). A number with a format string is written by
+    /// <see cref="NumberFormattedText"/> in the invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the number (already unwrapped from a nullable).</param>
+    internal static string NumberToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>
+    /// Parses a number from text: <c>{type}.Parse(text)</c> in the current culture (issue #277).
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type (for example <c>int</c>).</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string NumberFromText(string typeKeyword, string textExpression)
+    {
+        return $"{typeKeyword}.Parse({textExpression})";
+    }
+
+    /// <summary>
+    /// Whether a type name, without its nullable marker, is one of the eleven number types that the attribute
+    /// value form writes (both the keyword and the <c>System.</c> spelling).
+    /// </summary>
+    /// <param name="baseType">The type name without a trailing <c>?</c>.</param>
+    internal static bool IsNumber(string baseType)
+    {
+        return baseType is "int" or "System.Int32" or "long" or "System.Int64"
+            or "double" or "System.Double" or "float" or "System.Single"
+            or "decimal" or "System.Decimal" or "ulong" or "System.UInt64"
+            or "uint" or "System.UInt32" or "ushort" or "System.UInt16"
+            or "byte" or "System.Byte" or "sbyte" or "System.SByte"
+            or "short" or "System.Int16";
+    }
+
+    /// <summary>The text of a <see cref="bool"/> parsed from text: <c>bool.Parse(text)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string BoolFromText(string textExpression)
+    {
+        return $"bool.Parse({textExpression})";
+    }
+
+    /// <summary>The text of a <see cref="Guid"/>: <c>ToString()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    internal static string GuidToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>Parses a <see cref="Guid"/> from text: <c>Guid.Parse(text)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string GuidFromText(string textExpression)
+    {
+        return $"Guid.Parse({textExpression})";
+    }
+
+    /// <summary>The text of a <c>Ulid</c>: <c>ToString()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    internal static string UlidToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>Parses a <c>Ulid</c> from text: <c>Ulid.Parse(text)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string UlidFromText(string textExpression)
+    {
+        return $"Ulid.Parse({textExpression})";
+    }
+
+    /// <summary>The text of an enum value (its name): <c>ToString()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    internal static string EnumToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>Parses an enum value from its name: <c>Enum.Parse&lt;T&gt;(text)</c>.</summary>
+    /// <param name="enumType">The enum type name without a nullable marker.</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string EnumFromText(string enumType, string textExpression)
+    {
+        return $"Enum.Parse<{enumType}>({textExpression})";
+    }
+
+    /// <summary>
+    /// The text of any type that has no conversion of its own at the site: <c>ToString()</c>.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    internal static string ToStringText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>
+    /// Parses a type that has no conversion of its own at the site, on the assumption that it has a
+    /// <c>Parse(string)</c> method: <c>{type}.Parse(text)</c>. For an enum the result does not compile.
+    /// </summary>
+    /// <param name="typeName">The type name without a nullable marker.</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string ParseFromText(string typeName, string textExpression)
+    {
+        return $"{typeName}.Parse({textExpression})";
+    }
+
+    // ---- Numbers, bool, Guid, Ulid, enums, string and byte[]: attribute value form ----------------------------
+
+    /// <summary>The <c>AttributeValue</c> that stores a number as <c>N</c>.</summary>
+    /// <param name="valueExpression">The expression of the number (already unwrapped from a nullable).</param>
+    internal static string NumberAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ N = {NumberToText(valueExpression)} }}";
+    }
+
+    /// <summary>
+    /// Reads a number from the <c>N</c> of an <c>AttributeValue</c>. The caller selects the type keyword.
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string NumberAttributeValueRead(string typeKeyword, string valueExpression)
+    {
+        return NumberFromText(typeKeyword, $"{valueExpression}.N");
+    }
+
+    /// <summary>The lambda that reads one number element of a list from the <c>N</c> of its <c>AttributeValue</c>.</summary>
+    /// <param name="typeKeyword">The C# keyword of the number type.</param>
+    internal static string NumberAttributeValueReadElement(string typeKeyword)
+    {
+        return $"x => {NumberFromText(typeKeyword, "x.N")}";
+    }
+
+    /// <summary>The lambda that writes one number of a number set (<c>NS</c>) as text.</summary>
+    internal static string NumberSetWriteElement()
+    {
+        return $"x => {NumberToText("x")}";
+    }
+
+    /// <summary>
+    /// The lambda that reads one number of a number set (<c>NS</c>) from its text. A type without an arm (for
+    /// example <c>sbyte</c>) falls back to the text itself, <c>x =&gt; x</c>.
+    /// </summary>
+    /// <param name="numericType">The element type name, as keyword or <c>System.</c> name.</param>
+    internal static string NumberSetReadElement(string numericType)
+    {
+        return numericType switch
+        {
+            "int" or "System.Int32" => $"x => {NumberFromText("int", "x")}",
+            "long" or "System.Int64" => $"x => {NumberFromText("long", "x")}",
+            "double" or "System.Double" => $"x => {NumberFromText("double", "x")}",
+            "float" or "System.Single" => $"x => {NumberFromText("float", "x")}",
+            "decimal" or "System.Decimal" => $"x => {NumberFromText("decimal", "x")}",
+            "byte" or "System.Byte" => $"x => {NumberFromText("byte", "x")}",
+            "short" or "System.Int16" => $"x => {NumberFromText("short", "x")}",
+            "uint" or "System.UInt32" => $"x => {NumberFromText("uint", "x")}",
+            "ulong" or "System.UInt64" => $"x => {NumberFromText("ulong", "x")}",
+            "ushort" or "System.UInt16" => $"x => {NumberFromText("ushort", "x")}",
+            _ => "x => x" // fallback to string
+        };
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a number with a format string as <c>S</c>, formatted in the
+    /// invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the number (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string NumberFormattedAttributeValueWrite(string valueExpression, string format)
+    {
+        return $"new AttributeValue {{ S = {NumberFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>
+    /// A number with a format string as text, formatted in the invariant culture (the right side of
+    /// <c>var formatted = ...</c> in the formatted write block).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the number.</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string NumberFormattedText(string valueExpression, string format)
+    {
+        return InvariantFormattedText(valueExpression, format);
+    }
+
+    /// <summary>
+    /// <c>ToString(format, InvariantCulture)</c> of a value: the text of a value with a format string.
+    /// </summary>
+    private static string InvariantFormattedText(string valueExpression, string format)
+    {
+        return $"{valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// A value of any other type with a format string as text, through <c>IFormattable</c> in the invariant
+    /// culture. A type that is not <c>IFormattable</c> (for example <c>bool</c>) does not compile.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string FormattableText(string valueExpression, string format)
+    {
+        return $"((IFormattable){valueExpression}).ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a number stored with a format string: the text is parsed in
+    /// the invariant culture with <c>NumberStyles.Any</c> and the parsed value is <c>out var parsed</c>.
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type.</param>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    internal static string NumberFormattedTryParse(string typeKeyword, string variableName)
+    {
+        return $"{typeKeyword}.TryParse({variableName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed)";
+    }
+
+    /// <summary>
+    /// The value assigned by the formatted read block for a type that has no format parse of its own: the
+    /// stored text.
+    /// </summary>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable.</param>
+    internal static string FormattedReadFallback(string variableName)
+    {
+        return $"{variableName}.S";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="bool"/> as <c>BOOL</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string BoolAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ BOOL = {valueExpression} }}";
+    }
+
+    /// <summary>
+    /// Reads a <see cref="bool"/> from the <c>BOOL</c> of an <c>AttributeValue</c>. A missing value is
+    /// <c>false</c> unless the property is nullable, in which case it stays <c>null</c>.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    /// <param name="isNullable">Whether the property is nullable.</param>
+    internal static string BoolAttributeValueRead(string valueExpression, bool isNullable)
+    {
+        return isNullable ? $"{valueExpression}.BOOL" : $"{valueExpression}.BOOL ?? false";
+    }
+
+    /// <summary>The lambda that reads one <see cref="bool"/> element of a list. A missing value is <c>false</c>.</summary>
+    internal static string BoolAttributeValueReadElement()
+    {
+        return "x => x.BOOL ?? false";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="Guid"/> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string GuidAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {GuidToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="Guid"/> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string GuidAttributeValueRead(string valueExpression)
+    {
+        return GuidFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <see cref="Guid"/> element of a list.</summary>
+    internal static string GuidAttributeValueReadElement()
+    {
+        return $"x => {GuidFromText("x.S")}";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <c>Ulid</c> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string UlidAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {UlidToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <c>Ulid</c> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string UlidAttributeValueRead(string valueExpression)
+    {
+        return UlidFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <c>Ulid</c> element of a list.</summary>
+    internal static string UlidAttributeValueReadElement()
+    {
+        return $"x => {UlidFromText("x.S")}";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores an enum as its name in <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string EnumAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {EnumToText(valueExpression)} }}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores an enum with a format string as <c>S</c>, formatted in the
+    /// invariant culture (for example <c>D</c> for the number).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string EnumFormattedAttributeValueWrite(string valueExpression, string format)
+    {
+        return $"new AttributeValue {{ S = {InvariantFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>
+    /// Reads an enum from the name in the <c>S</c> of an <c>AttributeValue</c>. A type that no other arm of the
+    /// reader handles is read this way too (it matches the write, which stores an unknown type with
+    /// <c>ToString()</c>).
+    /// </summary>
+    /// <param name="enumType">The enum type name without a nullable marker.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string EnumAttributeValueRead(string enumType, string valueExpression)
+    {
+        return EnumFromText(enumType, $"{valueExpression}.S");
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a type with no arm of its own as <c>S</c>, through <c>ToString()</c>.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string DefaultAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {ToStringText(valueExpression)} }}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores one element of a list whose type has no arm of its own: the
+    /// <c>ToString()</c> of the element, or an empty string for a null element.
+    /// </summary>
+    internal static string DefaultAttributeValueWriteElement()
+    {
+        return $"new AttributeValue {{ S = x != null ? {ToStringText("x")} : string.Empty }}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a value of a type that has a format string but no format of its
+    /// own (<c>bool</c>, <c>Guid</c>, <c>char</c>, <c>TimeSpan</c> and others): the format is ignored.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    internal static string FormatIgnoredAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {ToStringText(valueExpression)} }}";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a string as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the string.</param>
+    internal static string StringAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {valueExpression} }}";
+    }
+
+    /// <summary>Reads a string from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string StringAttributeValueRead(string valueExpression)
+    {
+        return $"{valueExpression}.S";
+    }
+
+    /// <summary>
+    /// The lambda that reads one string element of a list from the <c>S</c> of its <c>AttributeValue</c>. A type
+    /// with no arm of its own is read as that string.
+    /// </summary>
+    internal static string StringAttributeValueReadElement()
+    {
+        return "x => x.S";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <c>byte[]</c> as <c>B</c>.</summary>
+    /// <param name="valueExpression">The expression of the array.</param>
+    internal static string ByteArrayAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ B = new System.IO.MemoryStream({valueExpression}) }}";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores one <c>byte[]</c> element of a list as <c>B</c>.</summary>
+    internal static string ByteArrayAttributeValueWriteElement()
+    {
+        return "new AttributeValue { B = new MemoryStream(x) }";
+    }
+
+    /// <summary>Reads a <c>byte[]</c> from the <c>B</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string ByteArrayAttributeValueRead(string valueExpression)
+    {
+        return $"{valueExpression}.B.ToArray()";
+    }
+
+    /// <summary>The lambda that reads one <c>byte[]</c> element of a list from the <c>B</c> of its <c>AttributeValue</c>.</summary>
+    internal static string ByteArrayAttributeValueReadElement()
+    {
+        return "x => x.B.ToArray()";
+    }
+
+    /// <summary>
+    /// The example formats that the generated error message of a failed format string names for a type.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    internal static string FormattedWriteExamples(string baseType)
+    {
+        return baseType switch
+        {
+            "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetFormatExamples,
+            "DateOnly" or "System.DateOnly" => "'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format), 'd' (short date)",
+            "TimeOnly" or "System.TimeOnly" => "'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM), 't' (short time)",
+            "decimal" or "System.Decimal" => "'F2' (2 decimal places), 'F4' (4 decimal places), 'N2' (with thousand separators)",
+            "double" or "System.Double" or "float" or "System.Single" => "'F2' (2 decimal places), 'E' (scientific notation), 'G' (general)",
+            "int" or "System.Int32" or "long" or "System.Int64" => "'D5' (zero-padded to 5 digits), 'N0' (with thousand separators), 'X' (hexadecimal)",
+            _ => "'G' (general format)"
+        };
+    }
+
+    // ---- Numbers, bool, Guid, Ulid and enums: encrypted text form ---------------------------------------------
+
+    /// <summary>
+    /// The plaintext of an encrypted property of a type that has no arm of its own (numbers, <c>bool</c>,
+    /// <c>Guid</c>, <c>Ulid</c>, enums): <c>ToString()</c>.
+    /// </summary>
+    /// <param name="propertyAccess">The expression of the property value.</param>
+    /// <param name="baseType">The property type name without a nullable marker.</param>
+    internal static string EncryptedTextWriteDefault(string propertyAccess, string baseType)
+    {
+        return IsNumber(baseType) ? NumberToText(propertyAccess) : ToStringText(propertyAccess);
+    }
+
+    // ---- Stream form -----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Reads a number of a DynamoDB stream record from its <c>N</c> text. The types <c>int</c>, <c>long</c>,
+    /// <c>decimal</c>, <c>double</c>, <c>float</c>, <c>short</c> and <c>byte</c> parse, any other type goes
+    /// through <c>Convert.ChangeType</c>.
+    /// </summary>
+    /// <param name="type">The type name (keyword, CLR name or <c>System.</c> name).</param>
+    /// <param name="value">The string expression to parse.</param>
+    internal static string StreamNumberRead(string type, string value)
+    {
+        return type switch
+        {
+            "int" or "Int32" or "System.Int32" => NumberFromText("int", value),
+            "long" or "Int64" or "System.Int64" => NumberFromText("long", value),
+            "decimal" or "Decimal" or "System.Decimal" => NumberFromText("decimal", value),
+            "double" or "Double" or "System.Double" => NumberFromText("double", value),
+            "float" or "Single" or "System.Single" => NumberFromText("float", value),
+            "short" or "Int16" or "System.Int16" => NumberFromText("short", value),
+            "byte" or "Byte" or "System.Byte" => NumberFromText("byte", value),
+            _ => $"Convert.ChangeType({value}, typeof({type}))"
+        };
+    }
+
+    /// <summary>Reads a <see cref="bool"/> of a DynamoDB stream record from a <c>BOOL</c> that has a value.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string StreamBoolRead(string valueExpression)
+    {
+        return $"{valueExpression}.BOOL.Value";
+    }
+
+    // ---- Keys-only projection form -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Reads a <see cref="bool"/> key of a keys-only projection from the <c>BOOL</c> of its
+    /// <c>AttributeValue</c>. The nullable value is assigned as it is.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyBoolRead(string valueExpression)
+    {
+        return $"{valueExpression}.BOOL";
+    }
+
+    /// <summary>
+    /// Reads a key of a keys-only projection that has no arm of its own (<c>string</c>, <c>Guid</c>, enums and
+    /// others) from the <c>S</c> of its <c>AttributeValue</c>, or an empty string.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyStringRead(string valueExpression)
+    {
+        return $"{valueExpression}.S ?? string.Empty";
+    }
+
+    // ---- DateTimeOffset, DateOnly, TimeOnly, TimeSpan and char: text primitives -------------------------------
+    // Every form that converts one of these types to or from text goes through one of these methods.
+
+    /// <summary>
+    /// The text of a <see cref="DateTimeOffset"/> in the attribute value form: <c>ToString("O")</c> with the
+    /// current culture (no culture argument). The key text form does not use it (it writes the value through
+    /// <see cref="DateTimeKeyTextWrite"/>, issue #304).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string DateTimeOffsetToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\")";
+    }
+
+    /// <summary>
+    /// Parses a <see cref="DateTimeOffset"/> from text: <c>DateTimeOffset.Parse(text)</c> in the current culture.
+    /// The attribute value form and the key text form use it.
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string DateTimeOffsetFromText(string textExpression)
+    {
+        return $"DateTimeOffset.Parse({textExpression})";
+    }
+
+    /// <summary>The text of a <see cref="DateOnly"/>: <c>ToString("O")</c> in the invariant culture.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string DateOnlyToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>Parses a <see cref="DateOnly"/> that <see cref="DateOnlyToText"/> wrote: <c>ParseExact(text, "O")</c> in the invariant culture.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string DateOnlyFromText(string textExpression)
+    {
+        return $"DateOnly.ParseExact({textExpression}, \"O\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// Parses a <see cref="DateOnly"/> from a component of a key string: <c>DateOnly.Parse(text)</c>. Only the
+    /// <c>[Extracted]</c> property read of the mapper has this arm. The extraction of the generated <c>Keys</c> class has
+    /// none (issue #295).
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string DateOnlyKeyTextRead(string textExpression)
+    {
+        return $"DateOnly.Parse({textExpression})";
+    }
+
+    /// <summary>The text of a <see cref="TimeOnly"/>: <c>ToString("O")</c> in the invariant culture.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TimeOnlyToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>Parses a <see cref="TimeOnly"/> that <see cref="TimeOnlyToText"/> wrote: <c>ParseExact(text, "O")</c> in the invariant culture.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string TimeOnlyFromText(string textExpression)
+    {
+        return $"TimeOnly.ParseExact({textExpression}, \"O\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// Parses a <see cref="TimeOnly"/> from a component of a key string: <c>TimeOnly.Parse(text)</c>. Only the
+    /// <c>[Extracted]</c> property read of the mapper has this arm. The extraction of the generated <c>Keys</c> class has
+    /// none (issue #295).
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string TimeOnlyKeyTextRead(string textExpression)
+    {
+        return $"TimeOnly.Parse({textExpression})";
+    }
+
+    /// <summary>
+    /// The text of a <see cref="TimeSpan"/>: its tick count in the invariant culture. The attribute value, key text
+    /// and encrypted text forms all store this text, so that a value reads back the same in every form.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable, unless <paramref name="conditionalAccess"/>).</param>
+    /// <param name="conditionalAccess">Whether the value is a <c>TimeSpan?</c> that is read with <c>?.</c> (the key text of a nullable component).</param>
+    internal static string TimeSpanToText(string valueExpression, bool conditionalAccess = false)
+    {
+        var access = conditionalAccess ? "?." : ".";
+        return $"{valueExpression}{access}Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>Parses a <see cref="TimeSpan"/> from its tick count: <c>TimeSpan.FromTicks(long.Parse(text, InvariantCulture))</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string TimeSpanFromText(string textExpression)
+    {
+        return $"TimeSpan.FromTicks(long.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture))";
+    }
+
+    /// <summary>The text of a <see cref="char"/>: <c>ToString()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string CharToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>Parses a <see cref="char"/> from a one-character text: <c>char.Parse(text)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string CharFromText(string textExpression)
+    {
+        return $"char.Parse({textExpression})";
+    }
+
+    // ---- DateTimeOffset, DateOnly, TimeOnly, TimeSpan and char: attribute value form -------------------------
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="DateTimeOffset"/> as <c>S</c>. A declared kind is not applied.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string DateTimeOffsetAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {DateTimeOffsetToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="DateTimeOffset"/> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DateTimeOffsetAttributeValueRead(string valueExpression)
+    {
+        return DateTimeOffsetFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <see cref="DateTimeOffset"/> element of a list.</summary>
+    internal static string DateTimeOffsetAttributeValueReadElement()
+    {
+        return $"x => {DateTimeOffsetFromText("x.S")}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a <see cref="DateTimeOffset"/> with a format string as <c>S</c>,
+    /// formatted in the invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateTimeOffsetFormattedAttributeValueWrite(string valueExpression, string format)
+    {
+        return $"new AttributeValue {{ S = {InvariantFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>
+    /// A <see cref="DateTimeOffset"/> with a format string as text, formatted in the invariant culture (the right
+    /// side of <c>var formatted = ...</c> in the formatted write block).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateTimeOffsetFormattedText(string valueExpression, string format)
+    {
+        return InvariantFormattedText(valueExpression, format);
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a <see cref="DateTimeOffset"/> stored with a format string: the
+    /// text is parsed in the invariant culture without styles and the parsed value is <c>out var parsed</c>.
+    /// </summary>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateTimeOffsetFormattedTryParse(string variableName, string format)
+    {
+        return FormattedDateTryParse("DateTimeOffset", variableName, format);
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="DateOnly"/> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string DateOnlyAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {DateOnlyToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="DateOnly"/> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DateOnlyAttributeValueRead(string valueExpression)
+    {
+        return DateOnlyFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <see cref="DateOnly"/> element of a list.</summary>
+    internal static string DateOnlyAttributeValueReadElement()
+    {
+        return $"x => {DateOnlyFromText("x.S")}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a <see cref="DateOnly"/> with a format string as <c>S</c>, formatted
+    /// in the invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateOnlyFormattedAttributeValueWrite(string valueExpression, string format)
+    {
+        return $"new AttributeValue {{ S = {InvariantFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>A <see cref="DateOnly"/> with a format string as text, formatted in the invariant culture.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateOnlyFormattedText(string valueExpression, string format)
+    {
+        return InvariantFormattedText(valueExpression, format);
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a <see cref="DateOnly"/> stored with a format string (invariant
+    /// culture, no styles, the parsed value is <c>out var parsed</c>).
+    /// </summary>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string DateOnlyFormattedTryParse(string variableName, string format)
+    {
+        return FormattedDateTryParse("DateOnly", variableName, format);
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="TimeOnly"/> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TimeOnlyAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {TimeOnlyToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="TimeOnly"/> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string TimeOnlyAttributeValueRead(string valueExpression)
+    {
+        return TimeOnlyFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <see cref="TimeOnly"/> element of a list.</summary>
+    internal static string TimeOnlyAttributeValueReadElement()
+    {
+        return $"x => {TimeOnlyFromText("x.S")}";
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a <see cref="TimeOnly"/> with a format string as <c>S</c>, formatted
+    /// in the invariant culture.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string TimeOnlyFormattedAttributeValueWrite(string valueExpression, string format)
+    {
+        return $"new AttributeValue {{ S = {InvariantFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>A <see cref="TimeOnly"/> with a format string as text, formatted in the invariant culture.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string TimeOnlyFormattedText(string valueExpression, string format)
+    {
+        return InvariantFormattedText(valueExpression, format);
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a <see cref="TimeOnly"/> stored with a format string (invariant
+    /// culture, no styles, the parsed value is <c>out var parsed</c>).
+    /// </summary>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string TimeOnlyFormattedTryParse(string variableName, string format)
+    {
+        return FormattedDateTryParse("TimeOnly", variableName, format);
+    }
+
+    private static string FormattedDateTryParse(string typeName, string variableName, string format)
+    {
+        return $"{typeName}.TryParseExact({variableName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="TimeSpan"/> as its tick count in <c>N</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TimeSpanAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ N = {TimeSpanToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="TimeSpan"/> from the tick count in the <c>N</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string TimeSpanAttributeValueRead(string valueExpression)
+    {
+        return TimeSpanFromText($"{valueExpression}.N");
+    }
+
+    /// <summary>The lambda that reads one <see cref="TimeSpan"/> element of a list.</summary>
+    internal static string TimeSpanAttributeValueReadElement()
+    {
+        return $"x => {TimeSpanFromText("x.N")}";
+    }
+
+    /// <summary>The <c>AttributeValue</c> that stores a <see cref="char"/> as a one-character <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string CharAttributeValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {CharToText(valueExpression)} }}";
+    }
+
+    /// <summary>Reads a <see cref="char"/> from the <c>S</c> of an <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string CharAttributeValueRead(string valueExpression)
+    {
+        return CharFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>The lambda that reads one <see cref="char"/> element of a list.</summary>
+    internal static string CharAttributeValueReadElement()
+    {
+        return $"x => {CharFromText("x.S")}";
+    }
+
+    // ---- The attribute value dispatchers ---------------------------------------------------------------------
+    // The arms of a dispatcher are the conversions above. A dispatcher keeps the type coverage and the spellings
+    // of the site it replaces: the sites handle different sets of types and the differences are pinned by the
+    // golden table.
+
+    /// <summary>
+    /// The <c>AttributeValue</c> expression that stores a property value: the conversion of the property type,
+    /// with the declared kind and format string applied. A nullable value type is unwrapped with <c>.Value</c>.
+    /// </summary>
+    /// <param name="propertyType">The property type name as written, with a trailing <c>?</c> for a nullable.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="format">The declared format string, or null or empty.</param>
+    /// <param name="valueExpression">The expression of the property value.</param>
+    internal static string AttributeValueWrite(string propertyType, bool isEnum, DateTimeKind? kind, string? format, string valueExpression)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
+
+        // For nullable value types (e.g., DateTime?, int?), we need to access .Value before calling ToString
+        // Check if the property type contains "?" which indicates a nullable value type
+        // Exclude string since it's a reference type and doesn't have .Value
+        var isNullableValueType = propertyType.Contains("?") && baseType != "string";
+        var actualValue = isNullableValueType ? $"{valueExpression}.Value" : valueExpression;
+
+        // DateTime: the declared Kind and format string are applied here
+        if (IsDateTime(baseType))
+        {
+            return DateTimeAttributeValueWrite(actualValue, kind, format);
+        }
+
+        // Handle format strings for other types
+        if (!string.IsNullOrEmpty(format))
+        {
+            return FormattedAttributeValueWrite(baseType, isEnum, actualValue, format!);
+        }
+
+        return baseType switch
+        {
+            "string" => StringAttributeValueWrite(valueExpression),
+            "int" or "System.Int32" => NumberAttributeValueWrite(actualValue),
+            "long" or "System.Int64" => NumberAttributeValueWrite(actualValue),
+            "double" or "System.Double" => NumberAttributeValueWrite(actualValue),
+            "float" or "System.Single" => NumberAttributeValueWrite(actualValue),
+            "decimal" or "System.Decimal" => NumberAttributeValueWrite(actualValue),
+            "ulong" or "System.UInt64" => NumberAttributeValueWrite(actualValue),
+            "uint" or "System.UInt32" => NumberAttributeValueWrite(actualValue),
+            "ushort" or "System.UInt16" => NumberAttributeValueWrite(actualValue),
+            "byte" or "System.Byte" => NumberAttributeValueWrite(actualValue),
+            "sbyte" or "System.SByte" => NumberAttributeValueWrite(actualValue),
+            "short" or "System.Int16" => NumberAttributeValueWrite(actualValue),
+            "bool" or "System.Boolean" => BoolAttributeValueWrite(actualValue),
+            "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueWrite(actualValue),
+            "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueWrite(actualValue),
+            "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueWrite(actualValue),
+            "TimeSpan" or "System.TimeSpan" => TimeSpanAttributeValueWrite(actualValue),
+            "char" or "System.Char" => CharAttributeValueWrite(actualValue),
+            "Guid" or "System.Guid" => GuidAttributeValueWrite(actualValue),
+            "Ulid" or "System.Ulid" => UlidAttributeValueWrite(actualValue),
+            "byte[]" or "System.Byte[]" => ByteArrayAttributeValueWrite(valueExpression),
+            _ when isEnum => EnumAttributeValueWrite(actualValue),
+            _ => DefaultAttributeValueWrite(actualValue)
+        };
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> expression that stores a property value that has a format string (the
+    /// <c>DateTime</c> is handled before). A type without a format of its own ignores the format string.
+    /// </summary>
+    private static string FormattedAttributeValueWrite(string baseType, bool isEnum, string valueExpression, string format)
+    {
+        // For numeric types and other IFormattable types, apply format string
+        if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or
+            "double" or "System.Double" or "float" or "System.Single" or
+            "decimal" or "System.Decimal" or
+            "ulong" or "System.UInt64" or "uint" or "System.UInt32" or
+            "ushort" or "System.UInt16" or "byte" or "System.Byte" or
+            "sbyte" or "System.SByte" or "short" or "System.Int16")
+        {
+            return NumberFormattedAttributeValueWrite(valueExpression, format);
+        }
+
+        // For DateTimeOffset with format
+        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
+        {
+            return DateTimeOffsetFormattedAttributeValueWrite(valueExpression, format);
+        }
+
+        // For DateOnly with format
+        if (baseType is "DateOnly" or "System.DateOnly")
+        {
+            return DateOnlyFormattedAttributeValueWrite(valueExpression, format);
+        }
+
+        // For TimeOnly with format
+        if (baseType is "TimeOnly" or "System.TimeOnly")
+        {
+            return TimeOnlyFormattedAttributeValueWrite(valueExpression, format);
+        }
+
+        // For enum types with format (e.g., Format="D" for numeric representation)
+        if (isEnum)
+        {
+            return EnumFormattedAttributeValueWrite(valueExpression, format);
+        }
+
+        // Default: no format application
+        return FormatIgnoredAttributeValueWrite(valueExpression);
+    }
+
+    /// <summary>
+    /// The <c>AttributeValue</c> expression that stores one element of a list. The declared kind and format string
+    /// of the property are not applied to an element.
+    /// </summary>
+    /// <param name="elementType">The element type name.</param>
+    internal static string AttributeValueWriteElement(string elementType)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(elementType);
+
+        return baseType switch
+        {
+            "string" or "System.String" => StringAttributeValueWrite("x"),
+            "int" or "System.Int32" => NumberAttributeValueWrite("x"),
+            "long" or "System.Int64" => NumberAttributeValueWrite("x"),
+            "double" or "System.Double" => NumberAttributeValueWrite("x"),
+            "float" or "System.Single" => NumberAttributeValueWrite("x"),
+            "decimal" or "System.Decimal" => NumberAttributeValueWrite("x"),
+            "ulong" or "System.UInt64" => NumberAttributeValueWrite("x"),
+            "uint" or "System.UInt32" => NumberAttributeValueWrite("x"),
+            "ushort" or "System.UInt16" => NumberAttributeValueWrite("x"),
+            "byte" or "System.Byte" => NumberAttributeValueWrite("x"),
+            "sbyte" or "System.SByte" => NumberAttributeValueWrite("x"),
+            "short" or "System.Int16" => NumberAttributeValueWrite("x"),
+            "bool" or "System.Boolean" => BoolAttributeValueWrite("x"),
+            "DateTime" or "System.DateTime" => DateTimeAttributeValueWriteElement(),
+            "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueWrite("x"),
+            "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueWrite("x"),
+            "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueWrite("x"),
+            "TimeSpan" or "System.TimeSpan" => TimeSpanAttributeValueWrite("x"),
+            "char" or "System.Char" => CharAttributeValueWrite("x"),
+            "Guid" or "System.Guid" => GuidAttributeValueWrite("x"),
+            "Ulid" or "System.Ulid" => UlidAttributeValueWrite("x"),
+            "byte[]" or "System.Byte[]" => ByteArrayAttributeValueWriteElement(),
+            _ => DefaultAttributeValueWriteElement()
+        };
+    }
+
+    /// <summary>
+    /// The expression that reads a property value that was stored without a format string from an
+    /// <c>AttributeValue</c>: the conversion of the property type. A type that no arm handles is read as an enum
+    /// (it matches the write, which stores an unknown type with <c>ToString()</c>).
+    /// </summary>
+    /// <param name="propertyType">The property type name as written, with a trailing <c>?</c> for a nullable.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    /// <param name="isNullable">Whether the property is nullable (a nullable <c>bool</c> stays <c>null</c> when missing).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string AttributeValueRead(string propertyType, bool isEnum, bool isNullable, DateTimeKind? kind, string valueExpression)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
+
+        // DateTime: the declared Kind is applied here
+        if (IsDateTime(baseType))
+        {
+            return DateTimeAttributeValueRead(valueExpression, kind);
+        }
+
+        return baseType switch
+        {
+            "string" => StringAttributeValueRead(valueExpression),
+            "int" or "System.Int32" => NumberAttributeValueRead("int", valueExpression),
+            "long" or "System.Int64" => NumberAttributeValueRead("long", valueExpression),
+            "double" or "System.Double" => NumberAttributeValueRead("double", valueExpression),
+            "float" or "System.Single" => NumberAttributeValueRead("float", valueExpression),
+            "decimal" or "System.Decimal" => NumberAttributeValueRead("decimal", valueExpression),
+            "ulong" or "System.UInt64" => NumberAttributeValueRead("ulong", valueExpression),
+            "uint" or "System.UInt32" => NumberAttributeValueRead("uint", valueExpression),
+            "ushort" or "System.UInt16" => NumberAttributeValueRead("ushort", valueExpression),
+            "byte" or "System.Byte" => NumberAttributeValueRead("byte", valueExpression),
+            "sbyte" or "System.SByte" => NumberAttributeValueRead("sbyte", valueExpression),
+            "short" or "System.Int16" => NumberAttributeValueRead("short", valueExpression),
+            "bool" or "System.Boolean" => BoolAttributeValueRead(valueExpression, isNullable),
+            "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueRead(valueExpression),
+            "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueRead(valueExpression),
+            "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueRead(valueExpression),
+            "TimeSpan" or "System.TimeSpan" => TimeSpanAttributeValueRead(valueExpression),
+            "char" or "System.Char" => CharAttributeValueRead(valueExpression),
+            "Guid" or "System.Guid" => GuidAttributeValueRead(valueExpression),
+            "Ulid" or "System.Ulid" => UlidAttributeValueRead(valueExpression),
+            "byte[]" or "System.Byte[]" => ByteArrayAttributeValueRead(valueExpression),
+            _ when isEnum => EnumAttributeValueRead(baseType, valueExpression),
+            // Fallback for unrecognized non-primitive types: treat as enum (matches the
+            // ToDynamoDb pattern where unknown types serialize via .ToString()).
+            // This ensures correct behavior both when IsEnum is explicitly set by the
+            // EntityAnalyzer and when PropertyModel is constructed without semantic analysis.
+            _ => EnumAttributeValueRead(baseType, valueExpression)
+        };
+    }
+
+    /// <summary>
+    /// The lambda that reads one element of a list from its <c>AttributeValue</c>. The declared kind of the
+    /// property is not applied to an element, and a type that no arm handles (an enum among them) is read as its text.
+    /// </summary>
+    /// <param name="elementType">The element type name.</param>
+    internal static string AttributeValueReadElement(string elementType)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(elementType);
+
+        return baseType switch
+        {
+            "string" or "System.String" => StringAttributeValueReadElement(),
+            "int" or "System.Int32" => NumberAttributeValueReadElement("int"),
+            "long" or "System.Int64" => NumberAttributeValueReadElement("long"),
+            "double" or "System.Double" => NumberAttributeValueReadElement("double"),
+            "float" or "System.Single" => NumberAttributeValueReadElement("float"),
+            "decimal" or "System.Decimal" => NumberAttributeValueReadElement("decimal"),
+            "ulong" or "System.UInt64" => NumberAttributeValueReadElement("ulong"),
+            "uint" or "System.UInt32" => NumberAttributeValueReadElement("uint"),
+            "ushort" or "System.UInt16" => NumberAttributeValueReadElement("ushort"),
+            "byte" or "System.Byte" => NumberAttributeValueReadElement("byte"),
+            "sbyte" or "System.SByte" => NumberAttributeValueReadElement("sbyte"),
+            "short" or "System.Int16" => NumberAttributeValueReadElement("short"),
+            "bool" or "System.Boolean" => BoolAttributeValueReadElement(),
+            "DateTime" or "System.DateTime" => DateTimeAttributeValueReadElement(),
+            "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueReadElement(),
+            "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueReadElement(),
+            "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueReadElement(),
+            "TimeSpan" or "System.TimeSpan" => TimeSpanAttributeValueReadElement(),
+            "char" or "System.Char" => CharAttributeValueReadElement(),
+            "Guid" or "System.Guid" => GuidAttributeValueReadElement(),
+            "Ulid" or "System.Ulid" => UlidAttributeValueReadElement(),
+            "byte[]" or "System.Byte[]" => ByteArrayAttributeValueReadElement(),
+            _ => StringAttributeValueReadElement()
+        };
+    }
+
+    // ---- Stream and keys-only forms --------------------------------------------------------------------------
+
+    /// <summary>Reads a <see cref="char"/> of a DynamoDB stream record from the one-character text of its <c>S</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string StreamCharRead(string valueExpression)
+    {
+        return CharFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>Reads a <see cref="TimeSpan"/> of a DynamoDB stream record from the tick count text of its <c>N</c>.</summary>
+    /// <param name="textExpression">The <c>N</c> text expression (for example <c>item.N</c>).</param>
+    internal static string StreamTimeSpanRead(string textExpression)
+    {
+        return TimeSpanFromText(textExpression);
+    }
+
+    /// <summary>Reads a <see cref="TimeSpan"/> key of a keys-only projection from the tick count in the <c>N</c> of its <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyTimeSpanRead(string valueExpression)
+    {
+        return TimeSpanFromText($"{valueExpression}.N");
+    }
+
+    /// <summary>Reads a <see cref="char"/> key of a keys-only projection from the <c>S</c> of its <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyCharRead(string valueExpression)
+    {
+        return CharFromText($"{valueExpression}.S");
+    }
+
+    /// <summary>
+    /// Reads a key of a keys-only projection from the <c>AttributeValue</c> of its attribute. The types
+    /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>TimeSpan</c> and
+    /// <c>char</c> have an arm. Every other type (<c>Guid</c>, <c>DateTime</c>, enums and the other number types)
+    /// is read as the text of its <c>S</c>, which does not compile for a property of another type than string.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyAttributeValueRead(string baseType, string valueExpression)
+    {
+        return baseType switch
+        {
+            "string" or "String" or "System.String" => KeysOnlyStringRead(valueExpression),
+            "int" or "Int32" or "System.Int32" => NumberAttributeValueRead("int", valueExpression),
+            "long" or "Int64" or "System.Int64" => NumberAttributeValueRead("long", valueExpression),
+            "double" or "Double" or "System.Double" => NumberAttributeValueRead("double", valueExpression),
+            "decimal" or "Decimal" or "System.Decimal" => NumberAttributeValueRead("decimal", valueExpression),
+            "bool" or "Boolean" or "System.Boolean" => KeysOnlyBoolRead(valueExpression),
+            "TimeSpan" or "System.TimeSpan" => KeysOnlyTimeSpanRead(valueExpression),
+            "char" or "System.Char" => KeysOnlyCharRead(valueExpression),
+            _ => KeysOnlyStringRead(valueExpression)
+        };
+    }
+
+    // ---- Key text form ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Writes a component of a key string (a prefixed key, a computed key, an index key) as text. The tests run
+    /// in this order, and the order is part of the output:
+    /// <list type="number">
+    /// <item><c>TimeSpan</c> (also nullable) is its tick count, with <c>?.</c> for a nullable component.</item>
+    /// <item><c>string</c> and every type that ends in <c>?</c> are returned as they are, not converted.</item>
+    /// <item>A type name that contains <c>Guid</c> or <c>Ulid</c> is its <c>ToString()</c>.</item>
+    /// <item>A type name that contains <c>DateTime</c> is <c>ToString("yyyy-MM-ddTHH:mm:ss.fffZ")</c>. The name test
+    /// also matches <see cref="DateTimeOffset"/>, so its offset is lost (issue #304).</item>
+    /// <item>A number is its <c>ToString()</c> in the current culture (issue #277), and any other type (enums,
+    /// <c>bool</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>char</c>) is its <c>ToString()</c>.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="parameterName">The expression of the component value.</param>
+    /// <param name="propertyType">The type name as it is declared, with its nullable marker.</param>
+    internal static string KeyTextWrite(string parameterName, string propertyType)
+    {
+        // A TimeSpan component of a key string is its tick count, the same text that
+        // Extract*Components and the stored number form use. Checked before the nullable
+        // shortcut below so that TimeSpan? does not fall back to the "c" format of ToString().
+        if (propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
+        {
+            return TimeSpanToText(parameterName, conditionalAccess: propertyType.EndsWith("?"));
+        }
+
+        // Handle different types appropriately
+        if (propertyType == "string" || propertyType.EndsWith("?"))
+        {
+            return parameterName;
+        }
+
+        // Handle Guid types
+        if (propertyType.Contains("Guid"))
+        {
+            return GuidToText(parameterName);
+        }
+
+        // Handle Ulid types (common in DynamoDB scenarios)
+        if (propertyType.Contains("Ulid"))
+        {
+            return UlidToText(parameterName);
+        }
+
+        // Handle DateTime types (the name test also matches DateTimeOffset, see DateTimeKeyTextWrite)
+        if (propertyType.Contains("DateTime"))
+        {
+            return DateTimeKeyTextWrite(parameterName);
+        }
+
+        // Handle numeric types (a number type that ends in ? was returned above)
+        if (IsNumber(propertyType))
+        {
+            return NumberToText(parameterName);
+        }
+
+        // Default to ToString() for other types (including enums)
+        return ToStringText(parameterName);
+    }
+
+    /// <summary>
+    /// Reads a component of a key string in the generated <c>Keys</c> class (<c>Extract*Components</c>). Only
+    /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>float</c>, <c>decimal</c>, <c>bool</c>,
+    /// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>TimeSpan</c>, <c>char</c>, <c>Guid</c> and <c>Ulid</c> have an
+    /// arm. Every other type, <c>DateOnly</c> and <c>TimeOnly</c> included (issue #295), is read as an enum.
+    /// </summary>
+    /// <param name="valueExpression">The string expression to convert (for example <c>parts[0]</c>).</param>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    internal static string KeyTextReadForKeysClass(string valueExpression, string baseType)
+    {
+        return KeyTextReadCore(valueExpression, baseType, dateOnlyTimeOnlyArms: false);
+    }
+
+    /// <summary>
+    /// Reads a component of a key string for an <c>[Extracted]</c> property in the mapper. A property that the
+    /// analyzer found to be an enum is read as an enum first. The other types are read as in
+    /// <see cref="KeyTextReadForKeysClass"/>, with <c>DateOnly</c> and <c>TimeOnly</c> parsed (issue #295).
+    /// </summary>
+    /// <param name="valueExpression">The string expression to convert (for example <c>skParts[1]</c>).</param>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="isEnum">Whether the analyzer found the property type to be an enum.</param>
+    internal static string KeyTextReadForMapper(string valueExpression, string baseType, bool isEnum)
+    {
+        // Check enum first using the reliable Roslyn-based IsEnum flag
+        if (isEnum)
+        {
+            return EnumFromText(baseType, valueExpression);
+        }
+
+        return KeyTextReadCore(valueExpression, baseType, dateOnlyTimeOnlyArms: true);
+    }
+
+    private static string KeyTextReadCore(string valueExpression, string baseType, bool dateOnlyTimeOnlyArms)
+    {
+        switch (baseType)
+        {
+            case "string" or "String" or "System.String":
+                return valueExpression;
+            case "int" or "System.Int32":
+                return NumberFromText("int", valueExpression);
+            case "long" or "System.Int64":
+                return NumberFromText("long", valueExpression);
+            case "double" or "System.Double":
+                return NumberFromText("double", valueExpression);
+            case "float" or "System.Single":
+                return NumberFromText("float", valueExpression);
+            case "decimal" or "System.Decimal":
+                return NumberFromText("decimal", valueExpression);
+            case "bool" or "System.Boolean":
+                return BoolFromText(valueExpression);
+            case "DateTime" or "System.DateTime":
+                return DateTimeKeyTextRead(valueExpression);
+            case "DateTimeOffset" or "System.DateTimeOffset":
+                return DateTimeOffsetFromText(valueExpression);
+            // DateOnly and TimeOnly have an arm only in the mapper. The extraction of the Keys class has none and
+            // falls to the enum arm below (issue #295).
+            case "DateOnly" or "System.DateOnly" when dateOnlyTimeOnlyArms:
+                return DateOnlyKeyTextRead(valueExpression);
+            case "TimeOnly" or "System.TimeOnly" when dateOnlyTimeOnlyArms:
+                return TimeOnlyKeyTextRead(valueExpression);
+            // A TimeSpan component of a key string is its tick count, see KeyTextWrite
+            case "TimeSpan" or "System.TimeSpan":
+                return TimeSpanFromText(valueExpression);
+            case "char" or "System.Char":
+                return CharFromText(valueExpression);
+            case "Guid" or "System.Guid":
+                return GuidFromText(valueExpression);
+            case "Ulid" or "System.Ulid":
+                return UlidFromText(valueExpression);
+            // Any non-primitive type in an extracted property context must be an enum: extracted properties can
+            // only be simple types parseable from string split parts. The isEnum flag is set from Roslyn semantic
+            // analysis; this fallback handles cases where the flag isn't explicitly set (e.g., programmatic model
+            // construction).
+            default:
+                return EnumFromText(baseType, valueExpression);
+        }
+    }
+
+    // ---- Encrypted text form ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The plaintext of an encrypted property that the encryptor receives: a string as it is, a
+    /// <see cref="TimeSpan"/> as its tick count, and every other type as its <c>ToString()</c> (current culture,
+    /// and a <see cref="DateTime"/> without a zone or format, issue #305).
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="propertyAccess">The expression of the property value (for example <c>typedEntity.Ssn</c>).</param>
+    /// <param name="nullForgiving">
+    /// Whether the property is nullable and its null check has been emitted: the access gets a <c>!</c> (and a
+    /// <c>.Value</c> for a <see cref="TimeSpan"/>), and the text of any other type a trailing <c>!</c>.
+    /// </param>
+    internal static string EncryptedTextWrite(string baseType, string propertyAccess, bool nullForgiving)
+    {
+        // For string properties, use directly (with the null-forgiving operator for a nullable property)
+        if (baseType == "string" || baseType == "System.String")
+        {
+            return nullForgiving ? $"{propertyAccess}!" : propertyAccess;
+        }
+
+        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
+        if (baseType is "TimeSpan" or "System.TimeSpan")
+        {
+            return TimeSpanToText(nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess);
+        }
+
+        // For other types, convert to string first (ToString() on nullable value types after null check is safe)
+        return nullForgiving
+            ? EncryptedTextWriteDefault($"{propertyAccess}!", baseType) + "!"
+            : EncryptedTextWriteDefault(propertyAccess, baseType);
+    }
+
+    /// <summary>
+    /// Reads the plaintext of an encrypted property that the encryptor returned. Only <c>string</c>, <c>int</c>,
+    /// <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>DateTime</c>, <c>Guid</c>, <c>TimeSpan</c> and
+    /// <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which does not compile
+    /// for an enum.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
+    /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
+    internal static string EncryptedTextRead(string baseType, DateTimeKind? kind, string stringVariable)
+    {
+        // For string properties, use directly
+        if (baseType == "string" || baseType == "System.String")
+        {
+            return stringVariable;
+        }
+
+        if (baseType == "int" || baseType == "System.Int32")
+        {
+            return NumberFromText("int", stringVariable);
+        }
+
+        if (baseType == "long" || baseType == "System.Int64")
+        {
+            return NumberFromText("long", stringVariable);
+        }
+
+        if (baseType == "double" || baseType == "System.Double")
+        {
+            return NumberFromText("double", stringVariable);
+        }
+
+        if (baseType == "decimal" || baseType == "System.Decimal")
+        {
+            return NumberFromText("decimal", stringVariable);
+        }
+
+        if (baseType == "bool" || baseType == "System.Boolean")
+        {
+            return BoolFromText(stringVariable);
+        }
+
+        if (IsDateTime(baseType))
+        {
+            return DateTimeEncryptedTextRead(kind, stringVariable);
+        }
+
+        if (baseType == "Guid" || baseType == "System.Guid")
+        {
+            return GuidFromText(stringVariable);
+        }
+
+        // TimeSpan: encrypted values hold the tick count as text, see EncryptedTextWrite
+        if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
+        {
+            return TimeSpanFromText(stringVariable);
+        }
+
+        if (baseType == "char" || baseType == "System.Char")
+        {
+            return CharFromText(stringVariable);
+        }
+
+        // Default: assume the type has a Parse method or constructor that takes a string
+        return ParseFromText(baseType, stringVariable);
+    }
+
+    // ---- Shared helpers --------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The <c>DateTimeStyles</c> the generated reader parses a stored <see cref="DateTime"/> with. A string that
+    /// ends in <c>Z</c> or carries an offset denotes an instant, a string without a zone denotes a clock time.
+    /// The reader applies the declared kind to the parsed value, so the style must produce a value that the kind
+    /// can take as it is (issue #299):
+    /// <list type="bullet">
+    /// <item><c>Utc</c>: <c>AdjustToUniversal</c> converts the instant to UTC and leaves a clock time unchanged.
+    /// <c>None</c> and <c>RoundtripKind</c> would convert it to local time (or keep a local kind), and relabelling
+    /// that as UTC shifts it by the machine's offset.</item>
+    /// <item><c>Local</c>: <c>AssumeLocal</c> converts the instant to local time and reads a clock time as local.</item>
+    /// <item><c>Unspecified</c>: <c>AdjustToUniversal</c>, so the result does not depend on the machine's zone.
+    /// The reader then drops the kind and keeps the clock time.</item>
+    /// <item>No declared kind: <c>RoundtripKind</c> when there is no format and <c>None</c> with a format, as before.</item>
+    /// </list>
+    /// </summary>
+    private static string DateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
+    {
+        return kind switch
+        {
+            DateTimeKind.Utc => "System.Globalization.DateTimeStyles.AdjustToUniversal",
+            DateTimeKind.Local => "System.Globalization.DateTimeStyles.AssumeLocal",
+            DateTimeKind.Unspecified => "System.Globalization.DateTimeStyles.AdjustToUniversal",
+            _ => roundtripUnspecified
+                ? "System.Globalization.DateTimeStyles.RoundtripKind"
+                : "System.Globalization.DateTimeStyles.None"
+        };
+    }
+
+    // ---- [TimeToLive] DateTime and DateTimeOffset: Unix epoch seconds ----------------------------------------
+    /// <summary>
+    /// The UTC value of a <see cref="DateTime"/> TTL property: <c>ToUniversalTime()</c>. An <c>Unspecified</c>
+    /// value is treated as local time and the declared <c>DateTimeKind</c> is ignored.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlDateTimeToUtc(string valueExpression)
+    {
+        return $"{valueExpression}.ToUniversalTime()";
+    }
+    /// <summary>
+    /// The Unix epoch seconds of a UTC <see cref="DateTime"/>: <c>(long)(utc - epoch).TotalSeconds</c>. The
+    /// generated code declares <c>epoch</c> before it.
+    /// </summary>
+    /// <param name="utcExpression">The expression of the UTC value.</param>
+    internal static string TtlDateTimeSeconds(string utcExpression)
+    {
+        return $"(long)({utcExpression} - epoch).TotalSeconds";
+    }
+    /// <summary>The Unix epoch seconds of a <see cref="DateTimeOffset"/>: <c>ToUnixTimeSeconds()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlDateTimeOffsetSeconds(string valueExpression)
+    {
+        return $"{valueExpression}.ToUnixTimeSeconds()";
+    }
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores the Unix epoch seconds held in the generated variable <c>seconds</c>
+    /// as <c>N</c>. The text uses the current culture, like every number of the attribute value form (issue #277).
+    /// </summary>
+    internal static string TtlAttributeValueWrite()
+    {
+        return NumberAttributeValueWrite("seconds");
+    }
+    /// <summary>
+    /// The text of a TTL value in the error message and context of a failed TTL write: <c>ToString("O")</c>.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlValueErrorText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\")";
+    }
+    /// <summary>
+    /// Reads the Unix epoch seconds from the <c>N</c> of an <c>AttributeValue</c>: <c>long.Parse(v.N)</c> in the
+    /// current culture (issue #277).
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string TtlSecondsRead(string valueExpression)
+    {
+        return NumberAttributeValueRead("long", valueExpression);
+    }
+    /// <summary>
+    /// The <see cref="DateTime"/> of the generated variable <c>seconds</c>: <c>epoch.AddSeconds(seconds)</c>. The
+    /// result is <c>Utc</c> whatever <c>DateTimeKind</c> the property declares.
+    /// </summary>
+    internal static string TtlDateTimeRead()
+    {
+        return "epoch.AddSeconds(seconds)";
+    }
+    /// <summary>The <see cref="DateTimeOffset"/> of the generated variable <c>seconds</c>: <c>FromUnixTimeSeconds(seconds)</c>.</summary>
+    internal static string TtlDateTimeOffsetRead()
+    {
+        return "DateTimeOffset.FromUnixTimeSeconds(seconds)";
+    }
+    // ---- GeoLocation coordinates ------------------------------------------------------------------------------
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores one coordinate (latitude or longitude) of a <c>GeoLocation</c> as
+    /// <c>N</c>: <c>ToString(InvariantCulture)</c>, unlike the other number sites.
+    /// </summary>
+    /// <param name="coordinateExpression">The expression of the <see cref="double"/> coordinate.</param>
+    internal static string GeoCoordinateAttributeValueWrite(string coordinateExpression)
+    {
+        return $"new AttributeValue {{ N = {coordinateExpression}.ToString(System.Globalization.CultureInfo.InvariantCulture) }}";
+    }
+    /// <summary>Reads one coordinate of a <c>GeoLocation</c> from text: <c>double.Parse(text, InvariantCulture)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string GeoCoordinateFromText(string textExpression)
+    {
+        return $"double.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)";
+    }
+    // ---- Map (dictionary) values and binary set elements ------------------------------------------------------
+    /// <summary>The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, string&gt;</c> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the dictionary value.</param>
+    internal static string DictionaryStringValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {valueExpression} }}";
+    }
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, object&gt;</c> that is not an
+    /// <c>AttributeValue</c> as <c>S</c>: <c>ToString()</c> in the current culture, an empty string for null.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the dictionary value.</param>
+    internal static string DictionaryObjectValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {valueExpression}?.ToString() ?? string.Empty }}";
+    }
+    /// <summary>Reads a value of a <c>Dictionary&lt;string, string&gt;</c> from the <c>S</c> of its <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DictionaryStringValueRead(string valueExpression)
+    {
+        return $"{valueExpression}.S";
+    }
+    /// <summary>
+    /// Reads a value of a <c>Dictionary&lt;string, object&gt;</c>: the <c>AttributeValue</c> itself, cast to
+    /// <c>object</c>.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DictionaryObjectValueRead(string valueExpression)
+    {
+        return $"(object){valueExpression}";
+    }
+    /// <summary>The <c>MemoryStream</c> that stores one <c>byte[]</c> element of a binary set (<c>BS</c>).</summary>
+    /// <param name="valueExpression">The expression of the array.</param>
+    internal static string BinarySetElementWrite(string valueExpression)
+    {
+        return $"new MemoryStream({valueExpression})";
+    }
+    /// <summary>The lambda that writes one <c>byte[]</c> of a binary set (<c>BS</c>) as a <c>MemoryStream</c>.</summary>
+    internal static string BinarySetWriteElement()
+    {
+        return $"x => {BinarySetElementWrite("x")}";
+    }
+    /// <summary>Reads one <c>byte[]</c> element of a binary set (<c>BS</c>) from its <c>MemoryStream</c>.</summary>
+    /// <param name="valueExpression">The expression of the <c>MemoryStream</c>.</param>
+    internal static string BinarySetElementRead(string valueExpression)
+    {
+        return $"{valueExpression}.ToArray()";
+    }
+    /// <summary>The lambda that reads one <c>byte[]</c> of a binary set (<c>BS</c>) from its <c>MemoryStream</c>.</summary>
+    internal static string BinarySetReadElement()
+    {
+        return $"x => {BinarySetElementRead("x")}";
+    }
+    /// <summary>
+    /// Wraps a parse expression (parsed with <see cref="DateTimeParseStyles"/>) so the value carries the declared kind.
+    /// </summary>
+    private static string ApplyDeclaredDateTimeKind(DateTimeKind kind, string parseExpression)
+    {
+        return kind switch
+        {
+            DateTimeKind.Utc => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Utc)",
+            DateTimeKind.Local => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Local)",
+            _ => $"DateTime.SpecifyKind({parseExpression}, DateTimeKind.Unspecified)"
+        };
+    }
+}
