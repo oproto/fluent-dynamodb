@@ -134,6 +134,28 @@ public class EncryptedPropertyEntryPointTests
     }
 
     [Fact]
+    public void ComparisonWithAStatefulOperand_IsEvaluatedOnceAndCannotSmuggleThePlaintext()
+    {
+        // The operand returns null on its first call and the plaintext afterwards. The null check must not be
+        // followed by a second evaluation that sends the plaintext.
+        var calls = 0;
+        Func<string?> next = () => ++calls == 1 ? null : Plaintext;
+        var request = FilterAccepted(x => x.Ssn == next());
+        calls.Should().Be(1);
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext);
+        calls = 0;
+        request = FilterAccepted(x => next() != x.Ssn);
+        calls.Should().Be(1);
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext);
+        calls = 0;
+        var summary = Table().Query<EeSummary>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn == next()).ToQueryRequest();
+        calls.Should().Be(1);
+        summary.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext);
+        // A stateful operand that is not null on its first call is a value and is rejected
+        calls = 1;
+        FilterRejected(x => x.Ssn == next());
+    }
+    [Fact]
     public void ComparisonWithNull_IsStillRejectedForRangeOperators()
     {
         string? none = null;

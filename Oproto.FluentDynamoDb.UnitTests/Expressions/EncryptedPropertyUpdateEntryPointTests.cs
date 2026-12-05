@@ -172,6 +172,16 @@ public class EncryptedPropertyUpdateEntryPointTests
     }
 
     [Fact]
+    public void ListOperationRejection_DoesNotRecommendSetOfAWholeList()
+    {
+        // Set() of a collection is rejected too, so the message must point at what works
+        var expression = (Expression<Func<UpdateProperties, UpdateModel>>)(x => new UpdateModel { Tags = x.Tags.Append("a") });
+        var error = Record.Exception(() => Translate(expression, NewContext()));
+        error.Should().BeOfType<UnsupportedExpressionException>();
+        error!.Message.Should().NotContain("Set()");
+        error.Message.Should().Contain("separate [Encrypted] string properties");
+    }
+    [Fact]
     public void ACollectionValue_AssignedToAnEncryptedProperty_IsRejected()
     {
         // The request builder encrypts only a string value, so a collection would keep every element in plaintext.
