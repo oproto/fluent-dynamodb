@@ -1406,7 +1406,7 @@ await table.Users.Query()
 
 ### Overview
 
-A property marked `[Encrypted]` is stored as ciphertext that changes with every write, so a stored value cannot be compared with a value in an expression. When a lambda uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`, the expression throws `UnsupportedExpressionException` as it is built. No request is sent, and the message names the property without the value.
+A property marked `[Encrypted]` is stored as ciphertext that changes with every write, so a stored value cannot be compared with a value in an expression. When a lambda uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`, the expression throws `UnsupportedExpressionException` as it is built. No request is sent, the values the lambda captured before the rejection are removed from the builder, and the message names the property without the value.
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -1450,7 +1450,7 @@ var patients = await table.Patients.Query(x => x.PatientId == patientId)
 - Entities, `[DynamoDbProjection]` types and generated KeysOnly records. A projection takes the `[Encrypted]` flag of its source property.
 - A member of a nested map that has `[Encrypted]`. The message names the path, for example `Profile.TaxId`.
 - `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` (`x.Ssn == null`) are not rejected, because they send no data. A `null` argument of `StartsWith`, `Contains`, `Between` or `CompareTo` is rejected: those are string and range operations on ciphertext.
-- Update `Set()` is not affected: an assigned value is still encrypted before the request is sent. The list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw on an `[Encrypted]` property, because their value would not be encrypted.
+- Update `Set()` of a single value is not affected: an assigned string, number or boolean is still encrypted before the request is sent. A collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single string value is encrypted.
 
 ### Format Strings and Manual Values
 
