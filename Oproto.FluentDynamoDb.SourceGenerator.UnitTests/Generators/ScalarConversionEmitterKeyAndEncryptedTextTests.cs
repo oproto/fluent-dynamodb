@@ -107,8 +107,8 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         ScalarConversionEmitter.KeyTextReadForMapper("t", "DateOnly", isEnum: false).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t"));
         ScalarConversionEmitter.KeyTextReadForKeysClass("t", "System.TimeOnly").Should().Be(ScalarConversionEmitter.EnumFromText("System.TimeOnly", "t"));
         ScalarConversionEmitter.KeyTextReadForMapper("t", "System.TimeOnly", isEnum: false).Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
-        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     {
         // The analyzer's flag wins over the name of the type, even for a name that has an arm.
         ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: true).Should().Be(ScalarConversionEmitter.EnumFromText("int", "t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
     }
 
     [Fact]
@@ -130,10 +130,10 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     [Fact]
     public void EncryptedTextRead_ReturnsAStringAsItIsAndGuessesTheTypesWithoutAnArm()
     {
-        // A float has no arm and is parsed with {type}.Parse. An enum is parsed the same way, which does not compile.
+        // A float is parsed with the invariant number parse. An enum has no arm and is parsed with {type}.Parse, which does not compile.
         ScalarConversionEmitter.EncryptedTextRead("string", null, "s").Should().Be("s");
         ScalarConversionEmitter.EncryptedTextRead("System.String", null, "s").Should().Be("s");
-        ScalarConversionEmitter.EncryptedTextRead("float", null, "s").Should().Be(ScalarConversionEmitter.ParseFromText("float", "s"));
+        ScalarConversionEmitter.EncryptedTextRead("float", null, "s").Should().Be(ScalarConversionEmitter.NumberFromText("float", "s"));
         ScalarConversionEmitter.EncryptedTextRead("Gold.Color", null, "s").Should().Be(ScalarConversionEmitter.ParseFromText("Gold.Color", "s"));
     }
 

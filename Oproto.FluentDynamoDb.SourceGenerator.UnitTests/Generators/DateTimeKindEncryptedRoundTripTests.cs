@@ -65,9 +65,9 @@ public class DateTimeKindEncryptedRoundTripTests
         AssertRead(zone, "EncNoKind", ClockText(), clock, DateTimeKind.Unspecified);
         AssertRead(zone, "EncNoKind", "2025-03-04T09:30:00.0000000Z", clock, DateTimeKind.Unspecified);
     }
-    /// <summary>The text a put stores: <c>DateTime.ToString()</c> under the current culture, which has no zone.</summary>
+    /// <summary>The text a put stores for a value of kind Unspecified: <c>ToString("O", InvariantCulture)</c>, which has no zone (issue #305).</summary>
     private static string ClockText() =>
-        new DateTime(2025, 3, 4, 9, 30, 0).ToString(CultureInfo.InvariantCulture);
+        new DateTime(2025, 3, 4, 9, 30, 0).ToString("O", CultureInfo.InvariantCulture);
     private static void AssertRead(
         string zone, string property, string plaintext, long? expectedTicks, DateTimeKind expectedKind,
         bool expectLocalConversionOfUtc930 = false)

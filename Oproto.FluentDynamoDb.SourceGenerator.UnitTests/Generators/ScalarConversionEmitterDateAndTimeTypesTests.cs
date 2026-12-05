@@ -289,18 +289,19 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
                 read = ScalarConversionEmitter.TimeSpanFromText("GoldenPropString");
                 break;
             case "char":
-                write = nullable
-                    ? ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp!", type) + "!"
-                    : ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp", type);
+                write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
                 read = ScalarConversionEmitter.CharFromText("GoldenPropString");
                 break;
             default:
-                // DateTimeOffset, DateOnly and TimeOnly have no arm of their own: ToString() and {type}.Parse. The
-                // generated code names the type with its full name.
-                write = nullable
-                    ? ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp!", type) + "!"
-                    : ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp", type);
-                read = ScalarConversionEmitter.ParseFromText("System." + type, "GoldenPropString");
+                // DateTimeOffset, DateOnly and TimeOnly are written as ToString("O", InvariantCulture) and read with
+                // ParseExact("O") (issue #305).
+                write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
+                read = type switch
+                {
+                    "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetEncryptedTextRead("GoldenPropString"),
+                    "DateOnly" => ScalarConversionEmitter.DateOnlyFromText("GoldenPropString"),
+                    _ => ScalarConversionEmitter.TimeOnlyFromText("GoldenPropString")
+                };
                 break;
         }
         result.Add("GetBytes(" + write + ")");
@@ -337,7 +338,7 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
         // Keys class has none for DateOnly and TimeOnly, so it falls to Enum.Parse<T> (issue #295).
         string MapperRead(string text) => type switch
         {
-            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText(text),
+            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextRead(text),
             "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(text),
             "TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(text),
             "TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(text),

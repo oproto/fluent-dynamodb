@@ -4,8 +4,12 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// The golden table of the scalar conversion code that the source generator emits. Each row is the conversion
 /// lines (see <see cref="ScalarConversionProbe"/>) of a one-property entity, captured from the generator before the
 /// conversion code was consolidated into a shared emitter. A later fix changes the rows it affects, in this file,
-/// on purpose: #277 (numbers use the current culture) changes every number row, #295 the key-text extraction rows
-/// of DateOnly and TimeOnly, #304 the key-text rows of DateTimeOffset, #305 the encrypted-text rows of DateTime.
+/// on purpose, and each changed row carries a comment that names the issue. Done: #277 (numbers use the current
+/// culture) changed every number row of the attribute value, stream, keys-only, table SetKey, time-to-live and
+/// encrypted-text forms, and #305 changed the encrypted-text rows of DateTime, DateTimeOffset, DateOnly and TimeOnly
+/// and the attribute value read of DateTimeOffset. The key-text rows (a number or a date inside a key string) were not
+/// changed on purpose. Still to come: #295 the key-text extraction rows of DateOnly and TimeOnly, #304 the key-text
+/// rows of DateTimeOffset.
 /// The time-to-live and GeoLocation rows pin two conversions that the shared emitter leaves in place (they are
 /// out of its scope), so that a change of them shows up here.
 /// </summary>
@@ -53,115 +57,137 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
             Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Uri>(goldenpropValue.S);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "int", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "int?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "long", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "long?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "short", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "short?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "byte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "byte?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "sbyte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "sbyte?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "ushort", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "ushort?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "uint", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "uint?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "ulong", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "ulong?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "float", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "float?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "double", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "double?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "decimal", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "decimal?", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.AttributeValue, "bool", null, null,
             """
@@ -183,15 +209,17 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") };
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.AttributeValue, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.AttributeValue, "DateTimeOffset?", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.AttributeValue, "DateOnly", null, null,
             """
@@ -719,10 +747,11 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.AttributeValue, "DateTimeOffset", "Utc", null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.AttributeValue, "DateTimeOffset", "Utc", "o",
             """
@@ -748,157 +777,178 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | "GoldenProp", "String Set", goldenpropValue.SS.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new HashSet<string>(goldenpropValue.SS);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<int>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<int>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<int>(goldenpropValue.NS.Select(x => int.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<int>(goldenpropValue.NS.Select(x => int.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<long>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<long>(goldenpropValue.L.Select(x => long.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<long>(goldenpropValue.L.Select(x => long.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<long>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<long>(goldenpropValue.NS.Select(x => long.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<long>(goldenpropValue.NS.Select(x => long.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<decimal>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<decimal>(goldenpropValue.L.Select(x => decimal.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<decimal>(goldenpropValue.L.Select(x => decimal.Parse(x.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<decimal>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<decimal>(goldenpropValue.NS.Select(x => decimal.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<decimal>(goldenpropValue.NS.Select(x => decimal.Parse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<double>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<double>(goldenpropValue.L.Select(x => double.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<double>(goldenpropValue.L.Select(x => double.Parse(x.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<double>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<double>(goldenpropValue.NS.Select(x => double.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<double>(goldenpropValue.NS.Select(x => double.Parse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<float>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<float>(goldenpropValue.L.Select(x => float.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<float>(goldenpropValue.L.Select(x => float.Parse(x.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<float>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<float>(goldenpropValue.NS.Select(x => float.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<float>(goldenpropValue.NS.Select(x => float.Parse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<short>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<short>(goldenpropValue.L.Select(x => short.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<short>(goldenpropValue.L.Select(x => short.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<short>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<short>(goldenpropValue.NS.Select(x => short.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<short>(goldenpropValue.NS.Select(x => short.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<byte>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<byte>(goldenpropValue.L.Select(x => byte.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<byte>(goldenpropValue.L.Select(x => byte.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<byte>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<byte>(goldenpropValue.NS.Select(x => byte.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<byte>(goldenpropValue.NS.Select(x => byte.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<sbyte>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<sbyte>(goldenpropValue.L.Select(x => sbyte.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<sbyte>(goldenpropValue.L.Select(x => sbyte.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
         new(ScalarConversionForm.AttributeValue, "HashSet<sbyte>", null, null,
             """
             Entity.ToDynamoDb | throw new NotSupportedException($"HashSet<sbyte> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             Entity.FromDynamoDb | throw new NotSupportedException($"HashSet<sbyte> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<uint>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<uint>(goldenpropValue.L.Select(x => uint.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<uint>(goldenpropValue.L.Select(x => uint.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<uint>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<uint>(goldenpropValue.NS.Select(x => uint.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<uint>(goldenpropValue.NS.Select(x => uint.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<ulong>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<ulong>(goldenpropValue.L.Select(x => ulong.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<ulong>(goldenpropValue.L.Select(x => ulong.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<ulong>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<ulong>(goldenpropValue.NS.Select(x => ulong.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<ulong>(goldenpropValue.NS.Select(x => ulong.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<ushort>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<ushort>(goldenpropValue.L.Select(x => ushort.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<ushort>(goldenpropValue.L.Select(x => ushort.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "HashSet<ushort>", null, null,
             """
-            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString()).ToList()
+            Entity.ToDynamoDb | NS = typedEntity.GoldenProp.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.NS != null && goldenpropValue.NS.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", "Number Set", goldenpropValue.NS.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<ushort>(goldenpropValue.NS.Select(x => ushort.Parse(x)));
+            Entity.FromDynamoDb | entity.GoldenProp = new HashSet<ushort>(goldenpropValue.NS.Select(x => ushort.Parse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
         new(ScalarConversionForm.AttributeValue, "List<bool>", null, null,
             """
@@ -924,12 +974,13 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | throw new NotSupportedException($"HashSet<System.DateTime> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             Entity.FromDynamoDb | throw new NotSupportedException($"HashSet<System.DateTime> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.AttributeValue, "List<DateTimeOffset>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O") }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTimeOffset>(goldenpropValue.L.Select(x => DateTimeOffset.Parse(x.S)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTimeOffset>(goldenpropValue.L.Select(x => DateTimeOffset.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture)));
             """),
         new(ScalarConversionForm.AttributeValue, "HashSet<DateTimeOffset>", null, null,
             """
@@ -1060,19 +1111,21 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | throw new NotSupportedException($"HashSet<System.DateTime> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             Entity.FromDynamoDb | throw new NotSupportedException($"HashSet<System.DateTime> is not supported. Use HashSet<string>, HashSet<int>, HashSet<decimal>, or HashSet<byte[]>");
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<int>", null, "D5",
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "List<int?>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString() }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N)));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
         new(ScalarConversionForm.AttributeValue, "List<DateTime?>", null, null,
             """
@@ -1089,9 +1142,10 @@ internal static class ScalarConversionGoldenCases
             """
             <no conversion line>
             """),
+        // #277: the text of a dictionary value is Convert.ToString(value, InvariantCulture).
         new(ScalarConversionForm.AttributeValue, "Dictionary<string, object>", null, null,
             """
-            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = kvp.Value?.ToString() ?? string.Empty };
+            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = Convert.ToString(kvp.Value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty };
             """),
 
         // ---- Encrypted text: the plaintext that the encryptor receives and returns ----
@@ -1104,225 +1158,247 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "int", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "int?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "long", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "long?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "short", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "short?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "byte", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "byte?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "sbyte", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "sbyte?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "ushort", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "ushort?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "uint", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "uint?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "ulong", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "ulong?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "float", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "float?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "double", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "double?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "decimal", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "decimal?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.EncryptedText, "bool", null, null,
             """
@@ -1344,85 +1420,93 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
             Entity.FromDynamoDbAsync | entity.GoldenProp = bool.Parse(GoldenPropString);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTimeOffset", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.DateTimeOffset.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTimeOffset.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTimeOffset?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.DateTimeOffset.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTimeOffset.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateOnly", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.DateOnly.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateOnly?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.DateOnly.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "TimeOnly", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.TimeOnly.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "TimeOnly?", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = System.TimeOnly.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.EncryptedText, "TimeSpan", null, null,
             """
@@ -1524,115 +1608,126 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
             Entity.FromDynamoDbAsync | entity.GoldenProp = Gold.Color.Parse(GoldenPropString);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", "Local", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", "Unspecified", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         new(ScalarConversionForm.EncryptedText, "DateTime", null, "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Utc", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Local", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Unspecified", null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Utc", "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
             """),
+        // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         new(ScalarConversionForm.EncryptedText, "DateTime?", null, "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(GoldenPropString, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         new(ScalarConversionForm.EncryptedText, "int", null, "D5",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.EncryptedText, "byte[]", null, null,
             """
@@ -1652,81 +1747,92 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp, "G", "#", resolvedMode) };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "int", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "long", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "short", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "byte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "sbyte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "ushort", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "uint", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "ulong", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "float", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "double", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "decimal", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
             """),
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "bool", null, null,
@@ -1743,11 +1849,12 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             """),
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "DateOnly", null, null,
@@ -1793,81 +1900,92 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp, "G", "#", resolvedMode) };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "int", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "long", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "short", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "byte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "sbyte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "ushort", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "uint", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "ulong", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "float", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "double", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextSortPrefixed, "decimal", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
         new(ScalarConversionForm.KeyTextSortPrefixed, "bool", null, null,
@@ -1884,11 +2002,12 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.KeyTextSortPrefixed, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             """),
         new(ScalarConversionForm.KeyTextSortPrefixed, "DateOnly", null, null,
@@ -3109,60 +3228,71 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "int", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "long", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "short", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "byte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "sbyte", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "ushort", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "uint", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "ulong", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "float", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "double", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeyTextGsi, "decimal", null, null,
             """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.KeyTextGsi, "bool", null, null,
             """
@@ -3174,10 +3304,11 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
             Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.KeyTextGsi, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.KeyTextGsi, "DateOnly", null, null,
             """
@@ -3248,53 +3379,61 @@ internal static class ScalarConversionGoldenCases
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "int", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "int?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = int.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "long", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "long?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = long.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "short", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "short?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = short.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "byte", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "byte?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = byte.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.Stream, "sbyte", null, null,
             """
@@ -3344,41 +3483,47 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = System.Text.Json.JsonSerializer.Deserialize<ulong>(goldenpropValue.S);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "float", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "float?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = float.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "double", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "double?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = double.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "decimal", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "decimal?", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.N != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = decimal.Parse(goldenpropValue.N);
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             """),
         new(ScalarConversionForm.Stream, "bool", null, null,
             """
@@ -3527,130 +3672,144 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.SS != null)
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = new HashSet<string>(goldenpropValue.SS);
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<int>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<int>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(int.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(int.Parse(item.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<int>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<int>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(int.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(int.Parse(item, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<long>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<long>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(long.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(long.Parse(item.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<long>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<long>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(long.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(long.Parse(item, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<decimal>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<decimal>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(decimal.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(decimal.Parse(item.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<decimal>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<decimal>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(decimal.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(decimal.Parse(item, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<double>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<double>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(double.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(double.Parse(item.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<double>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<double>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(double.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(double.Parse(item, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<float>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<float>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(float.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(float.Parse(item.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<float>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<float>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(float.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(float.Parse(item, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<short>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<short>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(short.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(short.Parse(item.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<short>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<short>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(short.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(short.Parse(item, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "List<byte>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | var list = new List<byte>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.L)
-            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(byte.Parse(item.N));
+            StreamMapper.FromDynamoDbStream | if (item.N != null) list.Add(byte.Parse(item.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = list;
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.Stream, "HashSet<byte>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.NS != null)
             StreamMapper.FromDynamoDbStream | var set = new HashSet<byte>();
             StreamMapper.FromDynamoDbStream | foreach (var item in goldenpropValue.NS)
-            StreamMapper.FromDynamoDbStream | set.Add(byte.Parse(item));
+            StreamMapper.FromDynamoDbStream | set.Add(byte.Parse(item, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture));
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = set;
             """),
         new(ScalarConversionForm.Stream, "List<sbyte>", null, null,
@@ -3845,13 +4004,15 @@ internal static class ScalarConversionGoldenCases
             """
             Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : string.Empty,
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "int", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? int.Parse(goldenpropAttr.N) : 0,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? int.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : 0,
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "long", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? long.Parse(goldenpropAttr.N) : 0L,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? long.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : 0L,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "short", null, null,
             """
@@ -3881,13 +4042,15 @@ internal static class ScalarConversionGoldenCases
             """
             Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "double", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? double.Parse(goldenpropAttr.N) : 0.0,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? double.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : 0.0,
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "decimal", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? decimal.Parse(goldenpropAttr.N) : 0m,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? decimal.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : 0m,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "bool", null, null,
             """
@@ -3931,82 +4094,93 @@ internal static class ScalarConversionGoldenCases
             """),
 
         // ---- Table class: SetKey for a non-string, unprefixed key ----
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "int", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "long", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "short", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "byte", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "sbyte", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "ushort", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "uint", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "ulong", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "float", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "double", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.TableSetKey, "decimal", null, null,
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString() }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
         new(ScalarConversionForm.TableSetKey, "bool", null, null,
             """
@@ -4157,17 +4331,19 @@ internal static class ScalarConversionGoldenCases
             """),
 
         // ---- Time to live: [TimeToLive] DateTime and DateTimeOffset as Unix epoch seconds in an N attribute (current-culture ToString and long.Parse; DateTimeKind is ignored) ----
+        // #277: the epoch seconds are written with ToString(InvariantCulture) and read with the invariant culture.
         new(ScalarConversionForm.TimeToLive, "DateTime", null, null,
             """
             Entity.ToDynamoDb | var dateTimeUtc = typedEntity.GoldenProp.ToUniversalTime();
-            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString() };
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.ToString("O"))
             Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
-            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
+        // #277: the epoch seconds are written with ToString(InvariantCulture) and read with the invariant culture.
         new(ScalarConversionForm.TimeToLive, "DateTime?", null, null,
             """
             Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() < epoch)
@@ -4175,44 +4351,47 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))
             Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.");
             Entity.ToDynamoDb | var seconds = (long)(typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).TotalSeconds;
-            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString() };
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.Value.ToString("O"))
             Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
-            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
+        // #277: the epoch seconds are written with ToString(InvariantCulture) and read with the invariant culture.
         new(ScalarConversionForm.TimeToLive, "DateTime", "Local", null,
             """
             Entity.ToDynamoDb | var dateTimeUtc = typedEntity.GoldenProp.ToUniversalTime();
-            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString() };
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.ToString("O"))
             Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
-            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.TimeToLive, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | var seconds = typedEntity.GoldenProp.ToUnixTimeSeconds();
-            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString() };
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.ToString("O"))
             Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
-            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.FromUnixTimeSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
+        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.TimeToLive, "DateTimeOffset?", null, null,
             """
             Entity.ToDynamoDb | var seconds = typedEntity.GoldenProp.Value.ToUnixTimeSeconds();
-            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString() };
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.Value.ToString("O"))
             Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
-            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N);
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.FromUnixTimeSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
