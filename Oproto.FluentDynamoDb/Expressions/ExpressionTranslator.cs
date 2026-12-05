@@ -1487,27 +1487,13 @@ public class ExpressionTranslator
             return null;
         }
 
-        var names = new List<string>();
-        var encrypted = false;
+        var members = new List<MemberExpression>();
         Expression? current = inner;
         while (current != null && current != entityParameter)
         {
             if (current is MemberExpression member)
             {
-                names.Add(member.Member.Name);
-                if (member.Expression == entityParameter)
-                {
-                    var propertyMetadata = context.EntityMetadata?.Properties
-                        .FirstOrDefault(p => p.PropertyName == member.Member.Name);
-                    encrypted |= propertyMetadata != null
-                        ? propertyMetadata.IsEncrypted
-                        : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
-                }
-                else
-                {
-                    encrypted |= member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
-                }
-
+                members.Add(member);
                 current = member.Expression;
             }
             else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
@@ -1525,12 +1511,40 @@ public class ExpressionTranslator
         }
 
         // The path must start at the entity parameter: a captured variable or a call is a value, not a property
-        if (current != entityParameter || !encrypted)
+        if (current != entityParameter)
         {
             return null;
         }
 
-        names.Reverse();
+        var encrypted = false;
+        foreach (var member in members)
+        {
+            if (member.Expression == entityParameter)
+            {
+                var propertyMetadata = context.EntityMetadata?.Properties
+                    .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+                encrypted |= propertyMetadata != null
+                    ? propertyMetadata.IsEncrypted
+                    : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+            else
+            {
+                encrypted |= member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+        }
+
+        if (!encrypted)
+        {
+            return null;
+        }
+
+        // The members are collected from the leaf to the root
+        var names = new List<string>(members.Count);
+        for (var i = members.Count - 1; i >= 0; i--)
+        {
+            names.Add(members[i].Member.Name);
+        }
+
         return string.Join(".", names);
     }
 

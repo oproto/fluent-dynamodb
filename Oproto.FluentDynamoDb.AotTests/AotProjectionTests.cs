@@ -89,6 +89,15 @@ public static class AotProjectionTests
         Expression<Func<AotIoItem, bool>> nestedFilter = x => x.Profile!.TaxId == "T-1";
         ExpectRejected(() => translator.Translate(nestedFilter, NewContext(AotIoItem.GetEntityMetadata())), "'Profile.TaxId'");
 
+        // Default deny: another property on the other side, a null argument and an encrypted property as the argument
+        Expression<Func<AotIoItem, bool>> propertyToProperty = x => x.Secret == x.Label;
+        ExpectRejected(() => translator.Translate(propertyToProperty, NewContext(AotIoItem.GetEntityMetadata())), "'Secret'");
+        Expression<Func<AotIoItem, bool>> nullArgument = x => x.Secret!.StartsWith(null!);
+        ExpectRejected(() => translator.Translate(nullArgument, NewContext(AotIoItem.GetEntityMetadata())), "'Secret'");
+        Expression<Func<AotIoItem, bool>> asArgument = x => x.Label.Contains(x.Secret!);
+        ExpectRejected(() => translator.Translate(asArgument, NewContext(AotIoItem.GetEntityMetadata())), "'Secret'");
+        Expression<Func<AotIoItem, bool>> nullComparison = x => x.Secret == null;
+        Check(translator.Translate(nullComparison, NewContext(AotIoItem.GetEntityMetadata())) == "#attr0 = :p0", "comparison of an encrypted property with null");
         Expression<Func<AotIoItem, bool>> existence = x => x.Secret.AttributeExists() && x.Profile!.City == "Oslo";
         Check(translator.Translate(existence, NewContext(AotIoItem.GetEntityMetadata())).Contains("attribute_exists("), "existence check on an encrypted property");
     }
