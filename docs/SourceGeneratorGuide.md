@@ -843,7 +843,7 @@ The AWS Encryption SDK format includes:
 - Initialization vector (IV)
 - Encrypted content
 - Authentication tag
-- Digital signature (for key commitment)
+- Digital signature (only with the signed default suite)
 
 ### See Also
 

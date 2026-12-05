@@ -91,6 +91,104 @@ public class AwsEncryptionSdkFieldEncryptorAlgorithmTests
         ReadSuite(ciphertext).Value.Should().Be(SuiteFor(SignedSuite).Value);
     }
 
+    [Theory]
+    [InlineData(SignedSuite)]
+    [InlineData(UnsignedSuite)]
+    public async Task EncryptAsync_ThenDecryptAsync_RoundTripsWithEachAcceptedSuite(string algorithm)
+    {
+        var encryptor = CreateEncryptor(algorithm);
+        var plaintext = new byte[] { 9, 8, 7, 6 };
+
+        var ciphertext = await encryptor.EncryptAsync(plaintext, FieldName, Context);
+        var decrypted = await encryptor.DecryptAsync(ciphertext, FieldName, Context);
+
+        decrypted.Should().Equal(plaintext);
+    }
+
+    [Theory]
+    [InlineData(SignedSuite, UnsignedSuite)]
+    [InlineData(UnsignedSuite, SignedSuite)]
+    [InlineData(SignedSuite, SignedSuite)]
+    [InlineData(UnsignedSuite, UnsignedSuite)]
+    public async Task DecryptAsync_AcceptsMessageWrittenWithEitherSuite_WhateverAlgorithmIsConfigured(
+        string writtenWith, string configured)
+    {
+        var message = EncryptWithSuite(SuiteFor(writtenWith), "stored-value");
+        var encryptor = CreateEncryptor(configured);
+
+        var decrypted = await encryptor.DecryptAsync(message, FieldName, Context);
+
+        System.Text.Encoding.UTF8.GetString(decrypted).Should().Be("stored-value");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("aes_256_gcm_hkdf_sha512_commit_key")]
+    [InlineData("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY")]
+    [InlineData("AES_192_GCM_HKDF_SHA384_ECDSA_P384")]
+    [InlineData("NotASuite")]
+    public void Constructor_UnknownOrUnsupportedAlgorithm_ThrowsArgumentExceptionListingAcceptedNames(string algorithm)
+    {
+        var act = () => CreateEncryptor(algorithm);
+
+        act.Should().Throw<ArgumentException>()
+            .Which.Message.Should().Contain(SignedSuite).And.Contain(UnsignedSuite);
+    }
+
+    [Fact]
+    public void Constructor_NullAlgorithm_ThrowsArgumentException()
+    {
+        var options = new AwsEncryptionSdkOptions { Algorithm = null! };
+
+        var act = () => new AwsEncryptionSdkFieldEncryptor(
+            Substitute.For<IKmsKeyResolver>(), options, (_, _) => _keyring);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>
+    /// Evidence for the accepted set. The encryptor uses the SDK default commitment policy
+    /// (REQUIRE_ENCRYPT_REQUIRE_DECRYPT), which refuses to encrypt with a suite that has no key commitment.
+    /// Every suite below lacks key commitment, including the AES_192 suite that the old documentation listed,
+    /// so none of them can be offered.
+    /// </summary>
+    public static TheoryData<string> NonCommittingSuiteNames => new()
+    {
+        "ALG_AES_128_GCM_IV12_TAG16_NO_KDF",
+        "ALG_AES_192_GCM_IV12_TAG16_NO_KDF",
+        "ALG_AES_256_GCM_IV12_TAG16_NO_KDF",
+        "ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256",
+        "ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA256",
+        "ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA256",
+        "ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256_ECDSA_P256",
+        "ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384",
+        "ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384",
+    };
+
+    private static ESDKAlgorithmSuiteId NonCommittingSuite(string name) => name switch
+    {
+        "ALG_AES_128_GCM_IV12_TAG16_NO_KDF" => ESDKAlgorithmSuiteId.ALG_AES_128_GCM_IV12_TAG16_NO_KDF,
+        "ALG_AES_192_GCM_IV12_TAG16_NO_KDF" => ESDKAlgorithmSuiteId.ALG_AES_192_GCM_IV12_TAG16_NO_KDF,
+        "ALG_AES_256_GCM_IV12_TAG16_NO_KDF" => ESDKAlgorithmSuiteId.ALG_AES_256_GCM_IV12_TAG16_NO_KDF,
+        "ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256" => ESDKAlgorithmSuiteId.ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256,
+        "ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA256" => ESDKAlgorithmSuiteId.ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA256,
+        "ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA256" => ESDKAlgorithmSuiteId.ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA256,
+        "ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256_ECDSA_P256" => ESDKAlgorithmSuiteId.ALG_AES_128_GCM_IV12_TAG16_HKDF_SHA256_ECDSA_P256,
+        "ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384" => ESDKAlgorithmSuiteId.ALG_AES_192_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384,
+        "ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384" => ESDKAlgorithmSuiteId.ALG_AES_256_GCM_IV12_TAG16_HKDF_SHA384_ECDSA_P384,
+        _ => throw new ArgumentOutOfRangeException(nameof(name))
+    };
+
+    [Theory]
+    [MemberData(nameof(NonCommittingSuiteNames))]
+    public void DefaultCommitmentPolicy_RefusesToEncryptWithNonCommittingSuite(string suiteName)
+    {
+        var act = () => EncryptWithSuite(NonCommittingSuite(suiteName), "x");
+
+        act.Should().Throw<Exception>().Which.Message.Should().Contain("Commitment policy requires only committing algorithm suites");
+    }
+
     private static byte[] ToBytes(Stream stream)
     {
         using var ms = new MemoryStream();

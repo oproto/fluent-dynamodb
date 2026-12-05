@@ -168,8 +168,8 @@ public class PublicApiSurfaceTests
         options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
         
         // Verify property can be set
-        options.Algorithm = "AES_192_GCM_HKDF_SHA384_ECDSA_P384";
-        options.Algorithm.Should().Be("AES_192_GCM_HKDF_SHA384_ECDSA_P384");
+        options.Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
+        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
     }
 
     [Fact]

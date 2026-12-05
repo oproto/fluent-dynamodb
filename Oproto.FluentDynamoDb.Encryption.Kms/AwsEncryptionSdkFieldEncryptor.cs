@@ -18,7 +18,7 @@ namespace Oproto.FluentDynamoDb.Encryption.Kms;
 /// <item>Configurable data key caching to reduce KMS API calls</item>
 /// <item>Encryption context for audit trails in CloudTrail</item>
 /// <item>Key commitment to prevent key substitution attacks</item>
-/// <item>Algorithm agility for future-proofing</item>
+/// <item>Selectable committing algorithm suite (<see cref="AwsEncryptionSdkOptions.Algorithm"/>)</item>
 /// </list>
 /// </remarks>
 public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
@@ -39,11 +39,18 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
     // Creates the keyring for a KMS key ARN. Replaceable in tests (internal constructor) so no KMS call is needed.
     private readonly Func<string, IKeyring> _keyringFactory;
 
+    // Suite used for encryption, resolved from AwsEncryptionSdkOptions.Algorithm when the encryptor is created.
+    private readonly ESDKAlgorithmSuiteId _algorithmSuiteId;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AwsEncryptionSdkFieldEncryptor"/> class.
     /// </summary>
     /// <param name="keyResolver">The key resolver for determining KMS key ARNs based on context.</param>
     /// <param name="options">Optional configuration options. If null, default options are used.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="keyResolver"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <see cref="AwsEncryptionSdkOptions.Algorithm"/> is not one of the accepted suite names.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// Note: The AWS Encryption SDK for .NET does not support data key caching like other language
@@ -77,6 +84,9 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
     {
         _keyResolver = keyResolver ?? throw new ArgumentNullException(nameof(keyResolver));
         _options = options ?? new AwsEncryptionSdkOptions();
+
+        // Reject an unknown or unsupported Algorithm now rather than on the first encrypt call.
+        _algorithmSuiteId = EncryptionAlgorithmSuites.Resolve(_options.Algorithm);
         
         // Initialize SDK clients
         _materialProviders = new MaterialProviders(new MaterialProvidersConfig());
@@ -203,8 +213,9 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
                 Plaintext = new MemoryStream(plaintext),
                 Keyring = keyring,
                 EncryptionContext = encryptionContext,
-                // Use algorithm suite with key commitment to prevent key substitution attacks (Requirement 2.5)
-                AlgorithmSuiteId = ESDKAlgorithmSuiteId.ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384
+                // Suite chosen by AwsEncryptionSdkOptions.Algorithm. Only committing suites are accepted,
+                // which prevents key substitution attacks (Requirement 2.5)
+                AlgorithmSuiteId = _algorithmSuiteId
             };
 
             // 5. Call ESDK.Encrypt and return ciphertext bytes

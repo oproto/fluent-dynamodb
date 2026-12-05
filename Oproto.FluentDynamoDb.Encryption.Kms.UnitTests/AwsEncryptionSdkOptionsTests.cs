@@ -66,7 +66,7 @@ public class AwsEncryptionSdkOptionsTests
     {
         // Arrange
         var options = new AwsEncryptionSdkOptions();
-        var customAlgorithm = "AES_192_GCM_HKDF_SHA384_ECDSA_P384";
+        var customAlgorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
 
         // Act
         options.Algorithm = customAlgorithm;
@@ -90,14 +90,14 @@ public class AwsEncryptionSdkOptionsTests
             DefaultKeyId = "arn:aws:kms:us-east-1:123456789012:key/default-key",
             ContextKeyMap = contextKeyMap,
             EnableCaching = false,
-            Algorithm = "AES_192_GCM_HKDF_SHA384_ECDSA_P384"
+            Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY"
         };
 
         // Assert
         options.DefaultKeyId.Should().Be("arn:aws:kms:us-east-1:123456789012:key/default-key");
         options.ContextKeyMap.Should().BeSameAs(contextKeyMap);
         options.EnableCaching.Should().BeFalse();
-        options.Algorithm.Should().Be("AES_192_GCM_HKDF_SHA384_ECDSA_P384");
+        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
     }
 
     [Fact]
