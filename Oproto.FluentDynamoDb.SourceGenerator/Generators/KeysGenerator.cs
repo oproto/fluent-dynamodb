@@ -229,9 +229,7 @@ internal static class KeysGenerator
             "float" or "System.Single" => $"float.Parse({valueExpression})",
             "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            // A key text ends in Z (GetValueExpression) and must keep its clock time, so it is not converted
-            // to local time. The current culture is kept for keys that were written with string.Format.
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
+            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
@@ -882,16 +880,16 @@ internal static class KeysGenerator
             return $"{parameterName}.ToString()";
         }
 
-        // Handle DateTime types
+        // Handle DateTime types (the name test also matches DateTimeOffset, see ScalarConversionEmitter.DateTimeKeyTextWrite)
         if (propertyType.Contains("DateTime"))
         {
-            return $"{parameterName}.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
+            return ScalarConversionEmitter.DateTimeKeyTextWrite(parameterName);
         }
 
-        // Handle DateTimeOffset types
+        // Handle DateTimeOffset types (never reached: the DateTime test above matches the name first)
         if (propertyType.Contains("DateTimeOffset"))
         {
-            return $"{parameterName}.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
+            return ScalarConversionEmitter.DateTimeKeyTextWrite(parameterName);
         }
 
         // Handle numeric types

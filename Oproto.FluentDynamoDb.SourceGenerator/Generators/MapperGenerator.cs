@@ -676,11 +676,11 @@ internal static class MapperGenerator
         }
 
         // Check if property has format string
-        // For DateTime: format string is always handled by GetToAttributeValueExpression (which calls GenerateDateTimeToAttributeValue)
+        // For DateTime: format string is always handled by GetToAttributeValueExpression (which calls ScalarConversionEmitter.DateTimeAttributeValueWrite)
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
-        var isDateTime = baseType is "DateTime" or "System.DateTime";
+        var isDateTime = ScalarConversionEmitter.IsDateTime(baseType);
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
@@ -807,7 +807,7 @@ internal static class MapperGenerator
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
-        var isDateTime = baseType is "DateTime" or "System.DateTime";
+        var isDateTime = ScalarConversionEmitter.IsDateTime(baseType);
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
@@ -1588,7 +1588,7 @@ internal static class MapperGenerator
             "sbyte" or "System.SByte" => "new AttributeValue { N = x.ToString() }",
             "short" or "System.Int16" => "new AttributeValue { N = x.ToString() }",
             "bool" or "System.Boolean" => "new AttributeValue { BOOL = x }",
-            "DateTime" or "System.DateTime" => "new AttributeValue { S = x.ToString(\"O\") }",
+            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeAttributeValueWriteElement(),
             "DateTimeOffset" or "System.DateTimeOffset" => "new AttributeValue { S = x.ToString(\"O\") }",
             "DateOnly" or "System.DateOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
             "TimeOnly" or "System.TimeOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
@@ -1611,10 +1611,10 @@ internal static class MapperGenerator
         var isNullableValueType = property.PropertyType.Contains("?") && baseType != "string";
         var actualValue = isNullableValueType ? $"{valueExpression}.Value" : valueExpression;
 
-        // Handle DateTime with Kind conversion and/or format string
-        if ((baseType == "DateTime" || baseType == "System.DateTime") && (property.DateTimeKind.HasValue || !string.IsNullOrEmpty(property.Format)))
+        // DateTime: the declared Kind and format string are applied by the shared emitter
+        if (ScalarConversionEmitter.IsDateTime(baseType))
         {
-            return GenerateDateTimeToAttributeValue(property, actualValue);
+            return ScalarConversionEmitter.DateTimeAttributeValueWrite(actualValue, property.DateTimeKind, property.Format);
         }
 
         // Handle format strings for other types
@@ -1638,7 +1638,6 @@ internal static class MapperGenerator
             "sbyte" or "System.SByte" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
             "short" or "System.Int16" => $"new AttributeValue {{ N = {actualValue}.ToString() }}",
             "bool" or "System.Boolean" => $"new AttributeValue {{ BOOL = {actualValue} }}",
-            "DateTime" or "System.DateTime" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
@@ -1650,27 +1649,6 @@ internal static class MapperGenerator
             _ when property.IsEnum => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
             _ => $"new AttributeValue {{ S = {actualValue}.ToString() }}"
         };
-    }
-
-    internal static string GenerateDateTimeToAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var convertedValue = valueExpression;
-        
-        // Apply DateTime Kind conversion if specified
-        if (property.DateTimeKind.HasValue)
-        {
-            convertedValue = property.DateTimeKind.Value switch
-            {
-                DateTimeKind.Utc => $"{valueExpression}.ToUniversalTime()",
-                DateTimeKind.Local => $"{valueExpression}.ToLocalTime()",
-                _ => valueExpression
-            };
-        }
-
-        // Apply format string if specified, otherwise use ISO 8601 (O format)
-        var format = !string.IsNullOrEmpty(property.Format) ? property.Format : "O";
-        
-        return $"new AttributeValue {{ S = {convertedValue}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
     }
 
     internal static string GenerateFormattedToAttributeValue(PropertyModel property, string valueExpression)
@@ -1719,7 +1697,8 @@ internal static class MapperGenerator
 
     /// <summary>
     /// Generates code for serializing a property with format string application.
-    /// Supports DateTime, decimal, double, float, int, and IFormattable types.
+    /// Supports decimal, double, float, int, and IFormattable types. A DateTime property is not formatted here:
+    /// its Kind and format string are applied by ScalarConversionEmitter.DateTimeAttributeValueWrite.
     /// Uses CultureInfo.InvariantCulture for all formatting.
     /// </summary>
     private static void GenerateFormattedPropertySerialization(StringBuilder sb, PropertyModel property, string valueExpression, string attributeName)
@@ -1735,27 +1714,8 @@ internal static class MapperGenerator
         sb.AppendLine("                try");
         sb.AppendLine("                {");
 
-        // Handle DateTime with Kind conversion
-        if (baseType is "DateTime" or "System.DateTime")
-        {
-            if (property.DateTimeKind.HasValue)
-            {
-                var convertedValue = property.DateTimeKind.Value switch
-                {
-                    DateTimeKind.Utc => $"{valueExpression}.ToUniversalTime()",
-                    DateTimeKind.Local => $"{valueExpression}.ToLocalTime()",
-                    _ => valueExpression
-                };
-                sb.AppendLine($"                    var convertedValue = {convertedValue};");
-                sb.AppendLine($"                    var formatted = convertedValue.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
-            }
-            else
-            {
-                sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
-            }
-        }
         // Handle numeric types
-        else if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
+        if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
                  "double" or "System.Double" or "float" or "System.Single" or 
                  "decimal" or "System.Decimal" or
                  "ulong" or "System.UInt64" or "uint" or "System.UInt32" or
@@ -1819,39 +1779,8 @@ internal static class MapperGenerator
         sb.AppendLine("                try");
         sb.AppendLine("                {");
 
-        // Handle DateTime with format
-        if (baseType is "DateTime" or "System.DateTime")
-        {
-            sb.AppendLine($"                    if (DateTime.TryParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
-            sb.AppendLine("                    {");
-            
-            // Apply DateTime Kind if specified
-            if (property.DateTimeKind.HasValue)
-            {
-                var kindSetting = property.DateTimeKind.Value switch
-                {
-                    DateTimeKind.Utc => "DateTime.SpecifyKind(parsed, DateTimeKind.Utc)",
-                    DateTimeKind.Local => "DateTime.SpecifyKind(parsed, DateTimeKind.Local)",
-                    _ => "parsed"
-                };
-                sb.AppendLine($"                        entity.{escapedPropertyName} = {kindSetting};");
-            }
-            else
-            {
-                sb.AppendLine($"                        entity.{escapedPropertyName} = parsed;");
-            }
-            
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to parse DateTime value '{{{valueExpression}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"                            $\"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).\");");
-            sb.AppendLine("                    }");
-        }
         // Handle decimal
-        else if (baseType is "decimal" or "System.Decimal")
+        if (baseType is "decimal" or "System.Decimal")
         {
             sb.AppendLine($"                    if (decimal.TryParse({valueExpression}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))");
             sb.AppendLine("                    {");
@@ -3994,7 +3923,6 @@ internal static class MapperGenerator
             "sbyte" or "System.SByte" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
             "short" or "System.Int16" => $"new AttributeValue {{ N = {valueExpression}.ToString() }}",
             "bool" or "System.Boolean" => $"new AttributeValue {{ BOOL = {valueExpression} }}",
-            "DateTime" or "System.DateTime" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
             "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}",
             "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
             "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
@@ -4738,7 +4666,6 @@ internal static class MapperGenerator
     {
         return baseType switch
         {
-            "DateTime" or "System.DateTime" => "'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time)",
             "DateTimeOffset" or "System.DateTimeOffset" => "'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone)",
             "DateOnly" or "System.DateOnly" => "'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format), 'd' (short date)",
             "TimeOnly" or "System.TimeOnly" => "'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM), 't' (short time)",
