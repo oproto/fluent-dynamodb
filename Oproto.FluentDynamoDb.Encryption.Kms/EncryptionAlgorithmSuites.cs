@@ -1,7 +1,5 @@
 using AWS.Cryptography.MaterialProviders;
-
 namespace Oproto.FluentDynamoDb.Encryption.Kms;
-
 /// <summary>
 /// Maps the <see cref="AwsEncryptionSdkOptions.Algorithm"/> names to AWS Encryption SDK algorithm suites.
 /// </summary>
@@ -12,11 +10,14 @@ namespace Oproto.FluentDynamoDb.Encryption.Kms;
 /// </remarks>
 internal static class EncryptionAlgorithmSuites
 {
-    internal const string SignedName = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
-    internal const string UnsignedName = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
-
-    /// <summary>Accepted names, in the order they are listed in error messages and documentation.</summary>
-    internal static readonly IReadOnlyList<string> AcceptedNames = new[] { SignedName, UnsignedName };
+    /// <summary>
+    /// Accepted names and their suites. The names in validation errors come from the keys of this table.
+    /// </summary>
+    private static readonly Dictionary<string, ESDKAlgorithmSuiteId> Suites = new(StringComparer.Ordinal)
+    {
+        ["AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"] = ESDKAlgorithmSuiteId.ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384,
+        ["AES_256_GCM_HKDF_SHA512_COMMIT_KEY"] = ESDKAlgorithmSuiteId.ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY,
+    };
 
     /// <summary>
     /// Resolves an <see cref="AwsEncryptionSdkOptions.Algorithm"/> value to a suite.
@@ -24,16 +25,13 @@ internal static class EncryptionAlgorithmSuites
     /// <exception cref="ArgumentException">The value is null, empty or not an accepted name.</exception>
     internal static ESDKAlgorithmSuiteId Resolve(string? algorithm)
     {
-        switch (algorithm)
+        if (algorithm is not null && Suites.TryGetValue(algorithm, out var suite))
         {
-            case SignedName:
-                return ESDKAlgorithmSuiteId.ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384;
-            case UnsignedName:
-                return ESDKAlgorithmSuiteId.ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY;
-            default:
-                throw new ArgumentException(
-                    $"Unsupported encryption algorithm '{algorithm}'. Accepted values are: {string.Join(", ", AcceptedNames)}.",
-                    nameof(algorithm));
+            return suite;
         }
+
+        throw new ArgumentException(
+            $"Unsupported encryption algorithm '{algorithm}'. Accepted values are: {string.Join(", ", Suites.Keys)}.",
+            nameof(algorithm));
     }
 }
