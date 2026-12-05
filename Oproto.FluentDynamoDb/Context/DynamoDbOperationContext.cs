@@ -1,8 +1,10 @@
 namespace Oproto.FluentDynamoDb.Context;
 
 /// <summary>
-/// Provides thread-safe ambient context for DynamoDB operation metadata.
-/// Uses AsyncLocal to ensure context flows through async calls without leaking across threads.
+/// Provides ambient context for DynamoDB operation metadata.
+/// Uses AsyncLocal so the context flows through async calls. Setting <see cref="EncryptionContextId"/> or running an
+/// operation replaces the object for the current async flow only. It never changes the object that a parent or
+/// sibling flow holds.
 /// Context is automatically populated by Primary API methods (GetItemAsync, ToListAsync, PutAsync, etc.)
 /// and accessible after operations complete.
 /// </summary>
@@ -70,7 +72,9 @@ public static class DynamoDbOperationContext
         get => _current.Value?.EncryptionContextId;
         set
         {
-            var data = _current.Value ?? new OperationContextData();
+            // Copy on write: a child flow holds a reference to the parent's object, so writing into it would
+            // change the id that the parent and the sibling flows read. Assign a fresh copy to this flow only.
+            var data = _current.Value?.Copy() ?? new OperationContextData();
             data.EncryptionContextId = value;
             _current.Value = data;
         }
