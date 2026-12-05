@@ -62,6 +62,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - Corrected: `DateTime` in a key keeps its clock time with a literal `Z` and is not converted. The text no longer depends on the calendar or the time separator of the culture. New guidance: pass UTC values for key components.
 - Removed the workaround "put a specifier on `DateTimeOffset`, `DateOnly`, `TimeOnly`, `float` to get equal text". Every type agrees without a specifier. A placeholder with a specifier keeps its text and is read with the invariant culture.
 - Newly documented: a `TimeSpan` placeholder with a specifier is a build error (`DYNDB130`, `docs/diagnostics/DYNDB/DYNDB130.md`). Before, the text was documented as unreadable.
+- Corrected: a number specifier that writes a group separator or culture symbols (`N`, `C`, `P`, `X`, for example `{Amount:N2}` writes `1,234.50`) cannot be read by `Keys.Extract*Components` or `[Extracted]` (`FormatException`). The `:N0` entry of the numeric format list is marked write-only, and the "read back with the invariant culture" statement now has this exception.
 - Newly documented: key text in the old culture form is not read (`FormatException` from `Keys.Extract*Components`, `DynamoDbMappingException` from `Get` and `Query`), and the re-key migration is in `CHANGELOG.md`.
 ## [2026-12-05]
 ### Corrected Behavior: key text of a `[Computed]` `Format` key is the same in the mapper and in `Keys.*`

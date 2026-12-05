@@ -895,11 +895,11 @@ public partial class Version
 **Common Numeric Formats:**
 - `:D3` - Zero-padded integer (001, 010, 100)
 - `:F2` - Fixed-point with 2 decimals (10.50)
-- `:N0` - Number with thousands separator (1,000)
+- `:N0` - Number with thousands separator (1,000). This specifier is write-only: `Keys.Extract*Components` and `[Extracted]` cannot read a group separator (see "Format specifiers" below)
 
 ### Key Text of a Computed Key Component
 
-A component of a computed key (`Separator` or `Format`, with or without a prefix) is written as text. The text is the same in every culture of the machine, and the same code writes it in the mapper (`Put`) and in the generated `Keys` class (`Keys.Pk`, `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads). `Keys.Extract*Components` and the `[Extracted]` properties read exactly this text back. A lookup finds the item `Put` wrote, and the value read back is the value written.
+A component of a computed key (`Separator` or `Format`, with or without a prefix) is written as text. The text is the same in every culture of the machine, and the same code writes it in the mapper (`Put`) and in the generated `Keys` class (`Keys.Pk`, `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads). `Keys.Extract*Components` and the `[Extracted]` properties read exactly this text back. A lookup finds the item `Put` wrote, and the value read back is the value written (a specifier that writes a group separator or a currency symbol is the exception, see "Format specifiers").
 
 | Component type | Text in a key | Example | Read back |
 |----------------|---------------|---------|-----------|
@@ -920,7 +920,7 @@ A component of a computed key (`Separator` or `Format`, with or without a prefix
 
 **A `DateTimeOffset` key is an instant.** The key text is the UTC time, so one instant has exactly one key whatever its offset (`09:30:00-06:00` and `15:30:00+00:00` give `2025-03-04T15:30:00.000Z`), and keys sort by instant. The offset is not stored: `Keys.Extract*Components` and `[Extracted]` return the same instant with offset `+00:00`, which compares equal (`==`) to the original value. The text has three fraction digits, so a value with ticks below one millisecond is cut to the millisecond (`...0.1234567` is stored as `...0.123`). For a value at offset `0` the text is the same as before.
 
-**Format specifiers.** A placeholder with a specifier (`{Amount:F2}`, `{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`. This text did not change. It is read with the invariant culture. A `DateTimeOffset` with a specifier keeps its own offset (`{Created:O}` writes `2025-03-04T09:30:00.0000000-06:00`), without the UTC conversion that the unspecified form applies.
+**Format specifiers.** A placeholder with a specifier (`{Amount:F2}`, `{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`. This text did not change. It is read with the invariant culture. A number specifier that writes a group separator or other culture symbols (`N`, `C`, `P` and `X` on a `decimal`, `double`, `float` or an integer) writes text that `Keys.Extract*Components` and `[Extracted]` cannot read: `{Amount:N2}` writes `1,234.50`, and the read throws a `FormatException` because the number reader accepts a sign, digits and a decimal point only. Such a specifier is fine for a key you only write and look up with `Keys.*`, but do not combine it with an `[Extracted]` property. Use `D`, `F` or a custom format without a group separator (`{Amount:F2}`, `{Seq:D4}`) for a component that is read back. A `DateTimeOffset` with a specifier keeps its own offset (`{Created:O}` writes `2025-03-04T09:30:00.0000000-06:00`), without the UTC conversion that the unspecified form applies.
 
 **A `TimeSpan` placeholder cannot have a specifier.** `{Duration:c}`, `{Duration:g}` and `{Duration:G}` write text that `Keys.Extract*Components` and `[Extracted]` cannot read, so the generator reports [DYNDB130](../diagnostics/DYNDB/DYNDB130.md). Leave out the specifier to store the tick count.
 
