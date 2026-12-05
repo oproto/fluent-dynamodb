@@ -64,7 +64,9 @@ These two emitters build the key text of a computed key that has a `Format` and 
 | K4 | `G/MapperGenerator.cs` `GenerateComputedKeyLogic` 4404-4442 (`string.Format` at 4434 and 4439). Callers: Mapper 244, 569 | W | Mapper side of a computed key. With `Format`: passes the typed value (`typedEntity.X`) to `string.Format`, except a TimeSpan component without a specifier, which goes through K1 (ticks). With `Separator`: every component goes through K1. | Invariant when any placeholder has a format specifier, otherwise the current culture. | `KeyTextPartitionFormat/*`, `KeyTextSortFormat/*` (line `Entity.ToDynamoDb`), `KeyText*Separator/*` | live |
 | K5 | `G/KeysGenerator.cs` key builder: `string.Format` at 418, 422 and 588, 592; `GenerateKeyBuilderBody` 722-752 for the non-Format paths | W | Builder side (`Keys.Pk`, `Keys.Sk`). With `Format`: a component with a specifier is passed as `(object)param` (typed); a component without one goes through K1 (pre-stringified). With `Separator`: every component goes through K1. | Same rule as K4. | `KeyTextPartitionFormat/*`, `KeyTextSortFormat/*` (lines `Entity.Pk`, `Entity.Sk`) | live |
 K4 and K5 disagree for a DateTime or DateTimeOffset component without a specifier (R15 below).
-## 4b. Sites that stay outside the shared emitter
+## 4b. Sites X1 to X6 (first excluded, moved into the shared emitter in iteration 2)
+**Update (iteration 2, final review finding F1):** X1 to X6 and the binary-set element sites (the BS code of MapperGenerator, PropertyMappingEmitter and StreamMapperGenerator) now call `ScalarConversionEmitter` (`Ttl*`, `GeoCoordinate*`, `Dictionary*`, `BinarySet*`). Only the expression moved; the `try`/`catch`, range checks and null checks stay in the callers. The generated output is unchanged (944 files). The text below records why they were first excluded.
+
 Each of these emits a conversion, was missing from the first version of this inventory, and is **out of scope for the shared emitter**: the later commits must not touch it. The golden table pins each of them (the rows are named below), so a change shows up as a failing row.
 | # | Site | Dir | Handles | Culture and DateTimeKind | Golden rows |
 |---|---|---|---|---|---|
@@ -106,7 +108,7 @@ Not scalar conversions and not listed: JSON blob (`System.Text.Json` / Newtonsof
 | R12 | string spellings | A7 accepts only `string`. K2, stream and KeysOnly accept `string`, `String`, `System.String`. E2 and the element forms accept `string` and `System.String`. The analyzer writes `PropertyType` with `ToDisplayString()`, so `string` is the only spelling that arrives; the others are unreachable from a real compilation. | Accidental, harmless |
 | R13 | Formatted write of non-formattable types | A3 emits `S = v.ToString()` and ignores the format. A4 emits `((IFormattable)v).ToString(...)`, which does not compile for bool. The analyzer rejects a Format on char and TimeSpan (no entity is generated, no golden row). | Accidental |
 | R14 | enum | Scalar read `Enum.Parse<T>(v.S)`. Element read `x => x.S` (a List of enums is assigned a `List<string>`). Element write `x != null ? x.ToString() : string.Empty`. Formatted write `ToString(fmt, Invariant)`. | Accidental |
-| R15 | Key text, mapper vs key builder | For a computed key with a named-placeholder `Format` and a non-nullable DateTime or DateTimeOffset component, `Keys.Sk(...)` writes `ToString("yyyy-MM-ddTHH:mm:ss.fffZ")` but the mapper passes the typed value to `string.Format` (default `ToString()`, current culture). Verified at run time: builder `G#2024-12-25T14:30:00.000Z#M#x`, mapper `G#12/25/2024 2:30:00PM#M#x`. The `Separator` form is consistent. Golden: `KeyTextSortFormat/DateTime`, `KeyTextPartitionFormat/DateTime`. | **Accidental, a new bug.** Draft issue text in `issue-drafts/mapper-vs-builder-computed-key-datetime.md` (creating issues on GitHub was blocked in this session, so it is not filed yet) |
+| R15 | Key text, mapper vs key builder | For a computed key with a named-placeholder `Format` and a non-nullable DateTime or DateTimeOffset component, `Keys.Sk(...)` writes `ToString("yyyy-MM-ddTHH:mm:ss.fffZ")` but the mapper passes the typed value to `string.Format` (default `ToString()`, current culture). Verified at run time: builder `G#2024-12-25T14:30:00.000Z#M#x`, mapper `G#12/25/2024 2:30:00PM#M#x`. The `Separator` form is consistent. Golden: `KeyTextSortFormat/DateTime`, `KeyTextPartitionFormat/DateTime`. | **Accidental, a bug.** Filed as #326 (text in `issue-drafts/mapper-vs-builder-computed-key-datetime.md`) |
 | R16 | `.Value` unwrap | A1 tests `PropertyType.Contains("?")` (type text), not `IsNullable`. | Keep as is |
 | R17 | double and long, culture | TTL write/read (X1, X2) use the **current culture** (`seconds.ToString()`, `long.Parse(v.N)`). GeoLocation coordinates (X3, X4) use `InvariantCulture`. Number values in the AV form (A1, A7) use the current culture, formatted numbers (A3, A4, A10) use Invariant. A #277 fix that makes numbers invariant should decide whether TTL follows. | Accidental for X1/X2 (same class as #277); Geo is correct |
 | R18 | DateTime, TTL read vs AV read | TTL read returns `epoch.AddSeconds(seconds)`, always Kind Utc, and ignores `DateTimeKind` of the attribute. AV read (A8) honours the declared Kind (`SpecifyKind`) and defaults to Unspecified. TTL write calls `ToUniversalTime()`, so an Unspecified value is treated as local time. | Mixed: Utc is intentional for epoch seconds, ignoring the declared Kind is accidental |
@@ -122,12 +124,12 @@ The table pins what the generator emits, not what it should emit. These rows are
 | `AttributeValue/byte[]`, `EncryptedText/byte[]` | byte[] is treated as a collection of `object` | #247, #279, #314 |
 | `Stream/List<*>`, `Stream/HashSet<*>` | list code does not compile, most scalars read through JSON | #292 |
 | `KeyTextPartitionPrefixed/*`, `KeyTextSortPrefixed/*` (non-string types) | prefix written, mapper reads the raw text | #291 |
-| `KeysOnlyRecord/Guid`, `/DateTime`, `/Color` and the other types in the default arm | `.S ?? string.Empty` assigned to a non-string property | new, draft `issue-drafts/keysonly-record-default-arm.md` (related: #293) |
+| `KeysOnlyRecord/Guid`, `/DateTime`, `/Color` and the other types in the default arm | `.S ?? string.Empty` assigned to a non-string property | #319 (text in `issue-drafts/keysonly-record-default-arm.md`; related: #293) |
 | number rows, `AttributeValue/DateTimeOffset` | current culture | #277 |
 | `KeyTextSortSingle/DateOnly`, `KeyText*/DateOnly`, `KeyText*/TimeOnly` extraction | `Enum.Parse<System.DateOnly>` | #295 |
 | `KeyText*/DateTimeOffset` | clock time labelled `Z` | #304 |
 | `EncryptedText/DateTime*` | current culture, no zone | #305 |
-| `KeyText*Format/DateTime`, `/DateTimeOffset` (mapper line) | mapper and builder disagree | R15 (new) |
+| `KeyText*Format/DateTime`, `/DateTimeOffset` (mapper line) | mapper and builder disagree | #326 (R15) |
 
 ## 8. What the later fixes change in one place
 
@@ -139,10 +141,36 @@ The table pins what the generator emits, not what it should emit. These rows are
 | #305 encrypted DateTime | `EncryptedTextWrite` and `EncryptedTextRead` DateTime arms | `EncryptedText/DateTime*` rows, all Kinds |
 
 ## 8b. Sites that are not touched by this refactor
-The shared emitter replaces sites A1-A12, K1-K3, E1, E2, S1, S2 and KO. It does not replace and the commits must not modify: K4, K5 (the `string.Format` scaffolds, except that they keep calling K1 through its new name), X1-X6 and the JSON-blob, blob-storage and nested-entity code. A fix of #277 has to decide separately about X1 and X2 (R17); X1 to X5 are pinned by golden rows so that a change cannot go unnoticed.
+The shared emitter replaces sites A1-A12, K1-K3, E1, E2, S1, S2, KO and (follow-up commit) X1-X6 and the binary-set elements. It does not replace K4 and K5 (the `string.Format` scaffolds, which keep calling K1 through its new name) and does not touch the JSON-blob, blob-storage and nested-entity code. Also outside the emitter, on purpose: the ciphertext envelope of an `[Encrypted]` property (`new MemoryStream(ciphertext)` / `.B` / `ms.ToArray()` in `MapperGenerator` and `PropertyMappingEmitter`, the bytes the field encryptor returns, not a scalar value), `KeysOnlyProjectionGenerator` line `pkAttr.S ?? pkAttr.N ?? string.Empty` (reads the raw key attribute, picks no type), and the logging and metadata `ToString()` calls (`EntityId`, `IsCollection`, flags). A fix of #277 has to decide about the TTL sites X1 and X2 (R17) in the same place.
 ## 9. What the golden table cannot see
 
 - The probe compiles entities through the real analyzer, so only the type spellings that `ToDisplayString()` produces reach the generator (`int`, `System.DateTime`, `Gold.Color`). Alias arms such as `Int32` or `System.Int32` are unreachable from a compilation and have no row. The 944-file `generated-output-diff` and the probe dump (`probe-dump-baseline`, 3305 files) cover everything the line filter skips.
 - The TTL and GeoLocation rows run in their own forms (`TimeToLive`, `GeoLocationCoordinates`). The Geo rows are compiled with a stub assembly named `Oproto.FluentDynamoDb.Geospatial`, because the analyzer enables GeoLocation code only when that assembly is referenced. The non-nullable DateTime TTL row does not pin the line `var seconds = (long)(dateTimeUtc - epoch).TotalSeconds;` (it names a local, not the probe property); the nullable row does.
 - The filter keeps a line when it names the probe property, its attribute or a key part and contains a conversion token. Error-message text of the formatted read and `NotSupportedException` lines for unsupported sets are included; log lines and comments are not.
 - Combinations the analyzer rejects emit no entity and have no row: `Format` on `char` or `TimeSpan`, key `Prefix` on `char` or `TimeSpan`.
+## 10. Migration status (one row per site; commit numbers are the commits of the branch)
+The dispatch (which arm for which type) and every arm of each live site now live in `G/ScalarConversionEmitter.cs`. A site that appears below as "caller" only chooses the surrounding statement.
+| # | Where the conversion is now | Migrated in |
+|---|---|---|
+| A1, A2, A3 | `AttributeValueWrite` (+ `FormattedAttributeValueWrite`) | 2, 3, 4 |
+| A4 | `FormattedWriteExamples`, `*FormattedText`, `FormattableText` (the try/catch scaffold stays in `MapperGenerator`) | 2, 3, 4 |
+| A5, A6 | `AttributeValueWriteElement`, `NumberSetWriteElement` | 3, 4 |
+| A7, A8 | `AttributeValueRead` | 2, 3, 4 |
+| A9 | dead, removed with its arms in commit 4; the function and guard go in commit 6 | 4 (6) |
+| A10 | `*FormattedTryParse`, `DateTimeFormattedTryParse`, `DateTimeFormattedParsedValue`, `FormattedReadFallback` | 2, 3, 4 |
+| A11, A12 | `AttributeValueReadElement`, `NumberSetReadElement` | 3, 4 |
+| K1 | `KeyTextWrite` (callers: Keys x6, Mapper x3) | 5 |
+| K2 | `KeyTextReadForKeysClass` (callers: Keys x2) | 5 |
+| K3 | `KeyTextReadForMapper` (caller: PME `GenerateExtractedPropertyConversion`) | 5 |
+| E1 | `EncryptedTextWrite` (caller: Mapper encrypted write) | 5 |
+| E2 | `EncryptedTextRead` (callers: PME and Mapper encrypted read) | 5 |
+| S1 | `StringAttributeValueRead`, `StreamNumberRead`, `StreamBoolRead`, `ByteArrayAttributeValueRead`, `StreamCharRead`, `StreamTimeSpanRead` (the classifiers `IsStringType` etc. and the `if (x.S != null)` scaffold stay in `StreamMapperGenerator`) | 3, 4 |
+| S2 | the same leaf methods for the list and set elements. The `SS` copy (`new HashSet<T>(x.SS)`) converts no scalar and stays inline. The `BS` copies moved in the follow-up commit (see BS below) | 3, 4 |
+| KO | `KeysOnlyAttributeValueRead` | 5 |
+| T | caller of `AttributeValueWrite` | 4 |
+| K4, K5 | scaffold stays; both call `KeyTextWrite` | 5 |
+| X1, X2 | `TtlDateTimeToUtc`, `TtlDateTimeSeconds`, `TtlDateTimeOffsetSeconds`, `TtlAttributeValueWrite`, `TtlValueErrorText` (write); `TtlSecondsRead`, `TtlDateTimeRead`, `TtlDateTimeOffsetRead` (read). The range checks, `try`/`catch` and `throw` stay in the callers | follow-up |
+| X3, X4 | `GeoCoordinateAttributeValueWrite`, `GeoCoordinateFromText`. The GeoHash, S2 and H3 encode and decode calls are not scalar conversions and stay in the callers | follow-up |
+| X5, X6 | `DictionaryStringValueWrite`, `DictionaryObjectValueWrite`, `DictionaryStringValueRead`, `DictionaryObjectValueRead`. The dead copy `MapperGenerator.GenerateMapPropertyFromAttributeValue` (no caller) was deleted | follow-up |
+| BS (binary set) | `BinarySetElementWrite`, `BinarySetWriteElement`, `BinarySetElementRead`, `BinarySetReadElement` (callers: Mapper, PME, StreamMapperGenerator) | follow-up |
+Removed in commit 5: `KeysGenerator.GetValueExpression`, `KeysGenerator.GetExtractionExpression`, `PropertyMappingEmitter.GetExtractedPropertyConversionExpression`, `PropertyMappingEmitter.ConvertStringToPropertyType`, `MapperGenerator.GetPropertyValueAsString`, `MapperGenerator.GetPropertyValueAsStringWithNullForgiving`, and the type switch of `KeysOnlyProjectionGenerator.GetAttributeValueConversion` (the method stays as a one-line caller). The helpers `KeysGenerator.IsNumericType` (parameter validation) and the `GetBaseType` methods stay: they classify, they do not convert.

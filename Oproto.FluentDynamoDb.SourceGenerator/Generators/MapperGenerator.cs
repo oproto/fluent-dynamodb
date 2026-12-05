@@ -1016,6 +1016,12 @@ internal static class MapperGenerator
         var escapedPropertyName = EscapePropertyName(propertyName);
         var propertyType = property.PropertyType;
         var baseType = GetBaseType(propertyType);
+        // The conversion expressions come from ScalarConversionEmitter; this method adds the surrounding statements
+        var utcOfValue = ScalarConversionEmitter.TtlDateTimeToUtc($"typedEntity.{escapedPropertyName}.Value");
+        var utcOfNonNullable = ScalarConversionEmitter.TtlDateTimeToUtc($"typedEntity.{escapedPropertyName}");
+        var errorTextOfValue = ScalarConversionEmitter.TtlValueErrorText($"typedEntity.{escapedPropertyName}.Value");
+        var errorTextOfNonNullable = ScalarConversionEmitter.TtlValueErrorText($"typedEntity.{escapedPropertyName}");
+        var attributeValueOfSeconds = ScalarConversionEmitter.TtlAttributeValueWrite();
 
         sb.AppendLine($"            // Convert TTL property {propertyName} to Unix epoch seconds");
         // Generate logging for TTL conversion
@@ -1032,26 +1038,26 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine("                    var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
                 sb.AppendLine("                    // Validate DateTime is within valid Unix epoch range");
-                sb.AppendLine($"                    if (typedEntity.{escapedPropertyName}.Value.ToUniversalTime() < epoch)");
+                sb.AppendLine($"                    if ({utcOfValue} < epoch)");
                 sb.AppendLine("                    {");
-                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{typedEntity.{escapedPropertyName}.Value.ToUniversalTime()}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
+                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    if (typedEntity.{escapedPropertyName}.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
+                sb.AppendLine($"                    if ({utcOfValue} > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
                 sb.AppendLine("                    {");
-                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{typedEntity.{escapedPropertyName}.Value.ToUniversalTime()}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
+                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    var seconds = (long)(typedEntity.{escapedPropertyName}.Value.ToUniversalTime() - epoch).TotalSeconds;");
-                sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds(utcOfValue)};");
+                sb.AppendLine($"                    item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
-                sb.AppendLine($"                        new AttributeValue {{ S = typedEntity.{escapedPropertyName}.Value.ToString(\"O\") }},");
+                sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.Value.ToString(\"O\"))");
+                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1061,7 +1067,7 @@ internal static class MapperGenerator
                 sb.AppendLine("            try");
                 sb.AppendLine("            {");
                 sb.AppendLine("                var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
-                sb.AppendLine($"                var dateTimeUtc = typedEntity.{escapedPropertyName}.ToUniversalTime();");
+                sb.AppendLine($"                var dateTimeUtc = {utcOfNonNullable};");
                 sb.AppendLine("                // Validate DateTime is within valid Unix epoch range");
                 sb.AppendLine("                if (dateTimeUtc < epoch)");
                 sb.AppendLine("                {");
@@ -1071,18 +1077,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{dateTimeUtc}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
                 sb.AppendLine("                }");
-                sb.AppendLine("                var seconds = (long)(dateTimeUtc - epoch).TotalSeconds;");
-                sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds("dateTimeUtc")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
                 sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
-                sb.AppendLine($"                    new AttributeValue {{ S = typedEntity.{escapedPropertyName}.ToString(\"O\") }},");
+                sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.ToString(\"O\"))");
+                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1101,18 +1107,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                    {");
                 sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTimeOffset value {{typedEntity.{escapedPropertyName}.Value}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    var seconds = typedEntity.{escapedPropertyName}.Value.ToUnixTimeSeconds();");
-                sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlDateTimeOffsetSeconds($"typedEntity.{escapedPropertyName}.Value")};");
+                sb.AppendLine($"                    item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
-                sb.AppendLine($"                        new AttributeValue {{ S = typedEntity.{escapedPropertyName}.Value.ToString(\"O\") }},");
+                sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.Value.ToString(\"O\"))");
+                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1126,18 +1132,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTimeOffset value {{typedEntity.{escapedPropertyName}}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                }");
-                sb.AppendLine($"                var seconds = typedEntity.{escapedPropertyName}.ToUnixTimeSeconds();");
-                sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue {{ N = seconds.ToString() }};");
+                sb.AppendLine($"                var seconds = {ScalarConversionEmitter.TtlDateTimeOffsetSeconds($"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
                 sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
-                sb.AppendLine($"                    new AttributeValue {{ S = typedEntity.{escapedPropertyName}.ToString(\"O\") }},");
+                sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", typedEntity.{escapedPropertyName}.ToString(\"O\"))");
+                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1293,7 +1299,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                    var {propertyName.ToLowerInvariant()}Map = new Dictionary<string, AttributeValue>();");
             sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Map[kvp.Key] = new AttributeValue {{ S = kvp.Value }};");
+            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                }");
@@ -1331,7 +1337,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        if (kvp.Value is AttributeValue av)");
             sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = av;");
             sb.AppendLine($"                        else");
-            sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = new AttributeValue {{ S = kvp.Value?.ToString() ?? string.Empty }};");
+            sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryObjectValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                }");
@@ -1537,7 +1543,7 @@ internal static class MapperGenerator
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    BS = typedEntity.{escapedPropertyName}.Select(x => new MemoryStream(x)).ToList()");
+            sb.AppendLine($"                    BS = typedEntity.{escapedPropertyName}.Select({ScalarConversionEmitter.BinarySetWriteElement()}).ToList()");
             sb.AppendLine("                };");
         }
         else
@@ -2471,72 +2477,6 @@ internal static class MapperGenerator
         }
     }
 
-    private static void GenerateMapPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
-    {
-        var attributeName = property.AttributeName;
-        var propertyName = property.PropertyName;
-        var escapedPropertyName = EscapePropertyName(propertyName);
-        var propertyType = property.PropertyType;
-
-        sb.AppendLine($"            // Convert Map property {propertyName} from DynamoDB Map (M)");
-        sb.AppendLine($"            // Note: Custom types use nested FromDynamoDb calls (NO REFLECTION) for AOT compatibility");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.M != null)");
-        sb.AppendLine("            {");
-        // Generate logging for Map conversion
-        sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.M.Count", "FromDynamoDb"));
-        sb.AppendLine("                try");
-        sb.AppendLine("                {");
-
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
-        {
-            // Dictionary<string, string> - reconstruct from string map
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M.ToDictionary(");
-            sb.AppendLine("                        kvp => kvp.Key,");
-            sb.AppendLine("                        kvp => kvp.Value.S);");
-        }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
-        {
-            // Dictionary<string, object> - convert AttributeValue to object
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M.ToDictionary(");
-            sb.AppendLine("                        kvp => kvp.Key,");
-            sb.AppendLine("                        kvp => (object)kvp.Value);");
-        }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
-        {
-            // Dictionary<string, AttributeValue> - direct assignment
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {propertyName.ToLowerInvariant()}Value.M;");
-        }
-        else
-        {
-            // Custom object with [DynamoDbMap] - use nested FromDynamoDb call
-            // The nested type must also be marked with [DynamoDbEntity] to have its own mapping generated
-            var simpleTypeName = GetSimpleTypeName(propertyType);
-            sb.AppendLine($"                    // Convert map back to nested entity using its generated FromDynamoDb method");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = {simpleTypeName}.FromDynamoDb<{simpleTypeName}>({propertyName.ToLowerInvariant()}Value.M, options);");
-        }
-
-        sb.AppendLine("                }");
-        sb.AppendLine("                catch (Exception ex)");
-        sb.AppendLine("                {");
-        
-        // Generate error logging for Map conversion
-        sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "DynamoDB Map", propertyType, "ex"));
-        
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
-        sb.AppendLine($"                        typeof({entity.ClassName}),");
-        sb.AppendLine($"                        \"{propertyName}\",");
-        sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value,");
-        sb.AppendLine($"                        typeof({GetTypeForMetadata(property.PropertyType)}),");
-        sb.AppendLine("                        ex);");
-        sb.AppendLine("                }");
-        sb.AppendLine("            }");
-    }
 
     /// <summary>
     /// Generates code for deserializing a List&lt;T&gt; property with [DynamoDbMap] attribute.
@@ -4278,8 +4218,8 @@ internal static class MapperGenerator
             if (hasCoordinateStorage)
             {
                 sb.AppendLine($"                // Store full-resolution coordinates");
-                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Value.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
-                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Value.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
+                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Value.Latitude")};");
+                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Value.Longitude")};");
             }
             
             sb.AppendLine("            }");
@@ -4296,8 +4236,8 @@ internal static class MapperGenerator
             if (hasCoordinateStorage)
             {
                 sb.AppendLine($"                // Store full-resolution coordinates");
-                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
-                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = new AttributeValue {{ N = typedEntity.{escapedPropertyName}.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }};");
+                sb.AppendLine($"                item[\"{property.LatitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Latitude")};");
+                sb.AppendLine($"                item[\"{property.LongitudeAttributeName}\"] = {ScalarConversionEmitter.GeoCoordinateAttributeValueWrite($"typedEntity.{escapedPropertyName}.Longitude")};");
             }
             
             sb.AppendLine("            }");

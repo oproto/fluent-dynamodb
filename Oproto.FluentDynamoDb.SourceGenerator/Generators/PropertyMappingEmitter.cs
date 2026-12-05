@@ -111,15 +111,15 @@ internal static partial class PropertyMappingEmitter
         if (baseType == "DateTime" || baseType == "System.DateTime")
         {
             // DateTime TTL reconstruction
-            sb.AppendLine($"                    var seconds = long.Parse({varName}Value.N);");
+            sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlSecondsRead($"{varName}Value")};");
             sb.AppendLine("                    var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = epoch.AddSeconds(seconds);");
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {ScalarConversionEmitter.TtlDateTimeRead()};");
         }
         else if (baseType == "DateTimeOffset" || baseType == "System.DateTimeOffset")
         {
             // DateTimeOffset TTL reconstruction
-            sb.AppendLine($"                    var seconds = long.Parse({varName}Value.N);");
-            sb.AppendLine($"                    entity.{escapedPropertyName} = DateTimeOffset.FromUnixTimeSeconds(seconds);");
+            sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlSecondsRead($"{varName}Value")};");
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {ScalarConversionEmitter.TtlDateTimeOffsetRead()};");
         }
 
         sb.AppendLine("                }");
@@ -353,7 +353,7 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
-            sb.AppendLine($"{indentation}            kvp => kvp.Value.S);");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")});");
         }
         // Check if it's Dictionary<string, object>
         else if (propertyType.Contains("Dictionary<string, object>") ||
@@ -361,7 +361,7 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
-            sb.AppendLine($"{indentation}            kvp => (object)kvp.Value);");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryObjectValueRead("kvp.Value")});");
         }
         // Check if it's Dictionary<string, AttributeValue>
         else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
@@ -1036,7 +1036,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    {");
             // Generate logging for Set conversion
             sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", $"{propertyName.ToLowerInvariant()}Value.BS.Count", "FromDynamoDb"));
-            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.BS.Select(x => x.ToArray()));");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.BS.Select({ScalarConversionEmitter.BinarySetReadElement()}));");
             sb.AppendLine("                    }");
             sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty set means null)");
         }
@@ -1793,8 +1793,8 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                // Reconstruct from exact coordinates");
             sb.AppendLine("                try");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    var latitude = double.Parse({propertyName.ToLowerInvariant()}LatValue.N, System.Globalization.CultureInfo.InvariantCulture);");
-            sb.AppendLine($"                    var longitude = double.Parse({propertyName.ToLowerInvariant()}LonValue.N, System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var latitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LatValue.N")};");
+            sb.AppendLine($"                    var longitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LonValue.N")};");
             sb.AppendLine($"                    // Also read the spatial index if available to preserve it");
             sb.AppendLine($"                    string? spatialIndexValue = null;");
             sb.AppendLine($"                    if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");

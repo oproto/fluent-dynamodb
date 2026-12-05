@@ -16,7 +16,9 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 /// The conversions are migrated type family by family. This class holds the <see cref="DateTime"/>,
 /// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, <see cref="TimeSpan"/> and
 /// <see cref="char"/> families and the number, <see cref="bool"/>, <see cref="Guid"/>, enum and <c>Ulid</c>
-/// families, together with the string, <c>byte[]</c> and default arms of the sites that handle them. The text
+/// families, together with the string, <c>byte[]</c> and default arms of the sites that handle them, the
+/// <c>[TimeToLive]</c> epoch seconds, the <c>GeoLocation</c> coordinates, the dictionary values and the binary
+/// set elements. The text
 /// that each method emits is the text the generator emitted before the conversions were consolidated,
 /// including the differences between forms (for example the invariant culture of the attribute value form
 /// against the current culture of the key text and encrypted text forms). The golden table in
@@ -1543,6 +1545,138 @@ internal static class ScalarConversionEmitter
         };
     }
 
+    // ---- [TimeToLive] DateTime and DateTimeOffset: Unix epoch seconds ----------------------------------------
+    /// <summary>
+    /// The UTC value of a <see cref="DateTime"/> TTL property: <c>ToUniversalTime()</c>. An <c>Unspecified</c>
+    /// value is treated as local time and the declared <c>DateTimeKind</c> is ignored.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlDateTimeToUtc(string valueExpression)
+    {
+        return $"{valueExpression}.ToUniversalTime()";
+    }
+    /// <summary>
+    /// The Unix epoch seconds of a UTC <see cref="DateTime"/>: <c>(long)(utc - epoch).TotalSeconds</c>. The
+    /// generated code declares <c>epoch</c> before it.
+    /// </summary>
+    /// <param name="utcExpression">The expression of the UTC value.</param>
+    internal static string TtlDateTimeSeconds(string utcExpression)
+    {
+        return $"(long)({utcExpression} - epoch).TotalSeconds";
+    }
+    /// <summary>The Unix epoch seconds of a <see cref="DateTimeOffset"/>: <c>ToUnixTimeSeconds()</c>.</summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlDateTimeOffsetSeconds(string valueExpression)
+    {
+        return $"{valueExpression}.ToUnixTimeSeconds()";
+    }
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores the Unix epoch seconds held in the generated variable <c>seconds</c>
+    /// as <c>N</c>. The text uses the current culture, like every number of the attribute value form (issue #277).
+    /// </summary>
+    internal static string TtlAttributeValueWrite()
+    {
+        return NumberAttributeValueWrite("seconds");
+    }
+    /// <summary>
+    /// The text of a TTL value in the error message and context of a failed TTL write: <c>ToString("O")</c>.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string TtlValueErrorText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\")";
+    }
+    /// <summary>
+    /// Reads the Unix epoch seconds from the <c>N</c> of an <c>AttributeValue</c>: <c>long.Parse(v.N)</c> in the
+    /// current culture (issue #277).
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string TtlSecondsRead(string valueExpression)
+    {
+        return NumberAttributeValueRead("long", valueExpression);
+    }
+    /// <summary>
+    /// The <see cref="DateTime"/> of the generated variable <c>seconds</c>: <c>epoch.AddSeconds(seconds)</c>. The
+    /// result is <c>Utc</c> whatever <c>DateTimeKind</c> the property declares.
+    /// </summary>
+    internal static string TtlDateTimeRead()
+    {
+        return "epoch.AddSeconds(seconds)";
+    }
+    /// <summary>The <see cref="DateTimeOffset"/> of the generated variable <c>seconds</c>: <c>FromUnixTimeSeconds(seconds)</c>.</summary>
+    internal static string TtlDateTimeOffsetRead()
+    {
+        return "DateTimeOffset.FromUnixTimeSeconds(seconds)";
+    }
+    // ---- GeoLocation coordinates ------------------------------------------------------------------------------
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores one coordinate (latitude or longitude) of a <c>GeoLocation</c> as
+    /// <c>N</c>: <c>ToString(InvariantCulture)</c>, unlike the other number sites.
+    /// </summary>
+    /// <param name="coordinateExpression">The expression of the <see cref="double"/> coordinate.</param>
+    internal static string GeoCoordinateAttributeValueWrite(string coordinateExpression)
+    {
+        return $"new AttributeValue {{ N = {coordinateExpression}.ToString(System.Globalization.CultureInfo.InvariantCulture) }}";
+    }
+    /// <summary>Reads one coordinate of a <c>GeoLocation</c> from text: <c>double.Parse(text, InvariantCulture)</c>.</summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string GeoCoordinateFromText(string textExpression)
+    {
+        return $"double.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)";
+    }
+    // ---- Map (dictionary) values and binary set elements ------------------------------------------------------
+    /// <summary>The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, string&gt;</c> as <c>S</c>.</summary>
+    /// <param name="valueExpression">The expression of the dictionary value.</param>
+    internal static string DictionaryStringValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {valueExpression} }}";
+    }
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, object&gt;</c> that is not an
+    /// <c>AttributeValue</c> as <c>S</c>: <c>ToString()</c> in the current culture, an empty string for null.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the dictionary value.</param>
+    internal static string DictionaryObjectValueWrite(string valueExpression)
+    {
+        return $"new AttributeValue {{ S = {valueExpression}?.ToString() ?? string.Empty }}";
+    }
+    /// <summary>Reads a value of a <c>Dictionary&lt;string, string&gt;</c> from the <c>S</c> of its <c>AttributeValue</c>.</summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DictionaryStringValueRead(string valueExpression)
+    {
+        return $"{valueExpression}.S";
+    }
+    /// <summary>
+    /// Reads a value of a <c>Dictionary&lt;string, object&gt;</c>: the <c>AttributeValue</c> itself, cast to
+    /// <c>object</c>.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string DictionaryObjectValueRead(string valueExpression)
+    {
+        return $"(object){valueExpression}";
+    }
+    /// <summary>The <c>MemoryStream</c> that stores one <c>byte[]</c> element of a binary set (<c>BS</c>).</summary>
+    /// <param name="valueExpression">The expression of the array.</param>
+    internal static string BinarySetElementWrite(string valueExpression)
+    {
+        return $"new MemoryStream({valueExpression})";
+    }
+    /// <summary>The lambda that writes one <c>byte[]</c> of a binary set (<c>BS</c>) as a <c>MemoryStream</c>.</summary>
+    internal static string BinarySetWriteElement()
+    {
+        return $"x => {BinarySetElementWrite("x")}";
+    }
+    /// <summary>Reads one <c>byte[]</c> element of a binary set (<c>BS</c>) from its <c>MemoryStream</c>.</summary>
+    /// <param name="valueExpression">The expression of the <c>MemoryStream</c>.</param>
+    internal static string BinarySetElementRead(string valueExpression)
+    {
+        return $"{valueExpression}.ToArray()";
+    }
+    /// <summary>The lambda that reads one <c>byte[]</c> of a binary set (<c>BS</c>) from its <c>MemoryStream</c>.</summary>
+    internal static string BinarySetReadElement()
+    {
+        return $"x => {BinarySetElementRead("x")}";
+    }
     /// <summary>
     /// Wraps a parse expression (parsed with <see cref="DateTimeParseStyles"/>) so the value carries the declared kind.
     /// </summary>

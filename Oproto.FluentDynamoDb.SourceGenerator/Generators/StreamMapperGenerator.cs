@@ -416,7 +416,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine("                {");
             sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
             sb.AppendLine($"                    foreach (var item in {varName}.BS)");
-            sb.AppendLine("                        set.Add(item.ToArray());");
+            sb.AppendLine($"                        set.Add({ScalarConversionEmitter.BinarySetElementRead("item")});");
             sb.AppendLine($"                    entity.{propertyName} = set;");
             sb.AppendLine("                }");
         }
@@ -435,8 +435,8 @@ internal static class StreamMapperGenerator
             sb.AppendLine("                    var dict = new Dictionary<string, string>();");
             sb.AppendLine($"                    foreach (var kvp in {varName}.M)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        if (kvp.Value.S != null)");
-            sb.AppendLine("                            dict[kvp.Key] = kvp.Value.S;");
+            sb.AppendLine($"                        if ({ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")} != null)");
+            sb.AppendLine($"                            dict[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    entity.{propertyName} = dict;");
             sb.AppendLine("                }");
