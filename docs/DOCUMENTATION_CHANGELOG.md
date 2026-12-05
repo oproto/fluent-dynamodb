@@ -53,6 +53,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-12-05]
+
+### Corrected Behavior: scalar value text does not depend on the current culture, and an old encrypted text no longer reads
+
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/datetime-kind-guide.md`, `docs/core-features/ExpressionBasedUpdates.md`, `docs/core-features/EntityDefinition.md`
+
+- A number is written to `N` with `ToString(CultureInfo.InvariantCulture)` and read with the invariant culture, without a group separator. The earlier pages and XML comments that said the text of a number or an encrypted value depends on the current culture ("write and read under the same culture") were wrong for the intended behavior and are corrected. A stored `3,5` is rejected, not read as 35.
+- An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` is the `"O"` text, read with `ParseExact(text, "O", InvariantCulture, ...)`. A Put and an update expression write the same text. Before, a Put wrote the current-culture `ToString()` (a `TimeOnly` without its seconds, a `DateTime` without fractions or kind).
+- Decision A2: there is no fallback to the old text. A newly documented section, "The Text of an Encrypted Value", lists the plaintext of each type, which old texts are identical to the new text (they still read), which are not (they throw a `DynamoDbMappingException` with an inner `FormatException`), and the migration steps. `datetime-kind-guide.md` describes the `ParseExact` read of an encrypted `DateTime`.
+- The text of a number inside a key string (prefixed and computed keys) is not part of this change and is documented as still using the current culture.
+
 ## [2026-12-04]
 
 ### Corrected Behavior: `AwsEncryptionSdkOptions.Algorithm` is honored and accepts two values
