@@ -1548,7 +1548,7 @@ internal static partial class PropertyMappingEmitter
 
         var partsVariable = $"{sourcePropertyName.ToLowerInvariant()}Parts";
         var valueExpression = $"{partsVariable}[{actualIndex}]";
-        var conversionExpression = GetExtractedPropertyConversionExpression(extractedProperty, valueExpression);
+        var conversionExpression = ScalarConversionEmitter.KeyTextReadForMapper(valueExpression, GetBaseType(extractedProperty.PropertyType), extractedProperty.IsEnum);
 
         sb.AppendLine($"            if (!string.IsNullOrEmpty(entity.{escapedSourceProperty}))");
         sb.AppendLine("            {");
@@ -1558,47 +1558,6 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
-    }
-
-    /// <summary>
-    /// Gets the type-aware conversion expression for an extracted property value.
-    /// Mirrors KeysGenerator.GetExtractionExpression logic but uses PropertyModel.IsEnum
-    /// for reliable enum detection instead of name-based heuristics.
-    /// </summary>
-    private static string GetExtractedPropertyConversionExpression(PropertyModel extractedProperty, string valueExpression)
-    {
-        var baseType = GetBaseType(extractedProperty.PropertyType);
-
-        // Check enum first using the reliable Roslyn-based IsEnum flag
-        if (extractedProperty.IsEnum)
-        {
-            return ScalarConversionEmitter.EnumFromText(baseType, valueExpression);
-        }
-
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberFromText("int", valueExpression),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberFromText("long", valueExpression),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberFromText("double", valueExpression),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberFromText("float", valueExpression),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
-            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
-            "DateTimeOffset" or "System.DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText(valueExpression),
-            "DateOnly" or "System.DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(valueExpression),
-            "TimeOnly" or "System.TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(valueExpression),
-            // A TimeSpan component of a key string is its tick count (see KeysGenerator.GetValueExpression)
-            "TimeSpan" or "System.TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(valueExpression),
-            "char" or "System.Char" => ScalarConversionEmitter.CharFromText(valueExpression),
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
-            // Any non-primitive type in an extracted property context must be an enum —
-            // extracted properties can only be simple types parseable from string split parts.
-            // The IsEnum flag is set from Roslyn semantic analysis; this fallback handles
-            // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => ScalarConversionEmitter.EnumFromText(baseType, valueExpression)
-        };
     }
 
     private static void GenerateEncryptedPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
@@ -1656,7 +1615,7 @@ internal static partial class PropertyMappingEmitter
 
         // Convert bytes back to property type
         sb.AppendLine($"                            var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"                            entity.{escapedPropertyName} = {ConvertStringToPropertyType(property, $"{propertyName}String")};");
+        sb.AppendLine($"                            entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
         
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
@@ -1675,74 +1634,6 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                    throw new InvalidOperationException(\"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.\");");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
-    }
-
-    internal static string ConvertStringToPropertyType(PropertyModel property, string stringVariable)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-
-        // For string properties, use directly
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return stringVariable;
-        }
-
-        // For int
-        if (baseType == "int" || baseType == "System.Int32")
-        {
-            return ScalarConversionEmitter.NumberFromText("int", stringVariable);
-        }
-
-        // For long
-        if (baseType == "long" || baseType == "System.Int64")
-        {
-            return ScalarConversionEmitter.NumberFromText("long", stringVariable);
-        }
-
-        // For double
-        if (baseType == "double" || baseType == "System.Double")
-        {
-            return ScalarConversionEmitter.NumberFromText("double", stringVariable);
-        }
-
-        // For decimal
-        if (baseType == "decimal" || baseType == "System.Decimal")
-        {
-            return ScalarConversionEmitter.NumberFromText("decimal", stringVariable);
-        }
-
-        // For bool
-        if (baseType == "bool" || baseType == "System.Boolean")
-        {
-            return ScalarConversionEmitter.BoolFromText(stringVariable);
-        }
-
-        // For DateTime
-        if (ScalarConversionEmitter.IsDateTime(baseType))
-        {
-            return ScalarConversionEmitter.DateTimeEncryptedTextRead(property.DateTimeKind, stringVariable);
-        }
-
-        // For Guid
-        if (baseType == "Guid" || baseType == "System.Guid")
-        {
-            return ScalarConversionEmitter.GuidFromText(stringVariable);
-        }
-
-        // For TimeSpan (encrypted values hold the tick count as text, see MapperGenerator.GetPropertyValueAsString)
-        if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
-        {
-            return ScalarConversionEmitter.TimeSpanFromText(stringVariable);
-        }
-
-        // For char
-        if (baseType == "char" || baseType == "System.Char")
-        {
-            return ScalarConversionEmitter.CharFromText(stringVariable);
-        }
-
-        // Default: assume the type has a Parse method or constructor that takes a string
-        return ScalarConversionEmitter.ParseFromText(baseType, stringVariable);
     }
 
     /// <summary>

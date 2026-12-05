@@ -185,7 +185,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    if (parts.Length <= {splitIndex})");
             sb.AppendLine($"{indent}        throw new System.ArgumentException($\"Composite key does not contain enough components. Expected at least {splitIndex + 1}, got {{parts.Length}}.\");");
             sb.AppendLine();
-            sb.AppendLine($"{indent}    return {GetExtractionExpression("parts[" + splitIndex + "]", extractedProperty.PropertyType, extractedProperty.IsEnum)};");
+            sb.AppendLine($"{indent}    return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType))};");
         }
         else
         {
@@ -202,48 +202,12 @@ internal static class KeysGenerator
             {
                 var pi = p.ExtractedKey!.Index;
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
-                return $"{p.PropertyName}: {GetExtractionExpression($"parts[{idx}]", p.PropertyType, p.IsEnum)}";
+                return $"{p.PropertyName}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType))}";
             });
             sb.AppendLine($"{indent}    return ({string.Join(", ", returnValues)});");
         }
 
         sb.AppendLine($"{indent}}}");
-    }
-
-    /// <summary>
-    /// Gets the expression to convert a string component to the target property type.
-    /// </summary>
-    /// <param name="valueExpression">The string expression to convert (e.g., "parts[0]").</param>
-    /// <param name="propertyType">The target property type name.</param>
-    /// <param name="isEnum">Whether the property type is an enum, as determined by Roslyn semantic analysis.</param>
-    private static string GetExtractionExpression(string valueExpression, string propertyType, bool isEnum)
-    {
-        var baseType = GetBaseType(propertyType);
-
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberFromText("int", valueExpression),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberFromText("long", valueExpression),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberFromText("double", valueExpression),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberFromText("float", valueExpression),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
-            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
-            "DateTimeOffset" or "System.DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText(valueExpression),
-            // DateOnly and TimeOnly have no arm here and fall to Enum.Parse<T> (issue #295). The [Extracted]
-            // property read of the mapper has them (ScalarConversionEmitter.DateOnlyKeyTextRead).
-            // A TimeSpan component of a key string is its tick count, see GetValueExpression
-            "TimeSpan" or "System.TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(valueExpression),
-            "char" or "System.Char" => ScalarConversionEmitter.CharFromText(valueExpression),
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
-            // Any non-primitive type in an extracted property context must be an enum —
-            // extracted properties can only be simple types parseable from string split parts.
-            // The isEnum flag is set from Roslyn semantic analysis; this fallback handles
-            // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => ScalarConversionEmitter.EnumFromText(baseType, valueExpression)
-        };
     }
 
     /// <summary>
@@ -408,7 +372,7 @@ internal static class KeysGenerator
                     else
                     {
                         // No format specifier at this index — use existing pre-stringification logic
-                        return GetValueExpression(GetParameterName(p!.PropertyName), p!.PropertyType);
+                        return ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p!.PropertyType);
                     }
                 }));
 
@@ -426,7 +390,7 @@ internal static class KeysGenerator
             {
                 // Use separator-based concatenation
                 var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ",
-                    sourceProperties.Select(p => GetValueExpression(GetParameterName(p!.PropertyName), p.PropertyType)));
+                    sourceProperties.Select(p => ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p.PropertyType)));
                 sb.AppendLine($"{indent}        var keyValue = {sourceValues};");
             }
 
@@ -578,7 +542,7 @@ internal static class KeysGenerator
                     else
                     {
                         // No format specifier at this index — use existing pre-stringification logic
-                        return GetValueExpression(GetParameterName(p!.PropertyName), p!.PropertyType);
+                        return ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p!.PropertyType);
                     }
                 }));
 
@@ -596,7 +560,7 @@ internal static class KeysGenerator
             {
                 // Use separator-based concatenation
                 var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ",
-                    sourceProperties.Select(p => GetValueExpression(GetParameterName(p!.PropertyName), p.PropertyType)));
+                    sourceProperties.Select(p => ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p.PropertyType)));
                 sb.AppendLine($"{indent}        var keyValue = {sourceValues};");
             }
 
@@ -733,7 +697,7 @@ internal static class KeysGenerator
         if (parameters.Length == 1)
         {
             var (parameterName, propertyType) = parameters[0];
-            var valueExpression = GetValueExpression(parameterName, propertyType);
+            var valueExpression = ScalarConversionEmitter.KeyTextWrite(parameterName, propertyType);
 
             if (!string.IsNullOrEmpty(keyFormat.Prefix))
             {
@@ -749,7 +713,7 @@ internal static class KeysGenerator
         else
         {
             // Multiple parameters - build composite key
-            var valueExpressions = parameters.Select(p => GetValueExpression(p.parameterName, p.propertyType)).ToArray();
+            var valueExpressions = parameters.Select(p => ScalarConversionEmitter.KeyTextWrite(p.parameterName, p.propertyType)).ToArray();
             var separator = keyFormat.Separator;
 
             if (!string.IsNullOrEmpty(keyFormat.Prefix))
@@ -848,53 +812,6 @@ internal static class KeysGenerator
             return "value";
 
         return char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
-    }
-
-    /// <summary>
-    /// Gets the expression to convert a parameter to string for key building.
-    /// </summary>
-    internal static string GetValueExpression(string parameterName, string propertyType)
-    {
-        // A TimeSpan component of a key string is its tick count, the same text that
-        // Extract*Components and the stored number form use. Checked before the nullable
-        // shortcut below so that TimeSpan? does not fall back to the "c" format of ToString().
-        if (propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
-        {
-            return ScalarConversionEmitter.TimeSpanToText(parameterName, conditionalAccess: propertyType.EndsWith("?"));
-        }
-
-        // Handle different types appropriately
-        if (propertyType == "string" || propertyType.EndsWith("?"))
-        {
-            return parameterName;
-        }
-
-        // Handle Guid types
-        if (propertyType.Contains("Guid"))
-        {
-            return ScalarConversionEmitter.GuidToText(parameterName);
-        }
-
-        // Handle Ulid types (common in DynamoDB scenarios)
-        if (propertyType.Contains("Ulid"))
-        {
-            return ScalarConversionEmitter.UlidToText(parameterName);
-        }
-
-        // Handle DateTime types (the name test also matches DateTimeOffset, see ScalarConversionEmitter.DateTimeKeyTextWrite)
-        if (propertyType.Contains("DateTime"))
-        {
-            return ScalarConversionEmitter.DateTimeKeyTextWrite(parameterName);
-        }
-
-        // Handle numeric types
-        if (IsNumericType(propertyType))
-        {
-            return ScalarConversionEmitter.NumberToText(parameterName);
-        }
-
-        // Default to ToString() for other types (including enums)
-        return ScalarConversionEmitter.ToStringText(parameterName);
     }
 
     /// <summary>

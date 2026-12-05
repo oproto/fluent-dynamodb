@@ -1250,6 +1250,269 @@ internal static class ScalarConversionEmitter
         return CharFromText($"{valueExpression}.S");
     }
 
+    /// <summary>
+    /// Reads a key of a keys-only projection from the <c>AttributeValue</c> of its attribute. The types
+    /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>TimeSpan</c> and
+    /// <c>char</c> have an arm. Every other type (<c>Guid</c>, <c>DateTime</c>, enums and the other number types)
+    /// is read as the text of its <c>S</c>, which does not compile for a property of another type than string.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string KeysOnlyAttributeValueRead(string baseType, string valueExpression)
+    {
+        return baseType switch
+        {
+            "string" or "String" or "System.String" => KeysOnlyStringRead(valueExpression),
+            "int" or "Int32" or "System.Int32" => NumberAttributeValueRead("int", valueExpression),
+            "long" or "Int64" or "System.Int64" => NumberAttributeValueRead("long", valueExpression),
+            "double" or "Double" or "System.Double" => NumberAttributeValueRead("double", valueExpression),
+            "decimal" or "Decimal" or "System.Decimal" => NumberAttributeValueRead("decimal", valueExpression),
+            "bool" or "Boolean" or "System.Boolean" => KeysOnlyBoolRead(valueExpression),
+            "TimeSpan" or "System.TimeSpan" => KeysOnlyTimeSpanRead(valueExpression),
+            "char" or "System.Char" => KeysOnlyCharRead(valueExpression),
+            _ => KeysOnlyStringRead(valueExpression)
+        };
+    }
+
+    // ---- Key text form ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Writes a component of a key string (a prefixed key, a computed key, an index key) as text. The tests run
+    /// in this order, and the order is part of the output:
+    /// <list type="number">
+    /// <item><c>TimeSpan</c> (also nullable) is its tick count, with <c>?.</c> for a nullable component.</item>
+    /// <item><c>string</c> and every type that ends in <c>?</c> are returned as they are, not converted.</item>
+    /// <item>A type name that contains <c>Guid</c> or <c>Ulid</c> is its <c>ToString()</c>.</item>
+    /// <item>A type name that contains <c>DateTime</c> is <c>ToString("yyyy-MM-ddTHH:mm:ss.fffZ")</c>. The name test
+    /// also matches <see cref="DateTimeOffset"/>, so its offset is lost (issue #304).</item>
+    /// <item>A number is its <c>ToString()</c> in the current culture (issue #277), and any other type (enums,
+    /// <c>bool</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>char</c>) is its <c>ToString()</c>.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="parameterName">The expression of the component value.</param>
+    /// <param name="propertyType">The type name as it is declared, with its nullable marker.</param>
+    internal static string KeyTextWrite(string parameterName, string propertyType)
+    {
+        // A TimeSpan component of a key string is its tick count, the same text that
+        // Extract*Components and the stored number form use. Checked before the nullable
+        // shortcut below so that TimeSpan? does not fall back to the "c" format of ToString().
+        if (propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
+        {
+            return TimeSpanToText(parameterName, conditionalAccess: propertyType.EndsWith("?"));
+        }
+
+        // Handle different types appropriately
+        if (propertyType == "string" || propertyType.EndsWith("?"))
+        {
+            return parameterName;
+        }
+
+        // Handle Guid types
+        if (propertyType.Contains("Guid"))
+        {
+            return GuidToText(parameterName);
+        }
+
+        // Handle Ulid types (common in DynamoDB scenarios)
+        if (propertyType.Contains("Ulid"))
+        {
+            return UlidToText(parameterName);
+        }
+
+        // Handle DateTime types (the name test also matches DateTimeOffset, see DateTimeKeyTextWrite)
+        if (propertyType.Contains("DateTime"))
+        {
+            return DateTimeKeyTextWrite(parameterName);
+        }
+
+        // Handle numeric types (a number type that ends in ? was returned above)
+        if (IsNumber(propertyType))
+        {
+            return NumberToText(parameterName);
+        }
+
+        // Default to ToString() for other types (including enums)
+        return ToStringText(parameterName);
+    }
+
+    /// <summary>
+    /// Reads a component of a key string in the generated <c>Keys</c> class (<c>Extract*Components</c>). Only
+    /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>float</c>, <c>decimal</c>, <c>bool</c>,
+    /// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>TimeSpan</c>, <c>char</c>, <c>Guid</c> and <c>Ulid</c> have an
+    /// arm. Every other type, <c>DateOnly</c> and <c>TimeOnly</c> included (issue #295), is read as an enum.
+    /// </summary>
+    /// <param name="valueExpression">The string expression to convert (for example <c>parts[0]</c>).</param>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    internal static string KeyTextReadForKeysClass(string valueExpression, string baseType)
+    {
+        return KeyTextReadCore(valueExpression, baseType, dateOnlyTimeOnlyArms: false);
+    }
+
+    /// <summary>
+    /// Reads a component of a key string for an <c>[Extracted]</c> property in the mapper. A property that the
+    /// analyzer found to be an enum is read as an enum first. The other types are read as in
+    /// <see cref="KeyTextReadForKeysClass"/>, with <c>DateOnly</c> and <c>TimeOnly</c> parsed (issue #295).
+    /// </summary>
+    /// <param name="valueExpression">The string expression to convert (for example <c>skParts[1]</c>).</param>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="isEnum">Whether the analyzer found the property type to be an enum.</param>
+    internal static string KeyTextReadForMapper(string valueExpression, string baseType, bool isEnum)
+    {
+        // Check enum first using the reliable Roslyn-based IsEnum flag
+        if (isEnum)
+        {
+            return EnumFromText(baseType, valueExpression);
+        }
+
+        return KeyTextReadCore(valueExpression, baseType, dateOnlyTimeOnlyArms: true);
+    }
+
+    private static string KeyTextReadCore(string valueExpression, string baseType, bool dateOnlyTimeOnlyArms)
+    {
+        switch (baseType)
+        {
+            case "string" or "String" or "System.String":
+                return valueExpression;
+            case "int" or "System.Int32":
+                return NumberFromText("int", valueExpression);
+            case "long" or "System.Int64":
+                return NumberFromText("long", valueExpression);
+            case "double" or "System.Double":
+                return NumberFromText("double", valueExpression);
+            case "float" or "System.Single":
+                return NumberFromText("float", valueExpression);
+            case "decimal" or "System.Decimal":
+                return NumberFromText("decimal", valueExpression);
+            case "bool" or "System.Boolean":
+                return BoolFromText(valueExpression);
+            case "DateTime" or "System.DateTime":
+                return DateTimeKeyTextRead(valueExpression);
+            case "DateTimeOffset" or "System.DateTimeOffset":
+                return DateTimeOffsetFromText(valueExpression);
+            // DateOnly and TimeOnly have an arm only in the mapper. The extraction of the Keys class has none and
+            // falls to the enum arm below (issue #295).
+            case "DateOnly" or "System.DateOnly" when dateOnlyTimeOnlyArms:
+                return DateOnlyKeyTextRead(valueExpression);
+            case "TimeOnly" or "System.TimeOnly" when dateOnlyTimeOnlyArms:
+                return TimeOnlyKeyTextRead(valueExpression);
+            // A TimeSpan component of a key string is its tick count, see KeyTextWrite
+            case "TimeSpan" or "System.TimeSpan":
+                return TimeSpanFromText(valueExpression);
+            case "char" or "System.Char":
+                return CharFromText(valueExpression);
+            case "Guid" or "System.Guid":
+                return GuidFromText(valueExpression);
+            case "Ulid" or "System.Ulid":
+                return UlidFromText(valueExpression);
+            // Any non-primitive type in an extracted property context must be an enum: extracted properties can
+            // only be simple types parseable from string split parts. The isEnum flag is set from Roslyn semantic
+            // analysis; this fallback handles cases where the flag isn't explicitly set (e.g., programmatic model
+            // construction).
+            default:
+                return EnumFromText(baseType, valueExpression);
+        }
+    }
+
+    // ---- Encrypted text form ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The plaintext of an encrypted property that the encryptor receives: a string as it is, a
+    /// <see cref="TimeSpan"/> as its tick count, and every other type as its <c>ToString()</c> (current culture,
+    /// and a <see cref="DateTime"/> without a zone or format, issue #305).
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="propertyAccess">The expression of the property value (for example <c>typedEntity.Ssn</c>).</param>
+    /// <param name="nullForgiving">
+    /// Whether the property is nullable and its null check has been emitted: the access gets a <c>!</c> (and a
+    /// <c>.Value</c> for a <see cref="TimeSpan"/>), and the text of any other type a trailing <c>!</c>.
+    /// </param>
+    internal static string EncryptedTextWrite(string baseType, string propertyAccess, bool nullForgiving)
+    {
+        // For string properties, use directly (with the null-forgiving operator for a nullable property)
+        if (baseType == "string" || baseType == "System.String")
+        {
+            return nullForgiving ? $"{propertyAccess}!" : propertyAccess;
+        }
+
+        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
+        if (baseType is "TimeSpan" or "System.TimeSpan")
+        {
+            return TimeSpanToText(nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess);
+        }
+
+        // For other types, convert to string first (ToString() on nullable value types after null check is safe)
+        return nullForgiving
+            ? EncryptedTextWriteDefault($"{propertyAccess}!", baseType) + "!"
+            : EncryptedTextWriteDefault(propertyAccess, baseType);
+    }
+
+    /// <summary>
+    /// Reads the plaintext of an encrypted property that the encryptor returned. Only <c>string</c>, <c>int</c>,
+    /// <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>DateTime</c>, <c>Guid</c>, <c>TimeSpan</c> and
+    /// <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which does not compile
+    /// for an enum.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
+    /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
+    internal static string EncryptedTextRead(string baseType, DateTimeKind? kind, string stringVariable)
+    {
+        // For string properties, use directly
+        if (baseType == "string" || baseType == "System.String")
+        {
+            return stringVariable;
+        }
+
+        if (baseType == "int" || baseType == "System.Int32")
+        {
+            return NumberFromText("int", stringVariable);
+        }
+
+        if (baseType == "long" || baseType == "System.Int64")
+        {
+            return NumberFromText("long", stringVariable);
+        }
+
+        if (baseType == "double" || baseType == "System.Double")
+        {
+            return NumberFromText("double", stringVariable);
+        }
+
+        if (baseType == "decimal" || baseType == "System.Decimal")
+        {
+            return NumberFromText("decimal", stringVariable);
+        }
+
+        if (baseType == "bool" || baseType == "System.Boolean")
+        {
+            return BoolFromText(stringVariable);
+        }
+
+        if (IsDateTime(baseType))
+        {
+            return DateTimeEncryptedTextRead(kind, stringVariable);
+        }
+
+        if (baseType == "Guid" || baseType == "System.Guid")
+        {
+            return GuidFromText(stringVariable);
+        }
+
+        // TimeSpan: encrypted values hold the tick count as text, see EncryptedTextWrite
+        if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
+        {
+            return TimeSpanFromText(stringVariable);
+        }
+
+        if (baseType == "char" || baseType == "System.Char")
+        {
+            return CharFromText(stringVariable);
+        }
+
+        // Default: assume the type has a Parse method or constructor that takes a string
+        return ParseFromText(baseType, stringVariable);
+    }
+
     // ---- Shared helpers --------------------------------------------------------------------------------------
 
     /// <summary>

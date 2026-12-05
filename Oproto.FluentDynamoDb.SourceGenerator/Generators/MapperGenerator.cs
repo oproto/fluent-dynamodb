@@ -305,7 +305,7 @@ internal static class MapperGenerator
             var escapedPropertyName = EscapePropertyName(property.PropertyName);
             var prefix = property.KeyFormat!.Prefix!;
             var separator = property.KeyFormat.Separator;
-            var valueExpr = KeysGenerator.GetValueExpression($"typedEntity.{escapedPropertyName}", property.PropertyType);
+            var valueExpr = ScalarConversionEmitter.KeyTextWrite($"typedEntity.{escapedPropertyName}", property.PropertyType);
 
             // Null check before prefix application
             sb.AppendLine($"                ArgumentNullException.ThrowIfNull(typedEntity.{escapedPropertyName}, nameof(typedEntity.{escapedPropertyName}));");
@@ -2153,7 +2153,7 @@ internal static class MapperGenerator
         sb.AppendLine($"{indentation}                    cancellationToken).ConfigureAwait(false);");
         sb.AppendLine();
         sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ConvertStringToPropertyType(property, $"{propertyName}String")};");
+        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -4040,7 +4040,7 @@ internal static class MapperGenerator
                     && (GetBaseType(sourceProperty.PropertyType) is "TimeSpan" or "System.TimeSpan")
                     && !specifierIndices.Contains(idx))
                 {
-                    return KeysGenerator.GetValueExpression(expr, sourceProperty.PropertyType);
+                    return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
                 }
 
                 return expr;
@@ -4059,14 +4059,14 @@ internal static class MapperGenerator
         }
         else
         {
-            // Use separator-based concatenation with proper type conversion via GetValueExpression
+            // Use separator-based concatenation with proper type conversion via ScalarConversionEmitter.KeyTextWrite
             var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ", computedKey.SourceProperties.Select(sp =>
             {
                 var sourceProperty = entityProperties.FirstOrDefault(p => p.PropertyName == sp);
                 var expr = $"typedEntity.{EscapePropertyName(sp)}";
                 if (sourceProperty != null)
                 {
-                    return KeysGenerator.GetValueExpression(expr, sourceProperty.PropertyType);
+                    return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
                 }
                 return expr;
             }));
@@ -4094,9 +4094,10 @@ internal static class MapperGenerator
         }
 
         // Convert property value to bytes - use null-forgiving operator for nullable properties since we've already checked for null
-        var propertyValueExpression = property.IsNullable 
-            ? GetPropertyValueAsStringWithNullForgiving(property, propertyName)
-            : GetPropertyValueAsString(property, propertyName);
+        var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
+            GetBaseType(property.PropertyType),
+            $"typedEntity.{EscapePropertyName(propertyName)}",
+            nullForgiving: property.IsNullable);
         sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
         sb.AppendLine();
 
@@ -4147,52 +4148,6 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine($"                throw new InvalidOperationException(\"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.\");");
         sb.AppendLine("            }");
-    }
-
-    private static string GetPropertyValueAsString(PropertyModel property, string propertyName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var escapedPropertyName = EscapePropertyName(propertyName);
-
-        // For string properties, use directly
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return $"typedEntity.{escapedPropertyName}";
-        }
-
-        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
-        if (baseType is "TimeSpan" or "System.TimeSpan")
-        {
-            return ScalarConversionEmitter.TimeSpanToText($"typedEntity.{escapedPropertyName}");
-        }
-
-        // For other types, convert to string first
-        return ScalarConversionEmitter.EncryptedTextWriteDefault($"typedEntity.{escapedPropertyName}", baseType);
-    }
-
-    /// <summary>
-    /// Gets the property value as a string expression with null-forgiving operator.
-    /// Used when we've already checked for null and need to suppress nullable warnings.
-    /// </summary>
-    private static string GetPropertyValueAsStringWithNullForgiving(PropertyModel property, string propertyName)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var escapedPropertyName = EscapePropertyName(propertyName);
-
-        // For string properties, use directly with null-forgiving operator
-        if (baseType == "string" || baseType == "System.String")
-        {
-            return $"typedEntity.{escapedPropertyName}!";
-        }
-
-        // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
-        if (baseType is "TimeSpan" or "System.TimeSpan")
-        {
-            return ScalarConversionEmitter.TimeSpanToText($"typedEntity.{escapedPropertyName}!.Value");
-        }
-
-        // For other types, convert to string first (ToString() on nullable value types after null check is safe)
-        return ScalarConversionEmitter.EncryptedTextWriteDefault($"typedEntity.{escapedPropertyName}!", baseType) + "!";
     }
 
     /// <summary>
