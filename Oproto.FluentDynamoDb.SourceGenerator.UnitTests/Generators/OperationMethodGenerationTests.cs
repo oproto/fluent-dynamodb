@@ -188,7 +188,7 @@ namespace TestNamespace
     }
 
     [Fact]
-    public void OperationMethods_ProtectedModifier_GeneratesProtectedMethods()
+    public void OperationMethods_ProtectedModifier_ReportsFddb007()
     {
         // Arrange
         var source = @"
@@ -211,23 +211,13 @@ namespace TestNamespace
         var result = GenerateCode(source);
 
         // Assert
-        result.Diagnostics.Should().NotContain(d => d.Severity == DiagnosticSeverity.Error);
-        
-        var tableFiles = result.GeneratedSources
-            .Where(s => s.FileName.Contains("AppTableTable.g.cs"))
-            .ToArray();
-        
-        tableFiles.Should().HaveCount(1);
-        
-        var tableCode = tableFiles[0].SourceText.ToString();
-        
-        // Put operation should be protected
-        tableCode.Should().Contain("protected PutItemRequestBuilder<Order> Put()",
-            "should generate protected Put operation when Modifier = Protected");
+        var diagnostic = result.Diagnostics.Should().ContainSingle(d => d.Id == "FDDB007").Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Contain("Protected");
     }
 
     [Fact]
-    public void OperationMethods_PrivateModifier_GeneratesPrivateMethods()
+    public void OperationMethods_PrivateModifier_ReportsFddb007()
     {
         // Arrange
         var source = @"
@@ -250,19 +240,9 @@ namespace TestNamespace
         var result = GenerateCode(source);
 
         // Assert
-        result.Diagnostics.Should().NotContain(d => d.Severity == DiagnosticSeverity.Error);
-        
-        var tableFiles = result.GeneratedSources
-            .Where(s => s.FileName.Contains("AppTableTable.g.cs"))
-            .ToArray();
-        
-        tableFiles.Should().HaveCount(1);
-        
-        var tableCode = tableFiles[0].SourceText.ToString();
-        
-        // Update operation should be private
-        tableCode.Should().Contain("private OrderUpdateBuilder Update(string pk, KeyCondition keyCondition = KeyCondition.None)",
-            "should generate private Update operation with entity-specific builder when Modifier = Private");
+        var diagnostic = result.Diagnostics.Should().ContainSingle(d => d.Id == "FDDB007").Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Contain("Private");
     }
 
     [Fact]
@@ -278,7 +258,7 @@ namespace TestNamespace
     [DynamoDbTable(""app-table"", IsDefault = true)]
     [GenerateAccessors(Operations = TableOperation.Get, Modifier = AccessModifier.Public)]
     [GenerateAccessors(Operations = TableOperation.Query, Modifier = AccessModifier.Internal)]
-    [GenerateAccessors(Operations = TableOperation.Put, Modifier = AccessModifier.Protected)]
+    [GenerateAccessors(Operations = TableOperation.Put, Modifier = AccessModifier.Internal)]
     [GenerateAccessors(Operations = TableOperation.Delete, Generate = false)]
     public partial class Order
     {
@@ -307,8 +287,8 @@ namespace TestNamespace
             "should generate public Get operation");
         tableCode.Should().Contain("internal QueryRequestBuilder<Order> Query()",
             "should generate internal Query operation");
-        tableCode.Should().Contain("protected PutItemRequestBuilder<Order> Put()",
-            "should generate protected Put operation");
+        tableCode.Should().Contain("internal PutItemRequestBuilder<Order> Put()",
+            "should generate internal Put operation");
         
         // Delete should not be generated
         tableCode.Should().NotContain("Delete(string pk)",
@@ -427,7 +407,7 @@ namespace TestNamespace
 {
     [DynamoDbTable(""app-table"", IsDefault = true)]
     [GenerateAccessors(Operations = TableOperation.Get | TableOperation.Query, Modifier = AccessModifier.Internal)]
-    [GenerateAccessors(Operations = TableOperation.Put | TableOperation.Update, Modifier = AccessModifier.Protected)]
+    [GenerateAccessors(Operations = TableOperation.Put | TableOperation.Update, Modifier = AccessModifier.Public)]
     public partial class Order
     {
         [PartitionKey]
@@ -456,11 +436,11 @@ namespace TestNamespace
         tableCode.Should().Contain("internal QueryRequestBuilder<Order> Query()",
             "should generate internal Query operation");
         
-        // Write operations should be protected
-        tableCode.Should().Contain("protected PutItemRequestBuilder<Order> Put()",
-            "should generate protected Put operation");
-        tableCode.Should().Contain("protected OrderUpdateBuilder Update(string pk, KeyCondition keyCondition = KeyCondition.None)",
-            "should generate protected Update operation with entity-specific builder");
+        // Write operations should be public
+        tableCode.Should().Contain("public PutItemRequestBuilder<Order> Put()",
+            "should generate public Put operation");
+        tableCode.Should().Contain("public OrderUpdateBuilder Update(string pk, KeyCondition keyCondition = KeyCondition.None)",
+            "should generate public Update operation with entity-specific builder");
         
         // Delete should be public (default)
         tableCode.Should().Contain("public DeleteItemRequestBuilder<Order> Delete(string pk)",

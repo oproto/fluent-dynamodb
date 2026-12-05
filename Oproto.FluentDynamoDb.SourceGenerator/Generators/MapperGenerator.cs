@@ -61,8 +61,7 @@ internal static class MapperGenerator
         sb.AppendLine();
 
         // Namespace declaration
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // XML documentation
         sb.AppendLine($"    /// <summary>");
@@ -142,7 +141,7 @@ internal static class MapperGenerator
 
         // Closing braces for class and namespace
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

@@ -698,6 +698,7 @@ You can customize generation behavior using attributes:
 | `[GenerateEntityProperty(Name = "...")]` | Custom accessor property name |
 | `[GenerateEntityProperty(Generate = false)]` | Disable accessor generation |
 | `[GenerateAccessors(Operations = ...)]` | Control which operations are generated |
-| `[GenerateAccessors(Modifier = ...)]` | Set visibility (Public, Internal, etc.) |
+| `[GenerateAccessors(Modifier = ...)]` | Set operation visibility (Public or Internal; Private and Protected are error FDDB007) |
+| `[GenerateEntityProperty(Modifier = ...)]` | Set accessor property visibility (Public, Internal, Protected, Private) |
 
 See [Table Generation Customization](TableGenerationCustomization.md) for detailed examples.

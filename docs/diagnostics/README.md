@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **132** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **133** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
 
 ## Numbering Conventions
 
@@ -8,7 +8,7 @@ This reference documents all **132** diagnostic codes defined by the Oproto.Flue
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
 | DYNDB | 001–036, 101–115, 120–129, 1001–1004 | Core DynamoDB entity validation and mapping |
-| FDDB | 001–006, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
+| FDDB | 001–007, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
 
@@ -127,6 +127,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [FDDB004](FDDB/FDDB004.md) | Error | Empty entity property name |
 | [FDDB005](FDDB/FDDB005.md) | Warning | Inconsistent discriminator properties |
 | [FDDB006](FDDB/FDDB006.md) | Error | Conflicting table namespaces |
+| [FDDB007](FDDB/FDDB007.md) | Error | Unsupported accessor modifier |
 | [FDDB0020](FDDB/FDDB0020.md) | Error | EnableDynamicFields requires partial class |
 | [FDDB0021](FDDB/FDDB0021.md) | Warning | DynamicFields property already exists |
 | [FDDB050](FDDB/FDDB050.md) | Error | Conflicting index Name values |

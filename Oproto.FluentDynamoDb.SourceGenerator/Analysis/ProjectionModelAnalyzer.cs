@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
@@ -92,7 +93,7 @@ internal class ProjectionModelAnalyzer
         var projectionModel = new ProjectionModel
         {
             ClassName = classSymbol.Name,
-            Namespace = classSymbol.ContainingNamespace.ToDisplayString(),
+            Namespace = NamespaceBlock.GetName(classSymbol.ContainingNamespace),
             SourceEntityType = sourceEntityType,
             SourceEntity = sourceEntity,
             ClassDeclaration = classDecl,

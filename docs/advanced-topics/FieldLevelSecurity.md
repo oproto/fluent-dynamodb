@@ -823,9 +823,9 @@ public partial class SecureEntity
 
 ### Overview
 
-For large encrypted fields that might exceed DynamoDB's 400KB item size limit, combine encryption with external blob storage.
+For large fields that might exceed DynamoDB's 400KB item size limit, use external blob storage.
 
-### Using BlobReferenceAttribute
+### Large Fields with BlobStorage
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
@@ -834,24 +834,20 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class Document
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string DocumentId { get; set; } = string.Empty;
     
     public string Title { get; set; } = string.Empty;
     
-    // Encrypted AND stored in S3
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-encrypted-blobs", KeyPrefix = "documents/")]
+    // Stored in S3 through the registered blob provider
+    [BlobStorage]
     [Sensitive]
-    public byte[] LargeEncryptedContent { get; set; } = Array.Empty<byte>();
+    [DynamoDbAttribute("content")]
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
 
-### How It Works
-
-1. **Encryption First**: Data is encrypted using AWS Encryption SDK
-2. **Blob Storage**: Encrypted data is stored in S3 via `IBlobStorageProvider`
-3. **DynamoDB Reference**: DynamoDB stores the S3 URI (e.g., `s3://bucket/key`)
-4. **Transparent Retrieval**: On read, the library fetches from S3 and decrypts automatically
+`[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<byte[]>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
 
 ### Automatic External Storage
 
@@ -867,11 +863,11 @@ var options = new AwsEncryptionSdkOptions
 };
 ```
 
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobReference]`.
+When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobStorage]`.
 
 ### S3 Blob Storage Setup
 
-When combining encryption with blob storage, configure both in `FluentDynamoDbOptions`:
+An entity with `[Encrypted]` properties and, on other properties, `[BlobStorage]` properties needs both configured in `FluentDynamoDbOptions`:
 
 ```csharp
 using Amazon.S3;

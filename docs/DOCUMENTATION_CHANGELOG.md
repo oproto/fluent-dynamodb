@@ -52,6 +52,28 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-04]
+
+### Corrected Behavior: `[GenerateAccessors]` accepts only `Public` and `Internal`
+
+**Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/advanced-topics/MultiEntityTables.md`, `docs/advanced-topics/InternalArchitecture.md`, `docs/CodeExamples.md`, `docs/diagnostics/FDDB/FDDB007.md`, `docs/diagnostics/README.md`; XML documentation of `GenerateAccessorsAttribute.Modifier` and `AccessModifier`
+
+- `[GenerateAccessors(Modifier = AccessModifier.Private)]` and `Protected` never worked: the operation methods belong to an accessor class nested in the generated table class, and the table class cannot call private or protected members of a nested class. They are now error `FDDB007`. The pages and the attribute documentation recommended `Private` and listed all four values for operations; use `Internal`.
+- To keep an accessor out of other code, set the visibility of the accessor property with `[GenerateEntityProperty(Modifier = AccessModifier.Private)]` (or `Protected`, `Internal`). That attribute accepts all four values, and the table's partial class still calls the accessor.
+- `Internal` on `[GenerateAccessors]` does not hide the table-level shortcuts of the table's default entity (`table.DeleteAsync(pk)`, `table.PutAsync(...)`, `table.Put(...)`); they stay public. `Generate = false` on an operation removes both the accessor method and its shortcut. `docs/CodeExamples.md` no longer says that the repository example exposes no delete.
+- `docs/diagnostics/FDDB/FDDB007.md` is new.
+
+## [2026-12-04]
+
+### Removed: `[BlobReference]`
+
+**Affected pages:** `docs/reference/AttributeReference.md`, `docs/reference/AdvancedTypesQuickReference.md`, `docs/reference/AdvancedTypesMigration.md`, `docs/reference/LoggingTroubleshooting.md`, `docs/core-features/LogLevelsAndEventIds.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/examples/AdvancedTypesExamples.md`, `docs/INDEX.md`, `docs/core-features/NamedBlobProviders.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `examples/S3BlobDemo/README.md`, `examples/S3BlobDemo/Entities/MediaItem.cs`, XML documentation of `EncryptedAttribute` and `JsonBlobAttribute`
+
+- The `[BlobReference]` attribute and the `BlobProvider` enum no longer exist. The attribute was never processed by the source generator (the property was stored inline). External blob storage is `[BlobStorage]` with `BlobData<T>`. The reference page has no `[BlobReference]` section and the index has no link to it; the old `[BlobReference(BlobProvider.S3, ...)]` examples on the field-level security page now use `[BlobStorage]`. `AdvancedTypes.md` keeps "Migration from [BlobReference]" as a migration page.
+- The log event `ConvertingBlobReference` (2050) is no longer listed. The event id was never logged.
+- DYNDB104 (incompatible attributes) names `[BlobStorage]`, not `[BlobReference]`, as the attribute that cannot be combined with `[TimeToLive]`.
+- `[BlobStorage]` and `[Encrypted]` on the same property do not compile today ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). `AdvancedTypes.md` no longer has the "`[BlobStorage]` + `[Encrypted]`" and "All Three Combined" examples, the "How It Works" steps of the encryption pipeline are removed from `FieldLevelSecurity.md` and the KMS package README, and the XML documentation of `[Encrypted]` no longer recommends the combination. `[JsonBlob(InlineThreshold)]` is documented as not read by the generator or runtime ([#309](https://github.com/oproto/fluent-dynamodb/issues/309)).
 ## [2026-12-04]
 ### Corrected Behavior and Removed: the encryption context id of entity reads, and `WithEncryptionContext`
 **Affected pages:** `docs/core-features/encryption-guide.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `docs/examples/ProjectionModelsExamples.md`, `docs/core-features/LinqExpressions.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`

@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -72,8 +73,7 @@ internal static class FieldsGenerator
 
         // File header with auto-generated comment, nullable directive, timestamp, and version
         FileHeaderGenerator.GenerateFileHeader(sb);
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Field name constants for {entity.ClassName} DynamoDB attributes.");
         sb.AppendLine($"    /// These constants provide compile-time safety when referencing DynamoDB attribute names");
@@ -94,7 +94,7 @@ internal static class FieldsGenerator
         GenerateGsiFieldClasses(sb, entity, indentLevel: 1);
 
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

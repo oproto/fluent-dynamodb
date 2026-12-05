@@ -5,7 +5,7 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// Requires the Oproto.FluentDynamoDb.Encryption.Kms package and proper KMS configuration.
 /// Encrypted data is stored as binary (B) attribute type using AWS Encryption SDK message format.
 /// Can be combined with SensitiveAttribute to also exclude the value from logging.
-/// For large encrypted fields, combine with BlobReferenceAttribute to store externally (e.g., in S3).
+/// Do not combine with BlobStorageAttribute on the same property: the generated code does not compile (issue #280).
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
 public sealed class EncryptedAttribute : Attribute

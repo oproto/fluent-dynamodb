@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Microsoft.CodeAnalysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
@@ -119,7 +120,7 @@ internal static class TableGenerator
         // Add using directives for entity namespaces that differ from the table namespace
         var entityNamespaces = entities
             .Select(e => e.Namespace)
-            .Where(ns => ns != tableNamespace)
+            .Where(ns => ns != tableNamespace && !string.IsNullOrEmpty(ns))
             .Distinct()
             .OrderBy(ns => ns);
         
@@ -131,7 +132,7 @@ internal static class TableGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {tableNamespace};");
+        NamespaceBlock.FileScoped(sb, tableNamespace);
         sb.AppendLine();
         
         // Class declaration - no longer inherits from DynamoDbTableBase
@@ -283,7 +284,7 @@ internal static class TableGenerator
         var tableNamespace = entity.TableNamespace ?? entity.Namespace;
         
         // Add using directive for entity namespace if it differs from the table namespace
-        if (entity.Namespace != tableNamespace)
+        if (entity.Namespace != tableNamespace && !string.IsNullOrEmpty(entity.Namespace))
         {
             sb.AppendLine($"using {entity.Namespace};");
         }
@@ -291,7 +292,7 @@ internal static class TableGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {tableNamespace};");
+        NamespaceBlock.FileScoped(sb, tableNamespace);
         sb.AppendLine();
         
         // Class declaration - no longer inherits from DynamoDbTableBase

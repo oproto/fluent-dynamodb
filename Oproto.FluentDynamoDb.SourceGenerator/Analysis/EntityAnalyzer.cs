@@ -49,7 +49,7 @@ internal class EntityAnalyzer
         var entityModel = new EntityModel
         {
             ClassName = typeSymbol.Name,
-            Namespace = typeSymbol.ContainingNamespace.ToDisplayString(),
+            Namespace = NamespaceBlock.GetName(typeSymbol.ContainingNamespace),
             ClassDeclaration = classDecl,
             TypeDeclaration = typeDecl,
             SemanticModel = semanticModel,
@@ -163,7 +163,7 @@ internal class EntityAnalyzer
             {
                 entityModel.IsTableTypeReference = true;
                 entityModel.TableTypeName = namedType.Name;
-                entityModel.TableNamespace = namedType.ContainingNamespace.ToDisplayString();
+                entityModel.TableNamespace = NamespaceBlock.GetName(namedType.ContainingNamespace);
                 
                 // Use the type name as the table name for grouping entities
                 entityModel.TableName = namedType.Name;
@@ -385,6 +385,7 @@ internal class EntityAnalyzer
         foreach (var accessorAttr in accessorAttributes)
         {
             var config = new AccessorConfig();
+            AccessModifier? rejectedModifier = null;
 
             // Extract named arguments
             if (accessorAttr.ArgumentList != null)
@@ -401,15 +402,37 @@ internal class EntityAnalyzer
                             config.Generate = bool.Parse(generateLiteral.Token.ValueText);
                             break;
 
-                        case "Modifier" when arg.Expression is MemberAccessExpressionSyntax modifierExpr:
-                            var modifierName = modifierExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<AccessModifier>(modifierName, out var modifier))
+                        case "Modifier":
+                            // Resolve the constant value semantically so that static imports
+                            // (Modifier = Private), named constants and casts are handled like
+                            // AccessModifier.Private.
+                            if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                             {
-                                config.Modifier = modifier;
+                                if (modifier is AccessModifier.Private or AccessModifier.Protected)
+                                {
+                                    rejectedModifier = modifier;
+                                }
+                                else
+                                {
+                                    config.Modifier = modifier;
+                                }
                             }
                             break;
                     }
                 }
+            }
+
+            // Emit FDDB007: the accessor class is nested in the table class, which cannot call
+            // private or protected members of a nested class. Operations that are not generated
+            // (Generate = false) never use the modifier, so they are not reported. The rejected
+            // modifier is not stored (the operations stay public), so the generated code does not
+            // add CS0122 errors on top of FDDB007.
+            if (rejectedModifier.HasValue && config.Generate)
+            {
+                ReportDiagnostic(DiagnosticDescriptors.UnsupportedAccessorModifier,
+                    accessorAttr.GetLocation(),
+                    entityModel.ClassName,
+                    rejectedModifier.Value.ToString());
             }
 
             // Validate that operations don't conflict with previously seen configurations
@@ -434,6 +457,26 @@ internal class EntityAnalyzer
         }
 
         entityModel.AccessorConfigs = configs;
+    }
+
+    private static bool TryResolveAccessModifier(ExpressionSyntax expression, SemanticModel semanticModel, out AccessModifier modifier)
+    {
+        var constant = semanticModel.GetConstantValue(expression);
+        if (constant.HasValue && constant.Value is int value && Enum.IsDefined(typeof(AccessModifier), value))
+        {
+            modifier = (AccessModifier)value;
+            return true;
+        }
+
+        // Fall back to the syntax when the semantic model cannot bind the expression
+        if (expression is MemberAccessExpressionSyntax memberAccess &&
+            Enum.TryParse<AccessModifier>(memberAccess.Name.Identifier.ValueText, out modifier))
+        {
+            return true;
+        }
+
+        modifier = default;
+        return false;
     }
 
     private void ExtractStreamConversionAttribute(TypeDeclarationSyntax typeDecl, SemanticModel semanticModel, EntityModel entityModel)
