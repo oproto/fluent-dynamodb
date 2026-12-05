@@ -36,6 +36,9 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
     // consider using the AWS KMS Hierarchical keyring (requires additional DynamoDB table setup).
     private readonly ConcurrentDictionary<string, IKeyring> _keyringCache = new();
 
+    // Creates the keyring for a KMS key ARN. Replaceable in tests (internal constructor) so no KMS call is needed.
+    private readonly Func<string, IKeyring> _keyringFactory;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AwsEncryptionSdkFieldEncryptor"/> class.
     /// </summary>
@@ -60,6 +63,17 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
     public AwsEncryptionSdkFieldEncryptor(
         IKmsKeyResolver keyResolver,
         AwsEncryptionSdkOptions? options = null)
+        : this(keyResolver, options, null)
+    {
+    }
+
+    /// <summary>
+    /// Test seam: lets a test supply the keyring so that no KMS client is created.
+    /// </summary>
+    internal AwsEncryptionSdkFieldEncryptor(
+        IKmsKeyResolver keyResolver,
+        AwsEncryptionSdkOptions? options,
+        Func<MaterialProviders, string, IKeyring>? keyringFactory)
     {
         _keyResolver = keyResolver ?? throw new ArgumentNullException(nameof(keyResolver));
         _options = options ?? new AwsEncryptionSdkOptions();
@@ -67,7 +81,18 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
         // Initialize SDK clients
         _materialProviders = new MaterialProviders(new MaterialProvidersConfig());
         _esdk = new ESDK(new AwsEncryptionSdkConfig());
+
+        _keyringFactory = keyringFactory is null
+            ? CreateKmsKeyring
+            : keyArn => keyringFactory(_materialProviders, keyArn);
     }
+
+    private IKeyring CreateKmsKeyring(string keyArn) =>
+        _materialProviders.CreateAwsKmsKeyring(new CreateAwsKmsKeyringInput
+        {
+            KmsKeyId = keyArn,
+            KmsClient = CreateKmsClient(keyArn)
+        });
 
     /// <summary>
     /// Gets a value indicating whether keyring caching is enabled.
@@ -98,11 +123,7 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
         if (!_options.EnableCaching)
         {
             // When caching is disabled, create a new keyring for each operation
-            return _materialProviders.CreateAwsKmsKeyring(new CreateAwsKmsKeyringInput
-            {
-                KmsKeyId = keyArn,
-                KmsClient = CreateKmsClient(keyArn)
-            });
+            return _keyringFactory(keyArn);
         }
 
         // Create a composite cache key that includes context ID for tenant isolation (Requirement 4.6)
@@ -111,12 +132,7 @@ public sealed class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
             ? keyArn 
             : $"{keyArn}|{contextId}";
 
-        return _keyringCache.GetOrAdd(cacheKey, _ =>
-            _materialProviders.CreateAwsKmsKeyring(new CreateAwsKmsKeyringInput
-            {
-                KmsKeyId = keyArn,
-                KmsClient = CreateKmsClient(keyArn)
-            }));
+        return _keyringCache.GetOrAdd(cacheKey, _ => _keyringFactory(keyArn));
     }
 
     /// <summary>
