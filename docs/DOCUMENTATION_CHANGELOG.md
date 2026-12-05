@@ -60,9 +60,9 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/advanced-topics/FieldLevelSecurity.md`, `docs/SourceGeneratorGuide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `AwsEncryptionSdkOptions.Algorithm`
 
 - The documented option `Algorithm` was ignored: the encryptor always used the signed suite. It now selects the suite for encryption.
-- The accepted values are `AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default, signed with ECDSA P-384) and `AES_256_GCM_HKDF_SHA512_COMMIT_KEY` (unsigned). Any other value throws `ArgumentException` when `AwsEncryptionSdkFieldEncryptor` is created.
+- The accepted values are `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default, signed with ECDSA P-384) and `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` (unsigned). These are the member names of the SDK's `ESDKAlgorithmSuiteId`, with the `ALG_` prefix. The same names without the prefix are rejected. Any other value throws `ArgumentException` when `AwsEncryptionSdkFieldEncryptor` is created.
 - `AES_192_GCM_HKDF_SHA384_ECDSA_P384`, which an earlier version of the XML documentation listed, is not a valid choice: it has no key commitment and the default commitment policy refuses it.
-- The README example `Algorithm = CryptoAlgorithm.AES_256_...` (a type that does not exist) is now the string `"AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"`.
+- The README example `Algorithm = CryptoAlgorithm.AES_256_...` (a type that does not exist) is now the string `"ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"`, and the default value of `Algorithm` is that string.
 - Decryption does not depend on the setting: the suite is read from the message.
 - The message digital signature is not "for key commitment": it is present only with the signed suite, and key commitment is a property of both accepted suites.
 ## [2026-12-04]

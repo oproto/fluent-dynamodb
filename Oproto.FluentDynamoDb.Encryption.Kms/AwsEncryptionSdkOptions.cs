@@ -109,7 +109,8 @@ public sealed class AwsEncryptionSdkOptions
 
     /// <summary>
     /// Gets or sets the name of the algorithm suite used to encrypt new values.
-    /// Default is "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384".
+    /// Default is "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384".
+    /// The names are those of the AWS Encryption SDK <c>ESDKAlgorithmSuiteId</c> members, with the <c>ALG_</c> prefix.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -117,12 +118,12 @@ public sealed class AwsEncryptionSdkOptions
     /// which prevents key substitution attacks:
     /// </para>
     /// <list type="bullet">
-    /// <item>AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384 (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.</item>
-    /// <item>AES_256_GCM_HKDF_SHA512_COMMIT_KEY: unsigned. The message has no signature.</item>
+    /// <item>ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384 (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.</item>
+    /// <item>ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY: unsigned. The message has no signature.</item>
     /// </list>
     /// <para>
     /// The value is read when <see cref="AwsEncryptionSdkFieldEncryptor"/> is created. Any other value, including
-    /// a null or empty one, makes the constructor throw <see cref="ArgumentException"/>. Suites without key commitment
+    /// a null or empty one and the names above without the <c>ALG_</c> prefix, makes the constructor throw <see cref="ArgumentException"/>. Suites without key commitment
     /// are not accepted: the encryptor uses the AWS Encryption SDK default commitment policy, which refuses to
     /// encrypt with them.
     /// </para>
@@ -131,6 +132,6 @@ public sealed class AwsEncryptionSdkOptions
     /// written with either suite, whichever is configured.
     /// </para>
     /// </remarks>
-    public string Algorithm { get; set; } = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+    public string Algorithm { get; set; } = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
 
 }

@@ -165,11 +165,11 @@ public class PublicApiSurfaceTests
         var options = new AwsEncryptionSdkOptions();
         
         // Verify property exists and has expected default
-        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
+        options.Algorithm.Should().Be("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
         
         // Verify property can be set
-        options.Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
-        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
+        options.Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
+        options.Algorithm.Should().Be("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class PublicApiSurfaceTests
                 ["tenant-a"] = "arn:aws:kms:us-east-1:123456789012:key/tenant-a-key"
             },
             EnableCaching = true,
-            Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
+            Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
         };
         
         options.DefaultKeyId.Should().NotBeEmpty();
@@ -406,7 +406,7 @@ public class PublicApiSurfaceTests
         var options = new AwsEncryptionSdkOptions
         {
             EnableCaching = true,
-            Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
+            Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
         };
         
         var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver, options);

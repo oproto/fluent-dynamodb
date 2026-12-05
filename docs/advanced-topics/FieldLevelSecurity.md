@@ -821,20 +821,20 @@ public class AwsEncryptionSdkOptions
     public bool EnableCaching { get; set; } = true;
     
     /// <summary>
-    /// Algorithm suite used to encrypt new values (default: AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
+    /// Algorithm suite used to encrypt new values (default: ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
     /// Any value other than the two names below makes the encryptor constructor throw ArgumentException.
     /// </summary>
     public string Algorithm { get; set; } = 
-        "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+        "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
 }
 ```
 
-Accepted `Algorithm` values. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
+Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `ESDKAlgorithmSuiteId` members) and need the `ALG_` prefix: the same names without it are rejected. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
 
 | Value | Meaning |
 |-------|---------|
-| `AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default) | Signed: each message also carries an ECDSA P-384 signature, a public-key algorithm. |
-| `AES_256_GCM_HKDF_SHA512_COMMIT_KEY` | Unsigned: the message has no signature. |
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default) | Signed: each message also carries an ECDSA P-384 signature, a public-key algorithm. |
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` | Unsigned: the message has no signature. |
 
 The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted, because the encryptor uses the AWS Encryption SDK default commitment policy, which refuses them.
 

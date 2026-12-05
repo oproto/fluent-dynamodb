@@ -123,8 +123,8 @@ var options = new AwsEncryptionSdkOptions
     EnableCaching = true,
     
     // Algorithm suite used to encrypt (default shown). The only other accepted value is
-    // "AES_256_GCM_HKDF_SHA512_COMMIT_KEY"; anything else throws ArgumentException.
-    Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384",
+    // "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY"; anything else throws ArgumentException.
+    Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384",
     
     // External blob storage configuration
     ExternalBlobBucket = "my-encrypted-blobs",
@@ -133,10 +133,10 @@ var options = new AwsEncryptionSdkOptions
 };
 ```
 
-Accepted `Algorithm` values. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
+Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `ESDKAlgorithmSuiteId` members) and need the `ALG_` prefix: the same names without it are rejected. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
 
-- `AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.
-- `AES_256_GCM_HKDF_SHA512_COMMIT_KEY`: unsigned. The message has no signature.
+- `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default): signed. Each message also carries an ECDSA P-384 signature, a public-key algorithm.
+- `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY`: unsigned. The message has no signature.
 
 The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted.
 

@@ -15,8 +15,8 @@ public class AwsEncryptionSdkFieldEncryptorAlgorithmTests
     private const string FieldName = "Ssn";
     private const string ContextId = "tenant-1";
 
-    private const string SignedSuite = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
-    private const string UnsignedSuite = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
+    private const string SignedSuite = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+    private const string UnsignedSuite = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
 
     private static readonly FieldEncryptionContext Context = new() { ContextId = ContextId };
 
@@ -124,11 +124,12 @@ public class AwsEncryptionSdkFieldEncryptorAlgorithmTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("aes_256_gcm_hkdf_sha512_commit_key")]
-    [InlineData("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY")]
+    [InlineData("AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384")]
+    [InlineData("AES_256_GCM_HKDF_SHA512_COMMIT_KEY")]
+    [InlineData("alg_aes_256_gcm_hkdf_sha512_commit_key")]
     [InlineData("AES_192_GCM_HKDF_SHA384_ECDSA_P384")]
     [InlineData("NotASuite")]
-    public void Constructor_UnknownOrUnsupportedAlgorithm_ThrowsArgumentExceptionListingAcceptedNames(string algorithm)
+    public void Constructor_UnknownUnprefixedOrUnsupportedAlgorithm_ThrowsArgumentExceptionListingAcceptedNames(string algorithm)
     {
         var act = () => CreateEncryptor(algorithm);
 

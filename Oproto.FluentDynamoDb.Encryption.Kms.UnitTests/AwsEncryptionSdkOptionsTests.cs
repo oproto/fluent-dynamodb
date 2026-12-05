@@ -12,7 +12,7 @@ public class AwsEncryptionSdkOptionsTests
         options.DefaultKeyId.Should().Be(string.Empty);
         options.ContextKeyMap.Should().BeNull();
         options.EnableCaching.Should().BeTrue();
-        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
+        options.Algorithm.Should().Be("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class AwsEncryptionSdkOptionsTests
     {
         // Arrange
         var options = new AwsEncryptionSdkOptions();
-        var customAlgorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
+        var customAlgorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY";
 
         // Act
         options.Algorithm = customAlgorithm;
@@ -90,14 +90,14 @@ public class AwsEncryptionSdkOptionsTests
             DefaultKeyId = "arn:aws:kms:us-east-1:123456789012:key/default-key",
             ContextKeyMap = contextKeyMap,
             EnableCaching = false,
-            Algorithm = "AES_256_GCM_HKDF_SHA512_COMMIT_KEY"
+            Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY"
         };
 
         // Assert
         options.DefaultKeyId.Should().Be("arn:aws:kms:us-east-1:123456789012:key/default-key");
         options.ContextKeyMap.Should().BeSameAs(contextKeyMap);
         options.EnableCaching.Should().BeFalse();
-        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
+        options.Algorithm.Should().Be("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY");
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class AwsEncryptionSdkOptionsTests
 
         // Assert
         options.Algorithm.Should().Contain("COMMIT_KEY");
-        options.Algorithm.Should().Be("AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
+        options.Algorithm.Should().Be("ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384");
     }
 
     [Fact]

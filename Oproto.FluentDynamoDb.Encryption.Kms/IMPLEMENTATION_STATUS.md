@@ -9,7 +9,7 @@ Field-level encryption using AWS Encryption SDK with KMS keyring support is **co
 ### Core Encryption ✅
 - **EncryptAsync**: Full implementation using AWS Encryption SDK with KMS keyring
 - **DecryptAsync**: Full implementation with encryption context validation
-- **Algorithm Suite**: `AwsEncryptionSdkOptions.Algorithm` accepts `AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default, signed) and `AES_256_GCM_HKDF_SHA512_COMMIT_KEY` (unsigned). Both commit to the key. The values are written without the SDK `ALG_` prefix, and a value with the prefix is rejected
+- **Algorithm Suite**: `AwsEncryptionSdkOptions.Algorithm` accepts `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default, signed) and `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` (unsigned). Both commit to the key. The values are the SDK's own suite names with the `ALG_` prefix, and a value without the prefix is rejected
 - **Encryption Context**: Field name and context ID bound to ciphertext for audit trails
 
 ### Key Management ✅
