@@ -439,16 +439,16 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
         // Apply format specifier for DateTime types
         if (formatSpecifier != null && value is DateTime dt)
         {
-            return new AttributeValue { S = dt.ToString(formatSpecifier) };
+            return new AttributeValue { S = dt.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         if (formatSpecifier != null && value is DateTimeOffset dto)
         {
-            return new AttributeValue { S = dto.ToString(formatSpecifier) };
+            return new AttributeValue { S = dto.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         // Apply format specifier for numeric types
         if (formatSpecifier != null && value is IFormattable formattable)
         {
-            var formatted = formattable.ToString(formatSpecifier, null);
+            var formatted = formattable.ToString(formatSpecifier, CultureInfo.InvariantCulture);
             // Check if the original value was numeric
             if (IsNumericType(value))
             {
@@ -483,9 +483,12 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             MemoryStream ms => new AttributeValue { B = ms },
 
             // DateTime types - stored as ISO 8601 strings by default
-            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o") },
-            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o") },
+            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o", CultureInfo.InvariantCulture) },
+            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture) },
 
+            // DateOnly and TimeOnly are the invariant round-trip text
+            DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
+            TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
             // Guid
             Guid g => new AttributeValue { S = g.ToString() },
 

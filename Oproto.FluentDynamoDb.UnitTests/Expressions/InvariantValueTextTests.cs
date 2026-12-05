@@ -184,6 +184,55 @@ public class InvariantValueTextTests
         });
     }
 
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void AddFormattedValue_DateOnlyAndTimeOnly_UseTheInvariantRoundTripText(string culture)
+    {
+        WithCulture(culture, () =>
+        {
+            var values = new AttributeValueInternal();
+            var day = values.AddFormattedValue(new DateOnly(2024, 12, 28));
+            var time = values.AddFormattedValue(new TimeOnly(14, 30, 45, 123));
+            var dayFormat = values.AddFormattedValue(new DateOnly(2024, 12, 28), "dd/MM/yyyy");
+            var timeFormat = values.AddFormattedValue(new TimeOnly(14, 30, 45), "HH:mm");
+            var number = values.AddFormattedValue(1234.5m, "F2");
+            values.AttributeValues[day].S.Should().Be("2024-12-28");
+            values.AttributeValues[time].S.Should().Be("14:30:45.1230000");
+            values.AttributeValues[dayFormat].S.Should().Be("28/12/2024");
+            values.AttributeValues[timeFormat].S.Should().Be("14:30");
+            values.AttributeValues[number].N.Should().Be("1234.50");
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void PartiQLParameters_DatesTimesAndFormattedValues_UseTheInvariantCulture(string culture)
+    {
+        WithCulture(culture, () =>
+        {
+            var builder = new PartiQLRequestBuilder<Row>(Substitute.For<Amazon.DynamoDBv2.IAmazonDynamoDB>());
+            builder.WithStatement(
+                "SELECT * FROM T WHERE a = {0} AND b = {1} AND c = {2:F2} AND d = {3:yyyy-MM-dd} AND e = {4:yyyy-MM-dd} AND f = {5} AND g = {6} AND h = {7:F1} AND i = {8:yyyy-MM-dd}",
+                new DateOnly(2024, 12, 28), new TimeOnly(14, 30, 45), 3.5m,
+                new DateTime(2024, 12, 28, 14, 30, 45, DateTimeKind.Utc),
+                new DateTimeOffset(2024, 12, 28, 14, 30, 45, TimeSpan.Zero),
+                new DateTime(2024, 12, 28, 14, 30, 45, DateTimeKind.Utc),
+                new DateTimeOffset(2024, 12, 28, 14, 30, 45, TimeSpan.Zero),
+                1234.5d,
+                new DateOnly(2024, 12, 28));
+            var p = builder.ToRequest().Parameters;
+            p[0].S.Should().Be("2024-12-28");
+            p[1].S.Should().Be("14:30:45.0000000");
+            p[2].N.Should().Be("3.50");
+            p[3].S.Should().Be("2024-12-28");
+            p[4].S.Should().Be("2024-12-28");
+            p[5].S.Should().Be("2024-12-28T14:30:45.0000000Z");
+            p[6].S.Should().Be("2024-12-28T14:30:45.0000000+00:00");
+            p[7].N.Should().Be("1234.5");
+            p[8].S.Should().Be("2024-12-28");
+        });
+    }
+
     private static void WithCulture(string name, Action action)
     {
         var original = CultureInfo.CurrentCulture;

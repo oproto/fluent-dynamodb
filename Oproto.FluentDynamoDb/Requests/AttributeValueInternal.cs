@@ -338,6 +338,15 @@ public class AttributeValueInternal
                     S = string.IsNullOrEmpty(format) ? dto.ToString("o", CultureInfo.InvariantCulture) : dto.ToString(format, CultureInfo.InvariantCulture)
                 },
 
+                // DateOnly and TimeOnly without a format are the round-trip text ("O": yyyy-MM-dd, HH:mm:ss.fffffff), invariant.
+                DateOnly d => new AttributeValue
+                {
+                    S = string.IsNullOrEmpty(format) ? d.ToString("O", CultureInfo.InvariantCulture) : d.ToString(format, CultureInfo.InvariantCulture)
+                },
+                TimeOnly t => new AttributeValue
+                {
+                    S = string.IsNullOrEmpty(format) ? t.ToString("O", CultureInfo.InvariantCulture) : t.ToString(format, CultureInfo.InvariantCulture)
+                },
                 bool b when string.IsNullOrEmpty(format) => new AttributeValue { BOOL = b, IsBOOLSet = true },
                 bool b when !string.IsNullOrEmpty(format) => throw new FormatException($"Boolean values do not support format strings. Format '{format}' is not valid for boolean type."),
 
