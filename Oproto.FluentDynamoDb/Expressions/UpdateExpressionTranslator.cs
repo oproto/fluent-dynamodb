@@ -1897,6 +1897,12 @@ public class UpdateExpressionTranslator
         // Combine the path prefix with the extracted path
         var fullPath = pathPrefix.Concat(listPath).ToArray();
         
+        // The value of these operations is captured without the property metadata, so it would not be encrypted
+        if (fullPath.Length == 0)
+        {
+            RejectUnencryptedValueForEncryptedProperty(listPropertyName, context, methodCall, methodName);
+        }
+        
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
         
@@ -2002,6 +2008,12 @@ public class UpdateExpressionTranslator
         
         // Combine the path prefix with the extracted path
         var fullPath = pathPrefix.Concat(listPath).ToArray();
+        
+        // The value of SetAt is captured without the property metadata, so it would not be encrypted
+        if (fullPath.Length == 0)
+        {
+            RejectUnencryptedValueForEncryptedProperty(listPropertyName, context, methodCall, "SetAt");
+        }
         
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
@@ -2891,6 +2903,26 @@ public class UpdateExpressionTranslator
                underlyingType == typeof(float) ||
                underlyingType == typeof(double) ||
                underlyingType == typeof(decimal);
+    }
+
+    /// <summary>
+    /// Throws when a value would be sent to DynamoDB unencrypted to an <c>[Encrypted]</c> top-level property.
+    /// The list operations Append, Prepend, AppendRange, PrependRange and SetAt capture their value without the
+    /// property metadata, so the request builder would not encrypt it. The other operations pass the metadata
+    /// and mark their value for encryption.
+    /// </summary>
+    private void RejectUnencryptedValueForEncryptedProperty(string propertyName, ExpressionContext context, Expression expression, string operation)
+    {
+        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        if (propertyMetadata != null && IsEncryptedProperty(propertyMetadata))
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyName}' (DynamoDB attribute: '{propertyMetadata.AttributeName}') is marked [Encrypted], so {operation}() " +
+                "cannot be used on it in an update expression. The value would be sent to DynamoDB unencrypted, and DynamoDB cannot " +
+                "append to or index into ciphertext. Read the item, change the list in application code and assign the whole new value with Set().",
+                operation,
+                expression);
+        }
     }
 
     /// <summary>

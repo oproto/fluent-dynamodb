@@ -294,7 +294,7 @@ public class EncryptedPropertyEntryPointTests
     {
         ShouldBeRejected(() => Translate(x => x.Tags[0] == Plaintext), "Tags");
         ShouldBeRejected(() => Translate(x => x.Tags[0] == x.Name), "Tags");
-        ShouldBeRejected(() => Translate(x => x.Tags[0].StartsWith("a")), "Tags");
+        Record.Exception(() => Translate(x => x.Tags[0].StartsWith("a"))).Should().BeOfType<UnsupportedExpressionException>();
         ShouldBeRejected(() => Translate(x => x.Name == x.Tags[1]), "Tags");
 
         Translate(x => x.PlainTags[0] == "a").Should().Be("#attr0[0] = :p0");

@@ -8,23 +8,21 @@ namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 
 /// <summary>
 /// #251, every operation of <see cref="UpdateExpressionTranslator"/> applied to an <c>[Encrypted]</c> property.
-/// The update translator marks a value assigned to an encrypted property for encryption, so assigning, removing and
-/// <c>IfNotExists(value)</c> keep working. An operation that DynamoDB computes on the stored value (arithmetic,
-/// <c>Add</c>, <c>Delete</c>, a list append, prepend, <c>SetAt</c> or <c>RemoveAt</c>) cannot work on ciphertext and would
-/// send the operand unencrypted or encrypted into a numeric or list operation, so it throws
-/// <see cref="UnsupportedExpressionException"/>.
+/// An operation that captures its value with the property metadata marks the value for encryption, and the request
+/// builder encrypts it (an existing behaviour that this change keeps). The list operations Append, Prepend,
+/// AppendRange, PrependRange and SetAt capture their value without the property metadata, so the value would reach
+/// DynamoDB unencrypted: they throw <see cref="UnsupportedExpressionException"/> on an encrypted property.
 /// <code>
-/// Entry point (UpdateExpressionTranslator)           Encrypted property
-/// TranslateSimpleSet                                 allowed, value marked for encryption
-/// TranslateRemoveOperation                           allowed, sends no value
-/// TranslateIfNotExistsFunction                       allowed, default value marked for encryption
-/// TranslateBinaryOperation (+ and -)                 rejected
-/// TranslateIfNotExistsWithArithmetic                 rejected
-/// TranslateAddOperation (number and set)             rejected
-/// TranslateDeleteOperation (set)                     rejected
-/// TranslateListAppendFunction / TranslateListPrependFunction (ListAppend, ListPrepend)   rejected
+/// Entry point (UpdateExpressionTranslator)                    Encrypted property
+/// TranslateSimpleSet                                          value marked for encryption
+/// TranslateRemoveOperation                                    allowed, sends no value
+/// TranslateIfNotExistsFunction                                default value marked for encryption
+/// TranslateBinaryOperation (+ and -), IfNotExistsWithArithmetic   operand marked for encryption (DynamoDB rejects arithmetic on ciphertext at run time)
+/// TranslateAddOperation, TranslateDeleteOperation             operand marked for encryption
+/// TranslateListAppendFunction / TranslateListPrependFunction (ListAppend, ListPrepend)   operand marked for encryption
 /// TranslateListOperationExtensionMethod (Append, Prepend, AppendRange, PrependRange)     rejected
-/// TranslateSetAtOperation / TranslateRemoveAtOperation                                   rejected
+/// TranslateSetAtOperation                                     rejected
+/// TranslateRemoveAtOperation                                  allowed, sends no value
 /// </code>
 /// </summary>
 public class EncryptedPropertyUpdateEntryPointTests
@@ -132,38 +130,54 @@ public class EncryptedPropertyUpdateEntryPointTests
     // ---------------------------------------------------------------- rejected
 
     [Fact]
-    public void Arithmetic_OnAnEncryptedProperty_IsRejected()
+    public void ComputationsWithAnOperand_OnAnEncryptedProperty_MarkTheOperandForEncryption()
     {
-        ShouldBeRejected(x => new UpdateModel { Count = x.Count + 1 }, "Count");
-        ShouldBeRejected(x => new UpdateModel { Count = x.Count - 1 }, "Count");
-        ShouldBeRejected(x => new UpdateModel { Count = x.Count.IfNotExists(5) + 1 }, "Count");
+        // Existing behaviour, kept: the operand is encrypted by the request builder. DynamoDB rejects arithmetic, ADD and
+        // list_append on ciphertext at run time, so none of these can work against a stored value, but none sends plaintext.
+        Expression<Func<UpdateProperties, UpdateModel>>[] expressions =
+        {
+            x => new UpdateModel { Count = x.Count + 1 },
+            x => new UpdateModel { Count = x.Count - 1 },
+            x => new UpdateModel { Count = x.Count.IfNotExists(5) + 1 },
+            x => new UpdateModel { Count = x.Count.Add(1) },
+            x => new UpdateModel { Labels = x.Labels.Add("a") },
+            x => new UpdateModel { Labels = x.Labels.Delete("a") },
+            x => new UpdateModel { Tags = x.Tags.ListAppend("a") },
+            x => new UpdateModel { Tags = x.Tags.ListPrepend("a") },
+        };
+
+        foreach (var expression in expressions)
+        {
+            var context = NewContext();
+            Translate(expression, context);
+            context.ParameterMetadata.Should().NotBeEmpty().And.OnlyContain(p => p.RequiresEncryption);
+        }
     }
 
     [Fact]
-    public void AddAndDelete_OnAnEncryptedProperty_AreRejected()
+    public void RemoveAt_OnAnEncryptedProperty_SendsNoValue()
     {
-        ShouldBeRejected(x => new UpdateModel { Count = x.Count.Add(1) }, "Count");
-        ShouldBeRejected(x => new UpdateModel { Labels = x.Labels.Add("a") }, "Labels");
-        ShouldBeRejected(x => new UpdateModel { Labels = x.Labels.Delete("a") }, "Labels");
+        var context = NewContext();
+        Translate(x => new UpdateModel { Tags = x.Tags.RemoveAt(0) }, context).Should().Be("REMOVE #attr0[0]");
+        context.ParameterMetadata.Should().BeEmpty();
     }
 
+    // ---------------------------------------------------------------- rejected
+
     [Fact]
-    public void ListOperations_OnAnEncryptedProperty_AreRejected()
+    public void ListOperationsWithAValue_OnAnEncryptedProperty_AreRejected()
     {
-        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.ListAppend("a") }, "Tags");
-        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.ListPrepend("a") }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.Append("a") }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.Prepend("a") }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.AppendRange(new[] { "a", "b" }) }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.PrependRange(new[] { "a", "b" }) }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.SetAt(0, "a") }, "Tags");
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.SetAt(0, "a").SetAt(1, "b") }, "Tags");
-        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.RemoveAt(0) }, "Tags");
     }
 
     [Fact]
     public void ARejectedOperation_InsideAMultiPropertyUpdate_RejectsTheWholeUpdate()
     {
-        ShouldBeRejected(x => new UpdateModel { PlainCount = 1, Count = x.Count + 1, Name = "ok" }, "Count");
+        ShouldBeRejected(x => new UpdateModel { PlainCount = 1, Tags = x.Tags.Append("a"), Name = "ok" }, "Tags");
     }
 }
