@@ -445,8 +445,8 @@ internal static class KeysOnlyProjectionGenerator
             "double" or "Double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueRead("double", varName),
             "decimal" or "Decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueRead("decimal", varName),
             "bool" or "Boolean" or "System.Boolean" => ScalarConversionEmitter.KeysOnlyBoolRead(varName),
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({varName}.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({varName}.S)",
+            "TimeSpan" or "System.TimeSpan" => ScalarConversionEmitter.KeysOnlyTimeSpanRead(varName),
+            "char" or "System.Char" => ScalarConversionEmitter.KeysOnlyCharRead(varName),
             _ => ScalarConversionEmitter.KeysOnlyStringRead(varName)
         };
     }

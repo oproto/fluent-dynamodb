@@ -676,7 +676,7 @@ internal static class MapperGenerator
         }
 
         // Check if property has format string
-        // For DateTime: format string is always handled by GetToAttributeValueExpression (which calls ScalarConversionEmitter.DateTimeAttributeValueWrite)
+        // For DateTime: format string is always handled by ScalarConversionEmitter.AttributeValueWrite (which calls DateTimeAttributeValueWrite)
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
@@ -698,7 +698,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
             
             sb.AppendLine("            }");
@@ -720,7 +720,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
         }
     }
@@ -803,7 +803,7 @@ internal static class MapperGenerator
         }
 
         // Check if property has format string
-        // For DateTime: format string is always handled by GetToAttributeValueExpression
+        // For DateTime: format string is always handled by ScalarConversionEmitter.AttributeValueWrite
         // For other types: format string requires GenerateFormattedPropertySerialization
         var hasFormatString = !string.IsNullOrEmpty(property.Format);
         var baseType = GetBaseType(property.PropertyType);
@@ -823,7 +823,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
             
             sb.AppendLine("            }");
@@ -837,7 +837,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {GetToAttributeValueExpression(property, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
             }
         }
     }
@@ -1564,137 +1564,11 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = GetToAttributeValueExpressionForCollectionElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType);
         sb.AppendLine($"                    L = typedEntity.{escapedPropertyName}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }
     
-    private static string GetToAttributeValueExpressionForCollectionElement(string elementType)
-    {
-        var baseType = GetBaseType(elementType);
-        
-        return baseType switch
-        {
-            "string" or "System.String" => ScalarConversionEmitter.StringAttributeValueWrite("x"),
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueWrite("x"),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueWrite("x"),
-            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeAttributeValueWriteElement(),
-            "DateTimeOffset" or "System.DateTimeOffset" => "new AttributeValue { S = x.ToString(\"O\") }",
-            "DateOnly" or "System.DateOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
-            "TimeOnly" or "System.TimeOnly" => "new AttributeValue { S = x.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }",
-            "TimeSpan" or "System.TimeSpan" => "new AttributeValue { N = x.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }",
-            "char" or "System.Char" => "new AttributeValue { S = x.ToString() }",
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueWrite("x"),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueWrite("x"),
-            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueWriteElement(),
-            _ => ScalarConversionEmitter.DefaultAttributeValueWriteElement()
-        };
-    }
-
-    internal static string GetToAttributeValueExpression(PropertyModel property, string valueExpression)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        
-        // For nullable value types (e.g., DateTime?, int?), we need to access .Value before calling ToString
-        // Check if the property type contains "?" which indicates a nullable value type
-        // Exclude string since it's a reference type and doesn't have .Value
-        var isNullableValueType = property.PropertyType.Contains("?") && baseType != "string";
-        var actualValue = isNullableValueType ? $"{valueExpression}.Value" : valueExpression;
-
-        // DateTime: the declared Kind and format string are applied by the shared emitter
-        if (ScalarConversionEmitter.IsDateTime(baseType))
-        {
-            return ScalarConversionEmitter.DateTimeAttributeValueWrite(actualValue, property.DateTimeKind, property.Format);
-        }
-
-        // Handle format strings for other types
-        if (!string.IsNullOrEmpty(property.Format))
-        {
-            return GenerateFormattedToAttributeValue(property, actualValue);
-        }
-
-        return baseType switch
-        {
-            "string" => ScalarConversionEmitter.StringAttributeValueWrite(valueExpression),
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueWrite(actualValue),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueWrite(actualValue),
-            "DateTimeOffset" or "System.DateTimeOffset" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\") }}",
-            "DateOnly" or "System.DateOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeOnly" or "System.TimeOnly" => $"new AttributeValue {{ S = {actualValue}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }}",
-            "TimeSpan" or "System.TimeSpan" => $"new AttributeValue {{ N = {actualValue}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }}",
-            "char" or "System.Char" => $"new AttributeValue {{ S = {actualValue}.ToString() }}",
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueWrite(actualValue),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueWrite(actualValue),
-            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueWrite(valueExpression),
-            _ when property.IsEnum => ScalarConversionEmitter.EnumAttributeValueWrite(actualValue),
-            _ => ScalarConversionEmitter.DefaultAttributeValueWrite(actualValue)
-        };
-    }
-
-    internal static string GenerateFormattedToAttributeValue(PropertyModel property, string valueExpression)
-    {
-        var baseType = GetBaseType(property.PropertyType);
-        var format = property.Format!;
-
-        // For numeric types and other IFormattable types, apply format string
-        if (baseType is "int" or "System.Int32" or "long" or "System.Int64" or 
-            "double" or "System.Double" or "float" or "System.Single" or 
-            "decimal" or "System.Decimal" or
-            "ulong" or "System.UInt64" or "uint" or "System.UInt32" or
-            "ushort" or "System.UInt16" or "byte" or "System.Byte" or
-            "sbyte" or "System.SByte" or "short" or "System.Int16")
-        {
-            return ScalarConversionEmitter.NumberFormattedAttributeValueWrite(valueExpression, format);
-        }
-
-        // For DateTimeOffset with format
-        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For DateOnly with format
-        if (baseType is "DateOnly" or "System.DateOnly")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For TimeOnly with format
-        if (baseType is "TimeOnly" or "System.TimeOnly")
-        {
-            return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture) }}";
-        }
-
-        // For enum types with format (e.g., Format="D" for numeric representation)
-        if (property.IsEnum)
-        {
-            return ScalarConversionEmitter.EnumFormattedAttributeValueWrite(valueExpression, format);
-        }
-
-        // Default: no format application
-        return ScalarConversionEmitter.FormatIgnoredAttributeValueWrite(valueExpression);
-    }
-
     /// <summary>
     /// Generates code for serializing a property with format string application.
     /// Supports decimal, double, float, int, and IFormattable types. A DateTime property is not formatted here:
@@ -1727,17 +1601,17 @@ internal static class MapperGenerator
         // Handle DateTimeOffset
         else if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.DateTimeOffsetFormattedText(valueExpression, format)};");
         }
         // Handle DateOnly
         else if (baseType is "DateOnly" or "System.DateOnly")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.DateOnlyFormattedText(valueExpression, format)};");
         }
         // Handle TimeOnly
         else if (baseType is "TimeOnly" or "System.TimeOnly")
         {
-            sb.AppendLine($"                    var formatted = {valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture);");
+            sb.AppendLine($"                    var formatted = {ScalarConversionEmitter.TimeOnlyFormattedText(valueExpression, format)};");
         }
         // Handle IFormattable types
         else
@@ -4289,7 +4163,7 @@ internal static class MapperGenerator
         // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
         if (baseType is "TimeSpan" or "System.TimeSpan")
         {
-            return $"typedEntity.{escapedPropertyName}.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+            return ScalarConversionEmitter.TimeSpanToText($"typedEntity.{escapedPropertyName}");
         }
 
         // For other types, convert to string first
@@ -4314,7 +4188,7 @@ internal static class MapperGenerator
         // TimeSpan is encrypted as its tick count, the same value an unencrypted property stores
         if (baseType is "TimeSpan" or "System.TimeSpan")
         {
-            return $"typedEntity.{escapedPropertyName}!.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+            return ScalarConversionEmitter.TimeSpanToText($"typedEntity.{escapedPropertyName}!.Value");
         }
 
         // For other types, convert to string first (ToString() on nullable value types after null check is safe)

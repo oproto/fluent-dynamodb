@@ -584,7 +584,7 @@ internal static partial class PropertyMappingEmitter
         // Handle DateTimeOffset
         else if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
         {
-            sb.AppendLine($"{indentation}        if (DateTimeOffset.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.DateTimeOffsetFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -593,13 +593,13 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse DateTimeOffset value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common DateTimeOffset formats: 'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone).\");");
+            sb.AppendLine($"{indentation}                $\"Common DateTimeOffset formats: {ScalarConversionEmitter.DateTimeOffsetFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle DateOnly
         else if (baseType is "DateOnly" or "System.DateOnly")
         {
-            sb.AppendLine($"{indentation}        if (DateOnly.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.DateOnlyFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -608,13 +608,13 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse DateOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common DateOnly formats: 'yyyy-MM-dd' (ISO 8601), 'MM/dd/yyyy' (US format).\");");
+            sb.AppendLine($"{indentation}                $\"Common DateOnly formats: {ScalarConversionEmitter.DateOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle TimeOnly
         else if (baseType is "TimeOnly" or "System.TimeOnly")
         {
-            sb.AppendLine($"{indentation}        if (TimeOnly.TryParseExact({varName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.TimeOnlyFormattedTryParse(varName, format)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
@@ -623,7 +623,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
             sb.AppendLine($"{indentation}                $\"Failed to parse TimeOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
-            sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM).\");");
+            sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: {ScalarConversionEmitter.TimeOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
         // Handle int
@@ -1067,118 +1067,29 @@ internal static partial class PropertyMappingEmitter
         var collectionTypeName = GetCollectionTypeName(property.PropertyType);
         var nonNullablePropertyType = $"{collectionTypeName}<{nonNullableElementType}>";
         
-        var conversionExpression = GetFromAttributeValueExpressionForCollectionElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
         sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");
     }
     
-    private static string GetFromAttributeValueExpressionForCollectionElement(string elementType)
-    {
-        var baseType = GetBaseType(elementType);
-        
-        return baseType switch
-        {
-            "string" or "System.String" => ScalarConversionEmitter.StringAttributeValueReadElement(),
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueReadElement("int"),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueReadElement("long"),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueReadElement("double"),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueReadElement("float"),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueReadElement("decimal"),
-            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueReadElement("ulong"),
-            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueReadElement("uint"),
-            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueReadElement("ushort"),
-            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueReadElement("byte"),
-            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueReadElement("sbyte"),
-            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueReadElement("short"),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueReadElement(),
-            "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeAttributeValueReadElement(),
-            "DateTimeOffset" or "System.DateTimeOffset" => "x => DateTimeOffset.Parse(x.S)",
-            "DateOnly" or "System.DateOnly" => "x => DateOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeOnly" or "System.TimeOnly" => "x => TimeOnly.ParseExact(x.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeSpan" or "System.TimeSpan" => "x => TimeSpan.FromTicks(long.Parse(x.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => "x => char.Parse(x.S)",
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueReadElement(),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueReadElement(),
-            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueReadElement(),
-            _ => ScalarConversionEmitter.StringAttributeValueReadElement()
-        };
-    }
-
     internal static string GetFromAttributeValueExpression(PropertyModel property, string valueExpression)
     {
         var baseType = GetBaseType(property.PropertyType);
-        var isNullable = property.IsNullable;
 
-        // DateTime: the declared Kind is applied by the shared emitter
-        if (ScalarConversionEmitter.IsDateTime(baseType))
-        {
-            return ScalarConversionEmitter.DateTimeAttributeValueRead(valueExpression, property.DateTimeKind);
-        }
-
-        // Handle format strings for other types
-        if (!string.IsNullOrEmpty(property.Format))
+        // A property with a format string reads through GenerateFormattedFromAttributeValue. No caller passes
+        // one: EmitRead sends a property with a format string to the formatted block, and the other caller
+        // builds a PropertyModel without Format. The DateTime is read by the shared emitter, with its Kind.
+        if (!ScalarConversionEmitter.IsDateTime(baseType) && !string.IsNullOrEmpty(property.Format))
         {
             return GenerateFormattedFromAttributeValue(property, valueExpression);
         }
 
-        var conversion = baseType switch
-        {
-            "string" => ScalarConversionEmitter.StringAttributeValueRead(valueExpression),
-            "int" or "System.Int32" => ScalarConversionEmitter.NumberAttributeValueRead("int", valueExpression),
-            "long" or "System.Int64" => ScalarConversionEmitter.NumberAttributeValueRead("long", valueExpression),
-            "double" or "System.Double" => ScalarConversionEmitter.NumberAttributeValueRead("double", valueExpression),
-            "float" or "System.Single" => ScalarConversionEmitter.NumberAttributeValueRead("float", valueExpression),
-            "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberAttributeValueRead("decimal", valueExpression),
-            "ulong" or "System.UInt64" => ScalarConversionEmitter.NumberAttributeValueRead("ulong", valueExpression),
-            "uint" or "System.UInt32" => ScalarConversionEmitter.NumberAttributeValueRead("uint", valueExpression),
-            "ushort" or "System.UInt16" => ScalarConversionEmitter.NumberAttributeValueRead("ushort", valueExpression),
-            "byte" or "System.Byte" => ScalarConversionEmitter.NumberAttributeValueRead("byte", valueExpression),
-            "sbyte" or "System.SByte" => ScalarConversionEmitter.NumberAttributeValueRead("sbyte", valueExpression),
-            "short" or "System.Int16" => ScalarConversionEmitter.NumberAttributeValueRead("short", valueExpression),
-            "bool" or "System.Boolean" => ScalarConversionEmitter.BoolAttributeValueRead(valueExpression, property.IsNullable),
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression}.S)",
-            "DateOnly" or "System.DateOnly" => $"DateOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.ParseExact({valueExpression}.S, \"O\", System.Globalization.CultureInfo.InvariantCulture)",
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}.N, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({valueExpression}.S)",
-            "Guid" or "System.Guid" => ScalarConversionEmitter.GuidAttributeValueRead(valueExpression),
-            "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidAttributeValueRead(valueExpression),
-            "byte[]" or "System.Byte[]" => ScalarConversionEmitter.ByteArrayAttributeValueRead(valueExpression),
-            _ when property.IsEnum => ScalarConversionEmitter.EnumAttributeValueRead(baseType, valueExpression),
-            // Fallback for unrecognized non-primitive types: treat as enum (matches the
-            // ToDynamoDb pattern where unknown types serialize via .ToString()).
-            // This ensures correct behavior both when IsEnum is explicitly set by the
-            // EntityAnalyzer and when PropertyModel is constructed without semantic analysis.
-            _ => ScalarConversionEmitter.EnumAttributeValueRead(baseType, valueExpression)
-        };
-
-        return conversion;
+        return ScalarConversionEmitter.AttributeValueRead(property.PropertyType, property.IsEnum, property.IsNullable, property.DateTimeKind, valueExpression);
     }
 
     private static string GenerateFormattedFromAttributeValue(PropertyModel property, string valueExpression)
     {
-        var baseType = GetBaseType(property.PropertyType);
-        var format = property.Format!;
-
-        // For DateTimeOffset with format
-        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
-        {
-            return $"DateTimeOffset.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
-        }
-
-        // For DateOnly with format
-        if (baseType is "DateOnly" or "System.DateOnly")
-        {
-            return $"DateOnly.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
-        // For TimeOnly with format
-        if (baseType is "TimeOnly" or "System.TimeOnly")
-        {
-            return $"TimeOnly.ParseExact({valueExpression}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
-        }
-
         // Default: parse as string
         return $"{valueExpression}.S";
     }
@@ -1674,12 +1585,12 @@ internal static partial class PropertyMappingEmitter
             "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
             "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
             "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
-            "DateOnly" or "System.DateOnly" => $"DateOnly.Parse({valueExpression})",
-            "TimeOnly" or "System.TimeOnly" => $"TimeOnly.Parse({valueExpression})",
+            "DateTimeOffset" or "System.DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText(valueExpression),
+            "DateOnly" or "System.DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(valueExpression),
+            "TimeOnly" or "System.TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(valueExpression),
             // A TimeSpan component of a key string is its tick count (see KeysGenerator.GetValueExpression)
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({valueExpression})",
+            "TimeSpan" or "System.TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(valueExpression),
+            "char" or "System.Char" => ScalarConversionEmitter.CharFromText(valueExpression),
             "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
             "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
             // Any non-primitive type in an extracted property context must be an enum —
@@ -1821,13 +1732,13 @@ internal static partial class PropertyMappingEmitter
         // For TimeSpan (encrypted values hold the tick count as text, see MapperGenerator.GetPropertyValueAsString)
         if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
         {
-            return $"TimeSpan.FromTicks(long.Parse({stringVariable}, System.Globalization.CultureInfo.InvariantCulture))";
+            return ScalarConversionEmitter.TimeSpanFromText(stringVariable);
         }
 
         // For char
         if (baseType == "char" || baseType == "System.Char")
         {
-            return $"char.Parse({stringVariable})";
+            return ScalarConversionEmitter.CharFromText(stringVariable);
         }
 
         // Default: assume the type has a Parse method or constructor that takes a string

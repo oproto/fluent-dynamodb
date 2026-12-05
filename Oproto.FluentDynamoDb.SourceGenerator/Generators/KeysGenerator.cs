@@ -230,10 +230,12 @@ internal static class KeysGenerator
             "decimal" or "System.Decimal" => ScalarConversionEmitter.NumberFromText("decimal", valueExpression),
             "bool" or "System.Boolean" => ScalarConversionEmitter.BoolFromText(valueExpression),
             "DateTime" or "System.DateTime" => ScalarConversionEmitter.DateTimeKeyTextRead(valueExpression),
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
+            "DateTimeOffset" or "System.DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText(valueExpression),
+            // DateOnly and TimeOnly have no arm here and fall to Enum.Parse<T> (issue #295). The [Extracted]
+            // property read of the mapper has them (ScalarConversionEmitter.DateOnlyKeyTextRead).
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
-            "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",
-            "char" or "System.Char" => $"char.Parse({valueExpression})",
+            "TimeSpan" or "System.TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(valueExpression),
+            "char" or "System.Char" => ScalarConversionEmitter.CharFromText(valueExpression),
             "Guid" or "System.Guid" => ScalarConversionEmitter.GuidFromText(valueExpression),
             "Ulid" or "System.Ulid" => ScalarConversionEmitter.UlidFromText(valueExpression),
             // Any non-primitive type in an extracted property context must be an enum —
@@ -858,8 +860,7 @@ internal static class KeysGenerator
         // shortcut below so that TimeSpan? does not fall back to the "c" format of ToString().
         if (propertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
         {
-            var access = propertyType.EndsWith("?") ? "?." : ".";
-            return $"{parameterName}{access}Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+            return ScalarConversionEmitter.TimeSpanToText(parameterName, conditionalAccess: propertyType.EndsWith("?"));
         }
 
         // Handle different types appropriately
@@ -882,12 +883,6 @@ internal static class KeysGenerator
 
         // Handle DateTime types (the name test also matches DateTimeOffset, see ScalarConversionEmitter.DateTimeKeyTextWrite)
         if (propertyType.Contains("DateTime"))
-        {
-            return ScalarConversionEmitter.DateTimeKeyTextWrite(parameterName);
-        }
-
-        // Handle DateTimeOffset types (never reached: the DateTime test above matches the name first)
-        if (propertyType.Contains("DateTimeOffset"))
         {
             return ScalarConversionEmitter.DateTimeKeyTextWrite(parameterName);
         }
