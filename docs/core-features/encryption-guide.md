@@ -279,7 +279,7 @@ See [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-propert
 
 ## Encrypted Properties in Expressions
 
-An `[Encrypted]` attribute is stored as ciphertext in a binary (`B`) attribute. The ciphertext of a value changes with every write, because the shipped `AwsEncryptionSdkFieldEncryptor` is not deterministic, and ciphertext does not keep the order or the text of the value. DynamoDB cannot compare it with a value that you supply, and the supplied value would travel to DynamoDB as plaintext. A key condition, a filter or a condition expression written as a lambda therefore throws `UnsupportedExpressionException` when a value is compared with an `[Encrypted]` property. The exception is thrown while the expression is built, before a request is sent. The message names the property and does not contain the value.
+An `[Encrypted]` attribute is stored as ciphertext in a binary (`B`) attribute. The ciphertext of a value changes with every write, because the shipped `AwsEncryptionSdkFieldEncryptor` is not deterministic, and ciphertext does not keep the order or the text of the value. DynamoDB cannot compare it with a value that you supply, and the supplied value would travel to DynamoDB as plaintext. A key condition, a filter or a condition expression written as a lambda therefore throws `UnsupportedExpressionException` when it uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`. The exception is thrown while the expression is built, before a request is sent. The message names the property and does not contain the value.
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -320,7 +320,9 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 | Expression on an `[Encrypted]` property | Result |
 |---|---|
 | `==`, `!=`, `<`, `<=`, `>`, `>=` with a value, in either order | `UnsupportedExpressionException` |
-| `Between`, `StartsWith`, `Contains`, `CompareTo` | `UnsupportedExpressionException` |
+| `Between`, `StartsWith`, `Contains`, `CompareTo`, `string.CompareOrdinal`, with any argument, including `null` and another property | `UnsupportedExpressionException` |
+| Another property on the other side (`x.Ssn == x.Name`), or the encrypted property as the argument (`x.Name.StartsWith(x.Ssn)`) | `UnsupportedExpressionException`: it would compare ciphertext with another stored value |
+| A member or an element of an encrypted property (`x.Ssn.Length`, `x.Tags[0]`) | `UnsupportedExpressionException` |
 | `Size()` | `UnsupportedExpressionException`: DynamoDB would see the size of the ciphertext, not of the value |
 | A bare `bool` property (`x => x.IsVip`, `x => !x.IsVip`, `x.IsVip == true`) | `UnsupportedExpressionException` |
 | `AttributeExists()`, `AttributeNotExists()` | Works. No value is sent. |
@@ -330,7 +332,7 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 
 The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.
 
-The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)).
+The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). In an update expression, the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw `UnsupportedExpressionException` on an `[Encrypted]` property: their value is not marked for encryption, so it would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Assign the whole new value with `Set()` instead. Arithmetic, `Add`, `Delete` and `ListAppend` on an encrypted property build, but DynamoDB rejects them at run time because the stored value is ciphertext.
 
 ### Format strings and manual values are not checked
 

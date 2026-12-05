@@ -291,7 +291,7 @@ await customerTable.Put(customerData).PutAsync();
 
 ### Encrypted Properties in Expressions
 
-An `[Encrypted]` property cannot be compared with a value in a key condition, a filter or a condition expression. The stored attribute is ciphertext that changes with every write, so the comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that does this throws `UnsupportedExpressionException` when the expression is built:
+An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built:
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -321,7 +321,8 @@ catch (UnsupportedExpressionException ex)
 ```
 
 - `AttributeExists()` and `AttributeNotExists()` send no value and keep working. A comparison with `null` is not rejected either.
-- The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()`, on entities, projections, KeysOnly records and nested map members.
+- The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()` (also with a `null` argument), to another property on the other side (`x.Ssn == x.Name`), and to a member or element of the property, on entities, projections, KeysOnly records and nested map members.
+- In an update expression, the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw on an `[Encrypted]` property, because their value would not be encrypted. Use `Set()` with the whole new value.
 - Format strings and `WithValue()` are not checked, because a placeholder does not say which attribute it is compared with. Do not pass the plaintext of an encrypted attribute there.
 - To find items by an encrypted value, compare after the read or keep a separate lookup attribute that is not encrypted. See [Encrypted Properties in Expressions](../core-features/encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide. A searchable-encryption feature is an open decision ([#251](https://github.com/oproto/fluent-dynamodb/issues/251)).
 

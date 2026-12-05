@@ -372,7 +372,7 @@ var totals = await table.Orders.Query(x => x.CustomerId == Order.Keys.Pk(custome
     .ToListAsync<Order, OrderTotal>();
 ```
 
-A lambda that compares an `[Encrypted]` property with a value throws `UnsupportedExpressionException`, on a projection as on an entity, because the projection takes the flag of its source property. `AttributeExists()` still works. See [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
+A lambda that uses an `[Encrypted]` property for anything except `AttributeExists()`, `AttributeNotExists()` or a comparison with `null` throws `UnsupportedExpressionException`, on a projection as on an entity, because the projection takes the flag of its source property. See [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
 
 ## Encrypted, Blob and JSON Blob Properties
 
