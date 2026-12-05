@@ -253,7 +253,7 @@ Before this change the text was `ToString()` of the value in the current culture
 | Type | Old text under en-US and the invariant culture | Old text under de-DE, fr-FR and other comma cultures |
 |------|-----------------------------------------------|------------------------------------------------------|
 | `string`, `bool`, `Guid`, `char`, `TimeSpan` | Same, reads | Same, reads |
-| `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong` | Same, reads | Same, reads (a negative value differs only in a culture whose negative sign is not `-`) |
+| `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong` | Same, reads | Same, reads, except a negative value written under a culture whose negative sign is not `-` (sv-SE writes U+2212): **fails** |
 | `decimal`, `double`, `float` | Same, reads | `3,5` instead of `3.5`: **fails** |
 | `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by a **Put** | `12/28/2024 2:30:45 PM` is not `"O"`: **fails in every culture** | **Fails** |
 | `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by an **update expression** | Same, reads (an update already wrote the `"O"` text) | Same, reads |

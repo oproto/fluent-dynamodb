@@ -294,6 +294,34 @@ namespace {Ns}
         });
     }
 
+    // ---- Integers under a culture with a non-ASCII negative sign (maintainer decision I2) --------------------
+
+    [Fact]
+    public void Integers_UnderSvSE_UseTheAsciiMinusInNAndInEncryptedText()
+    {
+        // sv-SE writes the negative sign as U+2212 (MINUS SIGN) in ToString(). DynamoDB rejects that in an N attribute,
+        // and the same text went into an encrypted integer. The integer text is invariant now.
+        WithCulture("sv-SE", () =>
+        {
+            var item = ToItem(Types.Value.Plain, NewPlain(), options: null);
+            item["count"].N.Should().Be("-5");
+            item["big"].N.Should().Be("-9223372036854775808");
+            item["small"].N.Should().Be("-12345");
+            item["stiny"].N.Should().Be("-100");
+            foreach (var name in new[] { "count", "big", "small", "stiny" })
+                item[name].N.Should().NotContain("\u2212", name).And.StartWith("-", name);
+            Describe(ReadSync(Types.Value.Plain, item)).Should().Be(Describe(NewPlain()));
+
+            var encryptor = new TestEncryptor();
+            var secret = ToItemAsync(Types.Value.Secret, NewSecret(), encryptor);
+            encryptor.Plaintexts["Count"].Should().Be("-5");
+            encryptor.Plaintexts["Big"].Should().Be("-9223372036854775808");
+            encryptor.Plaintexts["Small"].Should().Be("-12345");
+            encryptor.Plaintexts["STiny"].Should().Be("-100");
+            Describe(ReadAsync(Types.Value.Secret, secret, encryptor)).Should().Be(Describe(NewSecret()));
+        });
+    }
+
     // ---- Encrypted properties --------------------------------------------------------------------------------
 
     [Theory]
@@ -373,6 +401,8 @@ namespace {Ns}
                 ("rate", "3,5"), ("rate", "1234567,891"), ("rate", "1.234.567,891"),
                 ("ratio", "1,25"), ("ratio", "3,5"),
                 ("count", "1.000"), ("count", "1,000"), ("big", "1,000"), ("small", "1,5"), ("ui", "1,000"),
+                // an old negative integer written under sv-SE (U+2212 MINUS SIGN)
+                ("count", "\u22125"), ("big", "\u22125"), ("small", "\u22125"),
             })
             {
                 var encryptor = new TestEncryptor();
