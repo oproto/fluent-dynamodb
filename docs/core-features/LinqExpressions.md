@@ -1402,138 +1402,63 @@ await table.Users.Query()
 - No performance impact when logging is disabled
 - Works with all LINQ expression types (`Where()` on queries and writes, `WithFilter()`)
 
-## Manual Encryption in Queries
+## Encrypted Properties in Expressions
 
 ### Overview
 
-> **Note:** `table.Encrypt()` and `table.EncryptValue()` were members of `DynamoDbTableBase`, which was removed in v1.0. The current library has no equivalent on the generated table classes, so the examples in this section do not compile today. Set the ambient `DynamoDbOperationContext.EncryptionContextId` for the encryption context of Put, Get, Query and Update operations (see the [Field-Level Security Guide](../advanced-topics/FieldLevelSecurity.md)). This section is kept until the intended way to query encrypted equality values is decided.
-
-For properties marked with `[Encrypted]`, you can manually encrypt query parameters using the `table.Encrypt()` method or `table.EncryptValue()` helper. This is necessary because automatic encryption would break non-equality operations like range queries and `begins_with`.
-
-### When to Use Manual Encryption
-
-**Use manual encryption for:**
-- ✅ Equality comparisons (`==`)
-- ✅ IN queries
-
-**Do NOT use manual encryption for:**
-- ❌ Range queries (`>`, `<`, `>=`, `<=`, `BETWEEN`)
-- ❌ String operations (`begins_with`, `contains`)
-- ❌ Numeric operations
-
-**Why?** Encrypted values are opaque ciphertext - they don't preserve ordering or string relationships.
-
-### Encrypt Method (LINQ Expressions)
-
-Use `table.Encrypt()` directly in LINQ expressions:
+A property marked `[Encrypted]` is stored as ciphertext that changes with every write, so a stored value cannot be compared with a value in an expression. When a lambda uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`, the expression throws `UnsupportedExpressionException` as it is built. No request is sent, the values the lambda captured before the rejection are removed from the builder, and the message names the property without the value.
 
 ```csharp
-[DynamoDbTable("users")]
-public partial class User
+[DynamoDbTable("patients")]
+public partial class Patient
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("ssn")]
+    public string PatientId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
     [Encrypted]
-    [Sensitive]
-    public string SocialSecurityNumber { get; set; } = string.Empty;
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
 }
 
-// Set ambient encryption context (same pattern as Put/Get operations)
-EncryptionContext.Current = "tenant-123";
-
-// Encrypt value in LINQ expression
+var patientId = "patient-1";
 var ssn = "123-45-6789";
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ToListAsync();
-```
 
-### EncryptValue Helper (Pre-Encryption)
-
-Use `table.EncryptValue()` to encrypt values before the query:
-
-```csharp
-// Set ambient encryption context
-EncryptionContext.Current = "tenant-123";
-
-// Pre-encrypt the value
-var ssn = "123-45-6789";
-var encryptedSsn = table.EncryptValue(ssn, "SocialSecurityNumber");
-
-// Use encrypted value in query
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == encryptedSsn)
-    .ToListAsync();
-```
-
-### Encryption Context
-
-Manual encryption uses the same ambient `DynamoDbOperationContext.EncryptionContextId` pattern as Put/Get operations:
-
-```csharp
-// Set context before encryption
-EncryptionContext.Current = "tenant-123";
-
-// All encryption operations in this async flow use the context
-var encryptedValue = table.Encrypt(value, fieldName);
-await table.Put(entity).PutAsync();
-await table.Query<User>()
-    .WithFilter<User>(x => x.EncryptedField == table.Encrypt(value, "EncryptedField"))
-    .ToListAsync();
-
-// Context automatically cleared when async flow completes
-```
-
-### String-Based Expressions
-
-Manual encryption also works with string-based expressions:
-
-```csharp
-// With format strings
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = {0}", userId)
-    .WithFilter("ssn = {0}", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-
-// With named parameters
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = :pk")
-    .WithValue(":pk", userId)
-    .WithFilter("ssn = :ssn")
-    .WithValue(":ssn", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-```
-
-### Error Handling
-
-If encryption is not configured, a clear error is thrown:
-
-```csharp
+// Rejected: UnsupportedExpressionException, "Property 'Ssn' is marked [Encrypted] and cannot be compared ..."
+// The same applies to !=, <, >, Between, StartsWith, Contains, CompareTo, Size() and another property on the other side (x.Ssn == x.Name)
 try
 {
-    var encrypted = table.Encrypt(value, "FieldName");
+    table.Patients.Query(x => x.PatientId == patientId).WithFilter(x => x.Ssn == ssn);
 }
-catch (InvalidOperationException ex)
+catch (UnsupportedExpressionException ex)
 {
-    // "Cannot encrypt value: IFieldEncryptor not configured. 
-    //  Pass an IFieldEncryptor instance to the table constructor."
+    Console.WriteLine(ex.Message);
 }
+
+// Allowed: other properties, and existence checks, which send no value
+var patients = await table.Patients.Query(x => x.PatientId == patientId)
+    .WithFilter(x => x.Name == "Ada" && x.Ssn.AttributeExists())
+    .ToListAsync();
 ```
 
-### Important Notes
+### Where It Applies
 
-- Manual encryption is explicit - you control when encryption happens
-- Use ambient `DynamoDbOperationContext.EncryptionContextId` for context (same as Put/Get)
-- Only use for equality comparisons
-- Encrypted values cannot be used in range queries or string operations
-- Combine with `[Sensitive]` to redact encrypted values from logs
+- Key conditions (`Query(keyCondition)`, `Where()`), filters (`WithFilter()` on Query and Scan) and conditions (`Where()` on Put, Update, Delete, `ConditionCheck` and the same builders in a transaction).
+- Entities, `[DynamoDbProjection]` types and generated KeysOnly records. A projection takes the `[Encrypted]` flag of its source property.
+- A member of a nested map that has `[Encrypted]`. The message names the path, for example `Profile.TaxId`.
+- `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` (`x.Ssn == null`) are not rejected, because they send no data. A `null` argument of `StartsWith`, `Contains`, `Between` or `CompareTo` is rejected: those are string and range operations on ciphertext.
+- Update `Set()` of a single value is not affected: an assigned string, number or boolean is still encrypted before the request is sent. A collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single string value is encrypted.
+
+### Format Strings and Manual Values
+
+`Where("ssn = {0}", value)` and `WithValue(":ssn", value)` bind a value to a placeholder and do not know which attribute it is compared with. They are not checked and send the value as given. Do not pass the plaintext of an encrypted attribute there: it reaches DynamoDB and never matches.
+
+### Finding Items by an Encrypted Value
+
+Compare after the read, or store a separate lookup attribute that is not encrypted (for example an HMAC of the value) and query that. See [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide for both options and the example. The library has no built-in searchable encryption ([#251](https://github.com/oproto/fluent-dynamodb/issues/251)).
 
 ### See Also
 
@@ -1555,5 +1480,5 @@ LINQ expression support provides a type-safe, intuitive way to write DynamoDB qu
 - String-based expressions remain available for complex scenarios
 - You can mix expression-based and string-based in the same query
 - Properties marked `[Sensitive]` are automatically redacted from logs
-- Use `table.Encrypt()` or `table.EncryptValue()` for manual encryption in queries
+- An `[Encrypted]` property can only be used with `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null`: any other use in a lambda throws `UnsupportedExpressionException`
 - Format property on `[DynamoDbAttribute]` ensures consistent value formatting

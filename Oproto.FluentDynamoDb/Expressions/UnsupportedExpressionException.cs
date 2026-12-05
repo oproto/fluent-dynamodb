@@ -14,6 +14,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// <item><description>Methods referencing entity parameter: x => x.Id == MyFunction(x)</description></item>
 /// <item><description>LINQ operations on entity properties: x => x.Items.Select(...)</description></item>
 /// <item><description>Unsupported operators: %, ^, &amp;, |, etc.</description></item>
+/// <item><description>An [Encrypted] property used for anything except AttributeExists(), AttributeNotExists() or a comparison with null: x => x.Ssn == "123-45-6789", x.Ssn.StartsWith(...), x.Ssn == x.Name. The stored attribute is ciphertext, so the comparison never matches. In update expressions, Append, Prepend, AppendRange, PrependRange and SetAt on an [Encrypted] property</description></item>
 /// <item><description>Complex transformations that can't execute in DynamoDB</description></item>
 /// </list>
 /// 

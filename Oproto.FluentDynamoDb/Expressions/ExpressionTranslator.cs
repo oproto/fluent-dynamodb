@@ -193,6 +193,37 @@ public class ExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
+        // The context writes into the dictionaries of the request builder. A translation that throws half way (for example
+        // plaintext == x.Ssn, where the left value is captured before the encrypted right side is rejected) must not leave
+        // the values it already captured behind: a caller that catches the exception and reuses the builder would send them.
+        var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
+        var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
+        var metadataCount = context.ParameterMetadata.Count;
+        try
+        {
+            return TranslateCore(expression, context);
+        }
+        catch
+        {
+            foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
+            {
+                context.AttributeValues.AttributeValues.Remove(key);
+            }
+
+            foreach (var key in context.AttributeNames.AttributeNames.Keys.Where(k => !nameKeys.Contains(k)).ToList())
+            {
+                context.AttributeNames.AttributeNames.Remove(key);
+            }
+
+            context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
+            throw;
+        }
+    }
+
+    private string TranslateCore<TEntity>(
+        Expression<Func<TEntity, bool>> expression,
+        ExpressionContext context)
+    {
         // Get the entity parameter (the 'x' in 'x => x.Id == value')
         var entityParameter = expression.Parameters[0];
 
@@ -264,6 +295,14 @@ public class ExpressionTranslator
     /// </summary>
     private string Visit(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        // An [Encrypted] property is stored as ciphertext. Reading it in a key, filter or condition expression can never
+        // match and would send the plaintext, so every reference throws unless the caller allowed it (an existence check
+        // or a comparison with null, see VisitAllowingEncrypted).
+        if (!context.AllowEncryptedPropertyRead)
+        {
+            RejectIfEncrypted(node, entityParameter, context);
+        }
+
         // Check for dynamic field indexer access: x.DynamicFields["fieldName"]
         if (IsDynamicFieldIndexerAccess(node, entityParameter, out var dynamicFieldName))
         {
@@ -290,6 +329,24 @@ public class ExpressionTranslator
                 $"Supported types: Binary, Member, Constant, Unary, MethodCall, Index, Conditional.",
                 node)
         };
+    }
+
+    /// <summary>
+    /// Visits a property path that may be an <c>[Encrypted]</c> property. Used where the translation puts no value
+    /// of the property in the expression: <c>AttributeExists()</c>, <c>AttributeNotExists()</c> and a comparison with null.
+    /// </summary>
+    private string VisitAllowingEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var previous = context.AllowEncryptedPropertyRead;
+        context.AllowEncryptedPropertyRead = true;
+        try
+        {
+            return Visit(node, entityParameter, context);
+        }
+        finally
+        {
+            context.AllowEncryptedPropertyRead = previous;
+        }
     }
 
     /// <summary>
@@ -406,6 +463,40 @@ public class ExpressionTranslator
             var sb = new StringBuilder(left.Length + right.Length + op.Length + 6);
             sb.Append('(').Append(left).Append(") ").Append(op).Append(" (").Append(right).Append(')');
             return sb.ToString();
+        }
+
+        // A comparison of an [Encrypted] property with null sends no data about the value, so it is allowed.
+        // Any other reference to an encrypted property in the comparison (a value, another property, a range operator) throws in Visit.
+        // The non-entity operand is evaluated once here and replaced by a null constant, so the translation below
+        // cannot evaluate it again (a stateful operand could return null first and the plaintext second).
+        var previousAllow = context.AllowEncryptedPropertyRead;
+        if (TryFreezeNullComparisonOfEncryptedProperty(node, entityParameter, context, out var frozenNode))
+        {
+            node = frozenNode;
+            context.AllowEncryptedPropertyRead = true;
+        }
+
+        try
+        {
+            return VisitComparison(node, entityParameter, context);
+        }
+        finally
+        {
+            context.AllowEncryptedPropertyRead = previousAllow;
+        }
+    }
+
+    /// <summary>
+    /// Visits a comparison (==, !=, <, >, <=, >=), including the GeoLocation and string comparison patterns.
+    /// </summary>
+    private string VisitComparison(BinaryExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        // Reject before either operand is visited: visiting captures (and may log) the value of the other operand,
+        // which for plaintext == x.Ssn would be the plaintext.
+        if (!context.AllowEncryptedPropertyRead)
+        {
+            RejectIfEncrypted(node.Left, entityParameter, context);
+            RejectIfEncrypted(node.Right, entityParameter, context);
         }
 
         // Special handling for GeoLocation comparisons
@@ -1372,7 +1463,8 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                // An existence check sends no value, so it is allowed on an [Encrypted] property
+                var attributeName = VisitAllowingEncrypted(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 19);
@@ -1390,7 +1482,7 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                var attributeName = VisitAllowingEncrypted(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 23);
@@ -1421,6 +1513,143 @@ public class ExpressionTranslator
         return false;
     }
     
+    /// <summary>
+    /// Returns the path (for example <c>Ssn</c> or <c>Profile.TaxId</c>) of the <c>[Encrypted]</c> property that an
+    /// expression reads, or null when the expression is not an entity property or the property is not encrypted.
+    /// A top-level property is encrypted when its entity metadata says so (so a projection follows its source entity).
+    /// A member of a nested map is encrypted when it carries <see cref="EncryptedAttribute"/>.
+    /// </summary>
+    private string? GetEncryptedPropertyPath(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        // A property path: x.Prop, x.Map.Member, x.List[0], x.Prop.Length
+        var inner = StripConvert(node);
+        if (inner is not (MemberExpression or IndexExpression) &&
+            inner is not MethodCallExpression { Method.Name: "get_Item" })
+        {
+            return null;
+        }
+
+        var members = new List<MemberExpression>();
+        Expression? current = inner;
+        while (current != null && current != entityParameter)
+        {
+            if (current is MemberExpression member)
+            {
+                members.Add(member);
+                current = member.Expression;
+            }
+            else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
+            {
+                current = indexerCall.Object;
+            }
+            else if (current is IndexExpression indexExpression)
+            {
+                current = indexExpression.Object;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // The path must start at the entity parameter: a captured variable or a call is a value, not a property
+        if (current != entityParameter)
+        {
+            return null;
+        }
+
+        // The members are collected from the leaf to the root. The path ends at the first encrypted member
+        // (x.Profile.TaxId, and Ssn for x.Ssn.Length), so the message names the property that is encrypted.
+        var names = new List<string>(members.Count);
+        for (var i = members.Count - 1; i >= 0; i--)
+        {
+            var member = members[i];
+            names.Add(member.Member.Name);
+            bool encrypted;
+            if (member.Expression == entityParameter)
+            {
+                var propertyMetadata = context.EntityMetadata?.Properties
+                    .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+                encrypted = propertyMetadata != null
+                    ? propertyMetadata.IsEncrypted
+                    : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+            else
+            {
+                encrypted = member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+
+            if (encrypted)
+            {
+                return string.Join(".", names);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Throws when the expression reads an <c>[Encrypted]</c> property (see <see cref="GetEncryptedPropertyPath"/>).
+    /// </summary>
+    private void RejectIfEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var encryptedProperty = GetEncryptedPropertyPath(node, entityParameter, context);
+        if (encryptedProperty != null)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, node);
+        }
+    }
+
+    /// <summary>
+    /// For <c>x.Secret == null</c> and <c>x.Secret != null</c> (either operand order, the null can be a captured variable)
+    /// returns true and a copy of the comparison whose non-entity operand is the null constant that was evaluated once.
+    /// The translation sends no data about the property, so an <c>[Encrypted]</c> property is allowed there.
+    /// </summary>
+    private bool TryFreezeNullComparisonOfEncryptedProperty(
+        BinaryExpression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        out BinaryExpression frozenNode)
+    {
+        frozenNode = node;
+        if (node.NodeType != ExpressionType.Equal && node.NodeType != ExpressionType.NotEqual)
+        {
+            return false;
+        }
+        if (GetEncryptedPropertyPath(node.Left, entityParameter, context) != null)
+        {
+            if (ReferencesEntityParameter(node.Right, entityParameter) || EvaluateExpression(node.Right) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(node.Left, node.Conversion, Expression.Constant(null, node.Right.Type));
+            return true;
+        }
+        if (GetEncryptedPropertyPath(node.Right, entityParameter, context) != null)
+        {
+            if (ReferencesEntityParameter(node.Left, entityParameter) || EvaluateExpression(node.Left) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(Expression.Constant(null, node.Left.Type), node.Conversion, node.Right);
+            return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// Builds the exception for an <c>[Encrypted]</c> property used in a comparison. The message names the property and never contains the value.
+    /// </summary>
+    private static UnsupportedExpressionException EncryptedPropertyInExpression(string propertyPath, Expression? expression)
+    {
+        return new UnsupportedExpressionException(
+            $"Property '{propertyPath}' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. " +
+            "The stored attribute is ciphertext that is different on every write, so the comparison can never match, " +
+            "and the plaintext value would be sent to DynamoDB. Encrypted attributes cannot be searched or measured on the server " +
+            "(Size() would see the ciphertext length). Read the items and compare the decrypted values in application code, " +
+            "or filter on a separate attribute that is not encrypted. AttributeExists() and AttributeNotExists() are still supported.",
+            expression);
+    }
+
     /// <summary>
     /// Gets property metadata for an entity property access expression.
     /// </summary>
@@ -2014,6 +2243,8 @@ public class ExpressionTranslator
                 node);
         }
 
+        RejectIfEncrypted(locationExpr, entityParameter, context);
+
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;
         if (geospatialProvider == null)
@@ -2125,6 +2356,8 @@ public class ExpressionTranslator
                 node.Method.Name,
                 node);
         }
+
+        RejectIfEncrypted(locationExpr, entityParameter, context);
 
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;

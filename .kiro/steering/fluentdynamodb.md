@@ -1092,6 +1092,15 @@ var items = await table.Items.Query(x => x.Key == key)
 // When skipAllFilters is true, entire filter is skipped correctly
 ```
 
+## Encrypted Properties in Expressions
+
+A lambda that uses an `[Encrypted]` property for anything except `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null` throws `UnsupportedExpressionException` when it is built, in key conditions, `WithFilter()` and `Where()` conditions, on entities, projections, KeysOnly records and nested map members. The attribute is ciphertext that differs on every write, so it never matches, and the value would be sent as plaintext. This covers `==`, `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo`, `Size()` (also with a `null` argument), another property on the other side (`x.Ssn == x.Name`), a member or element of the property, and a bare `bool`. In update expressions, a collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`) and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw too: only a single string value is encrypted. A rejected lambda leaves nothing in the builder. Format-string and `WithValue()` expressions are not checked: they do not know their attribute. To find items by an encrypted value, compare after the read, or query a separate non-encrypted attribute such as an HMAC of the value. `table.Encrypt()` and `table.EncryptValue()` do not exist.
+
+```csharp skip
+.WithFilter(x => x.Ssn == ssn)              // ❌ throws: 'Ssn' is [Encrypted]
+.WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
+```
+
 ## Common Patterns
 
 ```csharp

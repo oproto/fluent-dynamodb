@@ -108,6 +108,13 @@ public class ExpressionContext
     /// </list>
     /// </remarks>
     public List<ParameterMetadata> ParameterMetadata { get; } = new List<ParameterMetadata>();
+
+    /// <summary>
+    /// Set by <see cref="ExpressionTranslator"/> while it visits a property that may be <c>[Encrypted]</c> in a place where
+    /// no value of the property reaches the expression (an existence check, a comparison with null).
+    /// Everywhere else a reference to an encrypted property throws.
+    /// </summary>
+    internal bool AllowEncryptedPropertyRead { get; set; }
     
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionContext"/> class.
