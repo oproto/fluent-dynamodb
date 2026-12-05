@@ -249,14 +249,76 @@ public class CellCoveringPropertyTests
         var maxCells = 25; // Small limit
 
         // Act
-        var cells = H3CellCovering.GetCellsForRadius(center, largeRadiusKm, resolution.Value, maxCells);
+        List<string> cells;
+        try
+        {
+            cells = H3CellCovering.GetCellsForRadius(center, largeRadiusKm, resolution.Value, maxCells);
+        }
+        catch (InvalidOperationException)
+        {
+            // Documented contract: a covering that needs more than AbsoluteMaxCells cells throws
+            // InvalidOperationException instead of returning. Near the poles the bounding box of a
+            // 50 km radius spans so much longitude that resolution 6 needs more than 500 cells (#298).
+            // Accept the throw only when the cell estimate says the covering is too large.
+            var rejectedAsTooLarge = H3CoveringExceedsAbsoluteMaxCells(center, largeRadiusKm, resolution.Value);
 
-        // Assert: should not exceed maxCells
+            return rejectedAsTooLarge.ToProperty()
+                .Label($"H3 cell covering may only throw when it needs more than {H3CellCovering.AbsoluteMaxCells} cells. " +
+                       $"Center: {center}, Resolution: {resolution.Value}");
+        }
+
+        // Assert: when the call returns, it should not exceed maxCells
         var respectsLimit = cells.Count <= maxCells;
 
         return respectsLimit.ToProperty()
             .Label($"H3 cell covering should respect maxCells limit. " +
                    $"MaxCells: {maxCells}, Actual: {cells.Count}, Resolution: {resolution.Value}");
+    }
+
+    /// <summary>
+    /// Regression test for #298: the generated input that made
+    /// <see cref="H3CellCovering_RespectsMaxCellsLimit"/> fail in CI. Near the south pole a 50 km radius at
+    /// resolution 6 needs about 628 cells, which is above <see cref="H3CellCovering.AbsoluteMaxCells"/>,
+    /// so the covering throws instead of returning.
+    /// </summary>
+    [Fact]
+    public void H3CellCovering_NearPoleAtResolution6_ThrowsInvalidOperationException()
+    {
+        // Arrange: latitude, longitude and resolution reported in #298
+        var center = new GeoLocation(-89.78695509621333, 131.45819594458175);
+        const int resolution = 6;
+
+        // Act
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => H3CellCovering.GetCellsForRadius(center, 50.0, resolution, maxCells: 25));
+
+        // Assert
+        Assert.Contains($"Maximum allowed is {H3CellCovering.AbsoluteMaxCells}", exception.Message);
+        Assert.True(H3CoveringExceedsAbsoluteMaxCells(center, 50.0, resolution));
+    }
+
+    [Fact]
+    public void H3CellCovering_AtResolution6AwayFromPole_ReturnsAtMostMaxCells()
+    {
+        // Arrange
+        var center = new GeoLocation(37.7749, -122.4194);
+        const int maxCells = 25;
+
+        // Act
+        var cells = H3CellCovering.GetCellsForRadius(center, 50.0, resolution: 6, maxCells);
+
+        // Assert
+        Assert.NotEmpty(cells);
+        Assert.True(cells.Count <= maxCells, $"Expected at most {maxCells} cells, got {cells.Count}");
+    }
+
+    private static bool H3CoveringExceedsAbsoluteMaxCells(GeoLocation center, double radiusKm, int resolution)
+    {
+        // GetCellsForRadius checks the radius estimate first, then the estimate for the radius's bounding box.
+        var boundingBox = GeoBoundingBox.FromCenterAndDistanceKilometers(center, radiusKm);
+
+        return H3CellCovering.EstimateCellCount(radiusKm, resolution) > H3CellCovering.AbsoluteMaxCells
+            || H3CellCovering.EstimateCellCount(boundingBox, resolution) > H3CellCovering.AbsoluteMaxCells;
     }
 
     [Property(MaxTest = 100, Arbitrary = new[] { typeof(ValidGeoArbitraries) })]
