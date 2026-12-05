@@ -367,7 +367,7 @@ namespace TestNamespace
         // Check ToDynamoDb generates NS conversion
         entityCode.Should().Contain("if (typedEntity.CategoryIds != null && typedEntity.CategoryIds.Count > 0)",
             "should check for null and empty before adding HashSet to DynamoDB item");
-        entityCode.Should().Contain("NS = typedEntity.CategoryIds.Select(x => x.ToString()).ToList()",
+        entityCode.Should().Contain("NS = typedEntity.CategoryIds.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList()",
             "should use Number Set (NS) attribute type for HashSet<int> with ToString conversion");
         
         // Check FromDynamoDb reconstructs HashSet<int>
@@ -548,7 +548,7 @@ namespace TestNamespace
         // Check ToDynamoDb generates L conversion with numeric elements
         entityCode.Should().Contain("if (typedEntity.Quantities != null && typedEntity.Quantities.Count > 0)",
             "should check for null and empty before adding List to DynamoDB item");
-        entityCode.Should().Contain("L = typedEntity.Quantities.Select(x => new AttributeValue { N = x.ToString() }).ToList()",
+        entityCode.Should().Contain("L = typedEntity.Quantities.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()",
             "should use List (L) attribute type for List<int> with Number elements");
         
         // Check FromDynamoDb reconstructs List<int>
@@ -594,7 +594,7 @@ namespace TestNamespace
         // Check ToDynamoDb generates L conversion with decimal elements
         entityCode.Should().Contain("if (typedEntity.Prices != null && typedEntity.Prices.Count > 0)",
             "should check for null and empty before adding List to DynamoDB item");
-        entityCode.Should().Contain("L = typedEntity.Prices.Select(x => new AttributeValue { N = x.ToString() }).ToList()",
+        entityCode.Should().Contain("L = typedEntity.Prices.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()",
             "should use List (L) attribute type for List<decimal> with Number elements");
         
         // Check FromDynamoDb reconstructs List<decimal>
@@ -687,12 +687,12 @@ namespace TestNamespace
             "should use Unix epoch for TTL conversion");
         // Check that Unix timestamp is calculated and converted to string for DynamoDB Number type
         entityCode.Should().Contain(".TotalSeconds", "should calculate total seconds from epoch");
-        entityCode.Should().Contain(".ToString()", "should convert seconds to string for DynamoDB Number type");
+        entityCode.Should().Contain(".ToString(System.Globalization.CultureInfo.InvariantCulture)", "should convert seconds to an invariant string for DynamoDB Number type");
         
         // Check FromDynamoDb reconstructs DateTime
         entityCode.Should().Contain("if (item.TryGetValue(\"ttl\", out var ttlValue) && ttlValue.N != null)",
             "should check for attribute existence and Number type");
-        entityCode.Should().Contain("var seconds = long.Parse(ttlValue.N)",
+        entityCode.Should().Contain("var seconds = long.Parse(ttlValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "should parse Unix timestamp from Number attribute");
         entityCode.ShouldContainAssignment("entity.ExpiresAt");
     }
@@ -736,13 +736,13 @@ namespace TestNamespace
             "should check for null before converting TTL");
         entityCode.Should().Contain("var seconds = typedEntity.ExpiresAt.Value.ToUnixTimeSeconds()",
             "should use ToUnixTimeSeconds for DateTimeOffset TTL conversion");
-        entityCode.Should().Contain("{ N = seconds.ToString() }",
+        entityCode.Should().Contain("{ N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) }",
             "should use Number (N) attribute type for TTL Unix timestamp");
         
         // Check FromDynamoDb reconstructs DateTimeOffset
         entityCode.Should().Contain("if (item.TryGetValue(\"ttl\", out var ttlValue) && ttlValue.N != null)",
             "should check for attribute existence and Number type");
-        entityCode.Should().Contain("var seconds = long.Parse(ttlValue.N)",
+        entityCode.Should().Contain("var seconds = long.Parse(ttlValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "should parse Unix timestamp from Number attribute");
         entityCode.Should().Contain("entity.ExpiresAt = DateTimeOffset.FromUnixTimeSeconds(seconds)",
             "should use FromUnixTimeSeconds to reconstruct DateTimeOffset");

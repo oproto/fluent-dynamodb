@@ -92,7 +92,7 @@ public class NonStringKeyAccessorBugExplorationTests
 
         // Assert
         generatedCode.Should().Contain(".SetKey(k =>");
-        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString() }");
+        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }");
     }
 
     /// <summary>
@@ -115,7 +115,7 @@ public class NonStringKeyAccessorBugExplorationTests
 
         // Assert
         generatedCode.Should().Contain(".SetKey(k =>");
-        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString() }");
+        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }");
     }
 
     /// <summary>
@@ -380,7 +380,7 @@ public class NonStringKeyAccessorBugExplorationTests
 
         // Assert
         generatedCode.Should().Contain(".SetKey(k =>");
-        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString() }");
+        generatedCode.Should().Contain("new AttributeValue { N = pK.ToString(System.Globalization.CultureInfo.InvariantCulture) }");
         generatedCode.Should().Contain("new AttributeValue { S = sK.ToString() }");
     }
 

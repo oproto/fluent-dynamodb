@@ -19,9 +19,11 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 /// families, together with the string, <c>byte[]</c> and default arms of the sites that handle them, the
 /// <c>[TimeToLive]</c> epoch seconds, the <c>GeoLocation</c> coordinates, the dictionary values and the binary
 /// set elements. The text
-/// that each method emits is the text the generator emitted before the conversions were consolidated,
-/// including the differences between forms (for example the invariant culture of the attribute value form
-/// against the current culture of the key text and encrypted text forms). The golden table in
+/// that each method emits is the text the generator emitted before the conversions were consolidated, except
+/// for the scalar value text of issues #277 and #305: numbers, and the encrypted text of numbers,
+/// <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/> and <see cref="TimeOnly"/>, are
+/// invariant now and are read with an invariant parse that has no fallback to the current culture. The key
+/// text form keeps the current culture (the key text fix is a separate change). The golden table in
 /// <c>ScalarConversionGoldenCases</c> pins every one of them, so that a later change of a conversion is an edit
 /// of one method here and of the rows it changes.
 /// </para>
@@ -182,19 +184,32 @@ internal static class ScalarConversionEmitter
     // ---- Encrypted text form ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores <c>ToString()</c> (current
-    /// culture, no zone), so the text is parsed with the current culture and stays accepted as it was. The
-    /// declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
+    /// The plaintext of an encrypted <see cref="DateTime"/>: <c>ToString("O", InvariantCulture)</c>, the text an
+    /// unencrypted property stores. It keeps the ticks and the kind (issue #305). The same text is written for a
+    /// <see cref="DateTimeOffset"/>, a <see cref="DateOnly"/> and a <see cref="TimeOnly"/> (their <c>"O"</c> forms).
+    /// A <c>Format</c> is not used, because the writer does not apply it to an encrypted property.
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    internal static string RoundtripEncryptedTextWrite(string valueExpression)
+    {
+        return $"{valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores
+    /// <see cref="RoundtripEncryptedTextWrite"/>, and the text is parsed with <c>ParseExact(text, "O", InvariantCulture, styles)</c>.
+    /// The exact format means that a text of the old form (the current culture, for example <c>28.12.2024 14:30:45</c>
+    /// or <c>01/02/2024 10:00:00</c>) fails with a <see cref="FormatException"/> and is never read as another
+    /// date. The declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
     /// <c>Local</c> read a clock time as that kind and convert a zone-bearing text to it, <c>Unspecified</c> and
-    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>. A <c>Format</c> is
-    /// not used, because the writer does not apply it to an encrypted property.
+    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>.
     /// </summary>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
     internal static string DateTimeEncryptedTextRead(DateTimeKind? kind, string stringVariable)
     {
         var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
-        var parseExpression = $"DateTime.Parse({stringVariable}, System.Globalization.CultureInfo.CurrentCulture, {styles})";
+        var parseExpression = $"DateTime.ParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, {styles})";
         return ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parseExpression);
     }
 
@@ -203,24 +218,86 @@ internal static class ScalarConversionEmitter
     // change of the text of a type (for example the culture of a number, issue #277) is an edit here.
 
     /// <summary>
-    /// The text of a number: <c>ToString()</c> in the current culture. The attribute value, key text, encrypted
-    /// text and set forms all use it (issue #277). A number with a format string is written by
-    /// <see cref="NumberFormattedText"/> in the invariant culture.
+    /// The text of a number: <c>ToString(CultureInfo.InvariantCulture)</c> (issue #277). The attribute value
+    /// (<c>N</c>), number set, stream, TTL and encrypted text forms use it. A number is written without a group
+    /// separator and with <c>.</c> as the decimal separator. For <see cref="double"/> and <see cref="float"/> the
+    /// text is the shortest string that reads back to the same value (the default of .NET Core 3.0 and later), for
+    /// example <c>1234567.891</c>, <c>0.1</c> and <c>1.7976931348623157E+308</c>. A number with a format string is
+    /// written by <see cref="NumberFormattedText"/>. The key text form does not use this method, see
+    /// <see cref="KeyTextNumberToText"/>.
     /// </summary>
     /// <param name="valueExpression">The expression of the number (already unwrapped from a nullable).</param>
     internal static string NumberToText(string valueExpression)
     {
-        return $"{valueExpression}.ToString()";
+        return $"{valueExpression}.ToString(System.Globalization.CultureInfo.InvariantCulture)";
     }
 
     /// <summary>
-    /// Parses a number from text: <c>{type}.Parse(text)</c> in the current culture (issue #277).
+    /// Parses a number from text that <see cref="NumberToText"/> wrote:
+    /// <c>{type}.Parse(text, NumberStyles.X, CultureInfo.InvariantCulture)</c> (issue #277). The styles are
+    /// <c>Integer</c> for the integer types, <c>Float</c> for <c>float</c> and <c>double</c> (their round-trip text can
+    /// have an exponent) and <c>AllowLeadingSign | AllowDecimalPoint</c> for <c>decimal</c> (its text never has an
+    /// exponent, and <c>decimal.Parse("1E-300", NumberStyles.Float)</c> would silently read 0).
+    /// None allows a group separator, because a write never emits one. A text such as <c>3,5</c> that an older
+    /// version wrote in a comma culture therefore fails with a <see cref="FormatException"/>. With the default
+    /// styles of <c>double.Parse</c> (<c>AllowThousands</c>) the same text would read as 35.
     /// </summary>
     /// <param name="typeKeyword">The C# keyword of the number type (for example <c>int</c>).</param>
     /// <param name="textExpression">The string expression to parse.</param>
     internal static string NumberFromText(string typeKeyword, string textExpression)
     {
+        var styles = typeKeyword switch
+        {
+            "float" or "double" => "Float",
+            "decimal" => "AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint",
+            _ => "Integer"
+        };
+        return $"{typeKeyword}.Parse({textExpression}, System.Globalization.NumberStyles.{styles}, System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// The text of a number inside a key string: <c>ToString()</c> in the current culture. The key text form keeps
+    /// it (the computed and extracted key text is a separate change, issues #295, #304 and #326).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the number.</param>
+    internal static string KeyTextNumberToText(string valueExpression)
+    {
+        return $"{valueExpression}.ToString()";
+    }
+
+    /// <summary>
+    /// Parses a number from a component of a key string: <c>{type}.Parse(text)</c> in the current culture, as
+    /// <see cref="KeyTextNumberToText"/> wrote it.
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type.</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string KeyTextNumberFromText(string typeKeyword, string textExpression)
+    {
         return $"{typeKeyword}.Parse({textExpression})";
+    }
+
+    /// <summary>
+    /// The C# keyword of a number type name (keyword or <c>System.</c> name), or null when the name is not one of
+    /// the eleven number types.
+    /// </summary>
+    /// <param name="baseType">The type name without a trailing <c>?</c>.</param>
+    internal static string? NumberKeyword(string baseType)
+    {
+        return baseType switch
+        {
+            "int" or "System.Int32" => "int",
+            "long" or "System.Int64" => "long",
+            "double" or "System.Double" => "double",
+            "float" or "System.Single" => "float",
+            "decimal" or "System.Decimal" => "decimal",
+            "ulong" or "System.UInt64" => "ulong",
+            "uint" or "System.UInt32" => "uint",
+            "ushort" or "System.UInt16" => "ushort",
+            "byte" or "System.Byte" => "byte",
+            "sbyte" or "System.SByte" => "sbyte",
+            "short" or "System.Int16" => "short",
+            _ => null
+        };
     }
 
     /// <summary>
@@ -617,14 +694,40 @@ internal static class ScalarConversionEmitter
     // ---- Numbers, bool, Guid, Ulid and enums: encrypted text form ---------------------------------------------
 
     /// <summary>
-    /// The plaintext of an encrypted property of a type that has no arm of its own (numbers, <c>bool</c>,
-    /// <c>Guid</c>, <c>Ulid</c>, enums): <c>ToString()</c>.
+    /// The plaintext of an encrypted property that is not a string or a <see cref="TimeSpan"/>. A number is its
+    /// invariant text (<see cref="NumberToText"/>), <see cref="DateTime"/>, <see cref="DateTimeOffset"/>,
+    /// <see cref="DateOnly"/> and <see cref="TimeOnly"/> are <c>ToString("O", InvariantCulture)</c>
+    /// (<see cref="RoundtripEncryptedTextWrite"/>, issues #277 and #305), and <c>bool</c>, <c>Guid</c>, <c>Ulid</c>,
+    /// <c>char</c> and enums are <c>ToString()</c>.
     /// </summary>
     /// <param name="propertyAccess">The expression of the property value.</param>
     /// <param name="baseType">The property type name without a nullable marker.</param>
     internal static string EncryptedTextWriteDefault(string propertyAccess, string baseType)
     {
-        return IsNumber(baseType) ? NumberToText(propertyAccess) : ToStringText(propertyAccess);
+        if (IsNumber(baseType))
+        {
+            return NumberToText(propertyAccess);
+        }
+
+        if (IsRoundtripDateOrTime(baseType))
+        {
+            return RoundtripEncryptedTextWrite(propertyAccess);
+        }
+
+        return ToStringText(propertyAccess);
+    }
+
+    private static bool IsRoundtripDateOrTime(string baseType)
+    {
+        return IsDateTime(baseType)
+            || baseType is "DateTimeOffset" or "System.DateTimeOffset"
+                or "DateOnly" or "System.DateOnly"
+                or "TimeOnly" or "System.TimeOnly";
+    }
+
+    private static bool TakesInvariantEncryptedText(string baseType)
+    {
+        return IsNumber(baseType) || IsRoundtripDateOrTime(baseType);
     }
 
     // ---- Stream form -----------------------------------------------------------------------------------------
@@ -647,7 +750,7 @@ internal static class ScalarConversionEmitter
             "float" or "Single" or "System.Single" => NumberFromText("float", value),
             "short" or "Int16" or "System.Int16" => NumberFromText("short", value),
             "byte" or "Byte" or "System.Byte" => NumberFromText("byte", value),
-            _ => $"Convert.ChangeType({value}, typeof({type}))"
+            _ => $"Convert.ChangeType({value}, typeof({type}), System.Globalization.CultureInfo.InvariantCulture)"
         };
     }
 
@@ -684,8 +787,8 @@ internal static class ScalarConversionEmitter
     // Every form that converts one of these types to or from text goes through one of these methods.
 
     /// <summary>
-    /// The text of a <see cref="DateTimeOffset"/> in the attribute value form: <c>ToString("O")</c> with the
-    /// current culture (no culture argument). The key text form does not use it (it writes the value through
+    /// The text of a <see cref="DateTimeOffset"/> in the attribute value form: <c>ToString("O")</c> (the
+    /// <c>"O"</c> format does not depend on the culture, so the call has no culture argument). The key text form does not use it (it writes the value through
     /// <see cref="DateTimeKeyTextWrite"/>, issue #304).
     /// </summary>
     /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
@@ -695,13 +798,34 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// Parses a <see cref="DateTimeOffset"/> from text: <c>DateTimeOffset.Parse(text)</c> in the current culture.
-    /// The attribute value form and the key text form use it.
+    /// Parses a <see cref="DateTimeOffset"/> that the attribute value form stored:
+    /// <c>DateTimeOffset.Parse(text, CultureInfo.InvariantCulture)</c> (issue #305). The text is
+    /// <see cref="DateTimeOffsetToText"/> (<c>"O"</c>, invariant), so the current culture and its calendar play no part.
     /// </summary>
     /// <param name="textExpression">The string expression to parse.</param>
     internal static string DateTimeOffsetFromText(string textExpression)
     {
+        return $"DateTimeOffset.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)";
+    }
+
+    /// <summary>
+    /// Parses a <see cref="DateTimeOffset"/> from a component of a key string: <c>DateTimeOffset.Parse(text)</c>
+    /// in the current culture. The key text form keeps it (issue #304 is a separate change).
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string DateTimeOffsetKeyTextRead(string textExpression)
+    {
         return $"DateTimeOffset.Parse({textExpression})";
+    }
+
+    /// <summary>
+    /// Parses a <see cref="DateTimeOffset"/> that the encrypted text form stored (<c>"O"</c>, invariant) with the
+    /// exact round-trip format, so that a text of the old current-culture form fails and is never read as another value.
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    internal static string DateTimeOffsetEncryptedTextRead(string textExpression)
+    {
+        return $"DateTimeOffset.ParseExact({textExpression}, \"O\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
     }
 
     /// <summary>The text of a <see cref="DateOnly"/>: <c>ToString("O")</c> in the invariant culture.</summary>
@@ -1287,7 +1411,7 @@ internal static class ScalarConversionEmitter
     /// <item>A type name that contains <c>Guid</c> or <c>Ulid</c> is its <c>ToString()</c>.</item>
     /// <item>A type name that contains <c>DateTime</c> is <c>ToString("yyyy-MM-ddTHH:mm:ss.fffZ")</c>. The name test
     /// also matches <see cref="DateTimeOffset"/>, so its offset is lost (issue #304).</item>
-    /// <item>A number is its <c>ToString()</c> in the current culture (issue #277), and any other type (enums,
+    /// <item>A number is its <c>ToString()</c> in the current culture (<see cref="KeyTextNumberToText"/>, left for the key text change), and any other type (enums,
     /// <c>bool</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>char</c>) is its <c>ToString()</c>.</item>
     /// </list>
     /// </summary>
@@ -1330,7 +1454,7 @@ internal static class ScalarConversionEmitter
         // Handle numeric types (a number type that ends in ? was returned above)
         if (IsNumber(propertyType))
         {
-            return NumberToText(parameterName);
+            return KeyTextNumberToText(parameterName);
         }
 
         // Default to ToString() for other types (including enums)
@@ -1446,21 +1570,21 @@ internal static class ScalarConversionEmitter
             case "string" or "String" or "System.String":
                 return valueExpression;
             case "int" or "System.Int32":
-                return NumberFromText("int", valueExpression);
+                return KeyTextNumberFromText("int", valueExpression);
             case "long" or "System.Int64":
-                return NumberFromText("long", valueExpression);
+                return KeyTextNumberFromText("long", valueExpression);
             case "double" or "System.Double":
-                return NumberFromText("double", valueExpression);
+                return KeyTextNumberFromText("double", valueExpression);
             case "float" or "System.Single":
-                return NumberFromText("float", valueExpression);
+                return KeyTextNumberFromText("float", valueExpression);
             case "decimal" or "System.Decimal":
-                return NumberFromText("decimal", valueExpression);
+                return KeyTextNumberFromText("decimal", valueExpression);
             case "bool" or "System.Boolean":
                 return BoolFromText(valueExpression);
             case "DateTime" or "System.DateTime":
                 return DateTimeKeyTextRead(valueExpression);
             case "DateTimeOffset" or "System.DateTimeOffset":
-                return DateTimeOffsetFromText(valueExpression);
+                return DateTimeOffsetKeyTextRead(valueExpression);
             // DateOnly and TimeOnly have an arm only in the mapper. The extraction of the Keys class has none and
             // falls to the enum arm below (issue #295).
             case "DateOnly" or "System.DateOnly" when dateOnlyTimeOnlyArms:
@@ -1489,8 +1613,8 @@ internal static class ScalarConversionEmitter
 
     /// <summary>
     /// The plaintext of an encrypted property that the encryptor receives: a string as it is, a
-    /// <see cref="TimeSpan"/> as its tick count, and every other type as its <c>ToString()</c> (current culture,
-    /// and a <see cref="DateTime"/> without a zone or format, issue #305).
+    /// <see cref="TimeSpan"/> as its tick count, and every other type as its invariant text (see
+    /// <see cref="EncryptedTextWriteDefault"/>, issues #277 and #305).
     /// </summary>
     /// <param name="baseType">The type name without a nullable marker.</param>
     /// <param name="propertyAccess">The expression of the property value (for example <c>typedEntity.Ssn</c>).</param>
@@ -1512,6 +1636,13 @@ internal static class ScalarConversionEmitter
             return TimeSpanToText(nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess);
         }
 
+        // A number and a date or time type are formatted with an invariant culture argument, which Nullable<T> has
+        // no overload for: after the null check the value is read with .Value (as for a TimeSpan above).
+        if (nullForgiving && TakesInvariantEncryptedText(baseType))
+        {
+            return EncryptedTextWriteDefault($"{propertyAccess}!.Value", baseType);
+        }
+
         // For other types, convert to string first (ToString() on nullable value types after null check is safe)
         return nullForgiving
             ? EncryptedTextWriteDefault($"{propertyAccess}!", baseType) + "!"
@@ -1519,10 +1650,12 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// Reads the plaintext of an encrypted property that the encryptor returned. Only <c>string</c>, <c>int</c>,
-    /// <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>DateTime</c>, <c>Guid</c>, <c>TimeSpan</c> and
-    /// <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which does not compile
-    /// for an enum.
+    /// Reads the plaintext of an encrypted property that the encryptor returned, in the invariant text that
+    /// <see cref="EncryptedTextWrite"/> wrote (issues #277 and #305). There is no fallback to the current culture:
+    /// a text of the old form fails with a <see cref="FormatException"/>. <c>string</c>, the eleven number types,
+    /// <c>bool</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>Guid</c>,
+    /// <c>TimeSpan</c> and <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which
+    /// does not compile for an enum.
     /// </summary>
     /// <param name="baseType">The type name without a nullable marker.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
@@ -1535,24 +1668,10 @@ internal static class ScalarConversionEmitter
             return stringVariable;
         }
 
-        if (baseType == "int" || baseType == "System.Int32")
+        var numberKeyword = NumberKeyword(baseType);
+        if (numberKeyword != null)
         {
-            return NumberFromText("int", stringVariable);
-        }
-
-        if (baseType == "long" || baseType == "System.Int64")
-        {
-            return NumberFromText("long", stringVariable);
-        }
-
-        if (baseType == "double" || baseType == "System.Double")
-        {
-            return NumberFromText("double", stringVariable);
-        }
-
-        if (baseType == "decimal" || baseType == "System.Decimal")
-        {
-            return NumberFromText("decimal", stringVariable);
+            return NumberFromText(numberKeyword, stringVariable);
         }
 
         if (baseType == "bool" || baseType == "System.Boolean")
@@ -1563,6 +1682,21 @@ internal static class ScalarConversionEmitter
         if (IsDateTime(baseType))
         {
             return DateTimeEncryptedTextRead(kind, stringVariable);
+        }
+
+        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
+        {
+            return DateTimeOffsetEncryptedTextRead(stringVariable);
+        }
+
+        if (baseType is "DateOnly" or "System.DateOnly")
+        {
+            return DateOnlyFromText(stringVariable);
+        }
+
+        if (baseType is "TimeOnly" or "System.TimeOnly")
+        {
+            return TimeOnlyFromText(stringVariable);
         }
 
         if (baseType == "Guid" || baseType == "System.Guid")
@@ -1642,7 +1776,7 @@ internal static class ScalarConversionEmitter
     }
     /// <summary>
     /// The <c>AttributeValue</c> that stores the Unix epoch seconds held in the generated variable <c>seconds</c>
-    /// as <c>N</c>. The text uses the current culture, like every number of the attribute value form (issue #277).
+    /// as <c>N</c>. The text is invariant, like every number of the attribute value form (issue #277).
     /// </summary>
     internal static string TtlAttributeValueWrite()
     {
@@ -1657,8 +1791,8 @@ internal static class ScalarConversionEmitter
         return $"{valueExpression}.ToString(\"O\")";
     }
     /// <summary>
-    /// Reads the Unix epoch seconds from the <c>N</c> of an <c>AttributeValue</c>: <c>long.Parse(v.N)</c> in the
-    /// current culture (issue #277).
+    /// Reads the Unix epoch seconds from the <c>N</c> of an <c>AttributeValue</c>: <c>long.Parse(v.N, NumberStyles.Integer, InvariantCulture)</c>
+    /// (issue #277).
     /// </summary>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
     internal static string TtlSecondsRead(string valueExpression)
@@ -1703,12 +1837,12 @@ internal static class ScalarConversionEmitter
     }
     /// <summary>
     /// The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, object&gt;</c> that is not an
-    /// <c>AttributeValue</c> as <c>S</c>: <c>ToString()</c> in the current culture, an empty string for null.
+    /// <c>AttributeValue</c> as <c>S</c>: <c>Convert.ToString(value, InvariantCulture)</c>, an empty string for null (issue #277).
     /// </summary>
     /// <param name="valueExpression">The expression of the dictionary value.</param>
     internal static string DictionaryObjectValueWrite(string valueExpression)
     {
-        return $"new AttributeValue {{ S = {valueExpression}?.ToString() ?? string.Empty }}";
+        return $"new AttributeValue {{ S = Convert.ToString({valueExpression}, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty }}";
     }
     /// <summary>Reads a value of a <c>Dictionary&lt;string, string&gt;</c> from the <c>S</c> of its <c>AttributeValue</c>.</summary>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>

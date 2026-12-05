@@ -229,6 +229,39 @@ public class HealthRecord
 }
 ```
 
+## The Text of an Encrypted Value
+
+The generated mapper encrypts one string per property: the text of the value, encoded as UTF-8. The text does not depend on the current culture of the machine, on a Put or in an update expression, and the reader accepts only that text.
+
+| Property type | Plaintext that is encrypted | Example |
+|---------------|-----------------------------|---------|
+| `string` | The string itself | `123-45-6789` |
+| `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong`, `decimal` | `ToString(CultureInfo.InvariantCulture)` | `-5`, `1234567.891` |
+| `double`, `float` | `ToString(CultureInfo.InvariantCulture)`, the shortest text that reads back to the same value | `0.1`, `1.7976931348623157E+308` |
+| `DateTime`, `DateTimeOffset` | `ToString("O", CultureInfo.InvariantCulture)`, which keeps the ticks and the kind or offset | `2024-12-28T14:30:45.1234567Z` |
+| `DateOnly` | `ToString("O", CultureInfo.InvariantCulture)` | `2024-12-28` |
+| `TimeOnly` | `ToString("O", CultureInfo.InvariantCulture)`, which keeps the seconds | `14:30:45.1234560` |
+| `bool`, `Guid`, `char` | `ToString()` | `True` |
+| `TimeSpan` | The tick count in invariant digits | `-2592000000000` |
+
+The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is the `FormatException`. A `Format` on an `[Encrypted]` property is not applied.
+
+### Items Written by an Older Version
+
+Before this change the text was `ToString()` of the value in the current culture of the writer. An older item reads again when its old text is the same as the text above, and fails when it is not. There is no fallback to the old text.
+
+| Type | Old text under en-US and the invariant culture | Old text under de-DE, fr-FR and other comma cultures |
+|------|-----------------------------------------------|------------------------------------------------------|
+| `string`, `bool`, `Guid`, `char`, `TimeSpan` | Same, reads | Same, reads |
+| `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong` | Same, reads | Same, reads, except a negative value written under a culture whose negative sign is not `-` (sv-SE writes U+2212): **fails** |
+| `decimal`, `double`, `float` | Same, reads | `3,5` instead of `3.5`: **fails** |
+| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by a **Put** | `12/28/2024 2:30:45 PM` is not `"O"`: **fails in every culture** | **Fails** |
+| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by an **update expression** | Same, reads (an update already wrote the `"O"` text) | Same, reads |
+
+An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` that an older version wrote with a Put is the biggest impact, because it fails whatever the culture of the writer. The old `TimeOnly` text of a Put was `HH:mm`, so its seconds were never stored.
+
+To migrate such an item, read it with the older version of the library under the culture that wrote it and write it again with this version. A one-time job that works on the stored attribute is also possible: read the binary attribute, decrypt it with your `IFieldEncryptor`, parse the old text with the culture that wrote it, encrypt the invariant text from the table above, and write the attribute back. A number that is stored unencrypted in an `N` attribute is not affected, because DynamoDB accepts only the invariant form there.
+
 ## Encrypted Properties in Projections
 
 A [projection model](ProjectionModels.md) can include a property whose source entity property is `[Encrypted]`. The attribute stays on the entity property. An attribute written on the projection property is ignored and reported as [PROJ008](../diagnostics/PROJ/PROJ008.md).

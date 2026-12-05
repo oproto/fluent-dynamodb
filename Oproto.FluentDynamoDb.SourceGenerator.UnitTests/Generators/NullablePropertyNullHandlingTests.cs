@@ -226,7 +226,7 @@ namespace TestNamespace
 
         // Verify no NULL check is generated for non-nullable int
         // The property mapping should directly parse without NULL check
-        result.Should().Contain("int.Parse(ageValue.N)",
+        result.Should().Contain("int.Parse(ageValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "should directly parse non-nullable int without NULL check");
         
         // Should not have the NULL check pattern for this property

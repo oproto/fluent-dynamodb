@@ -316,16 +316,15 @@ public class ScalarConversionEmitterBasicTypesTests
         {
             return;
         }
-        var write = nullable
-            ? ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp!", type) + "!"
-            : ScalarConversionEmitter.EncryptedTextWriteDefault("typedEntity.GoldenProp", type);
+        var write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
         result.Add("GetBytes(" + write + ")");
 
-        // Read: int, long, double, decimal, bool and Guid have an arm. Every other type is parsed with
+        // Read: the number types, bool and Guid have an arm. Every other type is parsed with
         // {type}.Parse (which does not compile for an enum).
         var read = type switch
         {
-            "int" or "long" or "double" or "decimal" => ScalarConversionEmitter.NumberFromText(type, "GoldenPropString"),
+            // Every number type has an invariant arm (issue #277).
+            _ when Family(type) == "number" => ScalarConversionEmitter.NumberFromText(type, "GoldenPropString"),
             "bool" => ScalarConversionEmitter.BoolFromText("GoldenPropString"),
             "Guid" => ScalarConversionEmitter.GuidFromText("GoldenPropString"),
             // The generated code names the Ulid and the enum of the probe with their full names.
@@ -355,7 +354,7 @@ public class ScalarConversionEmitterBasicTypesTests
         {
             var text = family switch
             {
-                "number" => ScalarConversionEmitter.NumberToText("goldenProp"),
+                "number" => ScalarConversionEmitter.KeyTextNumberToText("goldenProp"),
                 "Guid" => ScalarConversionEmitter.GuidToText("goldenProp"),
                 "Ulid" => ScalarConversionEmitter.UlidToText("goldenProp"),
                 _ => ScalarConversionEmitter.ToStringText("goldenProp")
@@ -372,7 +371,7 @@ public class ScalarConversionEmitterBasicTypesTests
         var template = family switch
         {
             // Only these five number types have an arm. The others fall to Enum.Parse<T> (issue #295).
-            "number" when type is "int" or "long" or "double" or "float" or "decimal" => ScalarConversionEmitter.NumberFromText(type, "\u0001"),
+            "number" when type is "int" or "long" or "double" or "float" or "decimal" => ScalarConversionEmitter.KeyTextNumberFromText(type, "\u0001"),
             "number" => ScalarConversionEmitter.EnumFromText(type, "\u0001"),
             "bool" => ScalarConversionEmitter.BoolFromText("\u0001"),
             "Guid" => ScalarConversionEmitter.GuidFromText("\u0001"),

@@ -458,7 +458,7 @@ await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
 
 | .NET Type | DynamoDB Type | Serialization |
 |-----------|--------------|---------------|
-| `int`, `long`, `double`, `decimal`, etc. | N (number) | `.ToString()` |
+| `int`, `long`, `double`, `decimal`, etc. | N (number) | `.ToString(CultureInfo.InvariantCulture)` |
 | `Guid` | S (string) | `.ToString()` |
 | `DateTime` | S (string) | `.ToString("O")` (ISO 8601) |
 | `DateOnly` | S (string) | `.ToString("O", CultureInfo.InvariantCulture)` |
@@ -467,6 +467,8 @@ await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
 | `TimeSpan` | N (number) | `Ticks`, invariant decimal digits (see [`char` and `TimeSpan` Properties](#char-and-timespan-properties)) |
 | Enum types | S (string) | `.ToString()` (name) or `.ToString("D")` (numeric) |
 | `bool` | BOOL | Direct value |
+
+A number property is stored in `N` with `.` as the decimal separator and no group separator, whatever the current culture of the machine, and it is read back with the invariant culture. A stored text such as `3,5` is rejected with a `FormatException` and is never read as 35. The text of a number inside a key string (a prefixed key or a computed key) is a separate case and still uses the current culture.
 
 **Custom formats** via `[DynamoDbAttribute(Format = "...")]`:
 

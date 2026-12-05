@@ -439,16 +439,16 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
         // Apply format specifier for DateTime types
         if (formatSpecifier != null && value is DateTime dt)
         {
-            return new AttributeValue { S = dt.ToString(formatSpecifier) };
+            return new AttributeValue { S = dt.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         if (formatSpecifier != null && value is DateTimeOffset dto)
         {
-            return new AttributeValue { S = dto.ToString(formatSpecifier) };
+            return new AttributeValue { S = dto.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         // Apply format specifier for numeric types
         if (formatSpecifier != null && value is IFormattable formattable)
         {
-            var formatted = formattable.ToString(formatSpecifier, null);
+            var formatted = formattable.ToString(formatSpecifier, CultureInfo.InvariantCulture);
             // Check if the original value was numeric
             if (IsNumericType(value))
             {
@@ -466,26 +466,29 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             bool b => new AttributeValue { BOOL = b, IsBOOLSet = true },
 
             // Numeric types - all stored as N in DynamoDB
-            byte n => new AttributeValue { N = n.ToString() },
-            sbyte n => new AttributeValue { N = n.ToString() },
-            short n => new AttributeValue { N = n.ToString() },
-            ushort n => new AttributeValue { N = n.ToString() },
-            int n => new AttributeValue { N = n.ToString() },
-            uint n => new AttributeValue { N = n.ToString() },
-            long n => new AttributeValue { N = n.ToString() },
-            ulong n => new AttributeValue { N = n.ToString() },
-            float n => new AttributeValue { N = n.ToString() },
-            double n => new AttributeValue { N = n.ToString() },
-            decimal n => new AttributeValue { N = n.ToString() },
+            byte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            sbyte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            short n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ushort n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            int n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            uint n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            long n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ulong n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            float n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            double n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            decimal n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
 
             // Binary
             byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             MemoryStream ms => new AttributeValue { B = ms },
 
             // DateTime types - stored as ISO 8601 strings by default
-            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o") },
-            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o") },
+            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o", CultureInfo.InvariantCulture) },
+            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture) },
 
+            // DateOnly and TimeOnly are the invariant round-trip text
+            DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
+            TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
             // Guid
             Guid g => new AttributeValue { S = g.ToString() },
 
@@ -497,13 +500,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             HashSet<string> ss when ss.Count > 0 => new AttributeValue { SS = ss.ToList() },
 
             // Collections - Number Set (int)
-            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (long)
-            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (decimal)
-            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - List of strings
             List<string> list when list.Count > 0 => new AttributeValue
@@ -514,7 +517,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             // Collections - List of integers
             List<int> list when list.Count > 0 => new AttributeValue
             {
-                L = list.Select(n => new AttributeValue { N = n.ToString() }).ToList()
+                L = list.Select(n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             },
 
             // Map (Dictionary<string, string>)
