@@ -103,6 +103,13 @@ public static class AotProjectionTests
         Check(reused.AttributeValues.AttributeValues.Count == 0 && reused.AttributeNames.AttributeNames.Count == 0, "a rejected expression leaves nothing in the context");
         Expression<Func<AotIoItem, bool>> nullComparison = x => x.Secret == null;
         Check(translator.Translate(nullComparison, NewContext(AotIoItem.GetEntityMetadata())) == "#attr0 = :p0", "comparison of an encrypted property with null");
+        // A stateful operand is evaluated once: it returns null first and the plaintext afterwards
+        var calls = 0;
+        Func<string?> next = () => ++calls == 1 ? null : "123-45-6789";
+        var stateful = NewContext(AotIoItem.GetEntityMetadata());
+        Expression<Func<AotIoItem, bool>> statefulComparison = x => x.Secret == next();
+        translator.Translate(statefulComparison, stateful);
+        Check(calls == 1 && !stateful.AttributeValues.AttributeValues.Values.Any(v => v.S == "123-45-6789"), "a stateful null operand is evaluated once and sends no plaintext");
         Expression<Func<AotIoItem, bool>> existence = x => x.Secret.AttributeExists() && x.Profile!.City == "Oslo";
         Check(translator.Translate(existence, NewContext(AotIoItem.GetEntityMetadata())).Contains("attribute_exists("), "existence check on an encrypted property");
     }
