@@ -181,6 +181,7 @@ public class BatchPartiQLBuilder
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "BatchPartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault()
             };

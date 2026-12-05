@@ -90,7 +90,12 @@ public class ProjectionDateTimeTests
 
             AssertValue(projection, "Default", DateTimeKind.Unspecified, zone, culture);
             AssertValue(projection, "Utc", DateTimeKind.Utc, zone, culture);
-            AssertValue(projection, "Local", DateTimeKind.Local, zone, culture);
+            // A stored instant (ends in Z) read into a Local property is converted to local time (#299), the same
+            // instant. A clock time without a zone keeps its clock, see DateTimeKindFormatRoundTripTests.
+            var local = (DateTime)Get(projection, "Local")!;
+            local.Kind.Should().Be(DateTimeKind.Local, $"Local kind under {zone} / {culture}");
+            local.Ticks.Should().Be(new DateTime(2024, 6, 1, 10, 30, 0, DateTimeKind.Utc).ToLocalTime().Ticks,
+                $"Local must be the stored instant under {zone} / {culture}");
             AssertValue(projection, "Formatted", DateTimeKind.Unspecified, zone, culture);
             AssertValue(projection, "FormattedUtc", DateTimeKind.Utc, zone, culture);
             AssertValue(projection, "Nullable", DateTimeKind.Unspecified, zone, culture);

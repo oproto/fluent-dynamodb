@@ -23,3 +23,10 @@ public class DynamoDbTablesCollection : ICollectionFixture<DynamoDbLocalFixture>
 
 [CollectionDefinition("DynamoDB Advanced")]
 public class DynamoDbAdvancedCollection : ICollectionFixture<DynamoDbLocalFixture> { }
+
+/// <summary>
+/// Tests that change the process time zone. xUnit runs a collection with parallelization disabled after all
+/// parallel collections have finished, so no other test sees the changed zone.
+/// </summary>
+[CollectionDefinition("DynamoDB Local TimeZone", DisableParallelization = true)]
+public class DynamoDbTimeZoneCollection : ICollectionFixture<DynamoDbLocalFixture> { }

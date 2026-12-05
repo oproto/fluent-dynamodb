@@ -228,7 +228,9 @@ internal static class KeysGenerator
             "float" or "System.Single" => $"float.Parse({valueExpression})",
             "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
+            // A key text ends in Z (GetValueExpression) and must keep its clock time, so it is not converted
+            // to local time. The current culture is kept for keys that were written with string.Format.
+            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",

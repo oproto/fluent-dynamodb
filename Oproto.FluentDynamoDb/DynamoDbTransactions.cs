@@ -217,6 +217,7 @@ public static class DynamoDbTransactions
         DynamoDbOperationContext.Current = new OperationContextData
         {
             OperationType = "TransactWriteItems",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
         };
@@ -274,6 +275,7 @@ public static class DynamoDbTransactions
         DynamoDbOperationContext.Current = new OperationContextData
         {
             OperationType = "TransactGetItems",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
         };
