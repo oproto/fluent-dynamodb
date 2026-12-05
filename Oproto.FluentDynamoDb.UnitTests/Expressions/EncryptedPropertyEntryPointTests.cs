@@ -137,7 +137,8 @@ public class EncryptedPropertyEntryPointTests
     public void ComparisonWithNull_IsStillRejectedForRangeOperators()
     {
         string? none = null;
-        FilterRejected(x => x.Pin > (int?)null, "Pin");
+        int? noPin = null;
+        FilterRejected(x => x.Pin > noPin, "Pin");
         FilterRejected(x => x.Ssn!.CompareTo(none!) >= 0);
     }
 
