@@ -908,7 +908,7 @@ public partial class Version
 | `DateOnly`, `TimeOnly` | Culture text in the writing culture | Yes, unless another placeholder has a specifier, see below |
 | `DateTimeOffset` | Mapper: the culture's default text including the offset. `Keys.*`: the clock time with a literal `Z` | No ([#304](https://github.com/oproto/fluent-dynamodb/issues/304)) |
 
-A `Format` that mixes a placeholder with a specifier and a placeholder without one (`INVOICE#{InvoiceDate}#LINE#{LineNumber:D4}`) formats with `InvariantCulture`. `DateOnly`, `TimeOnly` and `float` components without a specifier in such a format still differ between the mapper (invariant text) and `Keys.*` (current culture text) in some cultures. Put a specifier on the component (`{Day:yyyy-MM-dd}`, `{Number:D}`) to get the same text on both sides. The same applies to `DateTimeOffset`: use a specifier, for example `{Created:O}`.
+A `Format` that mixes a placeholder with a specifier and a placeholder without one (`INVOICE#{InvoiceDate}#LINE#{LineNumber:D4}`) formats with `InvariantCulture`. `DateOnly`, `TimeOnly` and `float` components without a specifier in such a format still differ between the mapper (invariant text) and `Keys.*` (current culture text) in some cultures. Put a specifier on the component (`{Day:yyyy-MM-dd}`, `{Number:R}`) to get the same text on both sides. The same applies to `DateTimeOffset`: use a specifier, for example `{Created:O}`.
 
 A `TimeSpan` component with a specifier (`{Duration:c}`) is written as `01:30:00`, which `Keys.Extract*Components` and `[Extracted]` cannot read back. Leave out the specifier to store the tick count.
 
