@@ -85,86 +85,67 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         Cases.Should().Contain(c => c.Form == ScalarConversionForm.EncryptedText && c.Kind != null);
     }
 
-    [Theory]
-    [InlineData("v", "string", "v")]
-    [InlineData("v", "int?", "v")]
-    [InlineData("v", "System.Guid", "v.ToString()")]
-    [InlineData("v", "System.Ulid", "v.ToString()")]
-    [InlineData("v", "int", "v.ToString()")]
-    [InlineData("v", "System.UInt64", "v.ToString()")]
-    [InlineData("v", "System.DateTime", "v.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")")]
-    [InlineData("v", "System.DateTimeOffset", "v.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")")]
-    [InlineData("v", "System.TimeSpan", "v.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    [InlineData("v", "System.TimeSpan?", "v?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    [InlineData("v", "bool", "v.ToString()")]
-    [InlineData("v", "Gold.Color", "v.ToString()")]
-    public void KeyTextWrite_TestsTheTypeInTheOrderOfTheKeyBuilder(string parameter, string type, string expected)
+    // The exact expressions are pinned by the golden rows (the fragments below). The tests here pin how the
+    // emitter chooses between them.
+
+    [Fact]
+    public void KeyTextWrite_TestsTheTypeInTheOrderOfTheKeyBuilder()
     {
         // The nullable test comes before the type tests, so every nullable type but TimeSpan? is written as it is
         // and a DateTimeOffset is written through the DateTime arm.
-        ScalarConversionEmitter.KeyTextWrite(parameter, type).Should().Be(expected);
+        ScalarConversionEmitter.KeyTextWrite("v", "string").Should().Be("v");
+        ScalarConversionEmitter.KeyTextWrite("v", "int?").Should().Be("v");
+        ScalarConversionEmitter.KeyTextWrite("v", "System.DateTimeOffset").Should().Be(ScalarConversionEmitter.KeyTextWrite("v", "System.DateTime"));
+        ScalarConversionEmitter.KeyTextWrite("v", "System.TimeSpan?").Should().Be(ScalarConversionEmitter.TimeSpanToText("v", conditionalAccess: true));
+        ScalarConversionEmitter.KeyTextWrite("v", "System.TimeSpan").Should().Be(ScalarConversionEmitter.TimeSpanToText("v", conditionalAccess: false));
     }
 
-    [Theory]
-    [InlineData("DateOnly", "Enum.Parse<DateOnly>(t)", "DateOnly.Parse(t)")]
-    [InlineData("System.TimeOnly", "Enum.Parse<System.TimeOnly>(t)", "TimeOnly.Parse(t)")]
-    [InlineData("short", "Enum.Parse<short>(t)", "Enum.Parse<short>(t)")]
-    [InlineData("int", "int.Parse(t)", "int.Parse(t)")]
-    [InlineData("Gold.Color", "Enum.Parse<Gold.Color>(t)", "Enum.Parse<Gold.Color>(t)")]
-    public void KeyTextRead_OnlyTheMapperHasTheDateOnlyAndTimeOnlyArms(string type, string keysClass, string mapper)
+    [Fact]
+    public void KeyTextRead_OnlyTheMapperHasTheDateOnlyAndTimeOnlyArms()
     {
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", type).Should().Be(keysClass);
-        ScalarConversionEmitter.KeyTextReadForMapper("t", type, isEnum: false).Should().Be(mapper);
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly").Should().Be(ScalarConversionEmitter.EnumFromText("DateOnly", "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "DateOnly", isEnum: false).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "System.TimeOnly").Should().Be(ScalarConversionEmitter.EnumFromText("System.TimeOnly", "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "System.TimeOnly", isEnum: false).Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
     }
 
     [Fact]
     public void KeyTextReadForMapper_ChecksTheEnumFlagFirst()
     {
         // The analyzer's flag wins over the name of the type, even for a name that has an arm.
-        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: true).Should().Be("Enum.Parse<int>(t)");
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be("int.Parse(t)");
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: true).Should().Be(ScalarConversionEmitter.EnumFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
     }
 
-    [Theory]
-    [InlineData("string", "p", false, "p")]
-    [InlineData("string", "p", true, "p!")]
-    [InlineData("System.String", "p", true, "p!")]
-    [InlineData("System.TimeSpan", "p", false, "p.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    [InlineData("System.TimeSpan", "p", true, "p!.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    [InlineData("int", "p", false, "p.ToString()")]
-    [InlineData("int", "p", true, "p!.ToString()!")]
-    [InlineData("System.DateTime", "p", true, "p!.ToString()!")]
-    public void EncryptedTextWrite_NullForgivingAfterTheNullCheck(string type, string access, bool nullForgiving, string expected)
+    [Fact]
+    public void EncryptedTextWrite_NullForgivingAfterTheNullCheck()
     {
-        ScalarConversionEmitter.EncryptedTextWrite(type, access, nullForgiving).Should().Be(expected);
+        ScalarConversionEmitter.EncryptedTextWrite("string", "p", false).Should().Be("p");
+        ScalarConversionEmitter.EncryptedTextWrite("System.String", "p", true).Should().Be(ScalarConversionEmitter.EncryptedTextWrite("string", "p", true));
+        ScalarConversionEmitter.EncryptedTextWrite("string", "p", true).Should().StartWith(ScalarConversionEmitter.EncryptedTextWrite("string", "p", false));
     }
 
-    [Theory]
-    [InlineData("string", "s")]
-    [InlineData("System.String", "s")]
-    [InlineData("int", "int.Parse(s)")]
-    [InlineData("bool", "bool.Parse(s)")]
-    [InlineData("System.Guid", "Guid.Parse(s)")]
-    [InlineData("System.TimeSpan", "TimeSpan.FromTicks(long.Parse(s, System.Globalization.CultureInfo.InvariantCulture))")]
-    [InlineData("char", "char.Parse(s)")]
-    [InlineData("float", "float.Parse(s)")]
-    [InlineData("Gold.Color", "Gold.Color.Parse(s)")]
-    public void EncryptedTextRead_ParsesTheTypesThatHaveAnArmAndGuessesTheOthers(string type, string expected)
+    [Fact]
+    public void EncryptedTextRead_ReturnsAStringAsItIsAndGuessesTheTypesWithoutAnArm()
     {
         // A float has no arm and is parsed with {type}.Parse. An enum is parsed the same way, which does not compile.
-        ScalarConversionEmitter.EncryptedTextRead(type, null, "s").Should().Be(expected);
+        ScalarConversionEmitter.EncryptedTextRead("string", null, "s").Should().Be("s");
+        ScalarConversionEmitter.EncryptedTextRead("System.String", null, "s").Should().Be("s");
+        ScalarConversionEmitter.EncryptedTextRead("float", null, "s").Should().Be(ScalarConversionEmitter.ParseFromText("float", "s"));
+        ScalarConversionEmitter.EncryptedTextRead("Gold.Color", null, "s").Should().Be(ScalarConversionEmitter.ParseFromText("Gold.Color", "s"));
     }
 
-    [Theory]
-    [InlineData("int", "goldenpropAttr.N")]
-    [InlineData("long", "goldenpropAttr.N")]
-    [InlineData("bool", "goldenpropAttr.BOOL")]
-    [InlineData("System.Guid", "goldenpropAttr.S ?? string.Empty")]
-    [InlineData("float", "goldenpropAttr.S ?? string.Empty")]
-    [InlineData("string", "goldenpropAttr.S ?? string.Empty")]
-    public void KeysOnlyAttributeValueRead_ReadsTheArmOfTheTypeOrTheText(string type, string expectedPart)
+    [Fact]
+    public void KeysOnlyAttributeValueRead_ReadsTheArmOfTheTypeOrTheText()
     {
-        ScalarConversionEmitter.KeysOnlyAttributeValueRead(type, "goldenpropAttr").Should().Contain(expectedPart);
+        // A type without an arm is read as its text, like a string.
+        var text = ScalarConversionEmitter.KeysOnlyAttributeValueRead("string", "goldenpropAttr");
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("System.Guid", "goldenpropAttr").Should().Be(text);
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("float", "goldenpropAttr").Should().Be(text);
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("int", "goldenpropAttr").Should().NotBe(text);
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("bool", "goldenpropAttr").Should().NotBe(text);
     }
 
     // ---- The fragments of a row ------------------------------------------------------------------------------

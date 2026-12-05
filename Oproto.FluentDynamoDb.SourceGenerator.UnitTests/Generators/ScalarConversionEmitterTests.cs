@@ -124,24 +124,14 @@ public class ScalarConversionEmitterTests
         DateTimeCases.Should().Contain(c => c.Kind == "Local" && c.TypeName == "DateTime?");
     }
 
-    [Theory]
-    [InlineData(null, null, "new AttributeValue { S = v.ToString(\"O\") }")]
-    [InlineData(null, "yyyy-MM-dd", "new AttributeValue { S = v.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture) }")]
-    [InlineData(DateTimeKind.Utc, null, "new AttributeValue { S = v.ToUniversalTime().ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }")]
-    [InlineData(DateTimeKind.Local, "o", "new AttributeValue { S = v.ToLocalTime().ToString(\"o\", System.Globalization.CultureInfo.InvariantCulture) }")]
-    [InlineData(DateTimeKind.Unspecified, null, "new AttributeValue { S = v.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }")]
-    public void DateTimeAttributeValueWrite_AppliesKindAndFormat(DateTimeKind? kind, string? format, string expected)
-    {
-        ScalarConversionEmitter.DateTimeAttributeValueWrite("v", kind, format).Should().Be(expected);
-    }
-
     [Fact]
     public void DateTimeAttributeValueWrite_TreatsAnEmptyFormatAsNoFormat()
     {
+        // The exact expressions for each kind and format are pinned by the golden rows (the test above).
         ScalarConversionEmitter.DateTimeAttributeValueWrite("v", null, "")
-            .Should().Be("new AttributeValue { S = v.ToString(\"O\") }");
+            .Should().Be(ScalarConversionEmitter.DateTimeAttributeValueWrite("v", null, null));
         ScalarConversionEmitter.DateTimeAttributeValueWrite("v", DateTimeKind.Utc, "")
-            .Should().Be("new AttributeValue { S = v.ToUniversalTime().ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }");
+            .Should().Be(ScalarConversionEmitter.DateTimeAttributeValueWrite("v", DateTimeKind.Utc, null));
     }
 
     [Theory]

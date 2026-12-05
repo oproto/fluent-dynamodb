@@ -18,6 +18,21 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// </remarks>
 internal static class ScalarConversionGoldenCases
 {
+    /// <summary>
+    /// The example formats that the error message of a failed format string on a write names, by type. They are
+    /// message text and not a conversion line, so no row captures them, and they are pinned here with the rows.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> FormattedWriteExamples { get; } = new Dictionary<string, string>
+    {
+        ["System.DateTimeOffset"] = "'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone)",
+        ["System.DateOnly"] = "'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format), 'd' (short date)",
+        ["System.TimeOnly"] = "'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM), 't' (short time)",
+        ["System.Decimal"] = "'F2' (2 decimal places), 'F4' (4 decimal places), 'N2' (with thousand separators)",
+        ["System.Double"] = "'F2' (2 decimal places), 'E' (scientific notation), 'G' (general)",
+        ["System.Int64"] = "'D5' (zero-padded to 5 digits), 'N0' (with thousand separators), 'X' (hexadecimal)",
+        ["System.Guid"] = "'G' (general format)",
+    };
+
     public static IReadOnlyList<ScalarConversionGoldenCase> All { get; } = new ScalarConversionGoldenCase[]
     {
         // ---- Attribute value: ToDynamoDb and FromDynamoDb of a plain property (S, N, BOOL, B, SS, NS, BS, L) ----

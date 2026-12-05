@@ -87,29 +87,23 @@ public class ScalarConversionEmitterBasicTypesTests
         Cases.Should().Contain(c => c.Form == ScalarConversionForm.AttributeValue && c.Format != null);
     }
 
-    [Theory]
-    [InlineData("int", "x => int.Parse(x)")]
-    [InlineData("System.Int64", "x => long.Parse(x)")]
-    [InlineData("ushort", "x => ushort.Parse(x)")]
-    [InlineData("sbyte", "x => x")]
-    [InlineData("string", "x => x")]
-    public void NumberSetReadElement_ParsesAndFallsBackToTheText(string numericType, string expected)
+    [Fact]
+    public void NumberSetReadElement_AcceptsTheSystemNameAndFallsBackToTheText()
     {
-        // The number set read has no arm for sbyte: the text is returned as it is.
-        ScalarConversionEmitter.NumberSetReadElement(numericType).Should().Be(expected);
+        // The exact expressions are pinned by the golden rows (the number set rows). The number set read has no
+        // arm for sbyte: the text is returned as it is, like a string.
+        ScalarConversionEmitter.NumberSetReadElement("System.Int64").Should().Be(ScalarConversionEmitter.NumberSetReadElement("long"));
+        ScalarConversionEmitter.NumberSetReadElement("sbyte").Should().Be(ScalarConversionEmitter.NumberSetReadElement("string"));
     }
 
     [Theory]
-    [InlineData("int", "int.Parse(v)")]
-    [InlineData("Int32", "int.Parse(v)")]
-    [InlineData("System.Int16", "short.Parse(v)")]
-    [InlineData("sbyte", "Convert.ChangeType(v, typeof(sbyte))")]
-    [InlineData("ushort", "Convert.ChangeType(v, typeof(ushort))")]
-    public void StreamNumberRead_FallsBackToConvertChangeType(string type, string expected)
+    [InlineData("Int32", "int")]
+    [InlineData("System.Int16", "short")]
+    public void StreamNumberRead_AcceptsTheClrAndSystemNamesOfANumberType(string type, string keyword)
     {
-        // The stream mapper has its own set of number types: the CLR and System names parse, and every other
-        // type (sbyte and the unsigned types) is converted with Convert.ChangeType.
-        ScalarConversionEmitter.StreamNumberRead(type, "v").Should().Be(expected);
+        // The stream mapper has its own set of number types. The exact expressions are pinned by the golden rows.
+        ScalarConversionEmitter.StreamNumberRead(type, "v").Should().Be(ScalarConversionEmitter.StreamNumberRead(keyword, "v"));
+        ScalarConversionEmitter.StreamNumberRead("sbyte", "v").Should().NotBe(ScalarConversionEmitter.StreamNumberRead("int", "v"));
     }
 
     [Theory]
@@ -129,8 +123,10 @@ public class ScalarConversionEmitterBasicTypesTests
     [Fact]
     public void BoolAttributeValueRead_KeepsANullablePropertyNull()
     {
-        ScalarConversionEmitter.BoolAttributeValueRead("v", isNullable: false).Should().Be("v.BOOL ?? false");
-        ScalarConversionEmitter.BoolAttributeValueRead("v", isNullable: true).Should().Be("v.BOOL");
+        // The exact expressions are pinned by the golden rows. A nullable property keeps the null.
+        ScalarConversionEmitter.BoolAttributeValueRead("v", isNullable: false)
+            .Should().StartWith(ScalarConversionEmitter.BoolAttributeValueRead("v", isNullable: true))
+            .And.NotBe(ScalarConversionEmitter.BoolAttributeValueRead("v", isNullable: true));
     }
 
     // ---- The fragments of a row ------------------------------------------------------------------------------

@@ -83,36 +83,27 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
         Cases.Should().Contain(c => c.TypeName.EndsWith("?"));
     }
 
-    [Theory]
-    [InlineData("v", false, "v.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    [InlineData("v", true, "v?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)")]
-    public void TimeSpanToText_UsesConditionalAccessForANullableKeyComponent(string value, bool conditionalAccess, string expected)
+    // The exact expressions are pinned by the golden rows (the fragments below). The tests here pin how the
+    // emitter chooses between them.
+
+    [Fact]
+    public void TimeSpanToText_UsesConditionalAccessForANullableKeyComponent()
     {
-        ScalarConversionEmitter.TimeSpanToText(value, conditionalAccess).Should().Be(expected);
+        ScalarConversionEmitter.TimeSpanToText("v", true)
+            .Should().Be(ScalarConversionEmitter.TimeSpanToText("v", false).Replace("v.", "v?."));
     }
 
     [Theory]
-    [InlineData("DateTimeOffset", "DateTimeOffset.Parse(t)")]
-    [InlineData("DateOnly", "DateOnly.Parse(t)")]
-    [InlineData("TimeOnly", "TimeOnly.Parse(t)")]
-    public void KeyTextRead_ParsesWithTheCurrentCulture(string type, string expected)
+    [InlineData("DateTimeOffset", "System.DateTimeOffset")]
+    [InlineData("System.DateOnly", "System.DateOnly")]
+    [InlineData("TimeOnly", "System.TimeOnly")]
+    [InlineData("decimal", "System.Decimal")]
+    [InlineData("float", "System.Double")]
+    [InlineData("System.Int64", "System.Int64")]
+    [InlineData("Guid", "System.Guid")]
+    public void FormattedWriteExamples_NamesTheFormatsOfTheType(string type, string goldenKey)
     {
-        var actual = type switch
-        {
-            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetFromText("t"),
-            "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead("t"),
-            _ => ScalarConversionEmitter.TimeOnlyKeyTextRead("t")
-        };
-        actual.Should().Be(expected);
-    }
-
-    [Theory]
-    [InlineData("DateTimeOffset", "'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone)")]
-    [InlineData("System.DateOnly", "'o' (ISO 8601), 'yyyy-MM-dd' (ISO date), 'MM/dd/yyyy' (US format), 'd' (short date)")]
-    [InlineData("TimeOnly", "'o' (ISO 8601), 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM), 't' (short time)")]
-    public void FormattedWriteExamples_NamesTheFormatsOfTheType(string type, string expected)
-    {
-        ScalarConversionEmitter.FormattedWriteExamples(type).Should().Be(expected);
+        ScalarConversionEmitter.FormattedWriteExamples(type).Should().Be(ScalarConversionGoldenCases.FormattedWriteExamples[goldenKey]);
     }
 
     [Fact]
@@ -123,16 +114,17 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
         var withKind = ScalarConversionEmitter.AttributeValueWrite("DateTimeOffset", false, DateTimeKind.Utc, null, "v");
 
         withKind.Should().Be(plain);
-        plain.Should().Be("new AttributeValue { S = v.ToString(\"O\") }");
+        plain.Should().Be(ScalarConversionEmitter.DateTimeOffsetAttributeValueWrite("v"));
     }
 
     [Theory]
-    [InlineData("TimeSpan?", "new AttributeValue { N = v.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }")]
-    [InlineData("char?", "new AttributeValue { S = v.Value.ToString() }")]
-    [InlineData("DateOnly?", "new AttributeValue { S = v.Value.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture) }")]
-    public void AttributeValueWrite_UnwrapsANullableValueType(string propertyType, string expected)
+    [InlineData("TimeSpan?", "TimeSpan")]
+    [InlineData("char?", "char")]
+    [InlineData("DateOnly?", "DateOnly")]
+    public void AttributeValueWrite_UnwrapsANullableValueType(string nullableType, string type)
     {
-        ScalarConversionEmitter.AttributeValueWrite(propertyType, false, null, null, "v").Should().Be(expected);
+        ScalarConversionEmitter.AttributeValueWrite(nullableType, false, null, null, "v")
+            .Should().Be(ScalarConversionEmitter.AttributeValueWrite(type, false, null, null, "v.Value"));
     }
 
     [Fact]
@@ -140,9 +132,9 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
     {
         // A format string on a type that has no format of its own (TimeSpan, char) is dropped in the attribute value write.
         ScalarConversionEmitter.AttributeValueWrite("TimeSpan", false, null, "c", "v")
-            .Should().Be("new AttributeValue { S = v.ToString() }");
+            .Should().Be(ScalarConversionEmitter.FormatIgnoredAttributeValueWrite("v"));
         ScalarConversionEmitter.AttributeValueWrite("DateOnly", false, null, "yyyy", "v")
-            .Should().Be("new AttributeValue { S = v.ToString(\"yyyy\", System.Globalization.CultureInfo.InvariantCulture) }");
+            .Should().Be(ScalarConversionEmitter.DateOnlyFormattedAttributeValueWrite("v", "yyyy"));
     }
 
     // ---- The fragments of a row ------------------------------------------------------------------------------
