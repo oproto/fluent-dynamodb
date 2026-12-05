@@ -18,8 +18,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 /// TranslateRemoveOperation                                    allowed, sends no value
 /// TranslateIfNotExistsFunction                                default value marked for encryption
 /// TranslateBinaryOperation (+ and -), IfNotExistsWithArithmetic   operand marked for encryption (DynamoDB rejects arithmetic on ciphertext at run time)
-/// TranslateAddOperation, TranslateDeleteOperation             operand marked for encryption
-/// TranslateListAppendFunction / TranslateListPrependFunction (ListAppend, ListPrepend)   operand marked for encryption
+/// TranslateAddOperation, TranslateDeleteOperation (numeric)   operand marked for encryption; the set form (Labels.Add, Labels.Delete) is rejected
+/// TranslateListAppendFunction / TranslateListPrependFunction (ListAppend, ListPrepend)   rejected (the operand is wrapped in a list, which the request builder does not encrypt)
 /// TranslateListOperationExtensionMethod (Append, Prepend, AppendRange, PrependRange)     rejected
 /// TranslateSetAtOperation                                     rejected
 /// TranslateRemoveAtOperation                                  allowed, sends no value
@@ -132,18 +132,14 @@ public class EncryptedPropertyUpdateEntryPointTests
     [Fact]
     public void ComputationsWithAnOperand_OnAnEncryptedProperty_MarkTheOperandForEncryption()
     {
-        // Existing behaviour, kept: the operand is encrypted by the request builder. DynamoDB rejects arithmetic, ADD and
-        // list_append on ciphertext at run time, so none of these can work against a stored value, but none sends plaintext.
+        // Existing behaviour, kept: the operand is encrypted by the request builder. DynamoDB rejects arithmetic on
+        // ciphertext at run time, so none of these can work against a stored value, but none sends plaintext.
         Expression<Func<UpdateProperties, UpdateModel>>[] expressions =
         {
             x => new UpdateModel { Count = x.Count + 1 },
             x => new UpdateModel { Count = x.Count - 1 },
             x => new UpdateModel { Count = x.Count.IfNotExists(5) + 1 },
             x => new UpdateModel { Count = x.Count.Add(1) },
-            x => new UpdateModel { Labels = x.Labels.Add("a") },
-            x => new UpdateModel { Labels = x.Labels.Delete("a") },
-            x => new UpdateModel { Tags = x.Tags.ListAppend("a") },
-            x => new UpdateModel { Tags = x.Tags.ListPrepend("a") },
         };
 
         foreach (var expression in expressions)
@@ -175,6 +171,24 @@ public class EncryptedPropertyUpdateEntryPointTests
         ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.SetAt(0, "a").SetAt(1, "b") }, "Tags");
     }
 
+    [Fact]
+    public void ACollectionValue_AssignedToAnEncryptedProperty_IsRejected()
+    {
+        // The request builder encrypts only a string value, so a collection would keep every element in plaintext.
+        ShouldBeRejected(x => new UpdateModel { Tags = new List<string> { "a", "b" } }, "Tags");
+        ShouldBeRejected(x => new UpdateModel { Labels = new HashSet<string> { "a", "b" } }, "Labels");
+        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.IfNotExists(new List<string> { "a" }) }, "Tags");
+        // Add() and Delete() wrap the single element in a set, which DynamoDB would receive as a plaintext SS
+        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.ListAppend("a") }, "Tags");
+        ShouldBeRejected(x => new UpdateModel { Tags = x.Tags.ListPrepend("a") }, "Tags");
+        ShouldBeRejected(x => new UpdateModel { Labels = x.Labels.Add("a") }, "Labels");
+        ShouldBeRejected(x => new UpdateModel { Labels = x.Labels.Delete("a") }, "Labels");
+    }
+    [Fact]
+    public void ACollectionValue_AssignedToAPropertyThatIsNotEncrypted_IsUnchanged()
+    {
+        Translate(x => new UpdateModel { PlainTags = new List<string> { "a" } }).Should().Be("SET #attr0 = :p0");
+    }
     [Fact]
     public void ARejectedOperation_InsideAMultiPropertyUpdate_RejectsTheWholeUpdate()
     {

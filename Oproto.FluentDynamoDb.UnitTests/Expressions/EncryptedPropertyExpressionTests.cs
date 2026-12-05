@@ -547,6 +547,45 @@ public class EncryptedPropertyExpressionTests
             Arg.Any<string>());
     }
 
+    // ---------------------------------------------------------------- a rejected expression leaves nothing in a reused builder
+    [Fact]
+    public void RejectedFilter_ValueOnTheLeft_LeavesNoPlaintextInAReusedQueryBuilder()
+    {
+        var table = Table();
+        var query = table.Query<EeEntity>().Where(x => x.Pk == "a");
+        Record.Exception(() => query.WithFilter(x => Plaintext == x.Ssn)).Should().BeOfType<UnsupportedExpressionException>();
+        Record.Exception(() => query.WithFilter(x => x.Name == "first" && Plaintext == x.Ssn)).Should().BeOfType<UnsupportedExpressionException>();
+        Record.Exception(() => query.WithFilter(x => x.Name == "first" && x.Ssn.StartsWith(Plaintext))).Should().BeOfType<UnsupportedExpressionException>();
+        var request = query.WithFilter(x => x.Age > 30).ToQueryRequest();
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext || v.S == "first");
+        request.ExpressionAttributeValues.Values.Should().OnlyContain(v => v.S == "a" || v.N == "30");
+        request.FilterExpression.Should().NotContain("ssn");
+    }
+    [Fact]
+    public void RejectedCondition_ValueOnTheLeft_LeavesNoPlaintextInAReusedUpdateBuilder()
+    {
+        var table = Table();
+        var update = table.Update<EeEntity>().WithKey("pk", "a");
+        Record.Exception(() => update.Where(x => Plaintext == x.Ssn)).Should().BeOfType<UnsupportedExpressionException>();
+        var request = update.Where(x => x.Age > 30).ToUpdateItemRequest();
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == Plaintext);
+        request.ExpressionAttributeValues.Values.Should().OnlyContain(v => v.N == "30");
+    }
+    [Fact]
+    public void RejectedFilter_ValueOnTheLeft_IsNotLoggedWithItsValue()
+    {
+        var logger = Substitute.For<IDynamoDbLogger>();
+        logger.IsEnabled(LogLevel.Debug).Returns(true);
+        var table = Table(new FluentDynamoDbOptions().WithLogger(logger));
+        Record.Exception(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => Plaintext == x.Ssn).ToQueryRequest())
+            .Should().BeOfType<UnsupportedExpressionException>();
+        logger.DidNotReceive().LogDebug(
+            LogEventIds.ExpressionTranslation,
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Plaintext,
+            Arg.Any<string>());
+    }
     // ---------------------------------------------------------------- limits that are documented, not enforced
 
     [Fact]
