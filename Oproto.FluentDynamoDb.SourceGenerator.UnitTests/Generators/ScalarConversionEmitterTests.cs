@@ -187,10 +187,11 @@ public class ScalarConversionEmitterTests
             writeLines.Should().BeEmpty(because: row.Id);
         }
 
-        // Read: every extraction of the DateTime component parses it as the emitter does.
-        var readTemplate = ScalarConversionEmitter.DateTimeKeyTextRead("\u0001").Split('\u0001');
+        // Read: every extraction of the DateTime component parses it as the emitter does. A component with a format
+        // specifier is read with Parse in the invariant culture, any other with ParseExact of the key text.
+        var readTemplate = ScalarConversionEmitter.DateTimeKeyTextRead("\u0001", hasSpecifier: row.Format != null).Split('\u0001');
         var read = new Regex(Regex.Escape(readTemplate[0]) + @"\w+(\[\d+\])?" + Regex.Escape(readTemplate[1]));
-        var readLines = lines.Where(l => l.Contains("CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind")).ToList();
+        var readLines = lines.Where(l => Regex.IsMatch(l, @"(pkParts|skParts|parts)\[\d+\]")).ToList();
         if (KeyTextReadForms.Contains(row.Form))
         {
             readLines.Should().NotBeEmpty(because: row.Id);

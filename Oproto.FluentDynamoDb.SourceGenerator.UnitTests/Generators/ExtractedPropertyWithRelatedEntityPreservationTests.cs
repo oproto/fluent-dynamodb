@@ -40,7 +40,7 @@ public class ExtractedPropertyWithRelatedEntityPreservationTests
         // Assert - single-item sync path should contain extraction logic
         result.Should().Contain("// Extract component properties from composite keys",
             "Single-item sync FromDynamoDb should generate the extraction comment");
-        result.Should().Contain("DateTime.Parse(orderidParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
+        result.Should().Contain("DateTime.Parse(orderidParts[1], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "Single-item sync FromDynamoDb should generate DateTime.Parse extraction for the CreationDateTime property");
     }
 
@@ -95,7 +95,7 @@ public class ExtractedPropertyWithRelatedEntityPreservationTests
         // Also verify the sync path has extraction (baseline confirmation)
         result.Should().Contain("// Extract component properties from composite keys",
             "Sync path must contain extraction logic that the async path delegates to");
-        result.Should().Contain("DateTime.Parse(orderidParts[1], System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
+        result.Should().Contain("DateTime.Parse(orderidParts[1], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "Sync path must contain DateTime.Parse extraction that the async path will use via delegation");
     }
 

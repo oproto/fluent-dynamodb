@@ -91,24 +91,30 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     [Fact]
     public void KeyTextWrite_TestsTheTypeInTheOrderOfTheKeyBuilder()
     {
-        // The nullable test comes before the type tests, so every nullable type but TimeSpan? is written as it is
-        // and a DateTimeOffset is written through the DateTime arm.
+        // The nullable test comes before the type tests, so every nullable type but TimeSpan? is written as it is.
+        // A DateTimeOffset is its UTC instant (#304): the DateTime arm would write the clock time and lose the offset.
         ScalarConversionEmitter.KeyTextWrite("v", "string").Should().Be("v");
         ScalarConversionEmitter.KeyTextWrite("v", "int?").Should().Be("v");
-        ScalarConversionEmitter.KeyTextWrite("v", "System.DateTimeOffset").Should().Be(ScalarConversionEmitter.KeyTextWrite("v", "System.DateTime"));
+        ScalarConversionEmitter.KeyTextWrite("v", "System.DateTimeOffset").Should().Be(ScalarConversionEmitter.DateTimeOffsetKeyTextWrite("v"));
+        ScalarConversionEmitter.KeyTextWrite("v", "DateTimeOffset").Should().NotBe(ScalarConversionEmitter.KeyTextWrite("v", "DateTime"));
+        ScalarConversionEmitter.KeyTextWrite("v", "DateOnly").Should().Be(ScalarConversionEmitter.DateOnlyToText("v"));
+        ScalarConversionEmitter.KeyTextWrite("v", "System.TimeOnly").Should().Be(ScalarConversionEmitter.TimeOnlyToText("v"));
+        ScalarConversionEmitter.KeyTextWrite("v", "decimal").Should().Be(ScalarConversionEmitter.NumberToText("v"));
         ScalarConversionEmitter.KeyTextWrite("v", "System.TimeSpan?").Should().Be(ScalarConversionEmitter.TimeSpanToText("v", conditionalAccess: true));
         ScalarConversionEmitter.KeyTextWrite("v", "System.TimeSpan").Should().Be(ScalarConversionEmitter.TimeSpanToText("v", conditionalAccess: false));
     }
 
     [Fact]
-    public void KeyTextRead_OnlyTheMapperHasTheDateOnlyAndTimeOnlyArms()
+    public void KeyTextRead_TheKeysClassAndTheMapperBothHaveTheDateOnlyAndTimeOnlyArms()
     {
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly").Should().Be(ScalarConversionEmitter.EnumFromText("DateOnly", "t"));
+        // #295: the extraction of the Keys class used to read DateOnly and TimeOnly as an enum and threw
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly").Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t"));
         ScalarConversionEmitter.KeyTextReadForMapper("t", "DateOnly", isEnum: false).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "System.TimeOnly").Should().Be(ScalarConversionEmitter.EnumFromText("System.TimeOnly", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "System.TimeOnly").Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
         ScalarConversionEmitter.KeyTextReadForMapper("t", "System.TimeOnly", isEnum: false).Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
-        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly", hasSpecifier: true).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t", hasSpecifier: true));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
     }
 
     [Fact]
@@ -116,7 +122,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     {
         // The analyzer's flag wins over the name of the type, even for a name that has an arm.
         ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: true).Should().Be(ScalarConversionEmitter.EnumFromText("int", "t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.KeyTextNumberFromText("int", "t"));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
     }
 
     [Fact]
@@ -207,11 +213,12 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
             _ => ("skParts", 1)
         };
         var isEnum = BaseType(c.TypeName) == EnumTypeName;
-        var mapperRead = ScalarConversionEmitter.KeyTextReadForMapper(mapperParts + "[" + index + "]", emittedBase, isEnum);
+        var hasSpecifier = c.Format != null;
+        var mapperRead = ScalarConversionEmitter.KeyTextReadForMapper(mapperParts + "[" + index + "]", emittedBase, isEnum, hasSpecifier);
         if (mapperRead != mapperParts + "[" + index + "]")
         {
             result.Add(mapperRead);
-            result.Add(ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + index + "]", emittedBase));
+            result.Add(ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + index + "]", emittedBase, hasSpecifier));
         }
     }
 
