@@ -53,6 +53,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-05]
+### Corrected Behavior: the key text of a computed key component is one invariant text per type
+**Affected pages:** `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`
+- The "Key Text of a `Format` Key: Which Forms Agree" section (a table of which types agree between the mapper and `Keys.*`, with `en-US`, `de-DE` and `en-GB` caveats) is replaced by "Key Text of a Computed Key Component", a table of the one text per type that the mapper, `Keys.Pk/Sk`, the typed `Get`/`Delete`/`Update`, `Keys.Extract*Components` and `[Extracted]` all use, in every culture, for `Separator`, `Format` and prefixed keys. The steering file has the compact form of the table.
+- Corrected: the text of a number in a key string is the invariant text (`1234.5`), no longer the current culture's text. The statement that it "still uses the current culture" (`EntityDefinition.md`, "Non-String Key Types") is removed. Negative integers use `-` in every culture.
+- Corrected: `DateOnly` is `yyyy-MM-dd` and `TimeOnly` is `HH:mm:ss.fffffff` in a key. They were culture text before (`12/25/2024`, `2:30 PM`), and `Keys.Extract*Components` could not read them. It reads them now.
+- Corrected: `DateTimeOffset` in a key is the UTC instant (`yyyy-MM-ddTHH:mm:ss.fffZ` after `ToUniversalTime()`). It was the clock time with a literal `Z` (offset dropped) or culture text. The read returns the same instant at offset `+00:00`, with three fraction digits.
+- Corrected: `DateTime` in a key keeps its clock time with a literal `Z` and is not converted. The text no longer depends on the calendar or the time separator of the culture. New guidance: pass UTC values for key components.
+- Removed the workaround "put a specifier on `DateTimeOffset`, `DateOnly`, `TimeOnly`, `float` to get equal text". Every type agrees without a specifier. A placeholder with a specifier keeps its text and is read with the invariant culture.
+- Newly documented: a `TimeSpan` placeholder with a specifier is a build error (`DYNDB130`, `docs/diagnostics/DYNDB/DYNDB130.md`). Before, the text was documented as unreadable.
+- Newly documented: key text in the old culture form is not read (`FormatException` from `Keys.Extract*Components`, `DynamoDbMappingException` from `Get` and `Query`), and the re-key migration is in `CHANGELOG.md`.
+## [2026-12-05]
 ### Corrected Behavior: key text of a `[Computed]` `Format` key is the same in the mapper and in `Keys.*`
 **Affected pages:** `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`
 - Newly documented: which component types write the same text in the mapper (`Put`) and in the generated `Keys.Pk`/`Keys.Sk` (and the typed `Get`, `Delete`, `Update` overloads) for a `Format` key. They agree for `string`, `int`, `long`, `bool`, `Guid`, enums, `char`, `TimeSpan` (tick count), `DateTime`, `decimal`, `double`, and for every component with a format specifier, checked in `en-US`, `de-DE` and `en-GB`. In a format that mixes specified and unspecified placeholders, a negative `int` or `long` can still differ in a culture with a non-ASCII minus sign such as `sv-SE`. A `Format` with at least one specifier is formatted with `InvariantCulture`, without any specifier with the current culture.

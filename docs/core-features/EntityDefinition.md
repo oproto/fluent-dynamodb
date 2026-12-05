@@ -468,7 +468,7 @@ await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
 | Enum types | S (string) | `.ToString()` (name) or `.ToString("D")` (numeric) |
 | `bool` | BOOL | Direct value |
 
-A number property is stored in `N` with `.` as the decimal separator and no group separator, whatever the current culture of the machine, and it is read back with the invariant culture. A stored text such as `3,5` is rejected with a `FormatException` and is never read as 35. The text of a number inside a key string (a prefixed key or a computed key) is a separate case and still uses the current culture.
+A number property is stored in `N` with `.` as the decimal separator and no group separator, whatever the current culture of the machine, and it is read back with the invariant culture. A stored text such as `3,5` is rejected with a `FormatException` and is never read as 35. The text of a number inside a key string (a prefixed key or a computed key) is the same invariant text, see [Key Text of a Computed Key Component](#key-text-of-a-computed-key-component).
 
 **Custom formats** via `[DynamoDbAttribute(Format = "...")]`:
 
@@ -897,22 +897,36 @@ public partial class Version
 - `:F2` - Fixed-point with 2 decimals (10.50)
 - `:N0` - Number with thousands separator (1,000)
 
-### Key Text of a `Format` Key: Which Forms Agree
+### Key Text of a Computed Key Component
 
-`Put` writes the key text with the generated mapper, and `Keys.Pk`, `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads build the lookup text with the generated `Keys` class. A lookup finds the item only when both produce the same text. For a `Format` key they agree in these cases:
+A component of a computed key (`Separator` or `Format`, with or without a prefix) is written as text. The text is the same in every culture of the machine, and the same code writes it in the mapper (`Put`) and in the generated `Keys` class (`Keys.Pk`, `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads). `Keys.Extract*Components` and the `[Extracted]` properties read exactly this text back. A lookup finds the item `Put` wrote, and the value read back is the value written.
 
-| Component type | Text in a `Format` key | Mapper and `Keys.*` agree |
-|----------------|------------------------|---------------------------|
-| `string`, `int`, `long`, `bool`, `Guid`, enum, `char`, `TimeSpan` | `ToString()`, `TimeSpan` as its tick count | Yes, in `en-US`, `de-DE` and `en-GB`. A negative `int` or `long` in a format that mixes specified and unspecified placeholders can differ in a culture with a non-ASCII minus sign (`sv-SE`): the mapper writes `-123`, `Keys.*` builds `−123` |
-| `DateTime` | `yyyy-MM-ddTHH:mm:ss.fffZ` without a specifier, for example `2024-12-25T14:30:45.123Z`, or the specifier you wrote | Yes |
-| `decimal`, `double` | Current culture text without any specifier in the format. Invariant text (`1234.5`) when any placeholder of the format has a specifier | Yes |
-| any type with a specifier (`{Amount:F2}`, `{Date:yyyy-MM-dd}`) | The specifier with `InvariantCulture` | Yes |
-| `DateOnly`, `TimeOnly` | Culture text in the writing culture | Yes, unless another placeholder has a specifier, see below |
-| `DateTimeOffset` | Mapper: the culture's default text including the offset. `Keys.*`: the clock time with a literal `Z` | No ([#304](https://github.com/oproto/fluent-dynamodb/issues/304)) |
+| Component type | Text in a key | Example | Read back |
+|----------------|---------------|---------|-----------|
+| `string` | the string | `abc` | the string |
+| `int`, `long` | `ToString(CultureInfo.InvariantCulture)` | `1234567`, `-12` | the same value. A negative number uses `-` (U+002D) in every culture, `sv-SE` included |
+| `decimal`, `double`, `float` | `ToString(CultureInfo.InvariantCulture)`, no group separator | `1234.5` | the same value. `1234,5` is rejected with a `FormatException` and is never read as 12345 |
+| `bool` | `True` or `False` | `True` | the same value |
+| `Guid` | `ToString()` (`D` form) | `0f8fad5b-d9cb-469f-a165-70867728950e` | the same value |
+| enum | the member name | `Green` | the same value |
+| `char` | the character | `x` | the same value |
+| `TimeSpan` | the tick count | `54001234567` | the same value. Sorts as text inside a key string, use a bare `TimeSpan` key when order matters |
+| `DateTime` | `yyyy-MM-ddTHH:mm:ss.fffZ`, the clock time of the value without a conversion to UTC, the `Z` is a literal | `2024-12-25T14:30:45.123Z` | the same clock time, `Kind` `Utc`, to the millisecond |
+| `DateTimeOffset` | the UTC instant, `value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)` | `2025-03-04T15:30:00.000Z` for `09:30:00-06:00` | the same instant with offset `+00:00`, to the millisecond |
+| `DateOnly` | `yyyy-MM-dd` | `2024-12-25` | the same value |
+| `TimeOnly` | `HH:mm:ss.fffffff` | `14:30:45.1234567` | the same value, to the tick |
 
-A `Format` that mixes a placeholder with a specifier and a placeholder without one (`INVOICE#{InvoiceDate}#LINE#{LineNumber:D4}`) formats with `InvariantCulture`. `DateOnly`, `TimeOnly` and `float` components without a specifier in such a format still differ between the mapper (invariant text) and `Keys.*` (current culture text) in some cultures. Put a specifier on the component (`{Day:yyyy-MM-dd}`, `{Number:R}`) to get the same text on both sides. The same applies to `DateTimeOffset`: use a specifier, for example `{Created:O}`.
+**Pass UTC values for key components.** A `DateTime` key component is written as its clock time followed by a literal `Z`. The library does not convert it and does not look at its `Kind`, so `DateTime.Now` in a key means "local clock time labeled UTC". Pass `DateTime.UtcNow` or a value you have converted with `ToUniversalTime()`. A key that must hold a moment is best a `DateTimeOffset`.
 
-A `TimeSpan` component with a specifier (`{Duration:c}`) is written as `01:30:00`, which `Keys.Extract*Components` and `[Extracted]` cannot read back. Leave out the specifier to store the tick count.
+**A `DateTimeOffset` key is an instant.** The key text is the UTC time, so one instant has exactly one key whatever its offset (`09:30:00-06:00` and `15:30:00+00:00` give `2025-03-04T15:30:00.000Z`), and keys sort by instant. The offset is not stored: `Keys.Extract*Components` and `[Extracted]` return the same instant with offset `+00:00`, which compares equal (`==`) to the original value. The text has three fraction digits, so a value with ticks below one millisecond is cut to the millisecond (`...0.1234567` is stored as `...0.123`). For a value at offset `0` the text is the same as before.
+
+**Format specifiers.** A placeholder with a specifier (`{Amount:F2}`, `{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`. This text did not change. It is read with the invariant culture. A `DateTimeOffset` with a specifier keeps its own offset (`{Created:O}` writes `2025-03-04T09:30:00.0000000-06:00`), without the UTC conversion that the unspecified form applies.
+
+**A `TimeSpan` placeholder cannot have a specifier.** `{Duration:c}`, `{Duration:g}` and `{Duration:G}` write text that `Keys.Extract*Components` and `[Extracted]` cannot read, so the generator reports [DYNDB130](../diagnostics/DYNDB/DYNDB130.md). Leave out the specifier to store the tick count.
+
+**A key written by an older version.** The text of a `DateTime` under `th-TH`, `ar-SA`, `fa-IR` and `fi-FI`, of a `DateTimeOffset`, `DateOnly`, `TimeOnly`, and of a `decimal`, `double` or `float` under a culture with a decimal comma, was written in the culture of the process and has changed. The reader does not accept the old text and never reads it as another value: `Keys.Extract*Components` throws a `FormatException`, and a `Get` or `Query` that maps the item throws a `DynamoDbMappingException` with the `FormatException` inside. See the **BREAKING** entry in `CHANGELOG.md` for which keys changed and how to re-key them.
+
+The text of a prefixed key (`[PartitionKey(Prefix = "P")]` on a `DateOnly`, a number or another non-string type) is the same canonical text after the prefix (`P#2024-12-25`). Reading such a key property back is a separate problem ([#291](https://github.com/oproto/fluent-dynamodb/issues/291)).
 
 ### Default Separator (No Format)
 

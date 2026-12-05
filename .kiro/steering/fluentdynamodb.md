@@ -453,9 +453,21 @@ Common format specifiers:
 | int | `{Seq:D8}` or `{0:D8}` | `42` | `00000042` |
 | decimal | `{Amount:F2}` or `{0:F2}` | `3.5` | `3.50` |
 
-#### Key Text of a Format Key: Mapper vs `Keys.*`
+#### Key Text of a Computed Key Component
 
-`Put` (mapper) and `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`) write the same text for a `Format` key for `string`, `int`, `long`, `bool`, `Guid`, enum, `char`, `TimeSpan` (tick count), `DateTime` (`yyyy-MM-ddTHH:mm:ss.fffZ` without a specifier), `decimal` and `double`, and for every component with a specifier (invariant culture), checked in `en-US`, `de-DE`, `en-GB`. A format that mixes specified and unspecified placeholders is formatted with `InvariantCulture`. In a mixed format a negative `int`/`long` can differ in a culture with a non-ASCII minus sign (`sv-SE`). Not equal yet: `DateTimeOffset` ([#304](https://github.com/oproto/fluent-dynamodb/issues/304)), and `DateOnly`, `TimeOnly`, `float` without a specifier in a mixed format. Put a specifier on those components (`{Created:O}`, `{Day:yyyy-MM-dd}`). `{Duration:c}` on a `TimeSpan` cannot be read back by `Extract*Components`; omit the specifier.
+`Put` (mapper), `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`), `Keys.Extract*Components` and `[Extracted]` use one text per type in every culture, for `Separator`, `Format` and prefixed keys. Lookup finds what `Put` wrote and the read returns the written value.
+
+| Type | Key text | Example |
+|------|----------|---------|
+| `string`, `bool`, `Guid`, enum, `char` | `ToString()`, the name for an enum | `True`, `Green` |
+| `int`, `long`, `decimal`, `double`, `float` | `ToString(InvariantCulture)`, `.` decimal point, `-` minus, no group separator | `1234.5` |
+| `TimeSpan` | tick count | `54001234567` |
+| `DateTime` | `yyyy-MM-ddTHH:mm:ss.fffZ`, clock time as is, no UTC conversion | `2024-12-25T14:30:45.123Z` |
+| `DateTimeOffset` | the UTC instant: `ToUniversalTime()` then `yyyy-MM-ddTHH:mm:ss.fffZ`. Read returns the same instant at offset `+00:00`, three fraction digits (sub-millisecond ticks are cut) | `2025-03-04T15:30:00.000Z` |
+| `DateOnly` | `yyyy-MM-dd` | `2024-12-25` |
+| `TimeOnly` | `HH:mm:ss.fffffff` | `14:30:45.1234567` |
+
+Pass UTC values for key components: a `DateTime` key is its clock time with a literal `Z`, `Kind` is not checked and nothing is converted. Use `DateTime.UtcNow` or `ToUniversalTime()`. A placeholder with a specifier (`{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`. A `TimeSpan` placeholder with a specifier is a build error (DYNDB130). A key text written by an older version in a culture form (`12/25/2024`, `1234,5`) is not read: `Extract*Components` throws `FormatException`, `Get` throws `DynamoDbMappingException`. Re-key such items (Put under the new text, Delete the old item).
 
 ### Key Handling Summary
 
