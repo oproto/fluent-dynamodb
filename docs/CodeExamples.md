@@ -842,7 +842,7 @@ Instead of using a separate service class that wraps a table, you can use the ta
 
 ### How It Works
 
-1. Use the `[GenerateAccessors]` attribute on the entity to make generated operations `internal`
+1. Use the `[GenerateAccessors]` attribute on the entity to make generated operations `internal`. `Private` and `Protected` are error [FDDB007](diagnostics/FDDB/FDDB007.md) there. To hide the accessor property itself, use `[GenerateEntityProperty(Modifier = AccessModifier.Private)]`. `Internal` does not hide the table-level shortcuts of the table's default entity (`table.DeleteAsync(id)`, `table.Put(...)`), which stay public; set `Generate = false` on an operation to remove both the accessor method and its shortcut
 2. Create a partial class implementation of your table class
 3. Add custom public methods that wrap the hidden generated operations
 
@@ -995,7 +995,7 @@ public partial class UsersTable
             .UpdateAsync();
     }
 
-    // Note: No DeleteAsync exposed - users can only be deactivated, not deleted
+    // Note: this class adds no delete method - users can only be deactivated, not deleted
 }
 
 // Usage - clean, self-documenting API
@@ -1006,7 +1006,7 @@ await table.CreateUserAsync(newUser);
 var user = await table.GetUserAsync("user-123");
 await table.DeactivateUserAsync("user-123");
 
-// From another assembly this won't compile - the Users accessor is internal!
+// From another assembly this won't compile - the methods of the Users accessor are internal!
 // await table.Users.DeleteAsync("user-123"); // Compile error!
 ```
 

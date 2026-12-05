@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Microsoft.CodeAnalysis;
@@ -38,7 +39,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace};");
+        NamespaceBlock.FileScoped(sb, entity.Namespace);
         sb.AppendLine();
         
         // Class declaration

@@ -44,12 +44,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1294,
+      "line": 1303,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1240,
+      "line": 1249,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1274,
+      "line": 1283,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
@@ -94,7 +94,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1179,
+      "line": 1188,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
@@ -109,7 +109,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1251,
+      "line": 1260,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -139,7 +139,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1123,
+      "line": 1132,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -159,7 +159,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1318,
+      "line": 1327,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -174,7 +174,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1337,
+      "line": 1346,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -244,13 +244,8 @@
     },
     {
       "key": "docs/advanced-topics/AdvancedTypes.md|79b25fd0e626",
-      "line": 976,
+      "line": 946,
       "detail": "CS0246: The type or namespace name 'DocumentContent' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/advanced-topics/AdvancedTypes.md|b3a5681e082a",
-      "line": 776,
-      "detail": "CS0103: The name 'blobProvider' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/AdvancedTypes.md|bdd8a587389a",
@@ -334,27 +329,27 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|300d377bd930",
-      "line": 386,
+      "line": 384,
       "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|32165d631add",
-      "line": 439,
+      "line": 437,
       "detail": "CS1002: ; expected"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|3bc5693ca260",
-      "line": 504,
+      "line": 502,
       "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|451d02bfcbfc",
-      "line": 847,
+      "line": 841,
       "detail": "CS0128: A local variable or function named 'keyResolver' is already defined in this scope"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|51a156c6a2e1",
-      "line": 760,
+      "line": 754,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
     },
     {
@@ -364,18 +359,8 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|6fa30062ad76",
-      "line": 787,
+      "line": 781,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|718110b7f878",
-      "line": 283,
-      "detail": "CS0103: The name 'customerTable' does not exist in the current context"
-    },
-    {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|842247828a06",
-      "line": 734,
-      "detail": "DYNDB007: Property 'DocumentId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|8cac9805a854",
@@ -384,12 +369,12 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|8d57d6712b57",
-      "line": 1070,
+      "line": 1063,
       "detail": "CS0246: The type or namespace name 'SecretsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|99de55cdae91",
-      "line": 469,
+      "line": 467,
       "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -408,13 +393,8 @@
       "detail": "CS1061: 'User' does not contain a definition for 'PartitionKey' and no accessible extension method 'PartitionKey' accepting a first argument of type 'User' could be found (are you missing a using dire..."
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|d7682de2d9fe",
-      "line": 419,
-      "detail": "CS0103: The name 'EncryptionContext' does not exist in the current context"
-    },
-    {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|e0d5843d154c",
-      "line": 1053,
+      "line": 1046,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -423,13 +403,8 @@
       "detail": "CS0103: The name 'keyResolver' does not exist in the current context"
     },
     {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|eba255f82178",
-      "line": 971,
-      "detail": "CS0103: The name 'data' does not exist in the current context"
-    },
-    {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|fd5554579a8a",
-      "line": 686,
+      "line": 684,
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -504,57 +479,57 @@
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|0039e61d011f",
-      "line": 306,
+      "line": 305,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|15fe3bb15554",
-      "line": 392,
+      "line": 391,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|19aab4135f66",
-      "line": 214,
+      "line": 213,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|4f7f0eb04ae8",
-      "line": 250,
+      "line": 249,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|6735223c702a",
-      "line": 237,
+      "line": 236,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|8dc80c7bb3b8",
-      "line": 269,
+      "line": 268,
       "detail": "CS0103: The name 'Log' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|8f5852b7324b",
-      "line": 401,
+      "line": 400,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|9209653c2e19",
-      "line": 409,
+      "line": 408,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|930363da54ce",
-      "line": 193,
+      "line": 192,
       "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|96a7833e2a89",
-      "line": 350,
+      "line": 349,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|9acde232d9a0",
-      "line": 328,
+      "line": 327,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
@@ -564,7 +539,7 @@
     },
     {
       "key": "docs/core-features/LogLevelsAndEventIds.md|d37a7d129b34",
-      "line": 372,
+      "line": 371,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
     },
     {
@@ -1178,11 +1153,6 @@
       "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
-      "key": "docs/reference/AttributeReference.md|66760d49ee3e",
-      "line": 1929,
-      "detail": "DYNDB001: Entity 'FileMetadata' must have exactly one property marked with [PartitionKey]"
-    },
-    {
       "key": "docs/reference/AttributeReference.md|84f4c00a5276",
       "line": 1618,
       "detail": "CS0616: 'Queryable' is not an attribute class"
@@ -1239,7 +1209,7 @@
     },
     {
       "key": "docs/reference/Troubleshooting.md|41c8c75d6e11",
-      "line": 1289,
+      "line": 1303,
       "detail": "CS0122: 'DynamoDbOperationContextDiagnostics' is inaccessible due to its protection level"
     },
     {

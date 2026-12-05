@@ -6,6 +6,7 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FDDB006 | DynamoDb | Error | Conflicting table namespaces in multi-entity tables
+FDDB007 | DynamoDb | Error | Unsupported accessor modifier
 FDDB0020 | DynamoDb | Error | [EnableDynamicFields] requires partial class
 FDDB0021 | DynamoDb | Warning | DynamicFields property already exists
 FDDB050 | DynamoDb | Error | Conflicting index Name values across entities

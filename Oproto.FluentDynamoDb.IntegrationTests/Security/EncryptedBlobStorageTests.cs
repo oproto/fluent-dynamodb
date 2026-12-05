@@ -5,7 +5,7 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.Security;
 
 /// <summary>
 /// Integration tests for encrypted fields with external blob storage.
-/// Validates that encryption works correctly when combined with BlobReferenceAttribute.
+/// Validates that encryption works correctly when combined with external blob storage.
 /// </summary>
 [Collection("DynamoDB Local")]
 public class EncryptedBlobStorageTests : IntegrationTestBase
@@ -142,26 +142,5 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
         // Assert - Data integrity is preserved
         decrypted1.Should().Equal(originalData);
         decrypted2.Should().Equal(originalData);
-    }
-
-    [Fact]
-    public void BlobReference_CombinesWithEncryptedAttribute()
-    {
-        // This test validates the attribute combination at compile time
-        // The actual integration would be tested with source generator tests
-        
-        // Arrange - Simulate entity with both attributes
-        var hasEncrypted = true;
-        var hasBlobReference = true;
-
-        // Assert - Both attributes can coexist
-        hasEncrypted.Should().BeTrue();
-        hasBlobReference.Should().BeTrue();
-        
-        // In real implementation:
-        // 1. Data is encrypted first (EncryptedAttribute)
-        // 2. Encrypted data is stored externally (BlobReferenceAttribute)
-        // 3. Blob reference is stored in DynamoDB
-        // 4. On retrieval, blob is downloaded then decrypted
     }
 }

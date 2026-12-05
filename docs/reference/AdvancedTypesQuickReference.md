@@ -187,7 +187,7 @@ var table = new DocumentsTable(dynamoDbClient, "documents", options);
 
 ## Blob Storage (S3)
 
-Large data is stored in S3 with `[BlobStorage]` and the `BlobData<T>` wrapper; DynamoDB keeps only the reference. The older `[BlobReference]` attribute is deprecated and the source generator no longer processes it; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
+Large data is stored in S3 with `[BlobStorage]` and the `BlobData<T>` wrapper; DynamoDB keeps only the reference. The `[BlobReference]` attribute was removed; see [Migration from [BlobReference]](../advanced-topics/AdvancedTypes.md#migration-from-blobreference).
 
 ```csharp
 using Amazon.S3;
@@ -296,7 +296,7 @@ else
 | DYNDB101 | Invalid TTL type | Use DateTime or DateTimeOffset |
 | DYNDB102 | Missing JSON serializer package | Add SystemTextJson or NewtonsoftJson package and configure via `FluentDynamoDbOptions` |
 | DYNDB103 | Missing blob provider | Add BlobStorage.S3 package |
-| DYNDB104 | Incompatible attributes | Don't combine TTL with JsonBlob/BlobReference |
+| DYNDB104 | Incompatible attributes | Don't combine TTL with JsonBlob/BlobStorage |
 | DYNDB105 | Multiple TTL fields | Only one TTL field per entity |
 | DYNDB106 | Unsupported collection | Use Dictionary, HashSet, or List |
 | DYNDB107 | Missing [DynamoDbEntity] | Nested map types need [DynamoDbEntity] |

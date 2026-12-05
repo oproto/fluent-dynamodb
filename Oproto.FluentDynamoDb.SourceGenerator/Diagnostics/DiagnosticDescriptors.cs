@@ -806,7 +806,7 @@ internal static class DiagnosticDescriptors
         description: "The [GenerateStreamConversion] attribute requires the Amazon.Lambda.DynamoDBEvents package to provide Lambda AttributeValue types for stream processing.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "SEC002"));
 
-    // Table Generation Redesign Diagnostics (FDDB001-FDDB004)
+    // Table Generation Redesign Diagnostics (FDDB001-FDDB007)
 
     /// <summary>
     /// Error when multiple entities share a table but no default entity is specified.
@@ -885,6 +885,18 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "When multiple entities share the same table, they must all specify the same custom namespace or leave the Namespace property unspecified. The generated table class can only be in one namespace.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB006"));
+    /// <summary>
+    /// Error when [GenerateAccessors] sets Modifier to Private or Protected.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnsupportedAccessorModifier = new(
+        "FDDB007",
+        "Unsupported accessor modifier",
+        "Entity '{0}' sets Modifier = AccessModifier.{1} in [GenerateAccessors], but the table class cannot call private or protected members of the nested accessor class; use Internal, or hide the accessor property with [GenerateEntityProperty(Modifier = ...)]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The operation methods of an entity accessor are members of a class nested in the generated table class, and C# does not let the table class call private or protected members of a nested class. [GenerateAccessors] therefore accepts only Public and Internal. To keep an entity's operations out of the public API, use Internal, or set [GenerateEntityProperty(Modifier = ...)] to hide the accessor property while the table's partial class still calls it.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB007"));
 
     // Extension Method Wrapper Generation Diagnostics (DYNDB1001-DYNDB1004)
 

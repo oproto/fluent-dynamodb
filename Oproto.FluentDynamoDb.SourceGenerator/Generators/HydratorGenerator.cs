@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -63,8 +64,7 @@ internal static class HydratorGenerator
         sb.AppendLine();
 
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // Hydrator class
         sb.AppendLine($"    /// <summary>");
@@ -102,7 +102,7 @@ internal static class HydratorGenerator
         GenerateRegistrationExtension(sb, entity);
 
         // Close namespace
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

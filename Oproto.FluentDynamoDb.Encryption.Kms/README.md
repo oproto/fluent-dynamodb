@@ -146,18 +146,15 @@ public string LowFrequencyField { get; set; } = string.Empty;
 
 ## Multi-Tenant Encryption
 
-### Per-Operation Context
+### Setting the Context
 
-Pass encryption context per operation (recommended):
+Set the encryption context of the calling async flow. It reaches the encryptor as `FieldEncryptionContext.ContextId` on writes and on reads.
 
 ```csharp
-await customerTable.PutItem(customerData)
-    .WithEncryptionContext("tenant-123")
-    .ExecuteAsync();
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
-await customerTable.GetItem("customer-id")
-    .WithEncryptionContext("tenant-123")
-    .ExecuteAsync();
+await customerTable.Customers.PutAsync(customerData);
+var customer = await customerTable.Customers.GetAsync("customer-id");
 ```
 
 ### Ambient Context
@@ -166,16 +163,16 @@ Use ambient context for middleware scenarios:
 
 ```csharp
 // In middleware or request handler
-EncryptionContext.Current = httpContext.GetTenantId();
+DynamoDbOperationContext.EncryptionContextId = httpContext.GetTenantId();
 
 // All operations in this async flow use the context
-await customerTable.PutItem(data).ExecuteAsync();
-await customerTable.GetItem("key").ExecuteAsync();
+await customerTable.Customers.Put(data).PutAsync();
+await customerTable.Customers.Get("key").GetItemAsync();
 
 // Context automatically cleared when request completes
 ```
 
-**Thread Safety:** `EncryptionContext.Current` uses `AsyncLocal<string?>`, which:
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls
 - Does NOT leak across threads or requests
 - Is isolated per async execution context
@@ -268,9 +265,9 @@ var options = new AwsEncryptionSdkOptions
 
 ### Overview
 
-For large encrypted fields that might exceed DynamoDB's 400KB item size limit, combine encryption with external blob storage.
+For large fields that might exceed DynamoDB's 400KB item size limit, use external blob storage.
 
-### Using BlobReferenceAttribute
+### Large Fields with BlobStorage
 
 ```csharp
 [DynamoDbEntity]
@@ -279,13 +276,14 @@ public partial class Document
     [PartitionKey]
     public string DocumentId { get; set; } = string.Empty;
     
-    // Encrypted AND stored in S3
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-encrypted-blobs", KeyPrefix = "documents/")]
+    // Stored in S3 through the registered blob provider
+    [BlobStorage]
     [Sensitive]
-    public byte[] LargeEncryptedContent { get; set; } = Array.Empty<byte>();
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
+
+`[BlobStorage]` and `[Encrypted]` on the same property do not compile today ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
 
 ### Setup
 
@@ -304,13 +302,6 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(
     blobStorage);  // Pass blob storage provider
 ```
 
-### How It Works
-
-1. **Encryption First** - Data is encrypted using AWS Encryption SDK
-2. **Blob Storage** - Encrypted data is stored in S3
-3. **DynamoDB Reference** - DynamoDB stores the S3 URI
-4. **Transparent Retrieval** - On read, fetches from S3 and decrypts automatically
-
 ### Automatic External Storage
 
 Configure automatic external storage for large fields:
@@ -324,7 +315,7 @@ var options = new AwsEncryptionSdkOptions
 };
 ```
 
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobReference]`.
+When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobStorage]`.
 
 ## Error Handling
 
@@ -335,9 +326,8 @@ All encryption errors throw `FieldEncryptionException`:
 ```csharp
 try
 {
-    await table.PutItem(data)
-        .WithEncryptionContext("tenant-123")
-        .ExecuteAsync();
+    DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+    await table.Customers.Put(data).PutAsync();
 }
 catch (FieldEncryptionException ex)
 {
@@ -509,8 +499,8 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** Wrong encryption key used
 
 **Solutions:**
-1. Verify `WithEncryptionContext()` is called
-2. Check `EncryptionContext.Current` is set
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow (`WithEncryptionContext()` was removed; it never had an effect)
+2. Check the value is still set where the operation runs
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
 
@@ -565,9 +555,8 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
 var table = new CustomerTable(dynamoClient, "customers", encryptor);
 
 // Usage with context
-await table.PutItem(customer)
-    .WithEncryptionContext("tenant-a")
-    .ExecuteAsync();
+DynamoDbOperationContext.EncryptionContextId = "tenant-a";
+await table.Customers.Put(customer).PutAsync();
 ```
 
 ### Custom Key Resolver
@@ -611,16 +600,15 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(
     options,
     blobStorage);
 
-// Entity with large encrypted field
+// Entity with a large blob field
 [DynamoDbEntity]
 public partial class Document
 {
     [PartitionKey]
     public string DocumentId { get; set; } = string.Empty;
     
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-bucket", KeyPrefix = "docs/")]
-    public byte[] LargeContent { get; set; } = Array.Empty<byte>();
+    [BlobStorage]
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
 

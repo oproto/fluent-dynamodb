@@ -20,8 +20,7 @@ internal static class KeysGenerator
 
         // File header with auto-generated comment, nullable directive, timestamp, and version
         FileHeaderGenerator.GenerateFileHeader(sb);
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Key builder methods for {entity.ClassName} DynamoDB keys.");
         sb.AppendLine($"    /// </summary>");
@@ -38,7 +37,7 @@ internal static class KeysGenerator
         GenerateGsiKeyBuilderClasses(sb, entity);
 
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }
@@ -229,7 +228,9 @@ internal static class KeysGenerator
             "float" or "System.Single" => $"float.Parse({valueExpression})",
             "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
             "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
+            // A key text ends in Z (GetValueExpression) and must keep its clock time, so it is not converted
+            // to local time. The current culture is kept for keys that were written with string.Format.
+            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.RoundtripKind)",
             "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
             // A TimeSpan component of a key string is its tick count, see GetValueExpression
             "TimeSpan" or "System.TimeSpan" => $"TimeSpan.FromTicks(long.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture))",

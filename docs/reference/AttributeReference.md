@@ -1717,7 +1717,7 @@ var session = new Session
 - Must enable TTL on the table: `aws dynamodb update-time-to-live --table-name TABLE --time-to-live-specification "Enabled=true, AttributeName=ttl"`
 - DynamoDB typically deletes expired items within 48 hours
 - Use UTC times to avoid timezone issues
-- Cannot be combined with `[JsonBlob]` or `[BlobReference]` (DYNDB104 error)
+- Cannot be combined with `[JsonBlob]` or `[BlobStorage]` (DYNDB104 error)
 
 ### See Also
 
@@ -1890,80 +1890,13 @@ Must reference one of:
 - Must configure serializer via `FluentDynamoDbOptions` at runtime
 - If no serializer is configured, a clear runtime exception is thrown
 - System.Text.Json supports AOT via `JsonSerializerContext`
-- Can be combined with `[BlobReference]` for large objects
+- Can be combined with `[BlobStorage]` for large objects
 - Cannot be combined with `[TimeToLive]` (DYNDB104 error)
 
 ### See Also
 
 - [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#json-blob-serialization)
 - [Advanced Types Examples](../examples/AdvancedTypesExamples.md#json-blob-examples)
-
----
-
-## [BlobReference]
-
-Marks a property for external blob storage with only a reference in DynamoDB.
-
-### Purpose
-
-Stores large data externally (e.g., S3) with only a reference key in DynamoDB. Useful for data larger than DynamoDB's 400KB item limit.
-
-### Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `provider` | `BlobProvider` | Yes | Blob storage provider (S3 or Custom) |
-
-### Properties
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `BucketName` | `string?` | `null` | S3 bucket name |
-| `KeyPrefix` | `string?` | `null` | S3 key prefix |
-| `ProviderType` | `Type?` | `null` | Custom provider type |
-
-### Example
-
-```csharp
-[DynamoDbTable("files")]
-public partial class FileMetadata
-{
-    [DynamoDbAttribute("file_id")]
-    public string FileId { get; set; }
-    
-    [DynamoDbAttribute("data_ref")]
-    [BlobReference(BlobProvider.S3, BucketName = "my-files", KeyPrefix = "uploads")]
-    public byte[] Data { get; set; }
-}
-
-// Setup
-var s3Client = new AmazonS3Client();
-var blobProvider = new S3BlobProvider(s3Client, "my-files", "uploads");
-
-// Save (async methods required for blob operations)
-var item = await FileMetadata.ToDynamoDbAsync(file, blobProvider);
-
-// Load
-var loaded = await FileMetadata.FromDynamoDbAsync<FileMetadata>(item, blobProvider);
-```
-
-### Package Requirements
-
-Must reference a blob provider package:
-- `Oproto.FluentDynamoDb.BlobStorage.S3`
-
-### Important Notes
-
-- Requires blob provider package reference (DYNDB103 error if missing)
-- Generates async `ToDynamoDbAsync` and `FromDynamoDbAsync` methods
-- Can be combined with `[JsonBlob]` to serialize then store externally
-- Cannot be combined with `[TimeToLive]` (DYNDB104 error)
-- Blob provider must be passed to async methods
-
-### See Also
-
-- [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#external-blob-storage)
-- [Advanced Types Examples](../examples/AdvancedTypesExamples.md#blob-reference-examples)
 
 ---
 
@@ -2047,7 +1980,7 @@ These attributes work together to define your DynamoDB entity schema:
 7. **[TimeToLive]**: Automatic item expiration
 8. **[DynamoDbMap]**: Nested object mapping
 9. **[JsonBlob]**: JSON serialization (configured via `FluentDynamoDbOptions`)
-10. **[BlobReference]**: External blob storage
+10. **[BlobStorage]**: External blob storage with `BlobData<T>` (see the [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#external-blob-storage))
 
 ### Behavior Attributes
 11. **[Sensitive]**: Mark properties for log redaction

@@ -1,0 +1,13 @@
+# Merge of origin/develop (45252dd) into fix/251-reject-encrypted-property-in-expressions
+
+## Resolution per file
+- `CHANGELOG.md`: one conflict in `[Unreleased]` / `### Changed`. Kept both bullets: the #251 `**BREAKING:**` entry and develop's `[GenerateAccessors]` (#240) `**BREAKING:**` entry. Develop's Added/Fixed/Removed entries (FDDB007, #294, #299, #276, `[BlobReference]` #253, `WithEncryptionContext` #312) are untouched.
+- `docs/DOCUMENTATION_CHANGELOG.md`: kept the #251 concept block first, then all of develop's blocks (GenerateAccessors, `[BlobReference]`, encryption context id and `WithEncryptionContext`, DateTime kind). Dropped the extra `## [2026-12-04]` heading that this branch had in front of the "reserved words" block, so the block sits under develop's heading. Develop's own file contains two similar "encryption context id" entries (one says `WithEncryptionContext` "is obsolete"); both were kept as develop has them.
+- `docs/advanced-topics/FieldLevelSecurity.md` and `docs/core-features/LinqExpressions.md`: all three conflicts per file were hunks where develop edited the "Manual Encryption in Queries" sections that this branch deletes. Kept this branch's rewritten "Encrypted Properties in Expressions" sections. Develop's `DynamoDbOperationContext.EncryptionContextId` wording outside those sections (Context Flow, troubleshooting) merged cleanly and stays. No mention of `EncryptionContext.Current`, `table.Encrypt`, `EncryptValue` remains in the two pages, and `WithEncryptionContext` appears only as removed. Develop did not change `Expressions/`, so the statements still match `ExpressionTranslator.cs` and `UpdateExpressionTranslator.cs`.
+- `tools/docs-validate/allowlist/snippets.json`: took develop's file (`checkout --theirs`, identical to origin/develop), ran docs-validate, then `snippets --update-allowlist`. Result vs origin/develop: 14 keys removed (9 FieldLevelSecurity.md, 5 LinqExpressions.md, the deleted manual-encryption snippets), line numbers refreshed, 0 keys added.
+
+## Checks
+- Build `dotnet build Oproto.FluentDynamoDb.sln -m:1 -p:GeneratePackageOnBuild=false`: 0 errors, 192 warnings (develop baseline 192; branch before merge 201).
+- docs-validate: snippets 244 known / 0 new, banned 5 known / 0 new, 0 stale after regenerating; links skipped (lychee not installed).
+- Tests: UnitTests 3754 passed, SourceGenerator.UnitTests 2298, ConsumerCompilationTests 13, ApiConsistencyTests 13, FluentResults.UnitTests 75, Encryption.Kms.UnitTests 122, IntegrationTests 798. 0 failures.
+- AOT: `dotnet publish Oproto.FluentDynamoDb.AotTests -c Release` succeeded, the binary reported all AOT compatibility tests passed.

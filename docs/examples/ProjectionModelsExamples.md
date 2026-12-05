@@ -427,7 +427,7 @@ var resumeBytes = profile.Resume.Value;
 
 The profile query makes one `DecryptAsync` call, for the field `SocialSecurityNumber`, and the blob provider is not called until `LoadAsync`. The directory query makes neither. Decrypts and blob loads run one after the other, per row and per field, so keep encrypted and blob properties out of projections that return many rows.
 
-The query terminals for entities do not keep the ambient context id before they decrypt ([#276](https://github.com/oproto/fluent-dynamodb/issues/276)).
+The entity query terminals keep the ambient context id for their decrypt in the same way, so one `DynamoDbOperationContext.EncryptionContextId` serves entity reads and projection reads.
 
 ### Example 7: A JSON Blob in a Projection
 

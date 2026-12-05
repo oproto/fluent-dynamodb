@@ -527,7 +527,7 @@ public class SessionMigration
 public string Content { get; set; }
 ```
 
-After: a reference to S3. `[BlobStorage]` with `BlobData<T>` replaces the deprecated `[BlobReference]` (see [Advanced Types](../advanced-topics/AdvancedTypes.md#external-blob-storage)). The old string stays readable (`ContentOld`) until it is moved:
+After: a reference to S3. `[BlobStorage]` with `BlobData<T>` replaces the removed `[BlobReference]` (see [Advanced Types](../advanced-topics/AdvancedTypes.md#external-blob-storage)). The old string stays readable (`ContentOld`) until it is moved:
 
 ```csharp
 using System.Text;

@@ -56,8 +56,7 @@ public class LogEventIdsTests
             LogEventIds.ConvertingSet,
             LogEventIds.ConvertingList,
             LogEventIds.ConvertingTtl,
-            LogEventIds.ConvertingJsonBlob,
-            LogEventIds.ConvertingBlobReference
+            LogEventIds.ConvertingJsonBlob
         };
         
         // Act & Assert

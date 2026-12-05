@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -68,8 +69,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {projection.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, projection.Namespace);
         
         // Partial class - implement IProjectionModel or IDiscriminatedProjection AND IReadOnlyEntity
         sb.AppendLine($"    /// <summary>");
@@ -131,7 +131,7 @@ internal static class ProjectionExpressionGenerator
         sb.AppendLine("    }");
         
         // Close namespace
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, projection.Namespace);
         
         return sb.ToString();
     }

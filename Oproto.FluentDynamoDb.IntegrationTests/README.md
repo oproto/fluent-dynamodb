@@ -9,7 +9,7 @@ This project contains integration tests for Oproto.FluentDynamoDb that verify th
 dotnet test
 
 # Run only unit tests (fast, no DynamoDB Local required)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Run only integration tests (requires DynamoDB Local)
 dotnet test --filter "Category=Integration"
@@ -110,7 +110,7 @@ All tests are categorized using xUnit traits for easy filtering:
 dotnet test --filter "Category=Integration"
 
 # Run only unit tests (fast, no external dependencies)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Run all tests
 dotnet test
@@ -159,7 +159,7 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests --logger "console;verbosity=d
 
 Tests are organized using xUnit `[Trait]` attributes:
 
-- **`Category=Unit`**: Fast unit tests with no external dependencies (mocks, in-memory)
+- **Unit tests**: not selected by trait. They live in the separate `*.UnitTests` projects (for example `Oproto.FluentDynamoDb.UnitTests`), and most of them carry no `Category` trait. CI runs each of those projects whole.
 - **`Category=Integration`**: Integration tests that require DynamoDB Local
 
 ### Filter Syntax
@@ -170,7 +170,6 @@ The `--filter` option supports various expressions:
 
 ```bash
 # Single category
-dotnet test --filter "Category=Unit"
 dotnet test --filter "Category=Integration"
 
 # Specific test class
@@ -184,13 +183,13 @@ dotnet test --filter "FullyQualifiedName~HashSetInt_RoundTrip_PreservesAllValues
 
 ```bash
 # OR operator (|)
-dotnet test --filter "Category=Unit|Category=Integration"
+dotnet test --filter "Category=Integration|Category=Performance"
 
 # AND operator (&)
 dotnet test --filter "Category=Integration&FullyQualifiedName~HashSet"
 
 # NOT operator (!=)
-dotnet test --filter "Category!=Integration"  # Run only unit tests
+dotnet test --filter "Category!=Integration"  # Skip the integration tests
 
 # Complex expressions
 dotnet test --filter "(Category=Integration)&(FullyQualifiedName~AdvancedTypes|FullyQualifiedName~RealWorld)"
@@ -212,7 +211,7 @@ dotnet test --filter "FullyQualifiedName~AdvancedTypes|FullyQualifiedName~RealWo
 
 ```bash
 # Fast feedback during development (unit tests only)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Verify integration before commit
 dotnet test --filter "Category=Integration"
@@ -225,7 +224,7 @@ dotnet test --filter "FullyQualifiedName~HashSet"
 
 ```bash
 # Run unit tests first (fast feedback)
-dotnet test --filter "Category=Unit" --logger "trx;LogFileName=unit-tests.trx"
+dotnet test Oproto.FluentDynamoDb.UnitTests --logger "trx;LogFileName=unit-tests.trx"
 
 # Run integration tests separately
 dotnet test --filter "Category=Integration" --logger "trx;LogFileName=integration-tests.trx"
@@ -260,13 +259,13 @@ dotnet test --filter "FullyQualifiedName~MyFailingTest" --verbosity detailed
 
 2. **Run unit tests first** for quick feedback:
    ```bash
-   dotnet test --filter "Category=Unit"  # Fast
+   dotnet test Oproto.FluentDynamoDb.UnitTests  # Fast
    dotnet test --filter "Category=Integration"  # Slower (requires DynamoDB Local)
    ```
 
 3. **Use watch mode** during development:
    ```bash
-   dotnet watch test --filter "Category=Unit"
+   dotnet watch --project Oproto.FluentDynamoDb.UnitTests test
    ```
 
 ### Filter Examples by Use Case
@@ -298,7 +297,7 @@ dotnet test --filter "FullyQualifiedName~ComplexEntity" --verbosity detailed
 
 ```bash
 # Quick check (unit tests only)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Full check (all tests)
 dotnet test
@@ -348,19 +347,19 @@ dotnet test --filter "Category=Integration&FullyQualifiedName~AdvancedTypes"
 1. **Quote complex expressions**:
    ```bash
    # Wrong
-   dotnet test --filter Category=Unit&FullyQualifiedName~Test
+   dotnet test --filter Category=Integration&FullyQualifiedName~Test
    
    # Correct
-   dotnet test --filter "Category=Unit&FullyQualifiedName~Test"
+   dotnet test --filter "Category=Integration&FullyQualifiedName~Test"
    ```
 
 2. **Check operator usage**:
    ```bash
    # AND: &
-   dotnet test --filter "Category=Unit&FullyQualifiedName~Test"
+   dotnet test --filter "Category=Integration&FullyQualifiedName~Test"
    
    # OR: |
-   dotnet test --filter "Category=Unit|Category=Integration"
+   dotnet test --filter "Category=Integration|Category=Performance"
    
    # NOT: !=
    dotnet test --filter "Category!=Integration"
@@ -776,7 +775,7 @@ tar -xzf dynamodb_local_latest.tar.gz
 cd ..
 
 # Run tests like CI
-dotnet test --filter "Category=Unit" --logger "trx;LogFileName=unit-test-results.trx"
+dotnet test Oproto.FluentDynamoDb.UnitTests --logger "trx;LogFileName=unit-test-results.trx"
 dotnet test Oproto.FluentDynamoDb.IntegrationTests --logger "trx;LogFileName=integration-test-results.trx"
 ```
 

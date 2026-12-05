@@ -478,9 +478,9 @@ await table.Query()
 
 ```csharp
 // Use blob storage for large collections
-[BlobReference(BlobProvider.S3)]
-[DynamoDbAttribute("tags_ref")]
-public HashSet<string> Tags { get; set; }
+[BlobStorage]
+[DynamoDbAttribute("payload_ref")]
+public BlobData<byte[]> Payload { get; set; } = default!;
 ```
 
 ## Debugging DynamoDB Operation Issues
