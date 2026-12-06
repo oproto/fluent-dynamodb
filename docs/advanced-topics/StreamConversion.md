@@ -1,0 +1,147 @@
+---
+title: "Stream Conversion"
+category: "advanced-topics"
+order: 9
+keywords: ["streams", "GenerateStreamConversion", "FromDynamoDbStream", "lambda", "DynamoDBEvent", "encrypted", "discriminator", "DYNDB131"]
+related: ["Discriminators.md", "FieldLevelSecurity.md", "../diagnostics/DYNDB/DYNDB131.md", "../core-features/EntityDefinition.md"]
+---
+
+[Documentation](../README.md) > [Advanced Topics](README.md) > Stream Conversion
+
+# Stream Conversion
+
+---
+
+`[GenerateStreamConversion]` makes the source generator write methods that turn the image of a DynamoDB Streams record (the `Dictionary<string, DynamoDBEvent.AttributeValue>` of `Amazon.Lambda.DynamoDBEvents`) into your entity. The stream mapper reads each property from the same attribute member, in the same text form, as the entity mapper writes it. A value that `table.Users.Put(user)` stored is the value that `FromDynamoDbStream` reads back.
+
+## Basic Usage
+
+The attribute needs a reference to `Amazon.Lambda.DynamoDBEvents` (3.1.1 or later). The `Oproto.FluentDynamoDb.Streams` package adds the `Process<T>()` pipeline.
+
+```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
+[DynamoDbTable("Users")]
+[GenerateStreamConversion]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("created")]
+    public DateTime Created { get; set; }
+
+    [DynamoDbAttribute("tags")]
+    public List<string> Tags { get; set; } = new();
+}
+```
+
+The generator adds two static methods to the entity:
+
+| Method | Returns |
+|--------|---------|
+| `FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item)` | The entity, or `null` for a `null` image |
+| `FromStreamImage(DynamoDBEvent.StreamRecord streamRecord, bool useNewImage)` | The entity of the new or the old image |
+
+```csharp skip
+// In a Lambda handler
+public async Task Handler(DynamoDBEvent dynamoEvent)
+{
+    foreach (var record in dynamoEvent.Records)
+    {
+        // Direct use
+        var oldUser = User.FromStreamImage(record.Dynamodb, useNewImage: false);
+        var newUser = User.FromStreamImage(record.Dynamodb, useNewImage: true);
+
+        // Pipeline of the Streams package
+        await record.Process<User>()
+            .OnInsert(async (_, user) => await Welcome(user))
+            .ProcessAsync();
+    }
+}
+```
+
+## Supported Property Types
+
+Each row names the member of the attribute value that the stream mapper reads. A nullable form (`int?`) is read like the plain type. An attribute that is missing from the image, or that holds `NULL`, leaves the property at the value that the entity constructor gives it.
+
+| Property type | Read from | Notes |
+|---------------|-----------|-------|
+| `string` | `S` | |
+| `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong`, `float`, `double`, `decimal` | `N` | Parsed in the invariant culture. A text such as `3,5` fails with `FormatException` and never reads as 35. |
+| `bool` | `BOOL` | |
+| `byte[]` | `B` | |
+| `DateTime` | `S` | ISO 8601 round-trip text. The declared `DateTimeKind` is applied, as for the entity mapper. |
+| `DateTimeOffset`, `DateOnly`, `TimeOnly` | `S` | ISO 8601 round-trip text, invariant culture |
+| `TimeSpan` | `N` | The tick count |
+| `char` | `S` | One character |
+| `Guid`, `Ulid` | `S` | |
+| Enums | `S` | The name of the value (a number text such as `1` also reads) |
+| A property with `Format = "..."` on a number, `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` | `S` | Parsed with that format in the invariant culture. A text that does not match throws `DynamoDbMappingException`. |
+| `[TimeToLive]` `DateTime` or `DateTimeOffset` | `N` | Unix epoch seconds |
+| `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` | `L` | `T` is `string`, a number, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `Guid`, `Ulid` or `byte[]` |
+| `HashSet<string>`, `ISet<string>` | `SS` | |
+| `HashSet<T>` of a number | `NS` | |
+| `HashSet<byte[]>` | `BS` | |
+| `Dictionary<string, string>` | `M` | A value that is not a string is skipped |
+| `[Computed]` key | `S` | Read as the stored string |
+| `[Extracted]` properties | the computed key | Taken from the key text, as the entity mapper does |
+| `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `TimeSpan`, `char` | `B` | See [Encrypted properties](#encrypted-properties) |
+
+The key properties keep the stored text. A key declared with `Prefix = "USER"` reads as `USER#123`, as it does after a `Get`.
+
+A constant key (`public string Sk => "PROFILE";`) has no setter, so the stream mapper does not assign it.
+
+## Properties That Are Not Read
+
+Some shapes need something that a static stream mapper does not have: the JSON serializer of the table options, a blob provider, or the SDK `AttributeValue` that the entity mapper of a nested type reads. The generator reports each such property with [DYNDB131](../diagnostics/DYNDB/DYNDB131.md) (a warning). The generated code does not read it, says so in a comment, and the property keeps its default value. Nothing is skipped without a report.
+
+| Property | Why it is not read |
+|----------|--------------------|
+| `[JsonBlob]` | Needs the JSON serializer of the table options |
+| `[BlobStorage]` (`BlobData<T>`) | Needs a blob provider and an asynchronous read |
+| `GeoLocation` | Stored by the geospatial mapper |
+| `[DynamoDbMap]` nested entity, `List<T>` of nested entities | Converted with the SDK attribute value |
+| `Dictionary<string, T>` with another `T` than `string` | Converted with the SDK attribute value |
+| A list or set of another element type (enums, nested types, nullable value types, sets of `Guid`) | No stream conversion |
+| `string[]` and other collection types | Use `List<T>` or `HashSet<T>` |
+| A `Format` on `bool` or `byte[]` | No format parse |
+| `[Encrypted]` enum, `byte[]` or collection | The text of those types is not decrypted by the entity mapper either |
+| `[EnableDynamicFields]` | Captured from the SDK attribute values of the entity mapper |
+| `[RelatedEntity]` | A stream record is one item |
+
+To read such a property, read it from the image yourself after `FromDynamoDbStream`.
+
+## Encrypted Properties
+
+An entity with an `[Encrypted]` property gets asynchronous methods, because `IFieldEncryptor` is asynchronous. They are the stream counterpart of `FromDynamoDbAsync`:
+
+| Method | Returns |
+|--------|---------|
+| `FromDynamoDbStreamAsync(Dictionary<string, DynamoDBEvent.AttributeValue>? item, IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default)` | `Task<TEntity?>` |
+| `FromStreamImageAsync(DynamoDBEvent.StreamRecord streamRecord, bool useNewImage, IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default)` | `Task<TEntity?>` |
+
+```csharp skip
+var user = await User.FromDynamoDbStreamAsync(record.Dynamodb.NewImage, fieldEncryptor);
+```
+
+- The encrypted property is stored as the ciphertext in `B`. The method decrypts it with the key alias and cache time of the property, and reads the plaintext in the invariant text form of the entity mapper.
+- The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, set in the same async flow before the call.
+- An image that holds the encrypted attribute needs an encryptor. Without one, the method throws `InvalidOperationException`.
+- The synchronous `FromDynamoDbStream` and `FromStreamImage` of such an entity exist, because the `Process<T>()` pipeline looks for them, but they throw `NotSupportedException` that names the asynchronous method.
+
+The `Process<T>()` pipeline of the Streams package does not decrypt. For an entity with encrypted properties, call `FromStreamImageAsync` yourself.
+
+## Discriminators
+
+When the entity has a discriminator (an explicit `DiscriminatorProperty` or one that is derived from a key prefix), the stream mapper checks the attribute of an item that holds it. An item that does not match throws `Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException`, which names the entity type and the actual value. The generated `table.OnStream(record)` routes a record to the handler of its entity. See [Discriminators](Discriminators.md).
+
+## Related Documentation
+
+- [Discriminators](Discriminators.md)
+- [Field-Level Security](FieldLevelSecurity.md)
+- [DYNDB131](../diagnostics/DYNDB/DYNDB131.md)

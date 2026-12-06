@@ -22,16 +22,25 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <list type="bullet">
 /// <item><description><c>FromDynamoDbStream(Dictionary&lt;string, Lambda.AttributeValue&gt;)</c> - Deserializes a stream image dictionary</description></item>
 /// <item><description><c>FromStreamImage(StreamRecord, bool)</c> - Helper to extract NewImage or OldImage from a stream record</description></item>
+/// <item><description>For an entity with an <c>[Encrypted]</c> property, <c>FromDynamoDbStreamAsync(item, fieldEncryptor, cancellationToken)</c> and
+/// <c>FromStreamImageAsync(streamRecord, useNewImage, fieldEncryptor, cancellationToken)</c> decrypt the property. The synchronous methods of such an entity throw
+/// <see cref="NotSupportedException"/>, and the <c>Process&lt;T&gt;()</c> pipeline does not decrypt.</description></item>
 /// </list>
 /// <para>
-/// Stream conversion methods support the same features as standard DynamoDB mapping:
+/// The stream mapper reads each property from the attribute member that the entity mapper writes it to, with the same
+/// invariant text conversions:
 /// </para>
 /// <list type="bullet">
-/// <item><description>Field-level encryption (using <c>[Encrypted]</c> attribute)</description></item>
+/// <item><description>Strings, numbers, <c>bool</c>, <c>byte[]</c>, date and time types, <c>TimeSpan</c>, <c>char</c>, <c>Guid</c>, <c>Ulid</c>, enums and their nullable forms</description></item>
+/// <item><description><c>Format</c> strings, <c>[TimeToLive]</c>, <c>[Computed]</c> and <c>[Extracted]</c> keys, lists, sets and <c>Dictionary&lt;string, string&gt;</c></description></item>
+/// <item><description>Field-level encryption (using the <c>[Encrypted]</c> attribute, with the asynchronous methods)</description></item>
 /// <item><description>Discriminator validation (using <c>DiscriminatorProperty</c> and <c>DiscriminatorValue</c>)</description></item>
-/// <item><description>Type conversions and nullable properties</description></item>
 /// <item><description>AOT-compatible code generation</description></item>
 /// </list>
+/// <para>
+/// A property that needs the table options, a blob provider or the SDK attribute value (<c>[JsonBlob]</c>, <c>[BlobStorage]</c>,
+/// nested entities, <c>GeoLocation</c>, other maps) is not read, and the generator reports it with the warning <c>DYNDB131</c>.
+/// </para>
 /// </remarks>
 /// <example>
 /// <para><strong>Basic usage:</strong></para>
@@ -72,7 +81,8 @@ namespace Oproto.FluentDynamoDb.Attributes;
 ///     public string SocialSecurityNumber { get; set; }
 /// }
 /// 
-/// // Encrypted fields are automatically decrypted when processing streams
+/// // Encrypted fields are decrypted by the asynchronous methods:
+/// var user = await User.FromStreamImageAsync(record.Dynamodb, useNewImage: true, fieldEncryptor);
 /// </code>
 /// <para><strong>With discriminators:</strong></para>
 /// <code>
