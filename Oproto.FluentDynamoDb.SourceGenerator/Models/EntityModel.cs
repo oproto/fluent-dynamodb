@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.Models;
 
@@ -11,7 +12,18 @@ internal class EntityModel
     /// <summary>
     /// Gets or sets the class name of the entity.
     /// </summary>
-    public string ClassName { get; set; } = string.Empty;
+    /// <remarks>
+    /// The getter returns the name as it is spelled in generated code: a class whose name is a reserved
+    /// C# keyword (declared <c>@do</c>) reads back as <c>@do</c>, so it is valid as a type name in every
+    /// generated declaration and reference. A name that is not a keyword is returned unchanged.
+    /// Use <c>TrimStart('@')</c> where the name is embedded in a longer identifier (<c>Register@doHydrator</c>).
+    /// </remarks>
+    public string ClassName
+    {
+        get => PropertyMappingEmitter.EscapeKeyword(_className);
+        set => _className = value;
+    }
+    private string _className = string.Empty;
 
     /// <summary>
     /// Gets or sets the namespace of the entity.

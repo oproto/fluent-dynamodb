@@ -88,12 +88,44 @@ public class KeywordAccessorNameTests
     // End to end: the real generator, then a real compilation of its output.
     // ------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// What the property test GeneratedTableClass_ShouldBeValidCSharpSyntax_ForAllFluentResultsConfigurations
+    /// draws at random: a sanitized name used as the entity class name and the table name. Every reserved
+    /// word is such a name (an entity named <c>do</c>, <c>if</c>, <c>is</c>), so each one is tried.
+    /// </summary>
+    [Fact]
+    public void GenerateTableClass_ForEveryReservedKeywordAsEntityOrTableName_ParsesWithoutErrors()
+    {
+        var keywords = Enum.GetValues<SyntaxKind>()
+            .Select(kind => SyntaxFacts.GetText(kind))
+            .Where(text => text.Length > 0 && text.All(char.IsLower) && IsKeyword(text))
+            .Distinct()
+            .ToList();
+        keywords.Should().Contain(new[] { "as", "is", "do", "in", "if", "class", "string" });
+
+        var failures = new List<string>();
+        foreach (var keyword in keywords)
+        foreach (var (entityName, tableName) in new[] { (keyword, "t"), ("e", keyword), (keyword, keyword) })
+        foreach (var useFluentResults in new[] { false, true })
+        foreach (var hide in new[] { true, false })
+        {
+            var entities = CreateModelEntities(entityName, tableName, useFluentResults, hide);
+            var code = TableGenerator.GenerateTableClass(tableName, entities);
+            if (CSharpSyntaxTree.ParseText(code).GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                failures.Add($"entity '{entityName}', table '{tableName}', FluentResults {useFluentResults}, hide {hide}");
+            }
+        }
+
+        failures.Should().BeEmpty("the table class must parse for every reserved word, first: {0}", string.Join("; ", failures.Take(5)));
+    }
+
     public static IEnumerable<object[]> EntityNameCases()
     {
         // 'a' -> 'as', 'i' -> 'is', 'clas' -> 'class' and 'param' -> 'params' make the derived
-        // accessor name a keyword; 'Order' -> 'Orders' is the control. An entity whose own type name
-        // is a keyword (declared as @do) is a separate problem, see the follow-up issue draft.
-        var names = new[] { "Order", "a", "i", "clas", "param" };
+        // accessor name a keyword; 'Order' -> 'Orders' is the control. The reserved words are entity
+        // type names that are keywords themselves (declared as @do), which the model reads back as @do.
+        var names = new[] { "Order", "a", "i", "clas", "param", "do", "in", "is", "as", "if", "string", "class" };
         foreach (var name in names)
         foreach (var shape in Enum.GetValues<Shape>())
         foreach (var multiEntity in new[] { false, true })
@@ -163,8 +195,9 @@ public class KeywordAccessorNameTests
     public static IEnumerable<object[]> AllFeatureCases()
     {
         foreach (var shape in Enum.GetValues<Shape>())
+        foreach (var keywordTypeNames in new[] { false, true })
         {
-            yield return new object[] { shape };
+            yield return new object[] { shape, keywordTypeNames };
         }
     }
 
@@ -174,8 +207,10 @@ public class KeywordAccessorNameTests
     /// </summary>
     [Theory]
     [MemberData(nameof(AllFeatureCases))]
-    public void GeneratedCode_ForKeywordNamesInEveryFeature_Compiles(Shape shape)
+    public void GeneratedCode_ForKeywordNamesInEveryFeature_Compiles(Shape shape, bool keywordTypeNames)
     {
+        // With keywordTypeNames the entity classes are named like keywords (declared with @).
+        var (order, summary, address) = keywordTypeNames ? ("@event", "@volatile", "@unchecked") : ("Order", "OrderSummary", "Address");
         var fluentResults = shape switch
         {
             Shape.FluentResultsHidden => "[UseFluentResults]",
@@ -190,7 +225,7 @@ using Oproto.FluentDynamoDb.Metadata;
 namespace {TestNamespace}
 {{
     [DynamoDbEntity]
-    public partial class Address
+    public partial class {address}
     {{
         [DynamoDbAttribute(""class"")] public string @class {{ get; set; }} = string.Empty;
         [DynamoDbAttribute(""Event"")] public string Event {{ get; set; }} = string.Empty;
@@ -199,20 +234,20 @@ namespace {TestNamespace}
     [DynamoDbTable(""{TableName}"", IsDefault = true)]
     {fluentResults}
     [Scannable]
-    public partial class Order
+    public partial class {order}
     {{
         [PartitionKey(Prefix = ""ORDER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
         [SortKey(Prefix = ""LINE"")] [DynamoDbAttribute(""sk"")] public string Event {{ get; set; }} = string.Empty;
-        [DynamoDbMap] [DynamoDbAttribute(""address"")] public Address @params {{ get; set; }} = new();
+        [DynamoDbMap] [DynamoDbAttribute(""address"")] public {address} @params {{ get; set; }} = new();
         [JsonBlob] [DynamoDbAttribute(""payload"")] public Payload? @base {{ get; set; }}
         [DynamoDbAttribute(""tags"")] public HashSet<string> @lock {{ get; set; }} = new();
         [DynamoDbAttribute(""attrs"")] public Dictionary<string, string> @checked {{ get; set; }} = new();
         [DynamoDbAttribute(""amount"")] public decimal @decimal {{ get; set; }}
         [GsiPartitionKey(""keys-index"", ProjectionType = ProjectionType.KeysOnly)] [DynamoDbAttribute(""state"")] public string @switch {{ get; set; }} = string.Empty;
-        [GsiPartitionKey(""sum-index"")] [UseProjection(typeof(OrderSummary))] [DynamoDbAttribute(""customer"")] public string @object {{ get; set; }} = string.Empty;
+        [GsiPartitionKey(""sum-index"")] [UseProjection(typeof({summary}))] [DynamoDbAttribute(""customer"")] public string @object {{ get; set; }} = string.Empty;
     }}
-    [DynamoDbProjection(typeof(Order))]
-    public partial class OrderSummary
+    [DynamoDbProjection(typeof({order}))]
+    public partial class {summary}
     {{
         public string Namespace {{ get; set; }} = string.Empty;
         public string @object {{ get; set; }} = string.Empty;
@@ -232,8 +267,9 @@ namespace {TestNamespace}
     /// </summary>
     [Theory]
     [MemberData(nameof(AllFeatureCases))]
-    public void GeneratedCode_ForKeywordNamesInCompositeAndSecurityFeatures_Compiles(Shape shape)
+    public void GeneratedCode_ForKeywordNamesInCompositeAndSecurityFeatures_Compiles(Shape shape, bool keywordTypeNames)
     {
+        var (invoice, line, settings) = keywordTypeNames ? ("@fixed", "@virtual", "@readonly") : ("Invoice", "Line", "Settings");
         var fluentResults = shape switch
         {
             Shape.FluentResultsHidden => "[UseFluentResults]",
@@ -249,17 +285,17 @@ namespace {TestNamespace}
     [DynamoDbTable(""{TableName}"", IsDefault = true)]
     {fluentResults}
     [EnableDynamicFields]
-    public partial class Invoice
+    public partial class {invoice}
     {{
         [PartitionKey(Prefix = ""CUSTOMER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
         [SortKey(Prefix = ""INVOICE"")] [DynamoDbAttribute(""sk"")] public string Event {{ get; set; }} = string.Empty;
-        [LsiSortKey(""lsi-when"")] [DynamoDbAttribute(""when"")] public DateTime @fixed {{ get; set; }}
+        [LsiSortKey(""lsi-when"")] [DynamoDbAttribute(""when"")] public DateTime @unsafe {{ get; set; }}
         [Encrypted] [DynamoDbAttribute(""secret"")] public string @internal {{ get; set; }} = string.Empty;
         [Sensitive] [DynamoDbAttribute(""token"")] public string @ref {{ get; set; }} = string.Empty;
-        [RelatedEntity] public List<Line> @params {{ get; set; }} = new();
+        [RelatedEntity] public List<{line}> @params {{ get; set; }} = new();
     }}
     [DynamoDbTable(""{TableName}"")]
-    public partial class Line
+    public partial class {line}
     {{
         [PartitionKey(Prefix = ""CUSTOMER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
         [SortKey] [DynamoDbAttribute(""sk"")] [Computed(""INVOICE#{{Event}}#LINE#{{Number}}"")] public string Sk {{ get; set; }} = string.Empty;
@@ -268,7 +304,7 @@ namespace {TestNamespace}
         [DynamoDbAttribute(""amount"")] public decimal @decimal {{ get; set; }}
     }}
     [DynamoDbTable(""{TableName}"")]
-    public partial class Settings
+    public partial class {settings}
     {{
         [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; }} = ""SETTINGS"";
         [SortKey] [DynamoDbAttribute(""sk"")] public string @default => ""DEFAULT"";
@@ -414,6 +450,10 @@ namespace {TestNamespace}
             .Take(15)
             .ToList();
         errors.Should().BeEmpty("the generated code must compile, first errors:{0}{1}", Environment.NewLine, string.Join(Environment.NewLine, errors));
+
+        // A generator that throws (for example on a hint name) emits nothing and the source still compiles.
+        compilation.GetTypeByMetadataName($"{TestNamespace}.{TableClassName}").Should().NotBeNull(
+            $"the generator must emit {TableClassName}, generator diagnostics: {string.Join("; ", generatorDiagnostics.Select(d => d.ToString()))}");
     }
 
     private static Compilation GenerateAndCompile(

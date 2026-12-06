@@ -465,7 +465,7 @@ internal static class TableGenerator
         {
             if (HydratorGenerator.RequiresHydrator(entity))
             {
-                sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName}Hydrator();");
+                sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName.TrimStart('@')}Hydrator();");
             }
         }
         
@@ -3760,7 +3760,7 @@ internal static class TableGenerator
         // Auto-register hydrator for entities that require async serialization (encryption/blob storage)
         if (HydratorGenerator.RequiresHydrator(entity))
         {
-            sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName}Hydrator();");
+            sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName.TrimStart('@')}Hydrator();");
         }
         
         sb.AppendLine($"    }}");
