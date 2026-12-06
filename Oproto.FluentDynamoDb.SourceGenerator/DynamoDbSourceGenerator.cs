@@ -347,7 +347,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             if (!string.IsNullOrEmpty(tableCode.Code))
             {
                 // Use the determined table class name for the file name
-                context.AddSource($"{tableClassName}.g.cs", tableCode.Code);
+                context.AddSource($"{tableClassName.TrimStart('@')}.g.cs", tableCode.Code);
                 
                 // Report any diagnostics from index aggregation
                 foreach (var diagnostic in tableCode.Diagnostics)
@@ -365,7 +365,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             
             if (!string.IsNullOrEmpty(streamCode))
             {
-                context.AddSource($"{tableClassName}StreamProcessor.g.cs", streamCode);
+                context.AddSource($"{tableClassName.TrimStart('@')}StreamProcessor.g.cs", streamCode);
                 
                 // Validate consistent discriminator properties
                 if (!StreamRegistryGenerator.ValidateConsistentDiscriminatorProperty(tableEntities))
