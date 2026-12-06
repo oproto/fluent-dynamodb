@@ -318,12 +318,14 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
 
         // Write: a non-nullable component without a format specifier. A TimeSpan is its tick count, a nullable
         // TimeSpan reads it with ?. and any other nullable component is written as it is. A DateTimeOffset is
-        // written like a DateTime (issue #304). Any other type is its ToString().
+        // its UTC instant (issue #304), a DateOnly and a TimeOnly are their "O" forms (issue #295). A char is its ToString().
         if (c.Format == null && (!nullable || type == "TimeSpan"))
         {
             result.Add(type switch
             {
-                "DateTimeOffset" => ScalarConversionEmitter.DateTimeKeyTextWrite("goldenProp"),
+                "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextWrite("goldenProp"),
+                "DateOnly" => ScalarConversionEmitter.DateOnlyToText("goldenProp"),
+                "TimeOnly" => ScalarConversionEmitter.TimeOnlyToText("goldenProp"),
                 "TimeSpan" => ScalarConversionEmitter.TimeSpanToText("goldenProp", conditionalAccess: nullable),
                 _ => ScalarConversionEmitter.ToStringText("goldenProp")
             });
@@ -334,21 +336,18 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
             return;
         }
 
-        // Read: the component of a key string. The mapper has an arm for every type. The static extraction of the
-        // Keys class has none for DateOnly and TimeOnly, so it falls to Enum.Parse<T> (issue #295).
+        // Read: the component of a key string. The mapper and the static extraction of the Keys class have an arm
+        // for every type (issue #295), and a component with a format specifier is read with Parse.
+        var specifier = c.Format;
         string MapperRead(string text) => type switch
         {
-            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextRead(text),
-            "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(text),
-            "TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(text),
+            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextRead(text, specifier),
+            "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(text, specifier),
+            "TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(text, specifier),
             "TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(text),
             _ => ScalarConversionEmitter.CharFromText(text)
         };
-        string StaticRead(string text) => type switch
-        {
-            "DateOnly" or "TimeOnly" => ScalarConversionEmitter.EnumFromText("System." + type, text),
-            _ => MapperRead(text)
-        };
+        string StaticRead(string text) => MapperRead(text);
         var (mapperParts, index) = c.Form switch
         {
             ScalarConversionForm.KeyTextPartitionSeparator => ("pkParts", 0),

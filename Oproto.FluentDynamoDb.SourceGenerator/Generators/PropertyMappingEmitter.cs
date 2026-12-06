@@ -1532,7 +1532,11 @@ internal static partial class PropertyMappingEmitter
 
         var partsVariable = $"{sourcePropertyName.ToLowerInvariant()}Parts";
         var valueExpression = $"{partsVariable}[{actualIndex}]";
-        var conversionExpression = ScalarConversionEmitter.KeyTextReadForMapper(valueExpression, GetBaseType(extractedProperty.PropertyType), extractedProperty.IsEnum);
+        // A placeholder with a format specifier was written by string.Format with that specifier (see KeyTextReadForMapper)
+        var specifier = sourcePropertyModel?.ComputedKey?.HasCustomFormat == true
+            ? FormatSpecifierHelper.GetSpecifierForIndex(sourcePropertyModel.ComputedKey.Format, index)
+            : null;
+        var conversionExpression = ScalarConversionEmitter.KeyTextReadForMapper(valueExpression, GetBaseType(extractedProperty.PropertyType), extractedProperty.IsEnum, specifier);
 
         sb.AppendLine($"            if (!string.IsNullOrEmpty(entity.{escapedSourceProperty}))");
         sb.AppendLine("            {");

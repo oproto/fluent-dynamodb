@@ -11,81 +11,60 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 [Trait("Category", "Unit")]
 public class ScalarConversionEmitterKeyFormatTests
 {
-    private const string DateTimeText = "x.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
-
-    [Theory]
-    [InlineData("DateTime", false, false)]
-    [InlineData("System.DateTime", false, false)]
-    [InlineData("DateTime", false, true)]
-    public void DateTimeWithoutSpecifierIsItsKeyTextOnBothSides(string type, bool hasSpecifier, bool anySpecifier)
-    {
-        KeyFormatArgument("x", type, hasSpecifier, anySpecifier, KeyFormatSide.Mapper).Should().Be(DateTimeText);
-        KeyFormatArgument("x", type, hasSpecifier, anySpecifier, KeyFormatSide.Keys).Should().Be(DateTimeText);
-    }
-
-    [Theory]
-    [InlineData("TimeSpan", false)]
-    [InlineData("TimeSpan", true)]
-    public void TimeSpanWithoutSpecifierIsItsTickCountOnBothSides(string type, bool anySpecifier)
-    {
-        var expected = KeyTextWrite("x", type);
-        KeyFormatArgument("x", type, false, anySpecifier, KeyFormatSide.Mapper).Should().Be(expected);
-        KeyFormatArgument("x", type, false, anySpecifier, KeyFormatSide.Keys).Should().Be(expected);
-    }
+    private const string DateTimeText = "x.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\", System.Globalization.CultureInfo.InvariantCulture)";
 
     [Theory]
     [InlineData("DateTime")]
+    [InlineData("System.DateTime")]
+    public void DateTimeWithoutSpecifierIsItsKeyTextOnBothSides(string type)
+    {
+        KeyFormatArgument("x", type, false, KeyFormatSide.Mapper).Should().Be(DateTimeText);
+        KeyFormatArgument("x", type, false, KeyFormatSide.Keys).Should().Be(DateTimeText);
+    }
+    [Theory]
+    [InlineData("DateTimeOffset")]
+    [InlineData("System.DateTimeOffset")]
+    [InlineData("DateOnly")]
+    [InlineData("TimeOnly")]
+    [InlineData("TimeSpan")]
+    [InlineData("int")]
+    [InlineData("long")]
+    [InlineData("float")]
+    [InlineData("double")]
+    [InlineData("decimal")]
+    [InlineData("System.Decimal")]
+    public void CultureSensitiveTypesWithoutSpecifierAreTheirKeyTextOnBothSides(string type)
+    {
+        // #295, #304 and #277 in the key text: the mapper does not hand the typed value to string.Format, which would
+        // format it with the culture of the call
+        var expected = KeyTextWrite("x", type);
+        KeyFormatArgument("x", type, false, KeyFormatSide.Mapper).Should().Be(expected);
+        KeyFormatArgument("x", type, false, KeyFormatSide.Keys).Should().Be(expected);
+    }
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("DateTimeOffset")]
+    [InlineData("DateOnly")]
     [InlineData("decimal")]
     [InlineData("int")]
     public void ComponentWithSpecifierIsTheTypedValue(string type)
     {
-        KeyFormatArgument("x", type, true, true, KeyFormatSide.Mapper).Should().Be("x");
-        KeyFormatArgument("x", type, true, true, KeyFormatSide.Keys).Should().Be("(object)x");
+        KeyFormatArgument("x", type, true, KeyFormatSide.Mapper).Should().Be("x");
+        KeyFormatArgument("x", type, true, KeyFormatSide.Keys).Should().Be("(object)x");
     }
-
-    [Theory]
-    [InlineData("decimal")]
-    [InlineData("System.Decimal")]
-    [InlineData("double")]
-    [InlineData("System.Double")]
-    public void DecimalAndDoubleAreTheTypedValueOnBothSidesWhenAnotherPlaceholderHasASpecifier(string type)
-    {
-        KeyFormatArgument("x", type, false, true, KeyFormatSide.Mapper).Should().Be("x");
-        KeyFormatArgument("x", type, false, true, KeyFormatSide.Keys).Should().Be("x");
-    }
-
     [Theory]
     [InlineData("string")]
-    [InlineData("int")]
-    [InlineData("long")]
     [InlineData("bool")]
     [InlineData("Guid")]
-    [InlineData("decimal")]
-    [InlineData("double")]
-    [InlineData("float")]
-    [InlineData("DateOnly")]
-    [InlineData("TimeOnly")]
-    [InlineData("DateTimeOffset")]
+    [InlineData("char")]
     [InlineData("DateTime?")]
     public void OtherComponentsKeepTheFormTheyHad(string type)
     {
-        // The mapper passes the typed value, the key builder the key text, as before this change.
-        KeyFormatArgument("x", type, false, false, KeyFormatSide.Mapper).Should().Be("x");
-        KeyFormatArgument("x", type, false, false, KeyFormatSide.Keys).Should().Be(KeyTextWrite("x", type));
+        // The mapper passes the typed value, the key builder the key text, as before this change. The text of
+        // these types does not depend on the culture.
+        KeyFormatArgument("x", type, false, KeyFormatSide.Mapper).Should().Be("x");
+        KeyFormatArgument("x", type, false, KeyFormatSide.Keys).Should().Be(KeyTextWrite("x", type));
     }
-
-    [Theory]
-    [InlineData("int")]
-    [InlineData("float")]
-    [InlineData("DateOnly")]
-    [InlineData("TimeOnly")]
-    [InlineData("DateTimeOffset")]
-    public void OtherComponentsKeepTheFormTheyHadWhenAnotherPlaceholderHasASpecifier(string type)
-    {
-        KeyFormatArgument("x", type, false, true, KeyFormatSide.Mapper).Should().Be("x");
-        KeyFormatArgument("x", type, false, true, KeyFormatSide.Keys).Should().Be(KeyTextWrite("x", type));
-    }
-
     [Fact]
     public void CallUsesTheInvariantCultureOnlyWhenAPlaceholderHasASpecifier()
     {
