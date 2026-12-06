@@ -70,6 +70,21 @@ public class SensitiveReadSanitizationTests
         code.Should().NotContain("Latitude: '").And.NotContain("Error: {ex.Message}");
     }
 
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("DateTimeOffset?")]
+    public void ASensitiveTtlProperty_IsRedactedOnTheWriteAndTheRead(string type)
+    {
+        var ttl = Property("ExpiresAt", type, sensitive: true);
+        ttl.ComplexType = new ComplexTypeInfo { IsTtl = true };
+
+        var code = MapperGenerator.GenerateEntityImplementation(Entity(ttl));
+
+        code.Should().NotMatchRegex(@"DynamoDbMappingException\.PropertyConversionFailed\(\s*typeof\(TestEntity\),\s*""ExpiresAt""");
+        code.Should().MatchRegex(@"DynamoDbMappingException\.SensitivePropertyConversionFailed\(\s*typeof\(TestEntity\),\s*""ExpiresAt""");
+        code.Should().NotContain("WithContext(\"TtlValue\"");
+    }
+
     [Fact]
     public void ANonSensitiveGeoLocation_KeepsTheDetailedMessage()
     {

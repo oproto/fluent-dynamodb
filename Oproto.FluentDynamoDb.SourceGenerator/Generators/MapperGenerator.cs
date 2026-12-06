@@ -1050,13 +1050,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
-                sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                    ");
+                sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
                 sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                }
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1081,13 +1086,18 @@ internal static class MapperGenerator
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
-                sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                ");
+                sb.AppendLine($"                throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
                 sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                }
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1111,13 +1121,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
-                sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                    ");
+                sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
                 sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                }
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1136,13 +1151,18 @@ internal static class MapperGenerator
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
-                sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                ");
+                sb.AppendLine($"                throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
                 sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                }
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }

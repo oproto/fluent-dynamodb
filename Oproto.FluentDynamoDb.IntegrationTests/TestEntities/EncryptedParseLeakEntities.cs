@@ -78,7 +78,7 @@ public partial class EncryptedParseLeakItem
     [Sensitive] [DynamoDbAttribute("s_decimalFormat", Format = "F2")] public decimal SenDecimalFormat { get; set; }
 }
 #pragma warning restore DYNDB027
-#pragma warning disable PROJ101
+#pragma warning disable PROJ101, PROJ102
 /// <summary>Projection of <see cref="EncryptedParseLeakItem"/> with every property that is parsed from text.</summary>
 [DynamoDbProjection(typeof(EncryptedParseLeakItem))]
 public partial class EncryptedParseLeakView
@@ -130,4 +130,4 @@ public partial class EncryptedParseLeakView
     public int SenIntFormat { get; set; }
     public decimal SenDecimalFormat { get; set; }
 }
-#pragma warning restore PROJ101
+#pragma warning restore PROJ101, PROJ102
