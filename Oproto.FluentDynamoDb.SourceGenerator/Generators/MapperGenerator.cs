@@ -880,11 +880,11 @@ internal static class MapperGenerator
         {
             if (sortKeyProperty != null)
             {
-                sb.AppendLine($"                    suggestedKey = $\"{{typedEntity.{PropertyMappingEmitter.EscapeKeyword(partitionKeyProperty.PropertyName)}}}/{{typedEntity.{PropertyMappingEmitter.EscapeKeyword(sortKeyProperty.PropertyName)}}}/{propertyName}\";");
+                sb.AppendLine($"                    suggestedKey = $\"{{typedEntity.{PropertyMappingEmitter.EscapePropertyName(partitionKeyProperty.PropertyName, includeDynamoDbReservedWords: false)}}}/{{typedEntity.{PropertyMappingEmitter.EscapePropertyName(sortKeyProperty.PropertyName, includeDynamoDbReservedWords: false)}}}/{propertyName}\";");
             }
             else
             {
-                sb.AppendLine($"                    suggestedKey = $\"{{typedEntity.{PropertyMappingEmitter.EscapeKeyword(partitionKeyProperty.PropertyName)}}}/{propertyName}\";");
+                sb.AppendLine($"                    suggestedKey = $\"{{typedEntity.{PropertyMappingEmitter.EscapePropertyName(partitionKeyProperty.PropertyName, includeDynamoDbReservedWords: false)}}}/{propertyName}\";");
             }
         }
         else
@@ -963,7 +963,7 @@ internal static class MapperGenerator
             
             if (partitionKeyProperty != null)
             {
-                sb.AppendLine($"                                EntityId = typedEntity.{PropertyMappingEmitter.EscapeKeyword(partitionKeyProperty.PropertyName)}?.ToString()");
+                sb.AppendLine($"                                EntityId = typedEntity.{PropertyMappingEmitter.EscapePropertyName(partitionKeyProperty.PropertyName, includeDynamoDbReservedWords: false)}?.ToString()");
             }
             else
             {
@@ -2364,7 +2364,7 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
         }
 
-        sb.AppendLine($"                entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = {relationship.PropertyName.ToLowerInvariant()}Items;");
+        sb.AppendLine($"                entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = {relationship.PropertyName.ToLowerInvariant()}Items;");
     }
 
     /// <summary>
@@ -2433,7 +2433,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                                entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = await {relationship.EntityType}.FromDynamoDbAsync<{relationship.EntityType}>(item, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
+                sb.AppendLine($"                                entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = await {relationship.EntityType}.FromDynamoDbAsync<{relationship.EntityType}>(item, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
                 sb.AppendLine("                                break; // Found the related entity");
             }
 
@@ -2447,7 +2447,7 @@ internal static class MapperGenerator
         }
         else
         {
-            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = new {propertyType}();");
+            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = new {propertyType}();");
             sb.AppendLine("                            break;");
         }
 
@@ -2464,7 +2464,7 @@ internal static class MapperGenerator
             sb.AppendLine("                {");
             sb.AppendLine("                    try");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = await {relationship.EntityType}.FromDynamoDbAsync<{relationship.EntityType}>({relationship.PropertyName.ToLowerInvariant()}Items, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
+            sb.AppendLine($"                        entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = await {relationship.EntityType}.FromDynamoDbAsync<{relationship.EntityType}>({relationship.PropertyName.ToLowerInvariant()}Items, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
             sb.AppendLine("                    }");
             sb.AppendLine("                    catch (Exception ex)");
             sb.AppendLine("                    {");
@@ -2802,7 +2802,7 @@ internal static class MapperGenerator
         sb.AppendLine("                }");
         sb.AppendLine("            }");
         sb.AppendLine();
-        sb.AppendLine($"            entity.{PropertyMappingEmitter.EscapeKeyword(collectionProperty.PropertyName)} = {collectionProperty.PropertyName.ToLowerInvariant()}List;");
+        sb.AppendLine($"            entity.{PropertyMappingEmitter.EscapePropertyName(collectionProperty.PropertyName, includeDynamoDbReservedWords: false)} = {collectionProperty.PropertyName.ToLowerInvariant()}List;");
         sb.AppendLine();
     }
 
@@ -3706,7 +3706,7 @@ internal static class MapperGenerator
             sb.AppendLine("            }");
         }
         
-        sb.AppendLine($"            entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = {relationship.PropertyName.ToLowerInvariant()}Items;");
+        sb.AppendLine($"            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = {relationship.PropertyName.ToLowerInvariant()}Items;");
     }
 
     private static void GenerateRelatedEntitySingleMapping(StringBuilder sb, EntityModel entity, RelationshipModel relationship, PropertyModel sortKeyProperty)
@@ -3751,7 +3751,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = {relationship.EntityType}.FromDynamoDb<{relationship.EntityType}>(item, options);");
+                sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = {relationship.EntityType}.FromDynamoDb<{relationship.EntityType}>(item, options);");
                 sb.AppendLine("                            break; // Found the related entity");
             }
             
@@ -3770,7 +3770,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        // Map related entity using inferred type: {propertyType}");
             sb.AppendLine("                        try");
             sb.AppendLine("                        {");
-            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = {propertyType}.FromDynamoDb<{propertyType}>(item, options);");
+            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = {propertyType}.FromDynamoDb<{propertyType}>(item, options);");
             sb.AppendLine("                        }");
             sb.AppendLine("                        catch (Exception ex)");
             sb.AppendLine("                        {");
@@ -3794,7 +3794,7 @@ internal static class MapperGenerator
             sb.AppendLine("            {");
             sb.AppendLine("                try");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(relationship.PropertyName)} = {relationship.EntityType}.FromDynamoDb<{relationship.EntityType}>({relationship.PropertyName.ToLowerInvariant()}Items, options);");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = {relationship.EntityType}.FromDynamoDb<{relationship.EntityType}>({relationship.PropertyName.ToLowerInvariant()}Items, options);");
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
@@ -4043,7 +4043,7 @@ internal static class MapperGenerator
         var partitionKeyProperty = entity.PartitionKeyProperty;
         if (partitionKeyProperty != null)
         {
-            sb.AppendLine($"                        EntityId = typedEntity.{PropertyMappingEmitter.EscapeKeyword(partitionKeyProperty.PropertyName)}?.ToString()");
+            sb.AppendLine($"                        EntityId = typedEntity.{PropertyMappingEmitter.EscapePropertyName(partitionKeyProperty.PropertyName, includeDynamoDbReservedWords: false)}?.ToString()");
         }
         else
         {

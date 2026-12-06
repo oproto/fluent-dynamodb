@@ -144,7 +144,7 @@ internal static class KeysGenerator
         var returnProperties = extractedProperties.OrderBy(p => p.ExtractedKey!.Index).ToArray();
         var returnType = returnProperties.Length == 1
             ? GetParameterType(returnProperties[0].PropertyType)
-            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {p.PropertyName}"))})";
+            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}"))})";
 
         sb.AppendLine();
         sb.AppendLine($"{indent}/// <summary>");
@@ -204,7 +204,7 @@ internal static class KeysGenerator
             {
                 var pi = p.ExtractedKey!.Index;
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
-                return $"{p.PropertyName}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
+                return $"{PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
             });
             sb.AppendLine($"{indent}    return ({string.Join(", ", returnValues)});");
         }
@@ -777,7 +777,7 @@ internal static class KeysGenerator
         if (string.IsNullOrEmpty(propertyName))
             return "value";
 
-        return PropertyMappingEmitter.EscapeKeyword(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1));
+        return PropertyMappingEmitter.EscapePropertyName(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1), includeDynamoDbReservedWords: false);
     }
 
     /// <summary>
@@ -864,7 +864,8 @@ internal static class KeysGenerator
             result = "_Keys";
         }
 
-        return result;
+        // An index named like a reserved keyword ("class") must still be a valid nested class name
+        return PropertyMappingEmitter.EscapePropertyName(result, includeDynamoDbReservedWords: false);
     }
 
     /// <summary>

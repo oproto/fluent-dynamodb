@@ -224,34 +224,34 @@ internal static class StreamMapperGenerator
         if (IsStringType(baseType))
         {
             sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.StringAttributeValueRead(varName)};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.StringAttributeValueRead(varName)};");
         }
         else if (IsNumericType(baseType))
         {
             sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.StreamNumberRead(baseType, varName + ".N")};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.StreamNumberRead(baseType, varName + ".N")};");
         }
         else if (IsBoolType(baseType))
         {
             sb.AppendLine($"                if ({varName}.BOOL.HasValue)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.StreamBoolRead(varName)};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.StreamBoolRead(varName)};");
         }
         else if (IsBinaryType(baseType))
         {
             sb.AppendLine($"                if ({varName}.B != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.ByteArrayAttributeValueRead(varName)};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.ByteArrayAttributeValueRead(varName)};");
         }
         else if (IsCharType(baseType))
         {
             // A char is stored as a one-character string
             sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.StreamCharRead(varName)};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.StreamCharRead(varName)};");
         }
         else if (IsTimeSpanType(baseType))
         {
             // A TimeSpan is stored as its tick count
             sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = {ScalarConversionEmitter.StreamTimeSpanRead(varName + ".N")};");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = {ScalarConversionEmitter.StreamTimeSpanRead(varName + ".N")};");
         }
         else if (IsListType(baseType))
         {
@@ -269,7 +269,7 @@ internal static class StreamMapperGenerator
         {
             // Complex type - assume it's stored as JSON string
             sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = System.Text.Json.JsonSerializer.Deserialize<{baseType}>({varName}.S);");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = System.Text.Json.JsonSerializer.Deserialize<{baseType}>({varName}.S);");
         }
     }
 
@@ -297,7 +297,7 @@ internal static class StreamMapperGenerator
         sb.AppendLine("                };");
         sb.AppendLine();
         sb.AppendLine($"                var decrypted = fieldEncryptor.Decrypt({varName}.S, context);");
-        sb.AppendLine($"                entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = decrypted;");
+        sb.AppendLine($"                entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = decrypted;");
         sb.AppendLine("            }");
     }
 
@@ -385,7 +385,7 @@ internal static class StreamMapperGenerator
         }
 
         sb.AppendLine("                    }");
-        sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = list;");
+        sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = list;");
         sb.AppendLine("                }");
     }
 
@@ -398,7 +398,7 @@ internal static class StreamMapperGenerator
         if (IsStringType(elementType))
         {
             sb.AppendLine($"                if ({varName}.SS != null)");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = new HashSet<{elementType}>({varName}.SS);");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = new HashSet<{elementType}>({varName}.SS);");
         }
         else if (IsNumericType(elementType))
         {
@@ -407,7 +407,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
             sb.AppendLine($"                    foreach (var item in {varName}.NS)");
             sb.AppendLine($"                        set.Add({ScalarConversionEmitter.StreamNumberRead(elementType, "item")});");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = set;");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = set;");
             sb.AppendLine("                }");
         }
         else if (IsBinaryType(elementType))
@@ -417,7 +417,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
             sb.AppendLine($"                    foreach (var item in {varName}.BS)");
             sb.AppendLine($"                        set.Add({ScalarConversionEmitter.BinarySetElementRead("item")});");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = set;");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = set;");
             sb.AppendLine("                }");
         }
     }
@@ -438,7 +438,7 @@ internal static class StreamMapperGenerator
             sb.AppendLine($"                        if ({ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")} != null)");
             sb.AppendLine($"                            dict[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")};");
             sb.AppendLine("                    }");
-            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapeKeyword(propertyName)} = dict;");
+            sb.AppendLine($"                    entity.{PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} = dict;");
             sb.AppendLine("                }");
         }
     }

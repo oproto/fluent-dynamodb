@@ -128,6 +128,6 @@ internal static class OverloadParameterResolver
     {
         if (string.IsNullOrEmpty(propertyName))
             return propertyName;
-        return PropertyMappingEmitter.EscapeKeyword(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1));
+        return PropertyMappingEmitter.EscapePropertyName(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1), includeDynamoDbReservedWords: false);
     }
 }

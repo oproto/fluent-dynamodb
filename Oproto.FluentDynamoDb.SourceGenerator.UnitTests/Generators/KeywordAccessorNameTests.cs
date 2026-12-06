@@ -454,7 +454,7 @@ namespace {TestNamespace}
     }}" : string.Empty)}
     public static class IndexUse
     {{
-        public static string Use() => Order.Fields.@{indexName}.PartitionKey + Order.Keys.@{indexName}.Pk(""x"");
+        public static string Use() => Order.Fields.@{indexName}.PartitionKey + typeof(Order.Keys.@{indexName}).Name;
     }}
 }}";
         var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
@@ -542,9 +542,9 @@ namespace {TestNamespace}
     [InlineData("As", "As")]
     [InlineData("Class", "Class")]
     [InlineData("orders", "orders")]
-    public void EscapeKeyword_EscapesOnlyReservedKeywords(string name, string expected)
+    public void EscapePropertyName_WithoutDynamoDbReservedWords_EscapesOnlyReservedKeywords(string name, string expected)
     {
-        PropertyMappingEmitter.EscapeKeyword(name).Should().Be(expected);
+        PropertyMappingEmitter.EscapePropertyName(name, includeDynamoDbReservedWords: false).Should().Be(expected);
     }
 
     // ------------------------------------------------------------------------------------

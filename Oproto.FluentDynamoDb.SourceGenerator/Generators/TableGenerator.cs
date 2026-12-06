@@ -394,11 +394,11 @@ internal static class TableGenerator
         // Use custom name if specified
         if (!string.IsNullOrEmpty(entity.EntityPropertyConfig.Name))
         {
-            return PropertyMappingEmitter.EscapeKeyword(entity.EntityPropertyConfig.Name!);
+            return PropertyMappingEmitter.EscapePropertyName(entity.EntityPropertyConfig.Name!, includeDynamoDbReservedWords: false);
         }
         
         // Otherwise, pluralize entity class name (simple "add s" rule)
-        return PropertyMappingEmitter.EscapeKeyword(entity.ClassName + "s");
+        return PropertyMappingEmitter.EscapePropertyName(entity.ClassName + "s", includeDynamoDbReservedWords: false);
     }
     
     /// <summary>
@@ -4232,12 +4232,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new DynamoDbIndex(this, \"{index.IndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new DynamoDbIndex(this, \"{index.IndexName}\");");
             }
             sb.AppendLine();
         }
@@ -4328,12 +4328,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
             }
             sb.AppendLine();
         }
@@ -5973,7 +5973,7 @@ internal static class TableGenerator
     /// </summary>
     private static string ToCamelCase(string text)
     {
-        return PropertyMappingEmitter.EscapeKeyword(ToCamelCaseCore(text));
+        return PropertyMappingEmitter.EscapePropertyName(ToCamelCaseCore(text), includeDynamoDbReservedWords: false);
     }
 
     private static string ToCamelCaseCore(string text)

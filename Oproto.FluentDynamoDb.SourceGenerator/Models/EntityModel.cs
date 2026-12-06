@@ -20,7 +20,7 @@ internal class EntityModel
     /// </remarks>
     public string ClassName
     {
-        get => PropertyMappingEmitter.EscapeKeyword(_className);
+        get => PropertyMappingEmitter.EscapePropertyName(_className, includeDynamoDbReservedWords: false);
         set => _className = value;
     }
     private string _className = string.Empty;
@@ -51,7 +51,7 @@ internal class EntityModel
     /// </remarks>
     public string? TableTypeName
     {
-        get => _tableTypeName == null ? null : PropertyMappingEmitter.EscapeKeyword(_tableTypeName);
+        get => _tableTypeName == null ? null : PropertyMappingEmitter.EscapePropertyName(_tableTypeName, includeDynamoDbReservedWords: false);
         set => _tableTypeName = value;
     }
     private string? _tableTypeName;

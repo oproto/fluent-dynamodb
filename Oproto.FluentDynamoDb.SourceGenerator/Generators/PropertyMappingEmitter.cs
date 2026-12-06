@@ -1626,24 +1626,29 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
-    /// Escapes a name with an @ prefix when it is a reserved C# keyword (<c>as</c>, <c>class</c>, ...).
-    /// Contextual keywords (<c>value</c>, <c>var</c>, ...) are valid identifiers and are returned as they are.
-    /// Use this for every identifier that is derived from an entity or property name (accessor
-    /// properties, update model properties, parameters, locals).
-    /// </summary>
-    /// <param name="name">The identifier to escape.</param>
-    /// <returns>The identifier, prefixed with @ when it is a reserved keyword.</returns>
-    internal static string EscapeKeyword(string name)
-    {
-        return SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
-    }
-    /// <summary>
-    /// Escapes a property name if it's a C# reserved keyword or a DynamoDB reserved word by adding @ prefix.
+    /// Escapes a property name if it's a C# reserved keyword (<c>as</c>, <c>class</c>, ...) or, by default,
+    /// a DynamoDB reserved word by adding @ prefix. Contextual keywords (<c>value</c>, <c>var</c>, ...)
+    /// are valid identifiers and are never escaped.
+    /// Pass <c>includeDynamoDbReservedWords: false</c> for an identifier that is only a C# name (accessor
+    /// properties, update model properties, parameters, locals): a DynamoDB reserved word such as
+    /// <c>Users</c> is a valid C# name there and must not change.
     /// </summary>
     /// <param name="propertyName">The property name to escape.</param>
+    /// <param name="includeDynamoDbReservedWords">Whether DynamoDB reserved words are escaped too.</param>
     /// <returns>The escaped property name.</returns>
-    internal static string EscapePropertyName(string propertyName)
+    internal static string EscapePropertyName(string propertyName, bool includeDynamoDbReservedWords = true)
     {
+        // Check if it's a C# keyword (case-sensitive)
+        if (SyntaxFacts.GetKeywordKind(propertyName) != SyntaxKind.None)
+        {
+            return "@" + propertyName;
+        }
+
+        if (!includeDynamoDbReservedWords)
+        {
+            return propertyName;
+        }
+
         // DynamoDB reserved words that might also be used as property names
         var dynamoDbKeywords = new HashSet<string>
         {
@@ -1718,12 +1723,6 @@ internal static partial class PropertyMappingEmitter
         };
 
         // Check if it's a C# keyword (case-sensitive)
-        var keywordEscaped = EscapeKeyword(propertyName);
-        if (keywordEscaped != propertyName)
-        {
-            return keywordEscaped;
-        }
-
         // Check if it's a DynamoDB reserved word (case-insensitive)
         if (dynamoDbKeywords.Contains(propertyName.ToUpperInvariant()))
         {

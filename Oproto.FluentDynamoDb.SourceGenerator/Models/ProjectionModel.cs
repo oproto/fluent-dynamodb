@@ -19,7 +19,7 @@ internal class ProjectionModel
     /// </remarks>
     public string ClassName
     {
-        get => PropertyMappingEmitter.EscapeKeyword(_className);
+        get => PropertyMappingEmitter.EscapePropertyName(_className, includeDynamoDbReservedWords: false);
         set => _className = value;
     }
     private string _className = string.Empty;
