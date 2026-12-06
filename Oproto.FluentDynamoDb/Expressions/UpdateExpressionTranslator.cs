@@ -442,7 +442,8 @@ public class UpdateExpressionTranslator
                && call.Method.IsStatic
                && call.Arguments.Count > 0
                && call.Method.DeclaringType is { } declaringType
-               && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions)))
+               && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions))
+               && IsListOrSetUpdateCall(call.Method))
         {
             sawUpdateCall = true;
             current = call.Arguments[0];
@@ -453,6 +454,38 @@ public class UpdateExpressionTranslator
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// True for the list operations (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>,
+    /// <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) and the <see cref="HashSet{T}"/> overloads of
+    /// <c>Add</c> and <c>Delete</c>. Other helpers (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>,
+    /// the dynamic field helpers) are not accepted as the whole body of a lambda.
+    /// </summary>
+    private static bool IsListOrSetUpdateCall(System.Reflection.MethodInfo method)
+    {
+        switch (method.Name)
+        {
+            case "Append":
+            case "Prepend":
+            case "AppendRange":
+            case "PrependRange":
+            case "ListAppend":
+            case "ListPrepend":
+            case "SetAt":
+            case "RemoveAt":
+                return true;
+            case "Add":
+            case "Delete":
+                // Set Add/Delete take UpdateExpressionProperty<HashSet<T>>; numeric Add takes UpdateExpressionProperty<int> etc.
+                var parameters = method.GetParameters();
+                return parameters.Length > 0
+                    && parameters[0].ParameterType is { IsGenericType: true } propertyType
+                    && propertyType.GetGenericArguments()[0] is { IsGenericType: true } elementType
+                    && elementType.GetGenericTypeDefinition() == typeof(HashSet<>);
+            default:
+                return false;
+        }
     }
 
     private Operation ClassifyOperation(

@@ -227,34 +227,47 @@ public class UpdateExpressionTranslatorBareFormTests
 
     #endregion
 
-    #region Other single operations as the whole body
+    #region Other helpers are not accepted as the whole body
+
     [Fact]
-    public void BareNumericAdd_TranslatesToAdd()
+    public void BareNumericAdd_Throws()
     {
-        var context = CreateContext();
         Expression<Func<ItemUpdateExpressions, int>> expression = x => x.Count.Add(1);
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-        result.Should().Be("ADD #attr0 :p0");
-        context.AttributeNames.AttributeNames["#attr0"].Should().Be("count");
+        AssertThrowsObjectInitializerMessage(expression);
     }
+
     [Fact]
-    public void BareRemove_TranslatesToRemove()
+    public void BareRemove_Throws()
     {
-        var context = CreateContext();
         Expression<Func<ItemUpdateExpressions, string>> expression = x => x.Note.Remove();
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-        result.Should().Be("REMOVE #attr0");
-        context.AttributeNames.AttributeNames["#attr0"].Should().Be("note");
+        AssertThrowsObjectInitializerMessage(expression);
     }
+
     [Fact]
-    public void BareIfNotExists_TranslatesToIfNotExists()
+    public void BareIfNotExists_Throws()
     {
-        var context = CreateContext();
         Expression<Func<ItemUpdateExpressions, string>> expression = x => x.Note.IfNotExists("none");
-        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
-        result.Should().Be("SET #attr0 = if_not_exists(#attr0, :p0)");
+        AssertThrowsObjectInitializerMessage(expression);
     }
+
+    [Fact]
+    public void BareNoUpdate_Throws()
+    {
+        // Accepting NoUpdate would produce an empty UpdateExpression that DynamoDB rejects.
+        Expression<Func<ItemUpdateExpressions, string>> expression = x => x.Note.NoUpdate();
+        AssertThrowsObjectInitializerMessage(expression);
+    }
+
+    private static void AssertThrowsObjectInitializerMessage<T>(Expression<Func<ItemUpdateExpressions, T>> expression)
+    {
+        var act = () => CreateTranslator().TranslateUpdateExpression(expression, CreateContext());
+
+        act.Should().Throw<UnsupportedExpressionException>()
+            .WithMessage("*object initializer*");
+    }
+
     #endregion
+
     #region Object initializer form is unchanged
 
     [Fact]

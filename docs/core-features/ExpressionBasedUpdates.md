@@ -244,7 +244,7 @@ await usersTable.Update("user123")
     .UpdateAsync();
 ```
 
-The single-operation form accepts the extension methods on an update property: `Append`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `ListPrepend`, `SetAt` (also chained: `x.History.SetAt(0, "a").SetAt(1, "b")`), `RemoveAt`, `Add`, `Delete`, `Remove` and `IfNotExists`. A body that is anything else (a constant, a call on a local variable, a property read) throws `UnsupportedExpressionException` when you call `UpdateAsync()`, and the message shows the object initializer form.
+The single-operation form accepts the extension methods on an update property: `Append`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `ListPrepend`, `SetAt` (also chained: `x.History.SetAt(0, "a").SetAt(1, "b")`), `RemoveAt`, and `Add` and `Delete` on a set. A body that is anything else (a constant, a call on a local variable, a property read, or another helper such as numeric `Add`, `Remove`, `IfNotExists` or `NoUpdate`; use the object initializer for those) throws `UnsupportedExpressionException` when you call `UpdateAsync()`, and the message shows the object initializer form.
 
 ---
 
