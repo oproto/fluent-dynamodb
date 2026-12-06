@@ -44,12 +44,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1303,
+      "line": 1319,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1249,
+      "line": 1265,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -59,12 +59,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|1f0cdb184b3f",
-      "line": 870,
+      "line": 886,
       "detail": "CS0103: The name 'oldUserId' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|21224da544a3",
-      "line": 882,
+      "line": 898,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
     },
     {
@@ -74,42 +74,42 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1283,
+      "line": 1299,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
-      "line": 1080,
+      "line": 1096,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
-      "line": 905,
+      "line": 921,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|675963346b1a",
-      "line": 1010,
+      "line": 1026,
       "detail": "CS1529: A using clause must precede all other elements defined in the namespace except extern alias declarations"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1188,
+      "line": 1204,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|6a8b8fe29987",
-      "line": 686,
+      "line": 702,
       "detail": "CS0128: A local variable or function named 'logs' is already defined in this scope"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|6b796dc57521",
-      "line": 897,
+      "line": 913,
       "detail": "CS0103: The name 'name' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1260,
+      "line": 1276,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -124,7 +124,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|83ce37afe154",
-      "line": 471,
+      "line": 487,
       "detail": "CS0103: The name 'lineId' does not exist in the current context"
     },
     {
@@ -134,12 +134,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|8fe2f5cbc1c1",
-      "line": 951,
+      "line": 967,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1132,
+      "line": 1148,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -154,32 +154,32 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|c88cdec71b0f",
-      "line": 1043,
+      "line": 1059,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Items' and no accessible extension method 'Items' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1327,
+      "line": 1343,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
-      "line": 1064,
+      "line": 1080,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e1563d88c403",
-      "line": 574,
+      "line": 590,
       "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1346,
+      "line": 1362,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e9c7bdd6d5c4",
-      "line": 645,
+      "line": 661,
       "detail": "CS1503: Argument 1: cannot convert from 'int' to 'string'"
     },
     {
@@ -189,7 +189,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|f9d79b0a9d43",
-      "line": 595,
+      "line": 611,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
@@ -334,23 +334,18 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|32165d631add",
-      "line": 437,
+      "line": 438,
       "detail": "CS1002: ; expected"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|3bc5693ca260",
-      "line": 502,
+      "line": 503,
       "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|451d02bfcbfc",
-      "line": 841,
+      "line": 835,
       "detail": "CS0128: A local variable or function named 'keyResolver' is already defined in this scope"
-    },
-    {
-      "key": "docs/advanced-topics/FieldLevelSecurity.md|51a156c6a2e1",
-      "line": 754,
-      "detail": "CS0103: The name 'configuration' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|655053b0ff8f",
@@ -359,7 +354,7 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|6fa30062ad76",
-      "line": 781,
+      "line": 766,
       "detail": "CS0103: The name 'configuration' does not exist in the current context"
     },
     {
@@ -369,12 +364,12 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|8d57d6712b57",
-      "line": 1063,
+      "line": 1057,
       "detail": "CS0246: The type or namespace name 'SecretsTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|99de55cdae91",
-      "line": 467,
+      "line": 468,
       "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -394,7 +389,7 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|e0d5843d154c",
-      "line": 1046,
+      "line": 1040,
       "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
@@ -404,7 +399,7 @@
     },
     {
       "key": "docs/advanced-topics/FieldLevelSecurity.md|fd5554579a8a",
-      "line": 684,
+      "line": 685,
       "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
     },
     {
@@ -459,7 +454,7 @@
     },
     {
       "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
-      "line": 477,
+      "line": 479,
       "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {

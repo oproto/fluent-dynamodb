@@ -76,15 +76,15 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
 
 
     [Fact]
-    public async Task EncryptedBlob_SupportsAutomaticExternalStorage()
+    public async Task EncryptedBlob_RoundTripsLargePayload()
     {
         // Arrange
         var encryptor = new MockFieldEncryptor();
-        var threshold = 350 * 1024; // 350KB threshold
-        var largeData = new byte[threshold + 1024]; // Exceeds threshold
+        var payloadSize = 350 * 1024; // 350KB
+        var largeData = new byte[payloadSize + 1024];
         Random.Shared.NextBytes(largeData);
 
-        // Act - Encrypt data that exceeds threshold
+        // Act - Encrypt a large payload
         var encrypted = await encryptor.EncryptAsync(
             largeData,
             "large_field",
