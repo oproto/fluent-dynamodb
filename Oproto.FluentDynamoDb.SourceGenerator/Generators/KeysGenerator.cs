@@ -151,7 +151,7 @@ internal static class KeysGenerator
         sb.AppendLine($"{indent}/// Extracts component values from the {sourcePropertyName} composite key.");
         sb.AppendLine($"{indent}/// Separator: '{separator}'");
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName)}\">The composite key value to extract from.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName).TrimStart('@')}\">The composite key value to extract from.</param>");
         sb.AppendLine($"{indent}/// <returns>The extracted component values.</returns>");
         sb.AppendLine($"{indent}public static {returnType} {methodName}(string {GetParameterName(sourcePropertyName)})");
         sb.AppendLine($"{indent}{{");
@@ -339,7 +339,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
@@ -424,7 +424,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");
@@ -491,7 +491,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
@@ -576,7 +576,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");

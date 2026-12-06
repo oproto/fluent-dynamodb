@@ -323,6 +323,30 @@ namespace {TestNamespace}
         errors.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A parameter named like a keyword is declared <c>@namespace</c>, and its XML doc tag must name it
+    /// <c>namespace</c>. With documentation enabled in the consumer project a tag that spells the @ is
+    /// reported as CS1572 and the parameter as CS1573.
+    /// </summary>
+    [Theory]
+    [InlineData(PropertyStyle.PascalCaseKeywords)]
+    [InlineData(PropertyStyle.KeywordAttributeNames)]
+    [InlineData(PropertyStyle.ComputedKeyKeywords)]
+    public void GeneratedCode_ForKeywordParameterNames_HasMatchingXmlDocParamTags(PropertyStyle style)
+    {
+        var source = BuildEntitySource("Order", Shape.FluentResultsBoth, multiEntity: true, accessorName: null, style);
+
+        var compilation = GenerateAndCompile(source, out _, documentationMode: DocumentationMode.Diagnose);
+
+        var paramTagWarnings = compilation.GetDiagnostics()
+            .Where(d => d.Id is "CS1572" or "CS1573" or "CS1734")
+            .Select(d => d.ToString())
+            .Distinct()
+            .Take(10)
+            .ToList();
+        paramTagWarnings.Should().BeEmpty();
+    }
+
     [Fact]
     public void GeneratedCode_ForNonKeywordNames_IsNotEscaped()
     {
@@ -392,15 +416,21 @@ namespace {TestNamespace}
         errors.Should().BeEmpty("the generated code must compile, first errors:{0}{1}", Environment.NewLine, string.Join(Environment.NewLine, errors));
     }
 
-    private static Compilation GenerateAndCompile(string source, out IReadOnlyList<Diagnostic> generatorDiagnostics)
+    private static Compilation GenerateAndCompile(
+        string source,
+        out IReadOnlyList<Diagnostic> generatorDiagnostics,
+        DocumentationMode documentationMode = DocumentationMode.Parse)
     {
+        var parseOptions = new CSharpParseOptions(documentationMode: documentationMode);
         var compilation = CSharpCompilation.Create(
             "KeywordTestAssembly",
-            new[] { CSharpSyntaxTree.ParseText(source) },
+            new[] { CSharpSyntaxTree.ParseText(source, parseOptions) },
             References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var driver = CSharpGeneratorDriver.Create(new DynamoDbSourceGenerator());
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new DynamoDbSourceGenerator().AsSourceGenerator() },
+            parseOptions: parseOptions);
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
         generatorDiagnostics = diagnostics;
         return outputCompilation;
