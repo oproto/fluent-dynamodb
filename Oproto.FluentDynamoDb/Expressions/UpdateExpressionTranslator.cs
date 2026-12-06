@@ -48,7 +48,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// 
 /// <para><strong>Validation Rules:</strong></para>
 /// <list type="bullet">
-/// <item><description>Expression body must be a MemberInitExpression (object initializer syntax) or a single update call on a property, such as <c>x =&gt; x.Tags.Append("a")</c></description></item>
+/// <item><description>Expression body must be a MemberInitExpression (object initializer syntax) or a single list operation (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>, <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) or a <c>HashSet</c> <c>Add</c>/<c>Delete</c> on a property, such as <c>x =&gt; x.Tags.Append("a")</c>. Every other helper (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>) needs the object initializer</description></item>
 /// <item><description>Only property assignments are supported (no method calls except extension methods)</description></item>
 /// <item><description>Partition key and sort key properties cannot be updated</description></item>
 /// <item><description>Properties must be mapped to DynamoDB attributes in entity metadata</description></item>
@@ -211,7 +211,7 @@ public class UpdateExpressionTranslator
     /// 
     /// <para><strong>Expression Requirements:</strong></para>
     /// <list type="bullet">
-    /// <item><description>Expression body must be a MemberInitExpression (object initializer) or a single update call on a property, such as <c>x =&gt; x.Tags.Append("a")</c></description></item>
+    /// <item><description>Expression body must be a MemberInitExpression (object initializer) or a single list operation (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>, <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) or a <c>HashSet</c> <c>Add</c>/<c>Delete</c> on a property, such as <c>x =&gt; x.Tags.Append("a")</c>. Every other helper (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>) needs the object initializer</description></item>
     /// <item><description>Only MemberAssignment bindings are supported (no method bindings or list bindings)</description></item>
     /// <item><description>Property names must match properties in the UpdateModel type</description></item>
     /// <item><description>Values can be constants, captured variables, or method calls to extension methods</description></item>
@@ -315,7 +315,9 @@ public class UpdateExpressionTranslator
                 : "ItemUpdateModel";
             throw new UnsupportedExpressionException(
                 $"Expression body must be an object initializer (new {modelName} {{ ... }}) " +
-                $"or a single update call on a property, such as x => x.Tags.Append(\"a\"). " +
+                $"or a single list operation (Append, Prepend, AppendRange, PrependRange, ListAppend, ListPrepend, SetAt, RemoveAt) " +
+                $"or a HashSet Add/Delete on a property, such as x => x.Tags.Append(\"a\"). " +
+                $"Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer. " +
                 $"Example: Set(x => new {modelName} {{ Name = \"value\", Tags = x.Tags.Append(\"a\") }}). " +
                 $"Found: {expression.Body.NodeType}",
                 expression.Body);

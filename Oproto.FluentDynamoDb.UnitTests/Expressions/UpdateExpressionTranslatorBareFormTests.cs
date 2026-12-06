@@ -263,7 +263,9 @@ public class UpdateExpressionTranslatorBareFormTests
         var act = () => CreateTranslator().TranslateUpdateExpression(expression, CreateContext());
 
         act.Should().Throw<UnsupportedExpressionException>()
-            .WithMessage("*object initializer*");
+            .WithMessage("*object initializer*")
+            .WithMessage("*single list operation*")
+            .WithMessage("*Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer*");
     }
 
     #endregion
