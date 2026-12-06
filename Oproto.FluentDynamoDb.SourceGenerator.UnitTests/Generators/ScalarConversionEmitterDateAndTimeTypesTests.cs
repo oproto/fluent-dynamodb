@@ -357,16 +357,10 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
 
     private static void KeysOnlyFragments(ScalarConversionGoldenCase c, List<string> result)
     {
-        var type = BaseType(c.TypeName);
-        const string attr = "goldenpropAttr";
-        var read = type switch
-        {
-            "TimeSpan" => ScalarConversionEmitter.KeysOnlyTimeSpanRead(attr),
-            "char" => ScalarConversionEmitter.KeysOnlyCharRead(attr),
-            // DateTimeOffset, DateOnly and TimeOnly have no arm: the text of the S, or an empty string.
-            _ => ScalarConversionEmitter.KeysOnlyStringRead(attr)
-        };
-        result.Add("? " + read + " :");
+        // The read of the entity mapper (issue #319): DateTimeOffset, DateOnly and TimeOnly from the invariant text of
+        // the S, TimeSpan from the ticks of the N, char from the one-character S.
+        var nullable = c.TypeName.EndsWith("?");
+        result.Add("? " + ScalarConversionEmitter.KeysOnlyAttributeValueRead(c.TypeName, false, nullable, null, "goldenpropAttr") + " :");
     }
 
     private static void TableSetKeyFragments(ScalarConversionGoldenCase c, List<string> result)

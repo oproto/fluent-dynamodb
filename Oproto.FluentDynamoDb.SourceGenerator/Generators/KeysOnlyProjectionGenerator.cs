@@ -221,6 +221,12 @@ internal static class KeysOnlyProjectionGenerator
             }
         }
         
+        // The read of a key property is the read of the entity mapper, which needs what the analysis found about the
+        // property (enum, nullable, declared DateTimeKind), so the record keeps the property model.
+        foreach (var keyProperty in keyProperties)
+        {
+            keyProperty.Source = target.Properties.FirstOrDefault(p => p.PropertyName == keyProperty.PropertyName);
+        }
         return keyProperties;
     }
 
@@ -434,9 +440,16 @@ internal static class KeysOnlyProjectionGenerator
 
     private static string GetAttributeValueConversion(KeyPropertyInfo keyProp)
     {
-        var baseType = GetBaseType(keyProp.PropertyType);
         var varName = $"{keyProp.PropertyName.ToLower()}Attr";
-        return ScalarConversionEmitter.KeysOnlyAttributeValueRead(baseType, varName);
+        // The same inputs the entity mapper gives its read (PropertyMappingEmitter.GetFromAttributeValueExpression).
+        var source = keyProp.Source;
+        return ScalarConversionEmitter.KeysOnlyAttributeValueRead(
+            keyProp.PropertyType,
+            source?.IsEnum ?? false,
+            source?.IsNullable ?? keyProp.PropertyType.EndsWith("?"),
+            source?.DateTimeKind,
+            varName,
+            source?.Format);
     }
 
     private static string GetBaseType(string propertyType)
@@ -520,5 +533,7 @@ internal static class KeysOnlyProjectionGenerator
         public bool IsPartitionKey { get; set; }
         public bool IsSortKey { get; set; }
         public string Description { get; set; } = string.Empty;
+        /// <summary>The property model of the key, set once all key properties are collected.</summary>
+        public PropertyModel? Source { get; set; }
     }
 }

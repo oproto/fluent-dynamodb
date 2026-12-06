@@ -3770,31 +3770,31 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "short", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? short.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "byte", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? byte.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "sbyte", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? sbyte.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "ushort", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? ushort.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "uint", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? uint.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "ulong", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? ulong.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "float", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? float.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "double", null, null,
@@ -3808,23 +3808,23 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "bool", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.BOOL : false,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.BOOL ?? false : false,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateTime", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateTime.SpecifyKind(DateTime.Parse(goldenpropAttr.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateTimeOffset", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateTimeOffset.Parse(goldenpropAttr.S, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateOnly", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateOnly.ParseExact(goldenpropAttr.S, "O", System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "TimeOnly", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? TimeOnly.ParseExact(goldenpropAttr.S, "O", System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "TimeSpan", null, null,
             """
@@ -3836,15 +3836,15 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Guid", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Guid.Parse(goldenpropAttr.S) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Ulid", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Ulid.Parse(goldenpropAttr.S) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Color", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Enum.Parse<Gold.Color>(goldenpropAttr.S) : default!,
             """),
 
         // ---- Table class: SetKey for a non-string, unprefixed key ----

@@ -929,18 +929,8 @@ internal static class ScalarConversionEmitter
     // ---- Keys-only projection form -----------------------------------------------------------------------------
 
     /// <summary>
-    /// Reads a <see cref="bool"/> key of a keys-only projection from the <c>BOOL</c> of its
-    /// <c>AttributeValue</c>. The nullable value is assigned as it is.
-    /// </summary>
-    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
-    internal static string KeysOnlyBoolRead(string valueExpression)
-    {
-        return $"{valueExpression}.BOOL";
-    }
-
-    /// <summary>
-    /// Reads a key of a keys-only projection that has no arm of its own (<c>string</c>, <c>Guid</c>, enums and
-    /// others) from the <c>S</c> of its <c>AttributeValue</c>, or an empty string.
+    /// Reads a <c>string</c> key of a keys-only projection from the <c>S</c> of its <c>AttributeValue</c>, or an
+    /// empty string (the record property is not nullable).
     /// </summary>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
     internal static string KeysOnlyStringRead(string valueExpression)
@@ -1532,44 +1522,72 @@ internal static class ScalarConversionEmitter
         return TimeSpanFromText(textExpression);
     }
 
-    /// <summary>Reads a <see cref="TimeSpan"/> key of a keys-only projection from the tick count in the <c>N</c> of its <c>AttributeValue</c>.</summary>
-    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
-    internal static string KeysOnlyTimeSpanRead(string valueExpression)
-    {
-        return TimeSpanFromText($"{valueExpression}.N");
-    }
-
-    /// <summary>Reads a <see cref="char"/> key of a keys-only projection from the <c>S</c> of its <c>AttributeValue</c>.</summary>
-    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
-    internal static string KeysOnlyCharRead(string valueExpression)
-    {
-        return CharFromText($"{valueExpression}.S");
-    }
-
     /// <summary>
-    /// Reads a key of a keys-only projection from the <c>AttributeValue</c> of its attribute. The types
-    /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>decimal</c>, <c>bool</c>, <c>TimeSpan</c> and
-    /// <c>char</c> have an arm. Every other type (<c>Guid</c>, <c>DateTime</c>, enums and the other number types)
-    /// is read as the text of its <c>S</c>, which does not compile for a property of another type than string.
+    /// Reads a key of a keys-only projection from the <c>AttributeValue</c> of its attribute. A <c>string</c> key
+    /// is read as <c>S</c>, or an empty string (<see cref="KeysOnlyStringRead"/>). A key with a format string and a
+    /// type that has a format parse (<see cref="FormattedAttributeValueRead"/>) is read from the formatted text of its
+    /// <c>S</c>, as the entity mapper reads it. Every other key is read with the attribute value form of the entity
+    /// mapper (<see cref="AttributeValueRead"/>): the same arm for the type, an invariant parse and the declared
+    /// <c>DateTimeKind</c>, so a record property holds what the entity property holds (issue #319). Before that fix a
+    /// type without an arm of its own (<c>Guid</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>,
+    /// <c>TimeOnly</c>, an enum, <c>Ulid</c>, <c>float</c> and the other number types) was read as the text of its
+    /// <c>S</c>, which does not compile for a property of another type than string.
+    /// </summary>
+    /// <param name="propertyType">The property type name as written, with a trailing <c>?</c> for a nullable.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    /// <param name="isNullable">Whether the property is nullable (a nullable <c>bool</c> stays <c>null</c> when the attribute has no <c>BOOL</c>).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    /// <param name="format">The declared format string of the key property, or null or empty.</param>
+    internal static string KeysOnlyAttributeValueRead(string propertyType, bool isEnum, bool isNullable, DateTimeKind? kind, string valueExpression, string? format = null)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
+        if (baseType is "string" or "String" or "System.String")
+        {
+            return KeysOnlyStringRead(valueExpression);
+        }
+        if (!string.IsNullOrEmpty(format) && FormattedAttributeValueRead(baseType, kind, format!, valueExpression) is { } formatted)
+        {
+            return formatted;
+        }
+        return AttributeValueRead(propertyType, isEnum, isNullable, kind, valueExpression);
+    }
+    /// <summary>
+    /// The expression that reads a property stored with a format string from the formatted text of the <c>S</c> of an
+    /// <c>AttributeValue</c>: the parse of the type with the declared format in the invariant culture and the same
+    /// styles as the <c>TryParse</c> of the entity mapper (<see cref="StreamFormattedTryParse"/>), with the declared
+    /// kind applied to a <c>DateTime</c>. Unlike that <c>TryParse</c>, a text that does not match the format throws a
+    /// <see cref="FormatException"/>, as every other read of a keys-only record does. A <c>DateTime</c>,
+    /// <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c> and the eleven number types have a format parse. Null
+    /// for every other type: the write ignores the format there, and <see cref="AttributeValueRead"/> reads it.
     /// </summary>
     /// <param name="baseType">The type name without a nullable marker.</param>
-    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
-    internal static string KeysOnlyAttributeValueRead(string baseType, string valueExpression)
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
+    /// <param name="format">The declared format string.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression (its <c>S</c> member is parsed).</param>
+    internal static string? FormattedAttributeValueRead(string baseType, DateTimeKind? kind, string format, string valueExpression)
     {
-        return baseType switch
+        const string invariant = "System.Globalization.CultureInfo.InvariantCulture";
+        if (IsDateTime(baseType))
         {
-            "string" or "String" or "System.String" => KeysOnlyStringRead(valueExpression),
-            "int" or "Int32" or "System.Int32" => NumberAttributeValueRead("int", valueExpression),
-            "long" or "Int64" or "System.Int64" => NumberAttributeValueRead("long", valueExpression),
-            "double" or "Double" or "System.Double" => NumberAttributeValueRead("double", valueExpression),
-            "decimal" or "Decimal" or "System.Decimal" => NumberAttributeValueRead("decimal", valueExpression),
-            "bool" or "Boolean" or "System.Boolean" => KeysOnlyBoolRead(valueExpression),
-            "TimeSpan" or "System.TimeSpan" => KeysOnlyTimeSpanRead(valueExpression),
-            "char" or "System.Char" => KeysOnlyCharRead(valueExpression),
-            _ => KeysOnlyStringRead(valueExpression)
+            var parse = $"DateTime.ParseExact({valueExpression}.S, \"{format}\", {invariant}, {DateTimeParseStyles(kind)})";
+            return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, parse) : parse;
+        }
+        var dateType = baseType switch
+        {
+            "DateTimeOffset" or "System.DateTimeOffset" => "DateTimeOffset",
+            "DateOnly" or "System.DateOnly" => "DateOnly",
+            "TimeOnly" or "System.TimeOnly" => "TimeOnly",
+            _ => null
         };
+        if (dateType != null)
+        {
+            return $"{dateType}.ParseExact({valueExpression}.S, \"{format}\", {invariant}, System.Globalization.DateTimeStyles.None)";
+        }
+        return NumberKeyword(baseType) is { } keyword
+            ? $"{keyword}.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, {invariant})"
+            : null;
     }
-
     // ---- Key text form ---------------------------------------------------------------------------------------
 
     /// <summary>

@@ -423,19 +423,15 @@ public class ScalarConversionEmitterBasicTypesTests
     private static void KeysOnlyFragments(ScalarConversionGoldenCase c, List<string> result)
     {
         var type = BaseType(c.TypeName);
-        const string attr = "goldenpropAttr";
-        var read = type switch
+        if (Family(type) == "later")
         {
-            "int" or "long" or "double" or "decimal" => ScalarConversionEmitter.NumberAttributeValueRead(type, attr),
-            "bool" => ScalarConversionEmitter.KeysOnlyBoolRead(attr),
-            // string, Guid, Ulid, enums and the number types without an arm
-            _ when Family(type) != "later" => ScalarConversionEmitter.KeysOnlyStringRead(attr),
-            _ => null
-        };
-        if (read != null)
-        {
-            result.Add("? " + read + " :");
+            return;
         }
+        // string, the number types, bool, Guid, Ulid and enums: the read of the entity mapper (issue #319).
+        var nullable = c.TypeName.EndsWith("?");
+        var isEnum = type == EnumTypeName;
+        var propertyType = (isEnum ? EnumEmittedName : type) + (nullable ? "?" : string.Empty);
+        result.Add("? " + ScalarConversionEmitter.KeysOnlyAttributeValueRead(propertyType, isEnum, nullable, null, "goldenpropAttr") + " :");
     }
 
     private static void TableSetKeyFragments(ScalarConversionGoldenCase c, List<string> result)
