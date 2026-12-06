@@ -1017,30 +1017,28 @@ await table.Customers.Update(customerId)
 
 ## List Expressions
 
-```csharp
+```csharp fixture=maps-lists
+using Oproto.FluentDynamoDb.Expressions;
+
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
     .WithFilter(x => x.Tags[0] == "featured").ToListAsync();
 // Dynamic index: int idx = 0; .WithFilter(x => x.Tags[idx] == "featured")
 
-using Oproto.FluentDynamoDb.Expressions;
-
 // Append/Prepend - SET #tags = list_append(#tags, :v0) or list_append(:v0, #tags)
-await table.Items.Update(itemId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
-
+await table.Products.Update(productId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
 // SetAt/RemoveAt - SET #tags[0] = :v0 or REMOVE #tags[2]
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Metadata.Keywords.SetAt(0, "val")).UpdateAsync();  // Nested
-
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
+// Object initializer form: same operations, and several properties in one call
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Tags = x.Tags.Append("new-tag"), Name = "renamed" }).UpdateAsync();
 // Dynamic index - variable, method call, or property (NOT entity parameter)
-int index = GetIndex();
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
-
+int index = 1;
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
 // Chained SetAt - SET #tags[0] = :v0, #tags[1] = :v1
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
 ```
 
 | Method | DynamoDB | Notes |
@@ -1050,17 +1048,22 @@ await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).Up
 | `.SetAt(idx, val)` | `SET #attr[idx] = :v` | Update at index |
 | `.RemoveAt(idx)` | `REMOVE #attr[idx]` | Remove at index |
 
+A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one property. Use the object initializer to update several properties in one call.
+
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
+
+**Nested maps are assignment-only in update lambdas:** assign a nested update model (`Meta = new MetaUpdateModel { Counter = 5 }`, generates `SET #meta.#counter = :v0`). Reading a nested member (`x.Meta.Counter + 1`, `x.Meta.Keywords.Append("a")`) does not compile (CS1061): the generated `UpdateExpressionProperty<Meta>` has no members of `Meta`.
 
 ## Set Operations
 
-```csharp
+```csharp fixture=maps-lists
 // Add to set - generates: ADD #categories :v0
-await table.Items.Update(itemId).Add(x => x.Categories, "electronics").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Categories, new[] { "a", "b" }).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("electronics")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("a", "b")).UpdateAsync();
 // Delete from set - generates: DELETE #categories :v0
-await table.Items.Update(itemId).Delete(x => x.Categories, "clearance").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Scores, 100).UpdateAsync();  // Numeric sets
+await table.Products.Update(productId).Set(x => x.Categories.Delete("clearance")).UpdateAsync();
+// Object initializer form, with other properties
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categories = x.Categories.Add("sale"), Name = "renamed" }).UpdateAsync();
 ```
 
 ## Conditional Filter Patterns

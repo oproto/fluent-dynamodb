@@ -28,6 +28,7 @@ public static class UpdateExpressionAotTests
         failures += TestDeleteOperations() ? 0 : 1;
         failures += TestDynamoDbFunctions() ? 0 : 1;
         failures += TestCombinedOperations() ? 0 : 1;
+        failures += TestBareSingleOperationForm() ? 0 : 1;
         failures += TestGenericTypeResolution() ? 0 : 1;
         failures += TestNoRuntimeCodeGeneration() ? 0 : 1;
 
@@ -301,6 +302,26 @@ public static class UpdateExpressionAotTests
         }
     }
 
+    private static bool TestBareSingleOperationForm()
+    {
+        try
+        {
+            // Set(x => x.History.ListAppend("a")) and Set(x => x.TagSet.Delete("a")): a single update call as the lambda body
+            var translator = new UpdateExpressionTranslator(null, null, null, null);
+            Expression<Func<TestEntityUpdateExpressions, List<string>>> listExpr = x => x.History.ListAppend("new-item");
+            string listResult = translator.TranslateUpdateExpression(listExpr, CreateTestContext());
+            Expression<Func<TestEntityUpdateExpressions, HashSet<string>>> setExpr = x => x.TagSet.Delete("old");
+            string setResult = translator.TranslateUpdateExpression(setExpr, CreateTestContext());
+            bool isValid = listResult.StartsWith("SET ") && listResult.Contains("list_append") &&
+                           setResult.StartsWith("DELETE ");
+            return TestHelpers.AssertTrue("Bare single operation form", isValid);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"  ✗ Bare single operation form - Exception: {ex.Message}");
+            return false;
+        }
+    }
     private static bool TestCombinedOperations()
     {
         try

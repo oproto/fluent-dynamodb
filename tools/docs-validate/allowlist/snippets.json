@@ -44,12 +44,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1319,
+      "line": 1322,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1265,
+      "line": 1268,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -74,12 +74,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1299,
+      "line": 1302,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
-      "line": 1096,
+      "line": 1099,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
@@ -88,13 +88,8 @@
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
-      "key": ".kiro/steering/fluentdynamodb.md|675963346b1a",
-      "line": 1026,
-      "detail": "CS1529: A using clause must precede all other elements defined in the namespace except extern alias declarations"
-    },
-    {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1204,
+      "line": 1207,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
@@ -109,7 +104,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1276,
+      "line": 1279,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -139,7 +134,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1148,
+      "line": 1151,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -153,18 +148,13 @@
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
-      "key": ".kiro/steering/fluentdynamodb.md|c88cdec71b0f",
-      "line": 1059,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Items' and no accessible extension method 'Items' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
-    },
-    {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1343,
+      "line": 1346,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
-      "line": 1080,
+      "line": 1083,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
@@ -174,7 +164,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1362,
+      "line": 1365,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -561,16 +551,6 @@
       "key": "docs/core-features/LoggingConfiguration.md|b52c84e22f03",
       "line": 358,
       "detail": "CS0103: The name 'builder' does not exist in the current context"
-    },
-    {
-      "key": "docs/core-features/MapsAndLists.md|6cf6587bfaae",
-      "line": 1019,
-      "detail": "CS1061: 'UpdateExpressionProperty<Stats>' does not contain a definition for 'ViewCount' and no accessible extension method 'ViewCount' accepting a first argument of type 'UpdateExpressionProperty<Stat..."
-    },
-    {
-      "key": "docs/core-features/MapsAndLists.md|dda19e3af818",
-      "line": 605,
-      "detail": "CS1061: 'UpdateExpressionProperty<Metadata>' does not contain a definition for 'Keywords' and no accessible extension method 'Keywords' accepting a first argument of type 'UpdateExpressionProperty<Met..."
     },
     {
       "key": "docs/core-features/StructuredLogging.md|176891de4a53",
