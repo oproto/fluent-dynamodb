@@ -1,0 +1,397 @@
+# Data Migration After Upgrading from 1.1.1
+
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Three kinds of stored data can need a one-time rewrite:
+
+1. Encrypted values that the generated mapper wrote as text under the old rules.
+2. Computed key text that depended on the culture of the writing process.
+3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
+
+This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. It is never read as another value.
+
+Each group below says who is affected, how to detect it, and how to migrate it. The jobs read the raw items with the AWS SDK, so they never depend on the mapper reading the old data. They use your `IFieldEncryptor` and the generated `Keys` class, and you can run all three from one console app.
+
+| Group | Stored data | Symptom after the upgrade |
+|-------|-------------|---------------------------|
+| [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under sv-SE | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
+| [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws |
+| [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
+
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3).
+
+## What Needs Nothing
+
+- Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes. Their stored text did not change.
+- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under sv-SE), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
+- Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
+- Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
+- Projections. They read what the entity stores and write nothing.
+- The removed `[BlobReference]` attribute. The generator never processed it, so its property was stored inline as a plain attribute and no reference to S3 exists. See Scenario 4 in [Advanced Types Migration](AdvancedTypesMigration.md) to move inline data into blob storage.
+- `char` and `TimeSpan` properties. They are new in this release, so no older data exists.
+
+## Before You Start
+
+- Take an on-demand backup of each table, or check that point-in-time recovery is on.
+- Run the jobs on a copy of a table first. Every job has a dry run that lists what it would change and writes nothing.
+- Every write is conditional on the old value, and a job skips an item that already holds the new text. A job that stops halfway can run again.
+- The old text is read with the culture that wrote it. The culture of a .NET process comes from the operating system locale, from `CultureInfo.DefaultThreadCurrentCulture`, or from request localization in a web app. A container or an AWS Lambda function usually runs with the invariant culture, and `CultureInfo.InvariantCulture` is then the culture to parse with.
+- Never try several cultures on the same item. The text `01/02/2024` parses under en-US as 2 January and under en-GB as 1 February, and neither parse fails.
+
+The examples use these entities. `Employee` has encrypted properties and a `locale` attribute that records the culture of the writing service. Your system may know the writing culture from a tenant setting, a region attribute or the date of a deployment instead. `Timesheet` has a sort key that holds the text of a `DateOnly`.
+
+```csharp fixture=data-migration
+[DynamoDbTable("employees")]
+[Scannable]
+public partial class Employee
+{
+    [PartitionKey(Prefix = "EMPLOYEE")]
+    [DynamoDbAttribute("pk")]
+    public string EmployeeId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("locale")]
+    public string Locale { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("birth_date")]
+    [Encrypted]
+    public DateOnly BirthDate { get; set; }
+
+    [DynamoDbAttribute("hired_at")]
+    [Encrypted]
+    public DateTime HiredAt { get; set; }
+
+    [DynamoDbAttribute("salary")]
+    [Encrypted]
+    public decimal Salary { get; set; }
+
+    [DynamoDbAttribute("bonus_points")]
+    [Encrypted]
+    public int BonusPoints { get; set; }
+
+    [DynamoDbAttribute("is_manager")]
+    [Encrypted]
+    public bool IsManager { get; set; }
+}
+
+[DynamoDbTable("timesheets")]
+[Scannable]
+public partial class Timesheet
+{
+    [PartitionKey(Prefix = "EMPLOYEE")]
+    [DynamoDbAttribute("pk")]
+    public string EmployeeId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("WORKDAY#{WorkDate}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public DateOnly WorkDate { get; set; }
+
+    [DynamoDbAttribute("hours")]
+    public decimal Hours { get; set; }
+
+    [DynamoDbAttribute("locale")]
+    public string Locale { get; set; } = string.Empty;
+}
+```
+
+## The Console App
+
+Put the setup and the jobs you need in one `Program.cs` of a console project. The project references the package of this release, the project that holds your entities (for the generated `Keys` classes) and the package of your encryptor. Run it once per environment. Change `dryRun` to `false` after you have read the dry-run output.
+
+```csharp fixture=data-migration
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Context;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+var client = new AmazonDynamoDBClient();
+
+// The IFieldEncryptor instance that the application passes to WithEncryption(...)
+IFieldEncryptor encryptor = fieldEncryptor;
+
+// The context id that the application sets before it reads and writes encrypted values, or null
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+var context = new FieldEncryptionContext { ContextId = DynamoDbOperationContext.EncryptionContextId };
+```
+
+The snippets below continue from this setup: `client`, `encryptor` and `context`.
+
+To see the symptoms before you migrate, read through the library. The scan throws on the first item that holds old encrypted text, and the lookup of the timesheet misses the old key. After the migration the same code reads every item.
+
+```csharp fixture=data-migration
+using Oproto.FluentDynamoDb.Mapping;
+
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var employees = new EmployeesTable(client, "employees", options);
+var timesheets = new TimesheetsTable(client, "timesheets");
+
+try
+{
+    var all = await employees.Employees.Scan().ToListAsync();
+    Console.WriteLine($"{all.Count} employees read");
+}
+catch (DynamoDbMappingException ex)
+{
+    // Names the property. The inner exception is the FormatException.
+    Console.WriteLine(ex.Message);
+}
+
+var day = await timesheets.Timesheets.GetAsync(Timesheet.Keys.Pk("E-US"), Timesheet.Keys.Sk(new DateOnly(2024, 12, 25)));
+Console.WriteLine(day is null ? "timesheet not found" : $"{day.WorkDate}: {day.Hours} h");
+```
+
+## 1. Encrypted Values Written Under the Old Text Rules
+
+Version 1.1.1 encrypted the text of a value in the current culture of the writing process. This release encrypts the invariant text, described in [The Text of an Encrypted Value](../core-features/encryption-guide.md#the-text-of-an-encrypted-value).
+
+**Who is affected.**
+
+- Every encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that a `Put` wrote, under any culture. The old text, such as `12/28/2024 2:30:45 PM`, is not the `"O"` text.
+- Encrypted `decimal`, `double` and `float` written under a culture with a decimal comma (de-DE, fr-FR and others). The old text is `65000,5`.
+- Encrypted negative integers written under a culture with a non-ASCII minus sign (sv-SE writes U+2212).
+
+A few old texts are the new text and read as before. A `DateOnly` written under sv-SE is `1990-12-28`, which is the `"O"` form. The job skips such a value.
+
+Details of the old text:
+
+- The old `DateTime` text has no fractional seconds and no kind. The migrated value is the clock time to the second, with kind `Unspecified`.
+- The old `TimeOnly` text of a `Put` was `HH:mm` or `h:mm tt`, so its seconds were never stored. The migrated value ends in `:00` seconds.
+- The time of day in an en-US text depends on the ICU data of the writing machine. Newer ICU versions put U+202F (a narrow no-break space) before `PM`, older ones put a plain space. The .NET parser accepts both.
+
+**Detect.** Run the job below with `dryRun = true`. It lists every encrypted attribute whose text is not the new text, with the old and the new text.
+
+**Migrate.** For each attribute the job decrypts the `B` value, parses the old text with the culture that wrote it, encrypts the invariant text and writes it back with a condition on the old ciphertext. The `fieldName` is the C# property name, and `context` carries the same context id that the application used when it wrote the item.
+
+| Property type | Parse the old text with | New text |
+|---------------|-------------------------|----------|
+| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` | `T.Parse(text, writer)` | `ToString("O", CultureInfo.InvariantCulture)` |
+| `decimal`, `double`, `float` | `T.Parse(text, NumberStyles.Float, writer)` | `ToString(CultureInfo.InvariantCulture)` |
+| `short`, `int`, `long` and the other integers | `T.Parse(text, NumberStyles.Integer, writer)` | `ToString(CultureInfo.InvariantCulture)` |
+
+```csharp fixture=data-migration
+using System.Globalization;
+using System.Text;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+var invariant = CultureInfo.InvariantCulture;
+
+// attribute name -> (property name that the mapper passes to the encryptor,
+//                    new text for an old text, or null when the stored text is already the new text)
+var columns = new Dictionary<string, (string Property, Func<string, CultureInfo, string?> NewText)>
+{
+    ["birth_date"] = ("BirthDate", (text, writer) =>
+        DateOnly.TryParseExact(text, "O", invariant, DateTimeStyles.None, out _)
+            ? null : DateOnly.Parse(text, writer).ToString("O", invariant)),
+    ["hired_at"] = ("HiredAt", (text, writer) =>
+        DateTime.TryParseExact(text, "O", invariant, DateTimeStyles.RoundtripKind, out _)
+            ? null : DateTime.Parse(text, writer).ToString("O", invariant)),
+    ["salary"] = ("Salary", (text, writer) =>
+        decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, invariant, out _)
+            ? null : decimal.Parse(text, NumberStyles.Float, writer).ToString(invariant)),
+    ["bonus_points"] = ("BonusPoints", (text, writer) =>
+        int.TryParse(text, NumberStyles.Integer, invariant, out _)
+            ? null : int.Parse(text, NumberStyles.Integer, writer).ToString(invariant)),
+};
+
+var request = new ScanRequest { TableName = "employees" };
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        // The culture of the process that wrote the item
+        var writer = CultureInfo.GetCultureInfo(item["locale"].S);
+
+        foreach (var (attribute, (property, newText)) in columns)
+        {
+            if (!item.TryGetValue(attribute, out var stored) || stored.B is null)
+                continue;
+
+            var oldText = Encoding.UTF8.GetString(
+                await encryptor.DecryptAsync(stored.B.ToArray(), property, context));
+            var text = newText(oldText, writer);
+            if (text is null)
+                continue;
+
+            Console.WriteLine($"{item["pk"].S} {attribute}: \"{oldText}\" -> \"{text}\"");
+            if (dryRun)
+                continue;
+
+            var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(text), property, context);
+            await client.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = "employees",
+                Key = new() { ["pk"] = item["pk"] },
+                UpdateExpression = "SET #a = :new",
+                ConditionExpression = "#a = :old",
+                ExpressionAttributeNames = new() { ["#a"] = attribute },
+                ExpressionAttributeValues = new()
+                {
+                    [":new"] = new AttributeValue { B = new MemoryStream(ciphertext) },
+                    [":old"] = stored
+                }
+            });
+        }
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+A `ConditionalCheckFailedException` means the item changed since the scan. Run the job again.
+
+## 2. Computed Key Text Written Under the Old Text Rules
+
+The text of a component in a computed key (`Separator`, `Format` or a prefixed key) depended on the current culture, and for some types it lost data. This release writes one invariant text per type in `Put`, `Keys.Pk` and `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads, `Keys.Extract*Components` and the `[Extracted]` properties. The table in [Key Text of a Computed Key Component](../core-features/EntityDefinition.md#key-text-of-a-computed-key-component) list the new text.
+
+**Who is affected.** Only items whose key attribute (partition key, sort key, or a GSI key built from the computed text) holds an old text that differs from the new text.
+
+| Component | Old key text | New key text |
+|-----------|--------------|--------------|
+| `DateTime` in a `Format` key without a specifier | The culture text, such as `12/25/2024 2:30:45 PM` (en-US) or `25.12.2024 14:30:45` (de-DE), and `12/25/2024 14:30:45` when another placeholder has a specifier. The item was never found by `Keys.*`. | `2024-12-25T14:30:45.123Z` |
+| `DateTime` under th-TH, ar-SA, fa-IR or fi-FI | The calendar year of the culture (`2567`, `1446`, `1403`), or `.` as the time separator (fi-FI) | `2024-12-25T14:30:45.123Z` |
+| `DateTimeOffset` | Clock time and a literal `Z` in a `Separator` or prefixed key, the culture text with the offset in a `Format` key | The UTC instant, `2025-03-04T15:30:00.000Z` |
+| `DateOnly` | `12/25/2024` (en-US), `25.12.2024` (de-DE), `25/12/2024` (en-GB) | `2024-12-25` |
+| `TimeOnly` | `2:30 PM` (en-US), `14:30` (de-DE, en-GB) | `14:30:45.1234567` |
+| `decimal`, `double`, `float` under a decimal-comma culture | `1234,5` | `1234.5` |
+| Negative `int` and `long` under sv-SE, fi-FI or fa-IR | `−12` with U+2212 | `-12` |
+
+**Not recoverable exactly.**
+
+- A `DateTimeOffset` key at an offset other than 0 in a `Separator` or prefixed key. The old text kept only the clock time, so the instant is known only if you know the offset that wrote it. A `Format` key kept the offset, so the instant can be rebuilt. A value at offset 0 is the same text.
+- A `TimeOnly` key. The old text never held its seconds, so the rewritten key ends in `:00` seconds.
+- A `DateTime` key. The old `Format` text has no milliseconds, so the rewritten key ends in `.000`.
+
+A `DateTimeOffset` key now sorts by instant, where it sorted by clock text.
+
+**Detect.** A lookup with `Keys.Sk(...)` returns `null` for an item that holds old key text, and `Keys.Extract*Components` throws a `FormatException` for old text. Run the job below with `dryRun = true` to list every item whose sort key is not the new text.
+
+**Migrate.** The job builds the new key with the generated `Keys.Sk`, writes the item under it and deletes the old item, both in one transaction. The new item is a copy of the raw item, so no attribute is lost. Set the GSI key attributes that use the text the same way, from `Keys.*` or from the same parsed value. A transaction takes up to 100 items, so one item per transaction is well within the limit.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+const string prefix = "WORKDAY#";
+
+var request = new ScanRequest
+{
+    TableName = "timesheets",
+    FilterExpression = "begins_with(sk, :prefix)",
+    ExpressionAttributeValues = new() { [":prefix"] = new AttributeValue { S = prefix } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        var oldText = item["sk"].S[prefix.Length..];
+        if (DateOnly.TryParseExact(oldText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            continue;   // already the new text
+
+        // The culture of the process that wrote the item
+        var writer = CultureInfo.GetCultureInfo(item["locale"].S);
+        var newSk = Timesheet.Keys.Sk(DateOnly.Parse(oldText, writer));
+
+        Console.WriteLine($"{item["pk"].S} {item["sk"].S} -> {newSk}");
+        if (dryRun)
+            continue;
+
+        var moved = new Dictionary<string, AttributeValue>(item) { ["sk"] = new AttributeValue { S = newSk } };
+        await client.TransactWriteItemsAsync(new TransactWriteItemsRequest
+        {
+            TransactItems = new List<TransactWriteItem>
+            {
+                new() { Put = new Put { TableName = "timesheets", Item = moved, ConditionExpression = "attribute_not_exists(pk)" } },
+                new() { Delete = new Delete { TableName = "timesheets", Key = new() { ["pk"] = item["pk"], ["sk"] = item["sk"] }, ConditionExpression = "attribute_exists(pk)" } }
+            }
+        });
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+Old text in a partition key is migrated the same way: build the new `pk` with `Keys.Pk(...)`.
+
+## 3. Encrypted Numbers and Booleans Written by an Update
+
+In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decimal`, `double`, `bool` (or another numeric type) to an `[Encrypted]` property sent the value as plaintext `N` or `BOOL`. It replaced the ciphertext `B` that a `Put` writes, so the next read of the item failed. This release encrypts the value in the update. A `TimeSpan` property exists only from this release, so 1.1.1 data has none.
+
+**Who is affected.** Items on which an update of an encrypted number or `bool` property ran under 1.1.1. A later `Put` of the whole item wrote `B` again, and such an item is fine. The plaintext was stored unencrypted in DynamoDB, so rewriting the attribute also removes it from the table, though not from backups or streams.
+
+**Detect.** Scan with a filter for an encrypted attribute that exists and is not binary. The job below prints each match in the dry run.
+
+**Migrate.** The new text of a number is its invariant text, and of a `bool` it is `True` or `False`. A `decimal` is formatted without an exponent, because DynamoDB can return a small number as `1E-7`.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using System.Text;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+
+// attribute name -> (property name that the mapper passes to the encryptor, text of the stored value)
+var columns = new Dictionary<string, (string Property, Func<AttributeValue, string> Text)>
+{
+    ["salary"] = ("Salary", v => decimal.Parse(v.N, NumberStyles.Float, CultureInfo.InvariantCulture)
+        .ToString(CultureInfo.InvariantCulture)),
+    ["bonus_points"] = ("BonusPoints", v => v.N),
+    ["is_manager"] = ("IsManager", v => v.BOOL!.Value.ToString()),
+};
+
+var request = new ScanRequest
+{
+    TableName = "employees",
+    // An encrypted attribute that is present and not binary
+    FilterExpression = string.Join(" OR ", columns.Keys.Select(a => $"(attribute_exists(#{a}) AND NOT attribute_type(#{a}, :binary))")),
+    ExpressionAttributeNames = columns.Keys.ToDictionary(a => $"#{a}", a => a),
+    ExpressionAttributeValues = new() { [":binary"] = new AttributeValue { S = "B" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        foreach (var (attribute, (property, textOf)) in columns)
+        {
+            if (!item.TryGetValue(attribute, out var stored) || stored.B is not null)
+                continue;
+
+            var text = textOf(stored);
+            Console.WriteLine($"{item["pk"].S} {attribute}: plaintext {text}");
+            if (dryRun)
+                continue;
+
+            var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(text), property, context);
+            await client.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = "employees",
+                Key = new() { ["pk"] = item["pk"] },
+                UpdateExpression = "SET #a = :new",
+                ConditionExpression = "#a = :old",
+                ExpressionAttributeNames = new() { ["#a"] = attribute },
+                ExpressionAttributeValues = new()
+                {
+                    [":new"] = new AttributeValue { B = new MemoryStream(ciphertext) },
+                    [":old"] = stored
+                }
+            });
+        }
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+## After the Migration
+
+Run the read snippet from [The Console App](#the-console-app) again. The scan reads every employee and the timesheet lookup finds the item under the new key. Run every job once more with `dryRun = true`: it prints nothing when no old data is left.
