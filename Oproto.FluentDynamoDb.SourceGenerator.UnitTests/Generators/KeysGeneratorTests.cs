@@ -299,7 +299,7 @@ public class KeysGeneratorTests
         result.ShouldContainMethod("Pk", "should generate partition key builder method");
         
         // Assert - DateTime formatting (DynamoDB-specific type handling)
-        result.Should().Contain("createdDate.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")",
+        result.Should().Contain("createdDate.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\", System.Globalization.CultureInfo.InvariantCulture)",
             "should format DateTime using ISO 8601 format with milliseconds for sortable DynamoDB keys");
     }
 

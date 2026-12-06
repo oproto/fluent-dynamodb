@@ -132,8 +132,8 @@ public class PropertyMappingEmitterTests
         PropertyMappingEmitter.EmitExtractedKeys(sb, new[] { year, month }, target);
 
         var code = sb.ToString();
-        code.Should().Contain("entity.@Year = int.Parse(pkParts[0]);");
-        code.Should().Contain("entity.@Month = int.Parse(pkParts[1]);");
+        code.Should().Contain("entity.@Year = int.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);");
+        code.Should().Contain("entity.@Month = int.Parse(pkParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);");
     }
 
     private static List<string> Lines(StringBuilder sb) =>

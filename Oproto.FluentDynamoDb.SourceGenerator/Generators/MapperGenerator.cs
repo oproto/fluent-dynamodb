@@ -3979,7 +3979,7 @@ internal static class MapperGenerator
                     return expr;
                 }
                 return ScalarConversionEmitter.KeyFormatArgument(expr, sourceProperty.PropertyType,
-                    specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Mapper);
+                    specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Mapper);
             }));
             sb.AppendLine($"            typedEntity.{escapedPropertyName} = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
         }

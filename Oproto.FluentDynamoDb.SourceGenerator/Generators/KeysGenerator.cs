@@ -167,6 +167,9 @@ internal static class KeysGenerator
 
         // Build placeholder-to-split-index mapping for format-string computed keys
         Dictionary<int, int>? placeholderMapping = null;
+        // The placeholders that have a format specifier: their text was written by string.Format with the specifier,
+        // and a date or time type is read with ParseExact of that specifier in the invariant culture instead of
+        // ParseExact of the key text.
         if (sourceProperty.ComputedKey?.HasCustomFormat == true)
         {
             placeholderMapping = FormatPlaceholderMapper.BuildPlaceholderToSplitIndexMap(
@@ -184,7 +187,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    if (parts.Length <= {splitIndex})");
             sb.AppendLine($"{indent}        throw new System.ArgumentException($\"Composite key does not contain enough components. Expected at least {splitIndex + 1}, got {{parts.Length}}.\");");
             sb.AppendLine();
-            sb.AppendLine($"{indent}    return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType))};");
+            sb.AppendLine($"{indent}    return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, placeholderIndex))};");
         }
         else
         {
@@ -201,7 +204,7 @@ internal static class KeysGenerator
             {
                 var pi = p.ExtractedKey!.Index;
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
-                return $"{p.PropertyName}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType))}";
+                return $"{p.PropertyName}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
             });
             sb.AppendLine($"{indent}    return ({string.Join(", ", returnValues)});");
         }
@@ -364,7 +367,7 @@ internal static class KeysGenerator
                 var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
                     ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
-                        specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Keys)));
+                        specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Keys)));
                 sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else
@@ -516,7 +519,7 @@ internal static class KeysGenerator
                 var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
                     ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
-                        specifierIndices.Contains(idx), anySpecifier, ScalarConversionEmitter.KeyFormatSide.Keys)));
+                        specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Keys)));
                 sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else

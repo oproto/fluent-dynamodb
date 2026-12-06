@@ -2684,10 +2684,12 @@ public class UpdateExpressionTranslator
                     // InvariantCulture ensures consistent output regardless of machine locale.
                     // A TimeSpan placeholder without its own specifier is written as its tick count,
                     // the same form Keys.Pk/Keys.Sk and the entity mapper use.
+                    // A component without its own specifier is written as the key text the mapper writes
+                    // (KeyTextHelper), so that this update and a Put write the same text.
                     parts = cf.SourceProperties
-                        .Select((s, i) => assignedSources[s] is TimeSpan ts && !FormatSpecifierHelper.HasFormatSpecifierForIndex(cf.Format, i)
-                            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
-                            : assignedSources[s] ?? (object)string.Empty)
+                        .Select((s, i) => FormatSpecifierHelper.HasFormatSpecifierForIndex(cf.Format, i)
+                            ? assignedSources[s] ?? (object)string.Empty
+                            : KeyTextHelper.ToKeyText(assignedSources[s]))
                         .ToArray();
                     recomputedValue = string.Format(
                         CultureInfo.InvariantCulture, cf.Format, parts);
@@ -2695,13 +2697,11 @@ public class UpdateExpressionTranslator
                 else
                 {
                     // No format specifiers — simple placeholders like {0}#{1}.
-                    // Convert values to strings first (legacy behavior).
+                    // Convert values to the key text the mapper writes (KeyTextHelper).
                     parts = cf.SourceProperties
-                        .Select(s => (object)(assignedSources[s] is TimeSpan ts
-                            ? ts.Ticks.ToString(CultureInfo.InvariantCulture)
-                            : assignedSources[s]?.ToString() ?? string.Empty))
+                        .Select(s => (object)KeyTextHelper.ToKeyText(assignedSources[s]))
                         .ToArray();
-                    recomputedValue = string.Format(cf.Format, parts);
+                    recomputedValue = string.Format(CultureInfo.InvariantCulture, cf.Format, parts);
                 }
 
                 // Generate SET for the computed field's DynamoDB attribute
