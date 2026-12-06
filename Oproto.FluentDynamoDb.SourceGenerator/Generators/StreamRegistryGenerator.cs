@@ -205,6 +205,9 @@ internal static class StreamRegistryGenerator
                 // Contains match: *#USER#*
                 return ("Contains", discriminator.Pattern, discriminator.Pattern?.Trim('*') ?? string.Empty);
                 
+            case DiscriminatorStrategy.Complex:
+                // Inner wildcard: INVOICE#*#LINE#*. The processor builder matches it as the stream mapper does.
+                return ("Complex", discriminator.Pattern, discriminator.Pattern ?? string.Empty);
             case DiscriminatorStrategy.ExactMatch:
                 // Exact match
                 return ("ExactMatch", null, discriminator.ExactValue ?? string.Empty);

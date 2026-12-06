@@ -239,8 +239,13 @@ internal static class StreamMapperGenerator
                 return new ReadPlan(property, ReadKind.Formatted);
             }
 
-            // The entity mapper writes a string, an enum, a Guid and a Ulid with a format string as their plain text
-            if (!(property.IsEnum || baseType is "string" or "System.String" or "Guid" or "System.Guid" or "Ulid" or "System.Ulid"))
+            // The entity mapper writes a string, a Guid and a Ulid with a format string as their plain text
+            if (property.IsEnum)
+            {
+                // "D" writes the number and "X" hexadecimal digits: no parse reverses every format, so the property is reported
+                return Unsupported(property, "a format string on an enum is written as formatted text that has no stream conversion; remove the Format");
+            }
+            if (!(baseType is "string" or "System.String" or "Guid" or "System.Guid" or "Ulid" or "System.Ulid"))
             {
                 return Unsupported(property, "a format string on a property of this type has no stream conversion");
             }
@@ -275,8 +280,8 @@ internal static class StreamMapperGenerator
     private static bool IsStringMap(string propertyType)
     {
         var type = propertyType.TrimEnd('?');
-        return type is "Dictionary<string, string>" or "System.Collections.Generic.Dictionary<string, string>"
-            or "IDictionary<string, string>" or "System.Collections.Generic.IDictionary<string, string>";
+        // The entity analyzer maps a Dictionary<,> only: an IDictionary<,> property is rejected (DYNDB009) before the stream mapper
+        return type is "Dictionary<string, string>" or "System.Collections.Generic.Dictionary<string, string>";
     }
 
     /// <summary>
