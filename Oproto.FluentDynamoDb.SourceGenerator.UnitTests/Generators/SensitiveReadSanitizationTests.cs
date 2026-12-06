@@ -85,6 +85,26 @@ public class SensitiveReadSanitizationTests
         code.Should().NotContain("WithContext(\"TtlValue\"");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheJsonOfABlob_IsDeserializedInATryBlockOnlyForASensitiveProperty(bool sensitive)
+    {
+        var blob = Property("Doc", "BlobData<Document>", sensitive);
+        blob.ComplexType = new ComplexTypeInfo { IsBlobStorage = true, IsJsonBlob = true, BlobDataInnerType = "Document" };
+        var code = MapperGenerator.GenerateEntityImplementation(Entity(blob));
+
+        var sanitized = "throw DynamoDbMappingException.SanitizeSensitiveFailure(\"Doc\", typeof(Document), ex);";
+        if (sensitive)
+        {
+            code.Should().Contain(sanitized);
+        }
+        else
+        {
+            code.Should().NotContain("SanitizeSensitiveFailure");
+        }
+    }
+
     [Fact]
     public void ANonSensitiveGeoLocation_KeepsTheDetailedMessage()
     {
