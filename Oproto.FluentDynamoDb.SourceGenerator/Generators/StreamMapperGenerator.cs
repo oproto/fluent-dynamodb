@@ -175,11 +175,11 @@ internal static class StreamMapperGenerator
 
         if (property.Security?.IsEncrypted == true)
         {
-            return ScalarConversionEmitter.IsStreamScalar(baseType, false)
-                && !property.IsEnum
+            // An encrypted enum is read as its name by the shared encrypted read (Enum.TryParse, issues #314 and #344)
+            return ScalarConversionEmitter.IsStreamScalar(baseType, property.IsEnum)
                 && baseType is not ("byte[]" or "System.Byte[]")
                 ? new ReadPlan(property, ReadKind.Encrypted)
-                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid and Ulid property only");
+                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid, Ulid and enum property only");
         }
 
         if (property.ComplexType?.IsBlobStorage == true)

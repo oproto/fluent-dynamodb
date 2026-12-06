@@ -69,6 +69,22 @@ public class ScalarConversionEmitterEncryptedReadTests
         lines.Should().Contain("    throw new FormatException(\"The decrypted value of 'BirthDate' is not a valid Gold.Color in the expected invariant text form.\");");
     }
 
+    // An encrypted enum is stored as its name and read with Enum.TryParse. Before, the fallback arm emitted
+    // Color.Parse(text), which does not compile for an enum (issue #314).
+    [Fact]
+    public void AnEnum_IsReadWithEnumTryParseAndThrowsTheSanitizedException()
+    {
+        var lines = ScalarConversionEmitter.EncryptedTextReadLines(
+            "Gold.Color", null, "BirthDateString", "BirthDate", "entity.BirthDate", "BirthDateParsed", isEnum: true);
+        lines.Should().Equal(
+            "if (!Enum.TryParse<Gold.Color>(BirthDateString, out var BirthDateParsed))",
+            "{",
+            "    throw new FormatException(\"The decrypted value of 'BirthDate' is not a valid Gold.Color in the expected invariant text form.\");",
+            "}",
+            "entity.BirthDate = BirthDateParsed;");
+        string.Join("\n", lines).Should().NotContain("catch");
+    }
+
     [Theory]
     [InlineData("int", "NumberStyles.Integer")]
     [InlineData("long", "NumberStyles.Integer")]

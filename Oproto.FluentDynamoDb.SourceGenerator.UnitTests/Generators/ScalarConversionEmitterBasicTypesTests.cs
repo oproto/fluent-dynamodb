@@ -327,7 +327,7 @@ public class ScalarConversionEmitterBasicTypesTests
             EnumTypeName => EnumEmittedName,
             _ => type
         };
-        result.AddRange(EncryptedTextReadFragments.For(emitted, null));
+        result.AddRange(EncryptedTextReadFragments.For(emitted, null, type == EnumTypeName));
     }
 
     private static void KeyTextFragments(ScalarConversionGoldenCase c, List<string> result)

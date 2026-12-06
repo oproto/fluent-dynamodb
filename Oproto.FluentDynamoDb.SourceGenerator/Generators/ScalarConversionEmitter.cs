@@ -1851,8 +1851,8 @@ internal static class ScalarConversionEmitter
     /// type (<see cref="SanitizedParseFailure"/>) and has no inner exception. <c>string</c>, the eleven number types,
     /// <c>bool</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>Guid</c>,
     /// <c>TimeSpan</c> and <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which
-    /// does not compile for an enum (issue #314), inside a <c>try</c> block whose <c>catch</c> throws the same
-    /// sanitized exception.
+    /// does not compile for an enum, inside a <c>try</c> block whose <c>catch</c> throws the same sanitized exception.
+    /// An enum (reported by semantic analysis, issue #314) is read with <c>Enum.TryParse&lt;T&gt;</c>.
     /// </remarks>
     /// <param name="baseType">The type name without a nullable marker.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
@@ -1860,9 +1860,11 @@ internal static class ScalarConversionEmitter
     /// <param name="propertyName">The name of the property, as it appears in the exception message.</param>
     /// <param name="target">The expression the value is assigned to (for example <c>entity.BirthDate</c>).</param>
     /// <param name="parsedVariable">The name of the variable that receives the parsed value.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis: it is read with <c>Enum.TryParse</c> (issue #314).</param>
     /// <returns>The lines of the statements, without indentation.</returns>
     internal static IReadOnlyList<string> EncryptedTextReadLines(
-        string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable)
+        string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
+        bool isEnum = false)
     {
         // For string properties, use directly
         if (baseType == "string" || baseType == "System.String")
@@ -1871,6 +1873,14 @@ internal static class ScalarConversionEmitter
         }
 
         var typeName = SanitizedTypeName(baseType);
+
+        // An enum is stored as its name (see EncryptedTextWrite) and read with Enum.TryParse, like the plain enum read
+        // (Enum.Parse). No other type of this method is an enum, so the check comes first.
+        if (isEnum)
+        {
+            return TryParseLines($"Enum.TryParse<{baseType}>({stringVariable}, out var {parsedVariable})", parsedVariable, propertyName, typeName, target);
+        }
+
         var numberKeyword = NumberKeyword(baseType);
         if (numberKeyword != null)
         {

@@ -1669,6 +1669,7 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
             Entity.FromDynamoDbAsync | entity.GoldenProp = System.Ulid.Parse(GoldenPropString);
             """),
+        // #344, #314: an encrypted enum is stored as its name and read with Enum.TryParse (the row had {type}.Parse(text), which does not compile for an enum); a text that does not parse throws the sanitized FormatException.
         new(ScalarConversionForm.EncryptedText, "Color", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
@@ -1677,8 +1678,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = Gold.Color.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!Enum.TryParse<Gold.Color>(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344, #314: an encrypted enum is stored as its name and read with Enum.TryParse (the row had {type}.Parse(text), which does not compile for an enum); a text that does not parse throws the sanitized FormatException.
         new(ScalarConversionForm.EncryptedText, "Color?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
@@ -1687,7 +1690,8 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = Gold.Color.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!Enum.TryParse<Gold.Color>(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).

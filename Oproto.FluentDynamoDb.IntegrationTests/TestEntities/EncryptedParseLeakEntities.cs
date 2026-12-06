@@ -61,7 +61,9 @@ public partial class EncryptedParseLeakItem
     [Encrypted] [DynamoDbAttribute("e_charN")] public char? EncCharN { get; set; }
     // Neither sensitive nor encrypted: a failed parse keeps the message of the BCL (see PlainProperty_ParseFailure_KeepsTheBclMessage).
     [DynamoDbAttribute("p_dateOnly")] public DateOnly PlainDateOnly { get; set; }
-    // No [Encrypted] enum: the generator emits code that does not compile for it (GitHub issue #314).
+    // An encrypted enum is stored as its name and read with Enum.TryParse (GitHub issue #314).
+    [Encrypted] [DynamoDbAttribute("e_enum")] public EncryptedParseLeakColor EncEnum { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_enumN")] public EncryptedParseLeakColor? EncEnumN { get; set; }
     // [Sensitive] without [Encrypted]: stored as plain text, redacted in logs.
     [Sensitive] [DynamoDbAttribute("s_dateTime")] public DateTime SenDateTime { get; set; }
     [Sensitive] [DynamoDbAttribute("s_dto")] public DateTimeOffset SenDateTimeOffset { get; set; }
@@ -117,6 +119,8 @@ public partial class EncryptedParseLeakView
     public TimeSpan? EncTimeSpanN { get; set; }
     public char EncChar { get; set; }
     public char? EncCharN { get; set; }
+    public EncryptedParseLeakColor EncEnum { get; set; }
+    public EncryptedParseLeakColor? EncEnumN { get; set; }
     public DateTime SenDateTime { get; set; }
     public DateTimeOffset SenDateTimeOffset { get; set; }
     public DateOnly SenDateOnly { get; set; }

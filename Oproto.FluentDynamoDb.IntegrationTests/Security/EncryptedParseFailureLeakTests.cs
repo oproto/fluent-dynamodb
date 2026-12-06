@@ -21,8 +21,8 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.Security;
 /// plaintext of ONE property with <see cref="Secret"/>, which no parser accepts. The item is then read through
 /// <c>GetItemAsync</c>, <c>Query</c>, <c>Scan</c>, a projection query and <c>FromDynamoDbStreamAsync</c> against
 /// DynamoDB Local, and through the generated mapper and stream mapper with an in-memory fake encryptor and no table.
-/// Every case runs under en-US and de-DE. There is no encrypted enum: the generator emits code that does not compile for
-/// it (GitHub issue #314).
+/// Every case runs under en-US and de-DE. The encrypted enum is covered too
+/// (GitHub issue #314).
 /// </remarks>
 [Collection("DynamoDB Local")]
 [Trait("Category", "Integration")]
@@ -67,7 +67,7 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         types.Should().BeEquivalentTo(new[]
         {
             "Int32", "Int64", "Int16", "Decimal", "Double", "Single", "Boolean", "Guid", "DateTime", "DateTimeOffset",
-            "DateOnly", "TimeOnly", "TimeSpan", "Char",
+            "DateOnly", "TimeOnly", "TimeSpan", "Char", nameof(EncryptedParseLeakColor),
         });
         EncryptedProperties.Count(p => Nullable.GetUnderlyingType(p.PropertyType) != null).Should().BeGreaterThan(5);
     }
@@ -237,6 +237,7 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         EncTimeOnlyFormat = new TimeOnly(14, 30),
         EncTimeSpan = TimeSpan.FromMinutes(90), EncTimeSpanN = TimeSpan.FromMinutes(90),
         EncChar = 'x', EncCharN = 'x',
+        EncEnum = EncryptedParseLeakColor.Green, EncEnumN = EncryptedParseLeakColor.Green,
         SenDateTime = new DateTime(2024, 12, 28, 14, 30, 45),
         SenDateTimeOffset = new DateTimeOffset(2024, 12, 28, 14, 30, 45, TimeSpan.Zero),
         SenDateOnly = new DateOnly(1990, 12, 28),

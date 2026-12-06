@@ -197,7 +197,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
             // A string is read as it is, and the row has no line for it.
             if (emittedBase is not ("string" or "System.String"))
             {
-                result.AddRange(EncryptedTextReadFragments.For(emittedBase, Kind(c.Kind)));
+                result.AddRange(EncryptedTextReadFragments.For(emittedBase, Kind(c.Kind), BaseType(c.TypeName) == EnumTypeName));
             }
         }
         else

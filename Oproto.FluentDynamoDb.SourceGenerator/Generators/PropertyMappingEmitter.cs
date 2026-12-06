@@ -180,7 +180,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}    {{");
             sb.AppendLine($"{indentation}        options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.ConstantKeyValidationMismatch,");
             sb.AppendLine($"{indentation}            \"Expected constant key '{{AttributeName}}' = \\\"{{ExpectedValue}}\\\" but got \\\"{{ActualValue}}\\\"\",");
-            sb.AppendLine($"{indentation}            \"{attributeName}\", \"{MapperGenerator.EscapeString(property.ConstantKeyValue!)}\", {attrVarName}.S);");
+            sb.AppendLine($"{indentation}            \"{attributeName}\", \"{MapperGenerator.EscapeString(property.ConstantKeyValue!)}\", {(HidesValue(property) ? "\"[redacted]\"" : attrVarName + ".S")});");
             sb.AppendLine($"{indentation}    }}");
             sb.AppendLine($"{indentation}}}");
             sb.AppendLine($"{indentation}else");
@@ -928,7 +928,16 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                        entity.{escapedPropertyName} = BlobDataOperations.CreateFromReferenceKey<{innerType}>(");
         sb.AppendLine("                            referenceKey,");
         sb.AppendLine($"                            blobProvider_{propertyName},");
-        sb.AppendLine("                            deserializer);");
+        if (HidesValue(property))
+        {
+            // A load that fails later (lazy loading) must not show the reference key either (issue #344)
+            sb.AppendLine("                            deserializer,");
+            sb.AppendLine($"                            \"{propertyName}\");");
+        }
+        else
+        {
+            sb.AppendLine("                            deserializer);");
+        }
         sb.AppendLine();
 
         // Handle eager loading (LazyLoad = false is default)
@@ -946,11 +955,24 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
-        sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"", "Retrieve", "ex"));
-        sb.AppendLine("                    throw new BlobStorageException(");
-        sb.AppendLine($"                        $\"Failed to load blob data for property '{propertyName}'. ReferenceKey: {{{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"}}\",");
-        sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value.S,");
-        sb.AppendLine("                        ex);");
+        if (HidesValue(property))
+        {
+            // The reference key is the stored value of a sensitive property, and so is the content that the provider or the
+            // deserializer can quote: neither the log call nor the exception of the read holds them (issue #344)
+            EmitSanitizedCatch(sb, property, "                    ");
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, "\"[redacted]\"", "Retrieve", "ex"));
+            sb.AppendLine("                    throw new BlobStorageException(");
+            sb.AppendLine($"                        \"Failed to load blob data for property '{propertyName}'. The reference key is not shown because the property is marked [Sensitive].\",");
+            sb.AppendLine("                        ex);");
+        }
+        else
+        {
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"", "Retrieve", "ex"));
+            sb.AppendLine("                    throw new BlobStorageException(");
+            sb.AppendLine($"                        $\"Failed to load blob data for property '{propertyName}'. ReferenceKey: {{{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"}}\",");
+            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value.S,");
+            sb.AppendLine("                        ex);");
+        }
         sb.AppendLine("                }");
         sb.AppendLine("            }");
     }
@@ -1554,7 +1576,22 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                var {partsVariable} = entity.{escapedSourceProperty}.Split('{separator}');");
         sb.AppendLine($"                if ({partsVariable}.Length > {actualIndex})");
         sb.AppendLine("                {");
-        sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
+        if (HidesValue(extractedProperty) || (sourcePropertyModel != null && HidesValue(sourcePropertyModel)))
+        {
+            // The text of a component of a sensitive key is its value: the parse exception of the BCL quotes it (issue #344)
+            sb.AppendLine("                    try");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = {conversionExpression};");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    catch (Exception ex)");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{propertyName}\", typeof({GetTypeForMetadata(extractedProperty.PropertyType)}), ex);");
+            sb.AppendLine("                    }");
+        }
+        else
+        {
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
+        }
         sb.AppendLine("                }");
         sb.AppendLine("            }");
     }
@@ -1735,7 +1772,8 @@ internal static partial class PropertyMappingEmitter
             $"{propertyName}String",
             propertyName,
             $"entity.{EscapePropertyName(propertyName)}",
-            $"{propertyName}Parsed");
+            $"{propertyName}Parsed",
+            property.IsEnum);
         foreach (var line in lines)
         {
             sb.AppendLine(indentation + line);
