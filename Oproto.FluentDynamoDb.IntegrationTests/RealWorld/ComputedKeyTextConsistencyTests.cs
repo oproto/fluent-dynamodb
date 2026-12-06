@@ -11,8 +11,9 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 ///
 /// Cases whose text already agrees (string, int, the Separator form, decimal outside de-DE) pin the text that must
 /// stay byte-identical. DateTime in the <c>Format</c> forms without a specifier (fmt) and with a mixed specifier
-/// (fmtmix) is the bug: the mapper adopts the builder text <c>yyyy-MM-ddTHH:mm:ss.fffZ</c>. The de-DE decimal texts
-/// are culture-bound and are pinned as they are today; changing them is a separate breaking change.
+/// (fmtmix) is the bug: the mapper adopts the builder text <c>yyyy-MM-ddTHH:mm:ss.fffZ</c>. A number is invariant
+/// text in every culture since the canonical key text change (#295, #304): <c>CanonicalKeyTextConsistencyTests</c>
+/// covers every type and culture.
 /// </summary>
 [Trait("Category", "Unit")]
 [Trait("Feature", "ComputedKeyText")]
@@ -135,10 +136,9 @@ public class ComputedKeyTextConsistencyTests
             "beta|7",
             CultureNames),
 
-        // decimal, Format with a mixed specifier. The mapper already stores invariant text in every culture, which
-        // stays as it is. The builder writes the current culture's text for the unspecified placeholder, so it differs
-        // in de-DE (1234,5). Reading that invariant text in de-DE returns a different number and is not part of this
-        // change, so the read tests skip de-DE.
+        // decimal, Format with a mixed specifier. The mapper stores invariant text in every culture, and since the
+        // canonical key text change the builder writes the same invariant text and the read is invariant too, so de-DE
+        // reads 1234.5 as 1234.5 (it read 12345 before).
         new("Decimal.Pk.FmtMix",
             () => KeyTextDecimalItem.ToDynamoDb(NewDecimal())["pk"].S,
             () => KeyTextDecimalItem.Keys.Pk(1234.5m, 7),
@@ -147,14 +147,13 @@ public class ComputedKeyTextConsistencyTests
             text => { var c = KeyTextDecimalItem.Keys.ExtractPkComponents(text); return Of(c.Amount, c.Seq.ToString()); },
             () => { var e = KeyTextDecimalItem.FromDynamoDb<KeyTextDecimalItem>(KeyTextDecimalItem.ToDynamoDb(NewDecimal())); return Of(e.Amount, e.Seq.ToString()); },
             Of(1234.5m, "7"),
-            new[] { "en-US", "en-GB" }),
-
-        // decimal, Format without a specifier. Both sides write the current culture's text, so de-DE stays 99,25.
-        // Pinned as it is: moving to one invariant text is a separate breaking change.
+            CultureNames),
+        // decimal, Format without a specifier. Both sides write the invariant text in every culture: de-DE wrote
+        // 99,25 before the canonical key text change (#295), which is the breaking part of that change.
         new("Decimal.Sk.Fmt",
             () => KeyTextDecimalItem.ToDynamoDb(NewDecimal())["sk"].S,
             () => KeyTextDecimalItem.Keys.Sk(99.25m, Marker),
-            culture => culture == "de-DE" ? $"H#99,25#M#{Marker}" : $"H#99.25#M#{Marker}",
+            _ => $"H#99.25#M#{Marker}",
             true,
             text => { var c = KeyTextDecimalItem.Keys.ExtractSkComponents(text); return Of(c.Price, c.Marker); },
             () => { var e = KeyTextDecimalItem.FromDynamoDb<KeyTextDecimalItem>(KeyTextDecimalItem.ToDynamoDb(NewDecimal())); return Of(e.Price, e.Marker); },

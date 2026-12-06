@@ -123,7 +123,7 @@ public class ExtractComponentsNaiveSplitIndexingPreservationTests
         var result = KeysGenerator.GenerateKeysClass(entity);
 
         // Assert — observed: return (Region: parts[0], Year: int.Parse(parts[1]));
-        result.Should().Contain("int.Parse(parts[1])",
+        result.Should().Contain("int.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Int extracted property should use int.Parse(parts[N]) for type conversion");
         result.Should().Contain("Region: parts[0]",
             "String extracted property alongside int should use direct assignment");
@@ -143,7 +143,7 @@ public class ExtractComponentsNaiveSplitIndexingPreservationTests
         var result = MapperGenerator.GenerateEntityImplementation(entity);
 
         // Assert — observed: entity.@Year = int.Parse(pkParts[1]);
-        result.Should().Contain("int.Parse(pkParts[1])",
+        result.Should().Contain("int.Parse(pkParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Int extracted property in FromDynamoDb should use int.Parse(pkParts[N])");
     }
 

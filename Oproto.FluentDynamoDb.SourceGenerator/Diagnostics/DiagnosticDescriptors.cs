@@ -1481,6 +1481,18 @@ internal static class DiagnosticDescriptors
         description: "The stream mapper of an entity with [GenerateStreamConversion] reads a DynamoDB stream image without the table options, a blob provider or the SDK mappers of nested types. A property whose conversion needs one of them keeps its default value in the entity that FromDynamoDbStream returns. Read the property from the image yourself, or remove it from the stream entity.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB131"));
 
+    /// <summary>
+    /// Error when a <c>TimeSpan</c> component of a computed key <c>Format</c> has a format specifier.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatSpecifierNotSupportedOnTimeSpanKeyComponent = new(
+        "DYNDB130",
+        "Format specifier is not supported on a TimeSpan key component",
+        "Computed key property '{0}' cannot have a format specifier on its TimeSpan component '{1}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A TimeSpan component of a computed key is written as its tick count. A format specifier such as c, g or G writes another text (for example 01:30:00.1234567), which Extract*Components and an [Extracted] property cannot read, because they read a tick count. Remove the specifier from the placeholder of the TimeSpan component.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB130"));
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

@@ -453,9 +453,21 @@ Common format specifiers:
 | int | `{Seq:D8}` or `{0:D8}` | `42` | `00000042` |
 | decimal | `{Amount:F2}` or `{0:F2}` | `3.5` | `3.50` |
 
-#### Key Text of a Format Key: Mapper vs `Keys.*`
+#### Key Text of a Computed Key Component
 
-`Put` (mapper) and `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`) write the same text for a `Format` key for `string`, `int`, `long`, `bool`, `Guid`, enum, `char`, `TimeSpan` (tick count), `DateTime` (`yyyy-MM-ddTHH:mm:ss.fffZ` without a specifier), `decimal` and `double`, and for every component with a specifier (invariant culture), checked in `en-US`, `de-DE`, `en-GB`. A format that mixes specified and unspecified placeholders is formatted with `InvariantCulture`. In a mixed format a negative `int`/`long` can differ in a culture with a non-ASCII minus sign (`sv-SE`). Not equal yet: `DateTimeOffset` ([#304](https://github.com/oproto/fluent-dynamodb/issues/304)), and `DateOnly`, `TimeOnly`, `float` without a specifier in a mixed format. Put a specifier on those components (`{Created:O}`, `{Day:yyyy-MM-dd}`). `{Duration:c}` on a `TimeSpan` cannot be read back by `Extract*Components`; omit the specifier.
+`Put` (mapper), `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`), `Keys.Extract*Components` and `[Extracted]` use one text per type in every culture, for `Separator`, `Format` and prefixed keys. Lookup finds what `Put` wrote and the read returns the written value.
+
+| Type | Key text | Example |
+|------|----------|---------|
+| `string`, `bool`, `Guid`, enum, `char` | `ToString()`, the name for an enum | `True`, `Green` |
+| `int`, `long`, `decimal`, `double`, `float` | `ToString(InvariantCulture)`, `.` decimal point, `-` minus, no group separator | `1234.5` |
+| `TimeSpan` | tick count | `54001234567` |
+| `DateTime` | `yyyy-MM-ddTHH:mm:ss.fffZ`, clock time as is, no UTC conversion | `2024-12-25T14:30:45.123Z` |
+| `DateTimeOffset` | the UTC instant: `ToUniversalTime()` then `yyyy-MM-ddTHH:mm:ss.fffZ`. Read returns the same instant at offset `+00:00`, three fraction digits (sub-millisecond ticks are cut) | `2025-03-04T15:30:00.000Z` |
+| `DateOnly` | `yyyy-MM-dd` | `2024-12-25` |
+| `TimeOnly` | `HH:mm:ss.fffffff` | `14:30:45.1234567` |
+
+Pass UTC values for key components: a `DateTime` key is its clock time with a literal `Z`, `Kind` is not checked and nothing is converted. Use `DateTime.UtcNow` or `ToUniversalTime()`. A placeholder with a specifier (`{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`, and a date or time component is read back with `ParseExact` of the same specifier (a day-first `{Day:dd.MM.yyyy}` reads back the same day). A number specifier that writes a group separator or culture symbols (`N`, `C`, `P`, `X`: `{Amount:N2}` writes `1,234.50`) cannot be read by `Extract*Components` or `[Extracted]` (`FormatException`); use `D`, `F` or a custom format for a component that is read back. A `TimeSpan` placeholder with a specifier is a build error (DYNDB130). A key text written by an older version in a culture form (`12/25/2024`, `1234,5`) is not read: `Extract*Components` throws `FormatException`, `Get` throws `DynamoDbMappingException`. Re-key such items (Put under the new text, Delete the old item).
 
 ### Key Handling Summary
 
@@ -1005,30 +1017,28 @@ await table.Customers.Update(customerId)
 
 ## List Expressions
 
-```csharp
+```csharp fixture=maps-lists
+using Oproto.FluentDynamoDb.Expressions;
+
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
     .WithFilter(x => x.Tags[0] == "featured").ToListAsync();
 // Dynamic index: int idx = 0; .WithFilter(x => x.Tags[idx] == "featured")
 
-using Oproto.FluentDynamoDb.Expressions;
-
 // Append/Prepend - SET #tags = list_append(#tags, :v0) or list_append(:v0, #tags)
-await table.Items.Update(itemId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
-
+await table.Products.Update(productId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
 // SetAt/RemoveAt - SET #tags[0] = :v0 or REMOVE #tags[2]
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Metadata.Keywords.SetAt(0, "val")).UpdateAsync();  // Nested
-
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
+// Object initializer form: same operations, and several properties in one call
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Tags = x.Tags.Append("new-tag"), Name = "renamed" }).UpdateAsync();
 // Dynamic index - variable, method call, or property (NOT entity parameter)
-int index = GetIndex();
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
-
+int index = 1;
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
 // Chained SetAt - SET #tags[0] = :v0, #tags[1] = :v1
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
 ```
 
 | Method | DynamoDB | Notes |
@@ -1038,17 +1048,22 @@ await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).Up
 | `.SetAt(idx, val)` | `SET #attr[idx] = :v` | Update at index |
 | `.RemoveAt(idx)` | `REMOVE #attr[idx]` | Remove at index |
 
+A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one property. Use the object initializer to update several properties in one call.
+
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
+
+**Nested maps are assignment-only in update lambdas:** assign a nested update model (`Meta = new MetaUpdateModel { Counter = 5 }`, generates `SET #meta.#counter = :v0`). Reading a nested member (`x.Meta.Counter + 1`, `x.Meta.Keywords.Append("a")`) does not compile (CS1061): the generated `UpdateExpressionProperty<Meta>` has no members of `Meta`.
 
 ## Set Operations
 
-```csharp
+```csharp fixture=maps-lists
 // Add to set - generates: ADD #categories :v0
-await table.Items.Update(itemId).Add(x => x.Categories, "electronics").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Categories, new[] { "a", "b" }).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("electronics")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("a", "b")).UpdateAsync();
 // Delete from set - generates: DELETE #categories :v0
-await table.Items.Update(itemId).Delete(x => x.Categories, "clearance").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Scores, 100).UpdateAsync();  // Numeric sets
+await table.Products.Update(productId).Set(x => x.Categories.Delete("clearance")).UpdateAsync();
+// Object initializer form, with other properties
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categories = x.Categories.Add("sale"), Name = "renamed" }).UpdateAsync();
 ```
 
 ## Conditional Filter Patterns

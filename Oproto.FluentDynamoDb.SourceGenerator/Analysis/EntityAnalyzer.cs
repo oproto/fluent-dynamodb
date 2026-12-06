@@ -2649,6 +2649,30 @@ internal class EntityAnalyzer
         if (!string.IsNullOrEmpty(computedKey.Format))
         {
             ValidateComputedKeyFormat(computedProperty, computedKey);
+            ValidateTimeSpanComponentsHaveNoSpecifier(computedProperty, computedKey, entityModel);
+        }
+    }
+
+    /// <summary>
+    /// DYNDB130: a <c>TimeSpan</c> component of a computed key is written as its tick count. A format specifier
+    /// (<c>c</c>, <c>g</c>, <c>G</c>, ...) writes another text, which <c>Extract*Components</c> and an
+    /// <c>[Extracted]</c> property cannot read.
+    /// </summary>
+    private void ValidateTimeSpanComponentsHaveNoSpecifier(PropertyModel computedProperty, ComputedKeyModel computedKey, EntityModel entityModel)
+    {
+        var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
+        foreach (var index in specifierIndices.OrderBy(i => i))
+        {
+            if (index < 0 || index >= computedKey.SourceProperties.Length)
+                continue;
+            var sourceName = computedKey.SourceProperties[index];
+            var source = entityModel.Properties.FirstOrDefault(p => p.PropertyName == sourceName);
+            if (source != null && source.PropertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
+            {
+                ReportDiagnostic(DiagnosticDescriptors.FormatSpecifierNotSupportedOnTimeSpanKeyComponent,
+                    computedProperty.PropertyDeclaration?.Identifier.GetLocation(),
+                    computedProperty.PropertyName, sourceName);
+            }
         }
     }
 

@@ -354,7 +354,7 @@ public class ScalarConversionEmitterBasicTypesTests
         {
             var text = family switch
             {
-                "number" => ScalarConversionEmitter.KeyTextNumberToText("goldenProp"),
+                "number" => ScalarConversionEmitter.NumberToText("goldenProp"),
                 "Guid" => ScalarConversionEmitter.GuidToText("goldenProp"),
                 "Ulid" => ScalarConversionEmitter.UlidToText("goldenProp"),
                 _ => ScalarConversionEmitter.ToStringText("goldenProp")
@@ -370,9 +370,8 @@ public class ScalarConversionEmitterBasicTypesTests
         }
         var template = family switch
         {
-            // Only these five number types have an arm. The others fall to Enum.Parse<T> (issue #295).
-            "number" when type is "int" or "long" or "double" or "float" or "decimal" => ScalarConversionEmitter.KeyTextNumberFromText(type, "\u0001"),
-            "number" => ScalarConversionEmitter.EnumFromText(type, "\u0001"),
+            // Every number type is read with the invariant NumberStyles of its type (issues #277, #295).
+            "number" => ScalarConversionEmitter.NumberFromText(type, "\u0001"),
             "bool" => ScalarConversionEmitter.BoolFromText("\u0001"),
             "Guid" => ScalarConversionEmitter.GuidFromText("\u0001"),
             "Ulid" => ScalarConversionEmitter.UlidFromText("\u0001"),

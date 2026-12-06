@@ -257,8 +257,10 @@ public class KeysGenerator_FormatSpecifierPropertyTests
                     }
                 }
 
-                // InvariantCulture should NOT be present
-                if (result.Contains("System.Globalization.CultureInfo.InvariantCulture"))
+                // string.Format must not run with the invariant culture. A component of a culture-sensitive type
+                // (a number, DateTime, DateOnly ...) is written by ToString(InvariantCulture) before string.Format sees it,
+                // so only the culture argument of the string.Format call is tested.
+                if (result.Contains("string.Format(System.Globalization.CultureInfo.InvariantCulture"))
                 {
                     return false.ToProperty()
                         .Label($"Format='{format}': no specifiers but InvariantCulture found");
