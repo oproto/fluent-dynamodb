@@ -383,6 +383,53 @@ namespace {TestNamespace}
         paramTagWarnings.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("class", false)]
+    [InlineData("class", true)]
+    [InlineData("do", false)]
+    [InlineData("event", true)]
+    public void GeneratedCode_ForKeywordNamedTypeBasedTableClass_Compiles(string tableType, bool multiEntity)
+    {
+        // [DynamoDbTable(typeof(@class))]: the table class is the user's own partial class and its name is a keyword.
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {TestNamespace}
+{{
+    public partial class @{tableType} {{ }}
+
+    [DynamoDbTable(typeof(@{tableType}), IsDefault = true)]
+    public partial class Order
+    {{
+        [PartitionKey(Prefix = ""ORDER"")] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+    }}
+{(multiEntity ? $@"
+    [DynamoDbTable(typeof(@{tableType}))]
+    public partial class Other
+    {{
+        [PartitionKey(Prefix = ""O"")] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+    }}" : string.Empty)}
+    public static class AccessorUse
+    {{
+        public static object? Use(@{tableType} table) => table.Orders;
+    }}
+}}";
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+
+        var errors = generatorDiagnostics
+            .Concat(compilation.GetDiagnostics())
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .Distinct()
+            .Take(10)
+            .ToList();
+        errors.Should().BeEmpty("the generated code must compile, first errors:{0}{1}", Environment.NewLine, string.Join(Environment.NewLine, errors));
+        compilation.GetTypeByMetadataName($"{TestNamespace}.{tableType}")!
+            .GetMembers("Orders").Should().ContainSingle();
+    }
+
     [Fact]
     public void GeneratedCode_ForNonKeywordNames_IsNotEscaped()
     {
