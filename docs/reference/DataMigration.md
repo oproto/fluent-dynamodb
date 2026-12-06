@@ -6,14 +6,14 @@ This page is for an application that stores data with version 1.1.1 and upgrades
 2. Computed key text that depended on the culture of the writing process.
 3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
 
-This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. It is never read as another value.
+This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
-Each group below says who is affected, how to detect it, and how to migrate it. The jobs read the raw items with the AWS SDK, so they never depend on the mapper reading the old data. They use your `IFieldEncryptor` and the generated `Keys` class, and you can run all three from one console app.
+Each group below says who is affected, how to detect it, and how to migrate it. The jobs read the raw items with the AWS SDK, so they never depend on the mapper reading the old data. They use your `IFieldEncryptor` and the generated `Keys` class, and you can run all of them from one console app. The jobs print the key of an item and the name of an attribute, never a value.
 
 | Group | Stored data | Symptom after the upgrade |
 |-------|-------------|---------------------------|
 | [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under sv-SE | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
-| [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws |
+| [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 
 Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3).
@@ -33,10 +33,10 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 - Take an on-demand backup of each table, or check that point-in-time recovery is on.
 - Run the jobs on a copy of a table first. Every job has a dry run that lists what it would change and writes nothing.
 - Every write is conditional on the old value, and a job skips an item that already holds the new text. A job that stops halfway can run again.
-- The old text is read with the culture that wrote it. The culture of a .NET process comes from the operating system locale, from `CultureInfo.DefaultThreadCurrentCulture`, or from request localization in a web app. A container or an AWS Lambda function usually runs with the invariant culture, and `CultureInfo.InvariantCulture` is then the culture to parse with.
+- The old text is read with the culture that wrote it. The one exception is the date and time text of a `Format` key that has a specifier on another placeholder: it was written with the invariant culture (group 2). The culture of a .NET process comes from the operating system locale, from `CultureInfo.DefaultThreadCurrentCulture`, or from request localization in a web app. A container or an AWS Lambda function usually runs with the invariant culture, and `CultureInfo.InvariantCulture` is then the culture to parse with.
 - Never try several cultures on the same item. The text `01/02/2024` parses under en-US as 2 January and under en-GB as 1 February, and neither parse fails.
 
-The examples use these entities. `Employee` has encrypted properties and a `locale` attribute that records the culture of the writing service. Your system may know the writing culture from a tenant setting, a region attribute or the date of a deployment instead. `Timesheet` has a sort key that holds the text of a `DateOnly`.
+The examples use these entities. `Employee` has encrypted properties and a `locale` attribute that records the culture of the writing service. Your system may know the writing culture from a tenant setting, a region attribute or the date of a deployment instead. `Timesheet` has a sort key that holds the text of a `DateOnly`. `Shift` has a plain table key and a GSI partition key that holds the text of a `DateOnly`.
 
 ```csharp fixture=data-migration
 [DynamoDbTable("employees")]
@@ -92,6 +92,31 @@ public partial class Timesheet
 
     [DynamoDbAttribute("hours")]
     public decimal Hours { get; set; }
+
+    [DynamoDbAttribute("locale")]
+    public string Locale { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("shifts")]
+[Scannable]
+public partial class Shift
+{
+    [PartitionKey(Prefix = "EMPLOYEE")]
+    [DynamoDbAttribute("pk")]
+    public string EmployeeId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "SHIFT")]
+    [DynamoDbAttribute("sk")]
+    public string ShiftId { get; set; } = string.Empty;
+
+    // GSI partition key that holds the text of a DateOnly
+    [GsiPartitionKey("day-index")]
+    [DynamoDbAttribute("gsi1pk")]
+    [Computed("DAY#{ShiftDay}")]
+    public string DayKey { get; set; } = string.Empty;
+
+    [Extracted("DayKey", 0)]
+    public DateOnly ShiftDay { get; set; }
 
     [DynamoDbAttribute("locale")]
     public string Locale { get; set; } = string.Empty;
@@ -161,7 +186,7 @@ Details of the old text:
 - The old `TimeOnly` text of a `Put` was `HH:mm` or `h:mm tt`, so its seconds were never stored. The migrated value ends in `:00` seconds.
 - The time of day in an en-US text depends on the ICU data of the writing machine. Newer ICU versions put U+202F (a narrow no-break space) before `PM`, older ones put a plain space. The .NET parser accepts both.
 
-**Detect.** Run the job below with `dryRun = true`. It lists every encrypted attribute whose text is not the new text, with the old and the new text.
+**Detect.** Run the job below with `dryRun = true`. It lists the key and the attribute name of every encrypted attribute whose text is not the new text. It decrypts each value in memory to compare it and prints nothing of it. Keep it that way: the values are what the encryption protects, and the console output of a job often reaches a log service.
 
 **Migrate.** For each attribute the job decrypts the `B` value, parses the old text with the culture that wrote it, encrypts the invariant text and writes it back with a condition on the old ciphertext. The `fieldName` is the C# property name, and `context` carries the same context id that the application used when it wrote the item.
 
@@ -218,7 +243,7 @@ do
             if (text is null)
                 continue;
 
-            Console.WriteLine($"{item["pk"].S} {attribute}: \"{oldText}\" -> \"{text}\"");
+            Console.WriteLine($"{item["pk"].S} {attribute}: old text");
             if (dryRun)
                 continue;
 
@@ -247,7 +272,7 @@ A `ConditionalCheckFailedException` means the item changed since the scan. Run t
 
 ## 2. Computed Key Text Written Under the Old Text Rules
 
-The text of a component in a computed key (`Separator`, `Format` or a prefixed key) depended on the current culture, and for some types it lost data. This release writes one invariant text per type in `Put`, `Keys.Pk` and `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads, `Keys.Extract*Components` and the `[Extracted]` properties. The table in [Key Text of a Computed Key Component](../core-features/EntityDefinition.md#key-text-of-a-computed-key-component) list the new text.
+The text of a component in a computed key (`Separator`, `Format` or a prefixed key) depended on the current culture, and for some types it lost data. This release writes one invariant text per type in `Put`, `Keys.Pk` and `Keys.Sk`, the typed `Get`, `Delete` and `Update` overloads, `Keys.Extract*Components` and the `[Extracted]` properties. The table in [Key Text of a Computed Key Component](../core-features/EntityDefinition.md#key-text-of-a-computed-key-component) lists the new text.
 
 **Who is affected.** Only items whose key attribute (partition key, sort key, or a GSI key built from the computed text) holds an old text that differs from the new text.
 
@@ -255,23 +280,29 @@ The text of a component in a computed key (`Separator`, `Format` or a prefixed k
 |-----------|--------------|--------------|
 | `DateTime` in a `Format` key without a specifier | The culture text, such as `12/25/2024 2:30:45 PM` (en-US) or `25.12.2024 14:30:45` (de-DE), and `12/25/2024 14:30:45` when another placeholder has a specifier. The item was never found by `Keys.*`. | `2024-12-25T14:30:45.123Z` |
 | `DateTime` under th-TH, ar-SA, fa-IR or fi-FI | The calendar year of the culture (`2567`, `1446`, `1403`), or `.` as the time separator (fi-FI) | `2024-12-25T14:30:45.123Z` |
-| `DateTimeOffset` | Clock time and a literal `Z` in a `Separator` or prefixed key, the culture text with the offset in a `Format` key | The UTC instant, `2025-03-04T15:30:00.000Z` |
+| `DateTimeOffset` | The clock time and a literal `Z`, with no offset, in a `Separator` or prefixed key (`2025-03-04T09:30:00.000Z`). The culture text with the offset and the whole seconds in a `Format` key. | The UTC instant, `2025-03-04T15:30:00.000Z` |
 | `DateOnly` | `12/25/2024` (en-US), `25.12.2024` (de-DE), `25/12/2024` (en-GB) | `2024-12-25` |
 | `TimeOnly` | `2:30 PM` (en-US), `14:30` (de-DE, en-GB) | `14:30:45.1234567` |
 | `decimal`, `double`, `float` under a decimal-comma culture | `1234,5` | `1234.5` |
 | Negative `int` and `long` under sv-SE, fi-FI or fa-IR | `−12` with U+2212 | `-12` |
 
+**Which culture wrote the text.** A `Separator` key, a prefixed key and a `Format` key with no specifier on any placeholder were written with the culture of the writing process. A `Format` key with a specifier on another placeholder (`D#{Day}#{Seq:D4}`) was written with the invariant culture, whatever the culture of the process: `MM/dd/yyyy` for a `DateOnly`, `HH:mm` for a `TimeOnly`, `MM/dd/yyyy HH:mm:ss` for a `DateTime` and `MM/dd/yyyy HH:mm:ss zzz` for a `DateTimeOffset`. Parse that text with `CultureInfo.InvariantCulture`. The text `03/04/2024` written by a de-DE process in such a key is 4 March, and `DateOnly.Parse("03/04/2024", de-DE)` reads 3 April without an error. A `decimal`, `double` and `float` in such a key were already invariant text and need nothing.
+
 **Not recoverable exactly.**
 
-- A `DateTimeOffset` key at an offset other than 0 in a `Separator` or prefixed key. The old text kept only the clock time, so the instant is known only if you know the offset that wrote it. A `Format` key kept the offset, so the instant can be rebuilt. A value at offset 0 is the same text.
+- A `DateTimeOffset` key at an offset other than 0 in a `Separator` or prefixed key. The old text is the clock time with a literal `Z`, and the offset is not in it. This release reads that text without an error as the same clock time at offset 0, which is a different instant: `Keys.Extract*Components` and an `[Extracted]` property return it, and a `Get` with the original value misses the item. Nothing in the text tells an instant at offset 0 from a clock time at another offset. The instant can be rebuilt only if you know the offset that wrote the item, from another attribute or from how the application wrote it. A key written at offset 0 is the same text and needs nothing.
+- A `DateTimeOffset` key in a `Format`. The old text kept the offset and the whole seconds, so the instant can be rebuilt, but a fraction of a second is lost and the rewritten key ends in `.000`.
 - A `TimeOnly` key. The old text never held its seconds, so the rewritten key ends in `:00` seconds.
 - A `DateTime` key. The old `Format` text has no milliseconds, so the rewritten key ends in `.000`.
 
 A `DateTimeOffset` key now sorts by instant, where it sorted by clock text.
 
-**Detect.** A lookup with `Keys.Sk(...)` returns `null` for an item that holds old key text, and `Keys.Extract*Components` throws a `FormatException` for old text. Run the job below with `dryRun = true` to list every item whose sort key is not the new text.
+**Detect.** A lookup with `Keys.Sk(...)` returns `null` for an item that holds old key text, and `Keys.Extract*Components` throws a `FormatException` for old text, except for a `DateTimeOffset` in a `Separator` or prefixed key. Its old text looks like the new text of an instant at offset 0, so the check cannot find it. List those items from what you know about the offsets that wrote them: if the application always wrote UTC values, nothing is affected. Run the job below with `dryRun = true` to list every item whose sort key is not the new text.
 
-**Migrate.** The job builds the new key with the generated `Keys.Sk`, writes the item under it and deletes the old item, both in one transaction. The new item is a copy of the raw item, so no attribute is lost. Set the GSI key attributes that use the text the same way, from `Keys.*` or from the same parsed value. A transaction takes up to 100 items, so one item per transaction is well within the limit.
+**Migrate.** Two cases differ, because the identity of an item is its table key (`pk` and `sk`), and a GSI key is only an attribute.
+
+- **The table key holds old text.** The job below builds the new key with the generated `Keys.Sk`, writes the item under it and deletes the old item, both in one transaction. The new item is a copy of the raw item, so no attribute is lost. If a GSI key attribute of the same item holds old text, set it in the copy as well, from `Keys.*` or from the same parsed value. A transaction takes up to 100 items, so one item per transaction is well within the limit.
+- **Only a GSI key holds old text.** The table key stays, so there is nothing to move. Update the attribute in place, with a condition on its old value (the second job, below).
 
 ```csharp fixture=data-migration
 using System.Globalization;
@@ -296,7 +327,8 @@ do
         if (DateOnly.TryParseExact(oldText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             continue;   // already the new text
 
-        // The culture of the process that wrote the item
+        // The culture of the process that wrote the item. Use CultureInfo.InvariantCulture instead
+        // for a Format key that has a specifier on another placeholder.
         var writer = CultureInfo.GetCultureInfo(item["locale"].S);
         var newSk = Timesheet.Keys.Sk(DateOnly.Parse(oldText, writer));
 
@@ -321,13 +353,78 @@ do
 
 Old text in a partition key is migrated the same way: build the new `pk` with `Keys.Pk(...)`.
 
+A `DateTimeOffset` takes one more step. Parse the clock time of the old text, apply the offset that you know, and give the instant to `Keys.Sk(...)` or `Keys.Pk(...)`, which write it as UTC:
+
+```csharp fixture=data-migration
+using System.Globalization;
+
+// The old text of a Separator or prefixed key, and the offset of the site that wrote it
+var oldText = "2025-03-04T09:30:00.000Z";
+var offset = TimeSpan.FromHours(-6);
+
+var clock = DateTime.ParseExact(oldText, "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture, DateTimeStyles.None);
+var instant = new DateTimeOffset(clock, offset);
+Console.WriteLine(instant.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));   // 2025-03-04T15:30:00.000Z
+```
+
+The second job updates a GSI key in place. The scan finds the items whose `gsi1pk` holds old text, and the condition on the old value makes a write that lost a race fail instead of overwriting a newer value.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+const string prefix = "DAY#";
+
+var request = new ScanRequest
+{
+    TableName = "shifts",
+    FilterExpression = "begins_with(gsi1pk, :prefix)",
+    ExpressionAttributeValues = new() { [":prefix"] = new AttributeValue { S = prefix } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        var oldText = item["gsi1pk"].S[prefix.Length..];
+        if (DateOnly.TryParseExact(oldText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            continue;   // already the new text
+
+        // The culture of the process that wrote the item
+        var writer = CultureInfo.GetCultureInfo(item["locale"].S);
+        var newKey = Shift.Keys.day_index.Pk(DateOnly.Parse(oldText, writer));
+
+        Console.WriteLine($"{item["pk"].S} {item["sk"].S}: gsi1pk needs migration");
+        if (dryRun)
+            continue;
+
+        await client.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = "shifts",
+            Key = new() { ["pk"] = item["pk"], ["sk"] = item["sk"] },
+            UpdateExpression = "SET gsi1pk = :new",
+            ConditionExpression = "gsi1pk = :old",
+            ExpressionAttributeValues = new()
+            {
+                [":new"] = new AttributeValue { S = newKey },
+                [":old"] = item["gsi1pk"]
+            }
+        });
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
 ## 3. Encrypted Numbers and Booleans Written by an Update
 
 In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decimal`, `double`, `bool` (or another numeric type) to an `[Encrypted]` property sent the value as plaintext `N` or `BOOL`. It replaced the ciphertext `B` that a `Put` writes, so the next read of the item failed. This release encrypts the value in the update. A `TimeSpan` property exists only from this release, so 1.1.1 data has none.
 
 **Who is affected.** Items on which an update of an encrypted number or `bool` property ran under 1.1.1. A later `Put` of the whole item wrote `B` again, and such an item is fine. The plaintext was stored unencrypted in DynamoDB, so rewriting the attribute also removes it from the table, though not from backups or streams.
 
-**Detect.** Scan with a filter for an encrypted attribute that exists and is not binary. The job below prints each match in the dry run.
+**Detect.** Scan with a filter for an encrypted attribute that exists and is not binary. The job below prints the key, the attribute name and the stored type of each match in the dry run, not the value.
 
 **Migrate.** The new text of a number is its invariant text, and of a `bool` it is `True` or `False`. A `decimal` is formatted without an exponent, because DynamoDB can return a small number as `1E-7`.
 
@@ -367,7 +464,7 @@ do
                 continue;
 
             var text = textOf(stored);
-            Console.WriteLine($"{item["pk"].S} {attribute}: plaintext {text}");
+            Console.WriteLine($"{item["pk"].S} {attribute}: stored as {(stored.IsBOOLSet ? "BOOL" : "N")}");
             if (dryRun)
                 continue;
 
@@ -394,4 +491,4 @@ do
 
 ## After the Migration
 
-Run the read snippet from [The Console App](#the-console-app) again. The scan reads every employee and the timesheet lookup finds the item under the new key. Run every job once more with `dryRun = true`: it prints nothing when no old data is left.
+Run the read snippet from [The Console App](#the-console-app) again. The scan reads every employee and the timesheet lookup finds the item under the new key. Run every job once more with `dryRun = true`: it prints nothing when no old data is left. A `DateTimeOffset` key at an offset other than 0 is the one case the dry run cannot see, so check those items against what you know about the offsets.
