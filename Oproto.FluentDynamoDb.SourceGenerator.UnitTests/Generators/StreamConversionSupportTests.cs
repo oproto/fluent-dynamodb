@@ -131,7 +131,9 @@ public class StreamConversionSupportTests
     /// Shapes whose entity mapper does not compile on develop (a <c>byte[]</c> property is issue #247, a <c>Format</c> on a
     /// string is the cast <c>(IFormattable)string</c>, an <c>IList&lt;T&gt;</c> or <c>ICollection&lt;T&gt;</c> property builds a
     /// <c>List&lt;object&gt;</c>). They are not part of the entity mapper parity. The test only requires that the stream
-    /// mapper file itself compiles.
+    /// mapper file itself compiles. The interface collections (<c>IReadOnlyList</c>, <c>IReadOnlyCollection</c>,
+    /// <c>IEnumerable</c>, <c>ISet</c>) are in this group: the entity mapper builds a <c>List&lt;object&gt;</c> for them (issue
+    /// draft 02), so no assembly can be loaded to run them and the stream mapper is checked by its compilation.
     /// </summary>
     private static readonly IReadOnlyList<StreamCase> StreamOnlyCases = new[]
     {
@@ -139,6 +141,11 @@ public class StreamConversionSupportTests
         new StreamCase("string format", "string", "\"text\"", AttributeArgs: ", Format = \"X\""),
         new StreamCase("IList<string>", "IList<string>", "new List<string> { \"a\" }"),
         new StreamCase("ICollection<int>", "ICollection<int>", "new List<int> { 1 }"),
+        new StreamCase("IReadOnlyList<string>", "IReadOnlyList<string>", "new List<string> { \"a\" }"),
+        new StreamCase("IReadOnlyCollection<int>", "IReadOnlyCollection<int>", "new List<int> { 1, 2 }"),
+        new StreamCase("IEnumerable<Guid>", "IEnumerable<Guid>", "new List<Guid> { " + GuidValue + " }"),
+        new StreamCase("ISet<string>", "ISet<string>", "new HashSet<string> { \"a\" }"),
+        new StreamCase("ISet<int>", "ISet<int>", "new HashSet<int> { 1, 2 }"),
         new StreamCase("IList<DateOnly>", "IList<DateOnly>", "new List<DateOnly> { new DateOnly(2024, 1, 2) }"),
         // The entity analyzer rejects a set of these number types (DYNDB106); the stream mapper reads them.
         new StreamCase("HashSet<short>", "HashSet<short>", "new HashSet<short> { 1 }"),

@@ -34,6 +34,12 @@ public class StreamConversionShapesTests
         new StreamCase("List of maps", "List<Address>", "new List<Address> { new Address { Street = \"s\" } }", Attributes: "[DynamoDbMap]", Initializer: " = new();"),
         new StreamCase("Dictionary<string, int>", "Dictionary<string, int>", "new Dictionary<string, int> { [\"a\"] = 1 }"),
         new StreamCase("HashSet<Guid>", "HashSet<Guid>", "new HashSet<Guid>()"),
+        // The entity mapper writes an enum with a format as the formatted text ("D" the number, "X" hexadecimal) and has no
+        // read for it. The stream mapper cannot reverse every format, so it reports the property for all of them.
+        new StreamCase("Enum format G", "Color", "Color.Blue", AttributeArgs: ", Format = \"G\""),
+        new StreamCase("Enum format D", "Color", "Color.Blue", AttributeArgs: ", Format = \"D\""),
+        new StreamCase("Enum format X", "Color", "Color.Blue", AttributeArgs: ", Format = \"X\""),
+        new StreamCase("Enum? format X", "Color?", "Color.Blue", AttributeArgs: ", Format = \"X\""),
         new StreamCase("Dynamic fields", "string", "\"x\"", ClassAttributes: "[EnableDynamicFields]"),
     };
 
@@ -249,6 +255,14 @@ namespace {Namespace}
 
     public static class Handlers
     {{
+        public static async Task<List<object>> RouteLine(LinesTable table, DynamoDBEvent.DynamodbStreamRecord record)
+        {{
+            var seen = new List<object>();
+            await table.OnStream(record)
+                .For<Line>().OnInsert((_, line) => {{ seen.Add(line); return Task.CompletedTask; }})
+                .ProcessAsync();
+            return seen;
+        }}
         public static async Task<List<object>> Route(DocTable table, DynamoDBEvent.DynamodbStreamRecord record)
         {{
             var seen = new List<object>();
@@ -333,6 +347,40 @@ namespace {Namespace}
         Get(seen[0], "Text").Should().Be("hello");
     }
 
+    [Theory]
+    [InlineData("INVOICE#INV-1#LINE#2", true)]
+    [InlineData("INVOICE#INV-1#LINE#", true)]
+    [InlineData("ORDER#INV-1#LINE#2", false)]
+    [InlineData("INVOICE#INV-1", false)]
+    public async Task OnStream_RoutesAPatternWithTwoWildcardsLikeTheStreamMapperReadsIt(string sk, bool handled)
+    {
+        var assembly = Compilation.Value.RequireAssembly();
+        var table = Activator.CreateInstance(TypeOf(assembly, Namespace, "LinesTable"), NSubstitute.Substitute.For<Amazon.DynamoDBv2.IAmazonDynamoDB>(), "lines")!;
+        var record = new DynamoDBEvent.DynamodbStreamRecord
+        {
+            EventName = "INSERT",
+            Dynamodb = new DynamoDBEvent.StreamRecord
+            {
+                Keys = Image(("pk", "c")),
+                NewImage = Image(("pk", "c"), ("sk", sk)),
+            },
+        };
+        var route = TypeOf(assembly, Namespace, "Handlers").GetMethod("RouteLine")!;
+        var seen = await (Task<List<object>>)route.Invoke(null, new[] { table, record })!;
+        seen.Count.Should().Be(handled ? 1 : 0, $"the pattern INVOICE#*#LINE#* {(handled ? "matches" : "does not match")} '{sk}'");
+        // The table routing and the direct read of the stream mapper agree
+        var type = TypeOf(assembly, Namespace, "Line");
+        Action read = () => ReadStream(type, Image(("pk", "c"), ("sk", sk)));
+        if (handled)
+        {
+            read.Should().NotThrow();
+            Get(seen[0], "Sk").Should().Be(sk);
+        }
+        else
+        {
+            read.Should().Throw<Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException>();
+        }
+    }
     private static void AssertMismatch(Type type, Dictionary<string, DynamoDBEvent.AttributeValue> image, string actual)
     {
         Action read = () => ReadStream(type, image);

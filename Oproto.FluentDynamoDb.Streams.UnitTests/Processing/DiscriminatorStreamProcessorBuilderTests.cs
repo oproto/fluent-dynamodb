@@ -265,6 +265,37 @@ public class DiscriminatorStreamProcessorBuilderTests
         capturedUser!.SK.Should().Be("ADMIN#USER#123");
     }
 
+    // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
+    // as the generated stream mapper reads it: the first part is a prefix, the last part a suffix when the pattern does not
+    // end with a wildcard, and every other part must be contained.
+    [Theory]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
+    [InlineData("INVOICE#*#LINE#*", "ORDER#INV-1#LINE#2", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1", false)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE", true)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE#2", false)]
+    [InlineData("A*B*C*", "AxBxC", true)]
+    [InlineData("A*B*C*", "BxC", false)]
+    public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)
+    {
+        // Arrange
+        var record = CreateStreamRecord("INSERT", newImage: CreateUserImage(sk: sk));
+        var handled = false;
+        // Act
+        await record.Process()
+            .WithDiscriminator("SK")
+            .For<UserEntity>(pattern)
+                .OnInsert(async (_, _) =>
+                {
+                    handled = true;
+                    await Task.CompletedTask;
+                })
+            .ProcessAsync();
+        // Assert
+        handled.Should().Be(expected, $"the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}'");
+    }
+
     [Fact]
     public async Task ProcessAsync_UnknownDiscriminatorValue_ExecutesOnUnknownTypeHandler()
     {
