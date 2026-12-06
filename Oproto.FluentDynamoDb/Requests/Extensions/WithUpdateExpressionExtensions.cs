@@ -285,6 +285,10 @@ public static class WithUpdateExpressionExtensions
     /// <para><strong>Type Safety:</strong> Extension methods are only available for appropriate property types:
     /// Add() for numeric and set types, Delete() for set types, ListAppend/ListPrepend for list types.</para>
     /// 
+    /// <para><strong>Lambda Body:</strong> The body is an object initializer (any number of properties) or a single update call
+    /// on one property, such as <c>x => x.Tags.Append("a")</c>, <c>x => x.Tags.SetAt(0, "a")</c> or <c>x => x.Categories.Add("a")</c>.
+    /// Nested map members cannot be read in the lambda; assign a nested update model instead.</para>
+    /// 
     /// <para><strong>AOT Compatibility:</strong> This method is fully AOT-compatible and doesn't use runtime code generation.</para>
     /// 
     /// <para><strong>Mixing with String-Based Methods:</strong> This method cannot be mixed with string-based Set() methods

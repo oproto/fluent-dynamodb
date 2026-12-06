@@ -48,7 +48,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// 
 /// <para><strong>Validation Rules:</strong></para>
 /// <list type="bullet">
-/// <item><description>Expression body must be MemberInitExpression (object initializer syntax)</description></item>
+/// <item><description>Expression body must be a MemberInitExpression (object initializer syntax) or a single update call on a property, such as <c>x =&gt; x.Tags.Append("a")</c></description></item>
 /// <item><description>Only property assignments are supported (no method calls except extension methods)</description></item>
 /// <item><description>Partition key and sort key properties cannot be updated</description></item>
 /// <item><description>Properties must be mapped to DynamoDB attributes in entity metadata</description></item>
@@ -211,7 +211,7 @@ public class UpdateExpressionTranslator
     /// 
     /// <para><strong>Expression Requirements:</strong></para>
     /// <list type="bullet">
-    /// <item><description>Expression body must be a MemberInitExpression (object initializer)</description></item>
+    /// <item><description>Expression body must be a MemberInitExpression (object initializer) or a single update call on a property, such as <c>x =&gt; x.Tags.Append("a")</c></description></item>
     /// <item><description>Only MemberAssignment bindings are supported (no method bindings or list bindings)</description></item>
     /// <item><description>Property names must match properties in the UpdateModel type</description></item>
     /// <item><description>Values can be constants, captured variables, or method calls to extension methods</description></item>
@@ -286,17 +286,40 @@ public class UpdateExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
-        // Expression body must be MemberInitExpression (object initializer)
-        if (expression.Body is not MemberInitExpression memberInit)
+        var parameter = expression.Parameters[0];
+        // The body is either an object initializer (any number of properties) or a single update
+        // call on one property, such as x => x.Tags.Append("a"). Both are reduced to
+        // (property name, value expression) pairs and share the code below.
+        var assignments = new List<(string PropertyName, Expression ValueExpression)>();
+        if (expression.Body is MemberInitExpression memberInit)
         {
+            foreach (var binding in memberInit.Bindings)
+            {
+                if (binding is not MemberAssignment assignment)
+                {
+                    throw new UnsupportedExpressionException(
+                        $"Only property assignments are supported in update expressions. Found: {binding.BindingType}",
+                        memberInit);
+                }
+                assignments.Add((assignment.Member.Name, assignment.Expression));
+            }
+        }
+        else if (TryGetBareUpdateCallProperty(expression.Body, parameter, out var bareProperty))
+        {
+            assignments.Add((bareProperty, expression.Body));
+        }
+        else
+        {
+            var modelName = typeof(TUpdateModel).Name.EndsWith("UpdateModel", StringComparison.Ordinal)
+                ? typeof(TUpdateModel).Name
+                : "ItemUpdateModel";
             throw new UnsupportedExpressionException(
-                $"Expression body must be an object initializer (new {typeof(TUpdateModel).Name} {{ ... }}). " +
+                $"Expression body must be an object initializer (new {modelName} {{ ... }}) " +
+                $"or a single update call on a property, such as x => x.Tags.Append(\"a\"). " +
+                $"Example: Set(x => new {modelName} {{ Name = \"value\", Tags = x.Tags.Append(\"a\") }}). " +
                 $"Found: {expression.Body.NodeType}",
                 expression.Body);
         }
-
-        var parameter = expression.Parameters[0];
-        
         // Group operations by type
         var setOperations = new List<string>();
         var addOperations = new List<string>();
@@ -311,17 +334,8 @@ public class UpdateExpressionTranslator
         var directlyAssignedProperties = new HashSet<string>();
 
         // Process each property assignment
-        foreach (var binding in memberInit.Bindings)
+        foreach (var (propertyName, valueExpression) in assignments)
         {
-            if (binding is not MemberAssignment assignment)
-            {
-                throw new UnsupportedExpressionException(
-                    $"Only property assignments are supported in update expressions. Found: {binding.BindingType}",
-                    memberInit);
-            }
-
-            var propertyName = assignment.Member.Name;
-            var valueExpression = assignment.Expression;
 
             // Special handling for DynamicFields property
             if (propertyName == "DynamicFields")
@@ -408,6 +422,37 @@ public class UpdateExpressionTranslator
             parts.Add("DELETE " + string.Join(", ", deleteOperations));
 
         return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Recognizes the bare form <c>x => x.Tags.Append("a")</c>: a call to one of the update extension methods
+    /// (<see cref="UpdateExpressionPropertyExtensions"/> or <see cref="ListOperationExtensions"/>) whose receiver, after
+    /// walking down any chained calls such as <c>SetAt(0, "a").SetAt(1, "b")</c>, is a property of the lambda parameter.
+    /// </summary>
+    /// <param name="body">The lambda body.</param>
+    /// <param name="parameter">The update expressions lambda parameter.</param>
+    /// <param name="propertyName">The name of the property the call updates.</param>
+    /// <returns>True when the body is a single update call on a property of <paramref name="parameter"/>.</returns>
+    private static bool TryGetBareUpdateCallProperty(Expression body, ParameterExpression parameter, out string propertyName)
+    {
+        propertyName = string.Empty;
+        var current = body;
+        var sawUpdateCall = false;
+        while (current is MethodCallExpression call
+               && call.Method.IsStatic
+               && call.Arguments.Count > 0
+               && call.Method.DeclaringType is { } declaringType
+               && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions)))
+        {
+            sawUpdateCall = true;
+            current = call.Arguments[0];
+        }
+        if (sawUpdateCall && current is MemberExpression member && member.Expression == parameter)
+        {
+            propertyName = member.Member.Name;
+            return true;
+        }
+        return false;
     }
 
     private Operation ClassifyOperation(
@@ -1848,7 +1893,7 @@ public class UpdateExpressionTranslator
     /// </para>
     /// <list type="bullet">
     /// <item><description><c>x.Tags.Append("item")</c> - top-level list</description></item>
-    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - nested list</description></item>
+    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - nested list (the translator accepts this expression tree, but the generated <c>UpdateExpressionProperty&lt;T&gt;</c> of a map property has no members of the map type, so a lambda cannot write it yet; nested map updates are assignment-only)</description></item>
     /// </list>
     /// <para>
     /// For extension methods, Arguments[0] is the 'this' parameter (the list property)

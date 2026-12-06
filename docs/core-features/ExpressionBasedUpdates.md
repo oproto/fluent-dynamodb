@@ -224,6 +224,28 @@ await usersTable.Update("user123")
     .UpdateAsync();
 ```
 
+### Single-Operation Form
+
+When you update one list or set property with one of the operations below, the operation can be the whole body of `Set`. The object initializer form gives the same result and also updates several properties in one call.
+
+```csharp fixture=expression-updates
+// Single-operation form: one property, one operation
+await usersTable.Update("user123")
+    .Set(x => x.History.Append("login"))
+    .UpdateAsync();
+// Generated: SET #history = list_append(#history, :p0)
+await usersTable.Update("user123")
+    .Set(x => x.Tags.Add("premium"))
+    .UpdateAsync();
+// Generated: ADD #tags :p0
+// Object initializer form: the same operation, with other properties
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { History = x.History.Append("login"), Name = "John" })
+    .UpdateAsync();
+```
+
+The single-operation form accepts the extension methods on an update property: `Append`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `ListPrepend`, `SetAt` (also chained: `x.History.SetAt(0, "a").SetAt(1, "b")`), `RemoveAt`, `Add`, `Delete`, `Remove` and `IfNotExists`. A body that is anything else (a constant, a call on a local variable, a property read) throws `UnsupportedExpressionException` when you call `UpdateAsync()`, and the message shows the object initializer form.
+
 ---
 
 ## SET Operations

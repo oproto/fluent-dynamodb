@@ -3,6 +3,9 @@ using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 
+// SetOperationTestEntity.Categories is HashSet<string>?, so the generated UpdateExpressionProperty<HashSet<string>?> does not match
+// the non-nullable parameter of the Add/Delete extensions (CS8620). The object initializer form has the same warning.
+#pragma warning disable CS8620
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 
 /// <summary>

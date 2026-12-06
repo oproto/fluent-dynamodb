@@ -17,6 +17,8 @@ public class UpdateExpressionTranslatorBareFormTests
     private class ItemUpdateExpressions
     {
         public UpdateExpressionProperty<string> Id { get; } = new();
+        public UpdateExpressionProperty<int> Count { get; } = new();
+        public UpdateExpressionProperty<string> Note { get; } = new();
         public UpdateExpressionProperty<List<string>> Tags { get; } = new();
         public UpdateExpressionProperty<List<int>> Scores { get; } = new();
         public UpdateExpressionProperty<HashSet<string>> Categories { get; } = new();
@@ -25,6 +27,8 @@ public class UpdateExpressionTranslatorBareFormTests
     private class ItemUpdateModel
     {
         public string? Id { get; set; }
+        public int? Count { get; set; }
+        public string? Note { get; set; }
         public List<string>? Tags { get; set; }
         public List<int>? Scores { get; set; }
         public HashSet<string>? Categories { get; set; }
@@ -42,6 +46,8 @@ public class UpdateExpressionTranslatorBareFormTests
         Properties = new[]
         {
             new PropertyMetadata { PropertyName = "Id", AttributeName = "id", PropertyType = typeof(string), IsPartitionKey = true },
+            new PropertyMetadata { PropertyName = "Count", AttributeName = "count", PropertyType = typeof(int) },
+            new PropertyMetadata { PropertyName = "Note", AttributeName = "note", PropertyType = typeof(string) },
             new PropertyMetadata { PropertyName = "Tags", AttributeName = "tags", PropertyType = typeof(List<string>) },
             new PropertyMetadata { PropertyName = "Scores", AttributeName = "scores", PropertyType = typeof(List<int>) },
             new PropertyMetadata { PropertyName = "Categories", AttributeName = "categories", PropertyType = typeof(HashSet<string>) }
@@ -221,6 +227,34 @@ public class UpdateExpressionTranslatorBareFormTests
 
     #endregion
 
+    #region Other single operations as the whole body
+    [Fact]
+    public void BareNumericAdd_TranslatesToAdd()
+    {
+        var context = CreateContext();
+        Expression<Func<ItemUpdateExpressions, int>> expression = x => x.Count.Add(1);
+        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
+        result.Should().Be("ADD #attr0 :p0");
+        context.AttributeNames.AttributeNames["#attr0"].Should().Be("count");
+    }
+    [Fact]
+    public void BareRemove_TranslatesToRemove()
+    {
+        var context = CreateContext();
+        Expression<Func<ItemUpdateExpressions, string>> expression = x => x.Note.Remove();
+        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
+        result.Should().Be("REMOVE #attr0");
+        context.AttributeNames.AttributeNames["#attr0"].Should().Be("note");
+    }
+    [Fact]
+    public void BareIfNotExists_TranslatesToIfNotExists()
+    {
+        var context = CreateContext();
+        Expression<Func<ItemUpdateExpressions, string>> expression = x => x.Note.IfNotExists("none");
+        var result = CreateTranslator().TranslateUpdateExpression(expression, context);
+        result.Should().Be("SET #attr0 = if_not_exists(#attr0, :p0)");
+    }
+    #endregion
     #region Object initializer form is unchanged
 
     [Fact]
@@ -276,6 +310,14 @@ public class UpdateExpressionTranslatorBareFormTests
     }
 
     [Fact]
+    public void BodyThatIsNotAnUpdateOperation_MessageShowsTheWorkingForms()
+    {
+        Expression<Func<ItemUpdateExpressions, ItemUpdateModelStub>> expression = x => null!;
+        var act = () => CreateTranslator().TranslateUpdateExpression(expression, CreateContext());
+        act.Should().Throw<UnsupportedExpressionException>()
+            .WithMessage("*new ItemUpdateModel { ... }*x => x.Tags.Append(\"a\")*Set(x => new ItemUpdateModel { Name = \"value\", Tags = x.Tags.Append(\"a\") })*");
+    }
+    [Fact]
     public void BareCallOnSomethingOtherThanAnUpdateProperty_ThrowsAndNamesTheObjectInitializerForm()
     {
         var local = new List<string> { "a" };
@@ -290,6 +332,7 @@ public class UpdateExpressionTranslatorBareFormTests
     #endregion
 }
 
+internal class ItemUpdateModelStub { }
 internal static class BareFormTestListExtensions
 {
     public static List<string> Append2(this List<string> list, string item) => new(list) { item };
