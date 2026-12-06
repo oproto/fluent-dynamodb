@@ -32,7 +32,8 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 
 - Take an on-demand backup of each table, or check that point-in-time recovery is on.
 - Run the jobs on a copy of a table first. Every job has a dry run that lists what it would change and writes nothing.
-- Every write is conditional on the old value, and a job skips an item that already holds the new text. A job that stops halfway can run again.
+- Every attribute write is conditional on the old value, and a job skips an item that already holds the new text. A job that stops halfway can run again.
+- Pause writes to a table while you move its table keys (group 2, first job). The move copies the item that the scan returned. The transaction checks that the new key is free and the old item still exists, but it does not check that the old item is unchanged, so an update that commits between the scan and the transaction is overwritten by the stale copy. If your items carry a version attribute, add it to the `ConditionExpression` of the `Delete` to make the move fail instead.
 - The old text is read with the culture that wrote it. The one exception is the date and time text of a `Format` key that has a specifier on another placeholder: it was written with the invariant culture (group 2). The culture of a .NET process comes from the operating system locale, from `CultureInfo.DefaultThreadCurrentCulture`, or from request localization in a web app. A container or an AWS Lambda function usually runs with the invariant culture, and `CultureInfo.InvariantCulture` is then the culture to parse with.
 - Never try several cultures on the same item. The text `01/02/2024` parses under en-US as 2 January and under en-GB as 1 February, and neither parse fails.
 
@@ -301,7 +302,7 @@ A `DateTimeOffset` key now sorts by instant, where it sorted by clock text.
 
 **Migrate.** Two cases differ, because the identity of an item is its table key (`pk` and `sk`), and a GSI key is only an attribute.
 
-- **The table key holds old text.** The job below builds the new key with the generated `Keys.Sk`, writes the item under it and deletes the old item, both in one transaction. The new item is a copy of the raw item, so no attribute is lost. If a GSI key attribute of the same item holds old text, set it in the copy as well, from `Keys.*` or from the same parsed value. A transaction takes up to 100 items, so one item per transaction is well within the limit.
+- **The table key holds old text.** The job below builds the new key with the generated `Keys.Sk`, writes the item under it and deletes the old item, both in one transaction. Pause writes to the table first (see [Before You Start](#before-you-start)). The new item is a copy of the raw item, so no attribute is lost. If a GSI key attribute of the same item holds old text, set it in the copy as well, from `Keys.*` or from the same parsed value. A transaction takes up to 100 items, so one item per transaction is well within the limit.
 - **Only a GSI key holds old text.** The table key stays, so there is nothing to move. Update the attribute in place, with a condition on its old value (the second job, below).
 
 ```csharp fixture=data-migration
@@ -336,6 +337,7 @@ do
         if (dryRun)
             continue;
 
+        // The copy is the item as the scan read it: no other writer may update the table during the move
         var moved = new Dictionary<string, AttributeValue>(item) { ["sk"] = new AttributeValue { S = newSk } };
         await client.TransactWriteItemsAsync(new TransactWriteItemsRequest
         {
