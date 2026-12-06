@@ -745,22 +745,6 @@ public partial class Document
 
 `[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<byte[]>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
 
-### Automatic External Storage
-
-Configure automatic external storage for large encrypted fields:
-
-```csharp
-var options = new AwsEncryptionSdkOptions
-{
-    DefaultKeyId = configuration["Kms:DefaultKeyArn"],
-    AutoExternalBlobThreshold = 350 * 1024,  // 350KB
-    ExternalBlobBucket = "my-encrypted-blobs",
-    ExternalBlobKeyPrefix = "auto/"
-};
-```
-
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobStorage]`.
-
 ### S3 Blob Storage Setup
 
 An entity with `[Encrypted]` properties and, on other properties, `[BlobStorage]` properties needs both configured in `FluentDynamoDbOptions`:

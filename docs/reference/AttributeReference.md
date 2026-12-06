@@ -1791,12 +1791,6 @@ Serializes complex objects to JSON strings for storage in DynamoDB string attrib
 
 None
 
-### Properties
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `InlineThreshold` | `int?` | `null` | Maximum size (bytes) before using external blob storage |
-
 ### Configuration
 
 JSON serialization is configured at runtime via `FluentDynamoDbOptions`:

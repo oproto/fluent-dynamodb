@@ -115,7 +115,6 @@ This approach maintains AOT compatibility by:
 [AttributeUsage(AttributeTargets.Property)]
 public class JsonBlobAttribute : Attribute
 {
-    public int? InlineThreshold { get; set; } // Max size before using external blob
 }
 ```
 

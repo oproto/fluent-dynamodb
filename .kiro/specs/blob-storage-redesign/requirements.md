@@ -132,18 +132,6 @@ This specification defines the redesign of the blob storage feature in Oproto.Fl
 2. WHEN `[BlobStorage]` and `[Sensitive]` are combined on a property THEN the Logging_System SHALL redact the blob data value in log output
 3. THE Source_Generator SHALL set `IsSensitive = true` in PropertyMetadata for properties with both `[BlobStorage]` and `[Sensitive]`
 
-### Requirement 11
-
-**User Story:** As a developer, I want blob storage to work with the `[Encrypted]` attribute, so that blob data is encrypted before being stored externally.
-
-#### Acceptance Criteria
-
-1. WHEN `[BlobStorage]` and `[Encrypted]` are combined on a property THEN the Blob_Storage_System SHALL encrypt the data before uploading to the Blob_Storage_System
-2. WHEN retrieving a property with both `[BlobStorage]` and `[Encrypted]` THEN the Blob_Storage_System SHALL decrypt the data after retrieval from the Blob_Storage_System
-3. THE encryption SHALL use the field encryptor configured via `FluentDynamoDbOptions.WithEncryption()`
-4. WHEN `[BlobStorage]` and `[Encrypted]` are used without configuring an encryptor THEN the Blob_Storage_System SHALL throw `EncryptionRequiredException` with a clear message
-5. WHEN `[BlobStorage]`, `[Encrypted]`, and `[JsonBlob]` are combined THEN the Blob_Storage_System SHALL serialize to JSON first, then encrypt, then store
-
 ### Requirement 12
 
 **User Story:** As a developer, I want the blob storage feature to be cloud-agnostic, so that I can use any blob storage provider (S3, Azure Blob, Google Cloud Storage, etc.) without changes to my entity code.

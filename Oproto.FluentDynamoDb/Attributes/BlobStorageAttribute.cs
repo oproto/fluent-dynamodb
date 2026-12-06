@@ -15,7 +15,6 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// Can be combined with:
 /// <list type="bullet">
 /// <item><description><c>[JsonBlob]</c> - Serialize objects to JSON before storing</description></item>
-/// <item><description><c>[Encrypted]</c> - Encrypt data before storing</description></item>
 /// <item><description><c>[Sensitive]</c> - Redact reference keys and values in logs</description></item>
 /// </list>
 /// </para>
