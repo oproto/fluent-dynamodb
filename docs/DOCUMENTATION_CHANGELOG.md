@@ -52,6 +52,25 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-06]
+
+### Newly Documented: the stream mapper of `[GenerateStreamConversion]`
+
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/README.md`, `docs/INDEX.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md` (section "Stream Conversion")
+
+- Newly documented: the property types that `FromDynamoDbStream` reads and the attribute member of each (`S`, `N`, `B`, `BOOL`, `L`, `SS`, `NS`, `BS`, `M`). It reads the stored form that the entity mapper writes, in the invariant culture. A `Format` string, `[TimeToLive]`, computed and extracted keys, lists, sets and `Dictionary<string, string>` are included.
+- Newly documented: the properties that the stream mapper does not read (`[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested entities, other maps, unsupported element types, dynamic fields). They keep their default value and the warning `DYNDB131` reports each one.
+- Newly documented: `table.OnStream(record).For<T>()` and the stream mapper match a discriminator pattern with an inner wildcard (`INVOICE#*#LINE#*`) the same way, and an enum with a `Format` is reported with `DYNDB131`.
+- Newly documented: an entity with an `[Encrypted]` property has `FromDynamoDbStreamAsync` and `FromStreamImageAsync`. The synchronous methods of that entity throw `NotSupportedException`, and the `Process<T>()` pipeline does not decrypt.
+
+- Newly documented: `[RelatedEntity]` properties are an explicit skip of the stream mapper, with no `DYNDB131`, because a stream record is one item.
+
+### Corrected Behavior: `[GenerateStreamConversion]` does not decrypt automatically in `Process<T>()`
+
+**Affected pages:** XML documentation of `GenerateStreamConversionAttribute`
+
+- The attribute comment said that encrypted fields are decrypted automatically when processing streams. They are decrypted by `FromDynamoDbStreamAsync` and `FromStreamImageAsync` only.
+
 
 ## [2026-12-05]
 

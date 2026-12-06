@@ -265,6 +265,37 @@ public class DiscriminatorStreamProcessorBuilderTests
         capturedUser!.SK.Should().Be("ADMIN#USER#123");
     }
 
+    // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
+    // as the generated stream mapper reads it: the first part is a prefix, the last part a suffix when the pattern does not
+    // end with a wildcard, and every other part must be contained.
+    [Theory]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
+    [InlineData("INVOICE#*#LINE#*", "ORDER#INV-1#LINE#2", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1", false)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE", true)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE#2", false)]
+    [InlineData("A*B*C*", "AxBxC", true)]
+    [InlineData("A*B*C*", "BxC", false)]
+    public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)
+    {
+        // Arrange
+        var record = CreateStreamRecord("INSERT", newImage: CreateUserImage(sk: sk));
+        var handled = false;
+        // Act
+        await record.Process()
+            .WithDiscriminator("SK")
+            .For<UserEntity>(pattern)
+                .OnInsert(async (_, _) =>
+                {
+                    handled = true;
+                    await Task.CompletedTask;
+                })
+            .ProcessAsync();
+        // Assert
+        handled.Should().Be(expected, $"the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}'");
+    }
+
     [Fact]
     public async Task ProcessAsync_UnknownDiscriminatorValue_ExecutesOnUnknownTypeHandler()
     {
@@ -610,7 +641,50 @@ public class DiscriminatorStreamProcessorBuilderTests
         exception.Message.Should().Contain("table.OnStream(record)");
     }
 
-    // NOTE: Tests for WithRegistry() have been removed because WithRegistry is an internal API
-    // used by the source generator. Those tests were testing internal implementation details
-    // that are not part of the public API surface.
+    // WithRegistry is public (and hidden from IntelliSense) because the generated OnStream method of a table class calls it
+    // from the assembly of the table class (GitHub issue #281)
+    [Fact]
+    public void WithRegistry_IsPublic_AndLetsForResolveTheDiscriminatorFromTheRegistry()
+    {
+        // Arrange
+        var record = CreateStreamRecord(
+            "INSERT",
+            newImage: new Dictionary<string, LambdaAttributeValue>
+            {
+                ["PK"] = new LambdaAttributeValue { S = "USER#123" },
+                ["EntityType"] = new LambdaAttributeValue { S = "User" }
+            });
+        var lookedUp = new List<Type>();
+
+        // Act
+        var builder = record.Process()
+            .WithDiscriminator("EntityType")
+            .WithRegistry(type =>
+            {
+                lookedUp.Add(type);
+                return new DiscriminatorInfo
+                {
+                    Property = "EntityType",
+                    Strategy = DiscriminatorStrategy.ExactMatch,
+                    Value = "User"
+                };
+            });
+        var registration = builder.For<UserEntity>();
+
+        // Assert
+        registration.Should().NotBeNull();
+        lookedUp.Should().ContainSingle().Which.Should().Be(typeof(UserEntity));
+        typeof(DiscriminatorStreamProcessorBuilder).GetMethod(nameof(DiscriminatorStreamProcessorBuilder.WithRegistry))!
+            .IsPublic.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithRegistry_WithNullLookup_Throws()
+    {
+        var record = CreateStreamRecord("INSERT", newImage: new Dictionary<string, LambdaAttributeValue>());
+
+        var act = () => record.Process().WithDiscriminator("EntityType").WithRegistry(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+    }
 }

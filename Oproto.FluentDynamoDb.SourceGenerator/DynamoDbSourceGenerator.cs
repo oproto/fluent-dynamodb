@@ -268,10 +268,17 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             // Generate stream conversion methods if requested
             if (entity.GenerateStreamConversion)
             {
-                var streamCode = StreamMapperGenerator.GenerateStreamConversion(entity);
+                var streamDiagnostics = new List<Diagnostic>();
+                var streamCode = StreamMapperGenerator.GenerateStreamConversion(entity, streamDiagnostics);
                 if (!string.IsNullOrEmpty(streamCode))
                 {
                     context.AddSource($"{entity.ClassName}StreamMapper.g.cs", streamCode);
+                }
+
+                // DYNDB131: a property that the stream mapper does not read
+                foreach (var diagnostic in streamDiagnostics)
+                {
+                    context.ReportDiagnostic(diagnostic);
                 }
             }
 

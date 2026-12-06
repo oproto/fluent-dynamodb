@@ -737,25 +737,30 @@ internal static class ScalarConversionEmitter
     // ---- Stream form -----------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Reads a number of a DynamoDB stream record from its <c>N</c> text. The types <c>int</c>, <c>long</c>,
-    /// <c>decimal</c>, <c>double</c>, <c>float</c>, <c>short</c> and <c>byte</c> parse, any other type goes
-    /// through <c>Convert.ChangeType</c>.
+    /// Reads a number of a DynamoDB stream record from its <c>N</c> text, in the invariant culture, like the entity
+    /// mapper does (issue #277). Every one of the eleven number types has an arm (issue #292: before, the types
+    /// <c>sbyte</c>, <c>ushort</c>, <c>uint</c> and <c>ulong</c> were read as JSON text from an <c>S</c> attribute).
     /// </summary>
     /// <param name="type">The type name (keyword, CLR name or <c>System.</c> name).</param>
     /// <param name="value">The string expression to parse.</param>
     internal static string StreamNumberRead(string type, string value)
     {
-        return type switch
+        var keyword = NumberKeyword(type) ?? type switch
         {
-            "int" or "Int32" or "System.Int32" => NumberFromText("int", value),
-            "long" or "Int64" or "System.Int64" => NumberFromText("long", value),
-            "decimal" or "Decimal" or "System.Decimal" => NumberFromText("decimal", value),
-            "double" or "Double" or "System.Double" => NumberFromText("double", value),
-            "float" or "Single" or "System.Single" => NumberFromText("float", value),
-            "short" or "Int16" or "System.Int16" => NumberFromText("short", value),
-            "byte" or "Byte" or "System.Byte" => NumberFromText("byte", value),
-            _ => $"Convert.ChangeType({value}, typeof({type}), System.Globalization.CultureInfo.InvariantCulture)"
+            "Int32" => "int",
+            "Int64" => "long",
+            "Decimal" => "decimal",
+            "Double" => "double",
+            "Single" => "float",
+            "Int16" => "short",
+            "Byte" => "byte",
+            "SByte" => "sbyte",
+            "UInt16" => "ushort",
+            "UInt32" => "uint",
+            "UInt64" => "ulong",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Not one of the eleven number types.")
         };
+        return NumberFromText(keyword, value);
     }
 
     /// <summary>Reads a <see cref="bool"/> of a DynamoDB stream record from a <c>BOOL</c> that has a value.</summary>
@@ -763,6 +768,172 @@ internal static class ScalarConversionEmitter
     internal static string StreamBoolRead(string valueExpression)
     {
         return $"{valueExpression}.BOOL.Value";
+    }
+
+    /// <summary>
+    /// Whether the stream mapper reads a property of this type as a single value: a number, <c>bool</c>,
+    /// <c>string</c>, <c>byte[]</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>,
+    /// <c>TimeSpan</c>, <c>char</c>, <c>Guid</c>, <c>Ulid</c> or an enum. Every other type is reported by the
+    /// generator (<c>DYNDB131</c>) and not read.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    internal static bool IsStreamScalar(string baseType, bool isEnum)
+    {
+        return isEnum
+            || IsNumber(baseType)
+            || IsDateTime(baseType)
+            || baseType is "string" or "System.String"
+                or "bool" or "System.Boolean"
+                or "byte[]" or "System.Byte[]"
+                or "DateTimeOffset" or "System.DateTimeOffset"
+                or "DateOnly" or "System.DateOnly"
+                or "TimeOnly" or "System.TimeOnly"
+                or "TimeSpan" or "System.TimeSpan"
+                or "char" or "System.Char"
+                or "Guid" or "System.Guid"
+                or "Ulid" or "System.Ulid";
+    }
+
+    /// <summary>
+    /// The member of a Lambda <c>AttributeValue</c> that holds a stream property: <c>N</c> for a number and a
+    /// <c>TimeSpan</c> (its tick count), <c>BOOL</c> for a <c>bool</c>, <c>B</c> for a <c>byte[]</c> and <c>S</c>
+    /// for every other type. A property that has a format string and a type with a format parse is stored as
+    /// formatted text in <c>S</c>.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="hasFormat">Whether the property declares a format string.</param>
+    internal static string StreamAttributeMember(string baseType, bool hasFormat)
+    {
+        if (hasFormat && StreamFormattedTryParse(baseType, "v", "f", null) != null)
+        {
+            return "S";
+        }
+
+        if (IsNumber(baseType) || baseType is "TimeSpan" or "System.TimeSpan")
+        {
+            return "N";
+        }
+
+        if (baseType is "bool" or "System.Boolean")
+        {
+            return "BOOL";
+        }
+
+        return baseType is "byte[]" or "System.Byte[]" ? "B" : "S";
+    }
+
+    /// <summary>
+    /// Reads a property of a DynamoDB stream record that has no format string: the conversion of its type from
+    /// the <c>S</c>, <c>N</c>, <c>B</c> or <c>BOOL</c> member of the Lambda <c>AttributeValue</c>
+    /// (<see cref="StreamAttributeMember"/>). The expression is the one the entity mapper reads the same
+    /// attribute with, except for a <c>bool</c> (the caller checked that <c>BOOL</c> has a value) and a number
+    /// (<see cref="StreamNumberRead"/>).
+    /// </summary>
+    /// <param name="propertyType">The property type name as written, with a trailing <c>?</c> for a nullable.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string StreamAttributeValueRead(string propertyType, bool isEnum, DateTimeKind? kind, string valueExpression)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
+        if (NumberKeyword(baseType) is { } keyword)
+        {
+            return StreamNumberRead(keyword, $"{valueExpression}.N");
+        }
+
+        return baseType switch
+        {
+            "bool" or "System.Boolean" => StreamBoolRead(valueExpression),
+            "char" or "System.Char" => StreamCharRead(valueExpression),
+            "TimeSpan" or "System.TimeSpan" => StreamTimeSpanRead($"{valueExpression}.N"),
+            "string" or "System.String" => StringAttributeValueRead(valueExpression),
+            _ => AttributeValueRead(propertyType, isEnum, false, kind, valueExpression)
+        };
+    }
+
+    /// <summary>
+    /// The condition of the <c>if</c> that reads a stream property that has a format string: the text of its
+    /// <c>S</c> is parsed in the invariant culture with the declared format and the value is <c>out var parsed</c>.
+    /// A <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c> and the eleven number types have
+    /// a format parse. Null for every other type.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
+    /// <param name="format">The declared format string.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
+    internal static string? StreamFormattedTryParse(string baseType, string variableName, string format, DateTimeKind? kind)
+    {
+        if (IsDateTime(baseType))
+        {
+            return DateTimeFormattedTryParse(variableName, format, kind);
+        }
+
+        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
+        {
+            return DateTimeOffsetFormattedTryParse(variableName, format);
+        }
+
+        if (baseType is "DateOnly" or "System.DateOnly")
+        {
+            return DateOnlyFormattedTryParse(variableName, format);
+        }
+
+        if (baseType is "TimeOnly" or "System.TimeOnly")
+        {
+            return TimeOnlyFormattedTryParse(variableName, format);
+        }
+
+        return NumberKeyword(baseType) is { } keyword ? NumberFormattedTryParse(keyword, variableName) : null;
+    }
+
+    /// <summary>
+    /// The value that the stream mapper assigns after <see cref="StreamFormattedTryParse"/> succeeded: <c>parsed</c>,
+    /// with the declared kind applied for a <c>DateTime</c>.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    internal static string StreamFormattedParsedValue(string baseType, DateTimeKind? kind)
+    {
+        return IsDateTime(baseType) ? DateTimeFormattedParsedValue(kind) : "parsed";
+    }
+
+    /// <summary>
+    /// The lambda that reads one element of a list property of a stream record: the lambda of the entity mapper
+    /// (<see cref="AttributeValueReadElement"/>), or null when the element type has no arm (an enum, a nested type,
+    /// a nullable value type). A list element is read by the entity mapper without the declared kind and format.
+    /// </summary>
+    /// <param name="elementType">The element type name.</param>
+    internal static string? StreamListElementRead(string elementType)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(elementType);
+        var isNullableValue = elementType.EndsWith("?", StringComparison.Ordinal)
+            && baseType is not ("string" or "System.String" or "byte[]" or "System.Byte[]");
+        if (isNullableValue || !IsStreamScalar(baseType, false))
+        {
+            return null;
+        }
+
+        return AttributeValueReadElement(baseType);
+    }
+
+    /// <summary>
+    /// The lambda that reads one number of a number set (<c>NS</c>) of a stream record, for each of the eleven
+    /// number types (the entity mapper has no arm for <c>sbyte</c>), in the invariant culture.
+    /// </summary>
+    /// <param name="numericType">The element type name, as keyword or <c>System.</c> name.</param>
+    internal static string StreamNumberSetReadElement(string numericType)
+    {
+        return $"x => {StreamNumberRead(numericType, "x")}";
+    }
+
+    /// <summary>
+    /// The <c>DateTime</c> of the Unix epoch, the declaration that the TTL read of a <c>DateTime</c> adds
+    /// <c>seconds</c> to (<see cref="TtlDateTimeRead"/>).
+    /// </summary>
+    internal static string TtlEpochDeclaration()
+    {
+        return "var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);";
     }
 
     // ---- Keys-only projection form -----------------------------------------------------------------------------

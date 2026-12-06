@@ -56,6 +56,14 @@ Master flexible entity type identification for single-table designs. Covers:
 - Migration from legacy discriminator syntax
 - **Diagnostics (FDDB100–FDDB103)** — conflict detection for prefix/format, explicit vs derived, overlapping patterns, and redundancy
 
+### [Stream Conversion](StreamConversion.md)
+Read DynamoDB Streams records into your entities with `[GenerateStreamConversion]`. Covers:
+- `FromDynamoDbStream` and `FromStreamImage`
+- Which property types the stream mapper reads, and from which attribute member
+- Properties that are not read (`DYNDB131`)
+- Encrypted properties with `FromDynamoDbStreamAsync`
+- Discriminator validation and `table.OnStream(record)`
+
 ### [Field-Level Security](FieldLevelSecurity.md)
 Protect sensitive data with logging redaction and optional KMS-based encryption. Covers:
 - Logging redaction with `[Sensitive]` attribute
