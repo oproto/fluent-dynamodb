@@ -292,11 +292,25 @@ internal static class KeysOnlyProjectionGenerator
     {
         var tablePk = entity.PartitionKeyProperty;
         var pkAttrName = tablePk?.AttributeName ?? "pk";
-        
+        var pkType = tablePk?.PropertyType ?? "string";
+        // The attribute is read with the attribute value form of the entity mapper for the key type and returned as the
+        // canonical key text of the value, the text of the instance GetPartitionKey() and of Keys.Pk (issue #293).
+        var read = ScalarConversionEmitter.KeysOnlyAttributeValueRead(
+            pkType,
+            tablePk?.IsEnum ?? false,
+            tablePk?.IsNullable ?? pkType.EndsWith("?"),
+            tablePk?.DateTimeKind,
+            "pkAttr",
+            tablePk?.Format);
+        var text = ScalarConversionEmitter.KeyTextWrite("pkValue", pkType);
         sb.AppendLine();
         sb.AppendLine($"        /// <summary>");
         sb.AppendLine($"        /// Extracts the partition key value from a DynamoDB item.");
-        sb.AppendLine($"        /// Returns the base table partition key for entity lookup.");
+        // A string key keeps its text and its read (the output is byte-identical to before issue #293).
+        var isStringKey = text == "pkValue";
+        sb.AppendLine(isStringKey
+            ? $"        /// Returns the base table partition key for entity lookup."
+            : $"        /// Returns the base table partition key for entity lookup, as the canonical key text of its value.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"item\">The DynamoDB item.</param>");
         sb.AppendLine($"        /// <returns>The partition key value.</returns>");
@@ -304,7 +318,15 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine("        {");
         sb.AppendLine($"            if (item.TryGetValue(\"{pkAttrName}\", out var pkAttr))");
         sb.AppendLine("            {");
-        sb.AppendLine("                return pkAttr.S ?? pkAttr.N ?? string.Empty;");
+        if (isStringKey)
+        {
+            sb.AppendLine("                return pkAttr.S ?? pkAttr.N ?? string.Empty;");
+        }
+        else
+        {
+            sb.AppendLine($"                var pkValue = {read};");
+            sb.AppendLine($"                return {text};");
+        }
         sb.AppendLine("            }");
         sb.AppendLine("            return string.Empty;");
         sb.AppendLine("        }");
@@ -381,20 +403,38 @@ internal static class KeysOnlyProjectionGenerator
         // GetPartitionKey instance method
         sb.AppendLine();
         sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// Gets the base table partition key value for entity lookup.");
+        var pkText = ScalarConversionEmitter.KeyTextWrite(tablePk?.PropertyName ?? "Pk", tablePk?.PropertyType ?? "string");
+        if (pkText == (tablePk?.PropertyName ?? "Pk"))
+        {
+            sb.AppendLine($"        /// Gets the base table partition key value for entity lookup.");
+        }
+        else
+        {
+            sb.AppendLine($"        /// Gets the base table partition key value for entity lookup. A key that is not a string is returned as");
+            sb.AppendLine($"        /// its canonical key text (the text of <c>Keys.Pk</c>): the ISO invariant form of the value.");
+        }
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <returns>The partition key value.</returns>");
-        sb.AppendLine($"        public string GetPartitionKey() => {tablePk?.PropertyName ?? "Pk"};");
+        sb.AppendLine($"        public string GetPartitionKey() => {pkText};");
         
         // GetSortKey instance method
         sb.AppendLine();
         sb.AppendLine($"        /// <summary>");
-        sb.AppendLine($"        /// Gets the base table sort key value for entity lookup.");
+        var skText = tableSk != null ? ScalarConversionEmitter.KeyTextWrite(tableSk.PropertyName, tableSk.PropertyType) : null;
+        if (tableSk == null || skText == tableSk.PropertyName)
+        {
+            sb.AppendLine($"        /// Gets the base table sort key value for entity lookup.");
+        }
+        else
+        {
+            sb.AppendLine($"        /// Gets the base table sort key value for entity lookup. A key that is not a string is returned as");
+            sb.AppendLine($"        /// its canonical key text (the text of <c>Keys.Sk</c>): the ISO invariant form of the value.");
+        }
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <returns>The sort key value, or null if no sort key.</returns>");
         if (tableSk != null)
         {
-            sb.AppendLine($"        public string? GetSortKey() => {tableSk.PropertyName};");
+            sb.AppendLine($"        public string? GetSortKey() => {skText};");
         }
         else
         {
@@ -462,18 +502,9 @@ internal static class KeysOnlyProjectionGenerator
 
     private static string GetAttributeType(string propertyType)
     {
-        var baseType = GetBaseType(propertyType);
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => "S",
-            "int" or "Int32" or "System.Int32" => "N",
-            "long" or "Int64" or "System.Int64" => "N",
-            "double" or "Double" or "System.Double" => "N",
-            "decimal" or "Decimal" or "System.Decimal" => "N",
-            "TimeSpan" or "System.TimeSpan" => "N",
-            "bool" or "Boolean" or "System.Boolean" => "BOOL",
-            _ => "S"
-        };
+        // The same attribute type as the entity metadata and the table creation give the key (N for every number type
+        // and TimeSpan, S for the rest).
+        return PropertyMappingEmitter.GetDynamoDbAttributeType(propertyType);
     }
 
     private static string GetTypeForMetadata(string propertyType)

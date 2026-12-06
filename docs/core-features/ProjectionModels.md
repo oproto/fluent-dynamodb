@@ -549,7 +549,31 @@ var keys = await table.StateIndex
 
 A key of the index can have any type that an entity property can have (`Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, an enum, `Ulid`, every number type, and their nullable forms). The record reads it from the attribute value the way the entity does, so the property holds the value that was written, in every culture. A `Format` on the key property is applied on read too: the record parses the stored text with that format in the invariant culture (`DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and the number types), and a type without a format parse ignores `Format`, as on write.
 
-A keys-only index does not compile yet when the base table partition key or sort key is not a `string` ([#293](https://github.com/oproto/fluent-dynamodb/issues/293)), for example `int`, `Guid`, `DateOnly`, an enum, `char` or `TimeSpan`: the record's instance `GetPartitionKey()` and `GetSortKey()` return `string`. In that case, declare the index without `ProjectionType.KeysOnly` and set a projection class on it with `[UseProjection]`. Keeping `ProjectionType.KeysOnly` still generates the failing record. See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for index projection types.
+The table keys can have any type as well. The record has them as properties of the type of the entity property, and its `GetPartitionKey()` and `GetSortKey()` return the key text of the value: the text as it is for a `string` key, and for every other type the invariant text that `Keys.Pk` builds for a component of that type (`ToString(InvariantCulture)` for numbers, `yyyy-MM-dd` for `DateOnly`, `HH:mm:ss.fffffff` for `TimeOnly`, `yyyy-MM-ddTHH:mm:ss.fffZ` for `DateTime` (the clock time as it is) and for `DateTimeOffset` (the UTC instant), the tick count for `TimeSpan`, the name for an enum). The text does not depend on the current culture. The static `GetPartitionKey(item)` reads the stored attribute with the same form as the entity and returns the same text. The generated `Get` of a table with a typed key takes the typed value, so pass the property of the record to it, and pass `GetPartitionKey()` or `GetSortKey()` where the key is a `string`:
+```csharp
+[DynamoDbTable("Readings")]
+public partial class Reading
+{
+    [PartitionKey]
+    [DynamoDbAttribute("sensor")]
+    public Guid SensorId { get; set; }
+    [SortKey]
+    [DynamoDbAttribute("day")]
+    public DateOnly Day { get; set; }
+    [GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
+var table = new ReadingsTable(client, "Readings");
+var open = await table.StatusIndex
+    .Query<ReadingsTable.StatusIndexKeysProjection>(x => x.Status == "open")
+    .ToListAsync();
+var first = open[0];
+string sensorText = first.GetPartitionKey();  // "0f8fad5b-d9cb-469f-a165-70867728950e"
+string? dayText = first.GetSortKey();         // "2024-12-25"
+var reading = await table.Readings.Get(first.SensorId, first.Day).GetItemAsync();
+```
+See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for index projection types.
 
 ## Manual Configuration
 

@@ -748,6 +748,7 @@ List<Order> orders = await table.StatusIndex.Query(x => x.Status == "pending").T
 List<OrderSummary> summaries = await table.CustomerIndex.Query(x => x.CustomerId == "c1").ToListAsync();
 var keys = await table.StateIndex.Query<OrdersTable.StateIndexKeysProjection>(x => x.State == "open").ToListAsync();
 ```
+A keys-only record holds the keys of the index and the table with the type of each key property. Its instance `GetPartitionKey()` and `GetSortKey()` return the key text of the table keys (a `string` key as it is, another type as the invariant text that `Keys.Pk` builds); pass the typed property, such as `record.Day`, to a typed `Get`.
 
 ## Multi-Entity Index Consolidation
 

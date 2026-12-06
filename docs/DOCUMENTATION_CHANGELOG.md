@@ -53,12 +53,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-06]
+### Corrected Behavior: the keys-only record of a table whose keys are not strings
+**Affected pages:** `docs/core-features/ProjectionModels.md` (section "Keys-Only Records"), `docs/advanced-topics/GlobalSecondaryIndexes.md` (section "Keys-Only Projection"), `docs/examples/ProjectionModelsExamples.md`, `.kiro/steering/fluentdynamodb.md` (section "Automatic Index Projections")
+- The pages said that a keys-only index does not compile when the base table partition key or sort key is not a `string` (#293), and advised to remove `ProjectionType.KeysOnly`. That limit is gone: the record compiles for a table key of every type, has the key as a property of the entity's type, and its `GetPartitionKey()` and `GetSortKey()` return the key text of the value (a `string` as it is, another type as the invariant text that `Keys.Pk` builds, a `DateTimeOffset` as its UTC instant). A new example in `ProjectionModels.md` shows a `Guid` and `DateOnly` key and `Get` with the typed properties of the record.
+### Removed or Renamed: troubleshooting entry "Keys-Only Record Does Not Compile"
+**Affected pages:** `docs/reference/Troubleshooting.md`
+- The entry (error `CS0029` in the generated table file, from a non-string base table key or an index key of an unconverted type) is removed. Both causes are fixed (#319 and #293), and the record compiles for every key type.
 ### Corrected Behavior: the keys-only record reads an index key of any type
 
 **Affected pages:** `docs/core-features/ProjectionModels.md` (section "Keys-Only Records"), `docs/advanced-topics/GlobalSecondaryIndexes.md` (section "Keys-Only Projection"), `docs/reference/Troubleshooting.md` ("Keys-Only Record Does Not Compile")
 
 - The pages said that a keys-only record does not compile when a key of the index is of a type that the generator does not convert, and listed `string`, `int`, `long`, `double`, `decimal`, `bool`, `char` and `TimeSpan` as the converted types (`float`, `DateTime` and `Guid` failed). That limit is gone: the record reads a key of every type an entity property can have (`Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, enums, `Ulid`, every number type, and their nullable forms) the way the entity mapper does. A `Format` on the key property is applied too: the record parses the stored text with that format in the invariant culture, as the entity does (`ProjectionModels.md`, section "Keys-Only Records").
-- A keys-only index still fails to compile when the base table partition key or sort key is not a `string`: that is the only remaining case on these pages (#293).
 
 ### Corrected Behavior: a key part cannot be null (DYNDB132)
 
