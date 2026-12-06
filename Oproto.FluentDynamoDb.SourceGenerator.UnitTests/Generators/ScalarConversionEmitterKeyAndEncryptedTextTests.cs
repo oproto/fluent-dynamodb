@@ -104,6 +104,38 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         ScalarConversionEmitter.KeyTextWrite("v", "System.TimeSpan").Should().Be(ScalarConversionEmitter.TimeSpanToText("v", conditionalAccess: false));
     }
 
+    [Theory]
+    [InlineData("DateOnly", "dd.MM.yyyy", "DateOnly.ParseExact(t, \"dd.MM.yyyy\", System.Globalization.CultureInfo.InvariantCulture)")]
+    [InlineData("TimeOnly", "HHmm", "TimeOnly.ParseExact(t, \"HHmm\", System.Globalization.CultureInfo.InvariantCulture)")]
+    [InlineData("DateTimeOffset", "dd/MM/yyyy HH:mm zzz", "DateTimeOffset.ParseExact(t, \"dd/MM/yyyy HH:mm zzz\", System.Globalization.CultureInfo.InvariantCulture)")]
+    [InlineData("DateTime", "dd/MM/yyyy HH:mm", "DateTime.ParseExact(t, \"dd/MM/yyyy HH:mm\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)")]
+    public void KeyTextRead_AComponentWithASpecifierIsReadWithThatSpecifier(string type, string specifier, string expected)
+    {
+        // The specifier that wrote the text reads it: a lenient Parse would read 05.12.2024 month first
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", type, specifier).Should().Be(expected);
+        ScalarConversionEmitter.KeyTextReadForMapper("t", type, isEnum: false, specifier).Should().Be(expected);
+    }
+
+    [Fact]
+    public void KeyTextRead_TheSpecifierIsEscapedForTheStringLiteral()
+    {
+        ScalarConversionEmitter.DateTimeKeyTextRead("t", "yyyy\\MM\"dd").Should().Contain("\"yyyy\\\\MM\\\"dd\"");
+    }
+
+    [Theory]
+    [InlineData("short")]
+    [InlineData("System.UInt16")]
+    [InlineData("uint")]
+    [InlineData("ulong")]
+    [InlineData("byte")]
+    [InlineData("sbyte")]
+    public void KeyTextRead_TheOtherIntegerTypesAreReadAsNumbersNotAsEnums(string type)
+    {
+        var keyword = ScalarConversionEmitter.NumberKeyword(type)!;
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", type).Should().Be(ScalarConversionEmitter.NumberFromText(keyword, "t"));
+        ScalarConversionEmitter.KeyTextReadForMapper("t", type, isEnum: false).Should().Be(ScalarConversionEmitter.NumberFromText(keyword, "t"));
+    }
+
     [Fact]
     public void KeyTextRead_TheKeysClassAndTheMapperBothHaveTheDateOnlyAndTimeOnlyArms()
     {
@@ -112,7 +144,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         ScalarConversionEmitter.KeyTextReadForMapper("t", "DateOnly", isEnum: false).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t"));
         ScalarConversionEmitter.KeyTextReadForKeysClass("t", "System.TimeOnly").Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
         ScalarConversionEmitter.KeyTextReadForMapper("t", "System.TimeOnly", isEnum: false).Should().Be(ScalarConversionEmitter.TimeOnlyKeyTextRead("t"));
-        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly", hasSpecifier: true).Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t", hasSpecifier: true));
+        ScalarConversionEmitter.KeyTextReadForKeysClass("t", "DateOnly", "dd.MM.yyyy").Should().Be(ScalarConversionEmitter.DateOnlyKeyTextRead("t", "dd.MM.yyyy"));
         ScalarConversionEmitter.KeyTextReadForKeysClass("t", "int").Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
         ScalarConversionEmitter.KeyTextReadForMapper("t", "int", isEnum: false).Should().Be(ScalarConversionEmitter.NumberFromText("int", "t"));
     }
@@ -213,12 +245,12 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
             _ => ("skParts", 1)
         };
         var isEnum = BaseType(c.TypeName) == EnumTypeName;
-        var hasSpecifier = c.Format != null;
-        var mapperRead = ScalarConversionEmitter.KeyTextReadForMapper(mapperParts + "[" + index + "]", emittedBase, isEnum, hasSpecifier);
+        var specifier = c.Format;
+        var mapperRead = ScalarConversionEmitter.KeyTextReadForMapper(mapperParts + "[" + index + "]", emittedBase, isEnum, specifier);
         if (mapperRead != mapperParts + "[" + index + "]")
         {
             result.Add(mapperRead);
-            result.Add(ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + index + "]", emittedBase, hasSpecifier));
+            result.Add(ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + index + "]", emittedBase, specifier));
         }
     }
 

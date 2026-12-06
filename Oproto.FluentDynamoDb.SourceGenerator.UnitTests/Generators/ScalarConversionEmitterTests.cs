@@ -189,7 +189,7 @@ public class ScalarConversionEmitterTests
 
         // Read: every extraction of the DateTime component parses it as the emitter does. A component with a format
         // specifier is read with Parse in the invariant culture, any other with ParseExact of the key text.
-        var readTemplate = ScalarConversionEmitter.DateTimeKeyTextRead("\u0001", hasSpecifier: row.Format != null).Split('\u0001');
+        var readTemplate = ScalarConversionEmitter.DateTimeKeyTextRead("\u0001", specifier: row.Format).Split('\u0001');
         var read = new Regex(Regex.Escape(readTemplate[0]) + @"\w+(\[\d+\])?" + Regex.Escape(readTemplate[1]));
         var readLines = lines.Where(l => Regex.IsMatch(l, @"(pkParts|skParts|parts)\[\d+\]")).ToList();
         if (KeyTextReadForms.Contains(row.Form))

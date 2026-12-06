@@ -338,12 +338,12 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
 
         // Read: the component of a key string. The mapper and the static extraction of the Keys class have an arm
         // for every type (issue #295), and a component with a format specifier is read with Parse.
-        var hasSpecifier = c.Format != null;
+        var specifier = c.Format;
         string MapperRead(string text) => type switch
         {
-            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextRead(text, hasSpecifier),
-            "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(text, hasSpecifier),
-            "TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(text, hasSpecifier),
+            "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetKeyTextRead(text, specifier),
+            "DateOnly" => ScalarConversionEmitter.DateOnlyKeyTextRead(text, specifier),
+            "TimeOnly" => ScalarConversionEmitter.TimeOnlyKeyTextRead(text, specifier),
             "TimeSpan" => ScalarConversionEmitter.TimeSpanFromText(text),
             _ => ScalarConversionEmitter.CharFromText(text)
         };

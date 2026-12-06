@@ -194,15 +194,16 @@ internal static class ScalarConversionEmitter
     /// <see cref="DateTimeKeyTextWrite"/> and is read with <c>ParseExact</c> in the invariant culture, with the
     /// <c>Utc</c> kind and no conversion of the clock time. A text of the old culture form (<c>12/25/2024 2:30:45 PM</c>)
     /// fails with a <see cref="FormatException"/> and is never read as another value. A component with a format
-    /// specifier (<c>{Date:yyyy-MM-dd}</c>) was written with the invariant culture and the specifier, so it is read with
-    /// <c>DateTime.Parse(text, InvariantCulture, RoundtripKind)</c>.
+    /// specifier (<c>{Date:dd.MM.yyyy}</c>) was written with the invariant culture and the specifier, so it is read with
+    /// <c>DateTime.ParseExact(text, specifier, InvariantCulture, RoundtripKind)</c>: the specifier that wrote the text
+    /// reads it, and a day-first specifier is never read month first.
     /// </summary>
     /// <param name="valueExpression">The string expression to parse (for example <c>parts[0]</c>).</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier.</param>
-    internal static string DateTimeKeyTextRead(string valueExpression, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component (<c>yyyy-MM-dd</c>), or <c>null</c> when it has none.</param>
+    internal static string DateTimeKeyTextRead(string valueExpression, string? specifier = null)
     {
-        return hasSpecifier
-            ? $"DateTime.Parse({valueExpression}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)"
+        return specifier != null
+            ? $"DateTime.ParseExact({valueExpression}, {SpecifierLiteral(specifier)}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)"
             : $"DateTime.ParseExact({valueExpression}, \"{KeyTextDateTimeParseFormat}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)";
     }
     // ---- Encrypted text form ---------------------------------------------------------------------------------
@@ -816,14 +817,14 @@ internal static class ScalarConversionEmitter
     /// is <see cref="DateTimeOffsetKeyTextWrite"/>, the UTC instant, and is read with <c>ParseExact</c> in the
     /// invariant culture as offset +00:00. A text of the old culture form fails with a <see cref="FormatException"/>.
     /// A component with a format specifier (<c>{Created:O}</c>) is read with
-    /// <c>DateTimeOffset.Parse(text, InvariantCulture)</c>, which keeps the offset of the text.
+    /// <c>DateTimeOffset.ParseExact(text, specifier, InvariantCulture)</c>, which keeps the offset of the text.
     /// </summary>
     /// <param name="textExpression">The string expression to parse.</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier.</param>
-    internal static string DateTimeOffsetKeyTextRead(string textExpression, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component, or <c>null</c> when it has none.</param>
+    internal static string DateTimeOffsetKeyTextRead(string textExpression, string? specifier = null)
     {
-        return hasSpecifier
-            ? $"DateTimeOffset.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)"
+        return specifier != null
+            ? $"DateTimeOffset.ParseExact({textExpression}, {SpecifierLiteral(specifier)}, System.Globalization.CultureInfo.InvariantCulture)"
             : $"DateTimeOffset.ParseExact({textExpression}, \"{KeyTextDateTimeParseFormat}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal)";
     }
 
@@ -855,14 +856,14 @@ internal static class ScalarConversionEmitter
     /// Parses a <see cref="DateOnly"/> from a component of a key string (issue #295). Without a format specifier
     /// the text is <see cref="DateOnlyToText"/> and is read with <c>ParseExact(text, "O", InvariantCulture)</c>, so a text
     /// of the old culture form (<c>12/25/2024</c>) fails with a <see cref="FormatException"/>. A component with a format
-    /// specifier (<c>{Day:yyyy-MM-dd}</c>) is read with <c>DateOnly.Parse(text, InvariantCulture)</c>.
+    /// specifier (<c>{Day:dd.MM.yyyy}</c>) is read with <c>DateOnly.ParseExact(text, specifier, InvariantCulture)</c>.
     /// </summary>
     /// <param name="textExpression">The string expression to parse.</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier.</param>
-    internal static string DateOnlyKeyTextRead(string textExpression, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component, or <c>null</c> when it has none.</param>
+    internal static string DateOnlyKeyTextRead(string textExpression, string? specifier = null)
     {
-        return hasSpecifier
-            ? $"DateOnly.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)"
+        return specifier != null
+            ? $"DateOnly.ParseExact({textExpression}, {SpecifierLiteral(specifier)}, System.Globalization.CultureInfo.InvariantCulture)"
             : DateOnlyFromText(textExpression);
     }
 
@@ -884,14 +885,14 @@ internal static class ScalarConversionEmitter
     /// Parses a <see cref="TimeOnly"/> from a component of a key string (issue #295). Without a format specifier
     /// the text is <see cref="TimeOnlyToText"/> and is read with <c>ParseExact(text, "O", InvariantCulture)</c>, so a text
     /// of the old culture form (<c>2:30 PM</c>, <c>14:30</c>) fails with a <see cref="FormatException"/>. A component with a
-    /// format specifier (<c>{Time:HH:mm:ss}</c>) is read with <c>TimeOnly.Parse(text, InvariantCulture)</c>.
+    /// format specifier (<c>{Time:HHmm}</c>) is read with <c>TimeOnly.ParseExact(text, specifier, InvariantCulture)</c>.
     /// </summary>
     /// <param name="textExpression">The string expression to parse.</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier.</param>
-    internal static string TimeOnlyKeyTextRead(string textExpression, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component, or <c>null</c> when it has none.</param>
+    internal static string TimeOnlyKeyTextRead(string textExpression, string? specifier = null)
     {
-        return hasSpecifier
-            ? $"TimeOnly.Parse({textExpression}, System.Globalization.CultureInfo.InvariantCulture)"
+        return specifier != null
+            ? $"TimeOnly.ParseExact({textExpression}, {SpecifierLiteral(specifier)}, System.Globalization.CultureInfo.InvariantCulture)"
             : TimeOnlyFromText(textExpression);
     }
 
@@ -1560,16 +1561,17 @@ internal static class ScalarConversionEmitter
     /// Reads a component of a key string in the generated <c>Keys</c> class (<c>Extract*Components</c>). Only
     /// <c>string</c>, <c>int</c>, <c>long</c>, <c>double</c>, <c>float</c>, <c>decimal</c>, <c>bool</c>,
     /// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>TimeSpan</c>, <c>char</c>,
-    /// <c>Guid</c> and <c>Ulid</c> have an arm. Every other type is read as an enum. Every read is
+    /// <c>Guid</c> and <c>Ulid</c> have an arm, and the other integer types (<c>short</c>, <c>ushort</c>, <c>uint</c>,
+    /// <c>ulong</c>, <c>byte</c>, <c>sbyte</c>) are read as numbers. Every other type is read as an enum. Every read is
     /// invariant and has no fallback to the culture of the process: a text of the old culture form fails with a
     /// <see cref="FormatException"/>.
     /// </summary>
     /// <param name="valueExpression">The string expression to convert (for example <c>parts[0]</c>).</param>
     /// <param name="baseType">The type name without a nullable marker.</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier (the text of a date or time type is then read with <c>Parse</c> in the invariant culture, not with <c>ParseExact</c> of the key text).</param>
-    internal static string KeyTextReadForKeysClass(string valueExpression, string baseType, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component, or <c>null</c> when it has none (the text of a date or time type is then read with <c>ParseExact</c> of that specifier in the invariant culture, not with <c>ParseExact</c> of the key text).</param>
+    internal static string KeyTextReadForKeysClass(string valueExpression, string baseType, string? specifier = null)
     {
-        return KeyTextReadCore(valueExpression, baseType, hasSpecifier);
+        return KeyTextReadCore(valueExpression, baseType, specifier);
     }
 
     /// <summary>
@@ -1580,8 +1582,8 @@ internal static class ScalarConversionEmitter
     /// <param name="valueExpression">The string expression to convert (for example <c>skParts[1]</c>).</param>
     /// <param name="baseType">The type name without a nullable marker.</param>
     /// <param name="isEnum">Whether the analyzer found the property type to be an enum.</param>
-    /// <param name="hasSpecifier">Whether the placeholder of the component has a format specifier.</param>
-    internal static string KeyTextReadForMapper(string valueExpression, string baseType, bool isEnum, bool hasSpecifier = false)
+    /// <param name="specifier">The format specifier of the placeholder of the component, or <c>null</c> when it has none.</param>
+    internal static string KeyTextReadForMapper(string valueExpression, string baseType, bool isEnum, string? specifier = null)
     {
         // Check enum first using the reliable Roslyn-based IsEnum flag
         if (isEnum)
@@ -1589,9 +1591,14 @@ internal static class ScalarConversionEmitter
             return EnumFromText(baseType, valueExpression);
         }
 
-        return KeyTextReadCore(valueExpression, baseType, hasSpecifier);
+        return KeyTextReadCore(valueExpression, baseType, specifier);
     }
-    private static string KeyTextReadCore(string valueExpression, string baseType, bool hasSpecifier)
+    /// <summary>The C# string literal of a format specifier, with the backslash and the quote escaped.</summary>
+    private static string SpecifierLiteral(string specifier)
+    {
+        return "\"" + specifier.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+    private static string KeyTextReadCore(string valueExpression, string baseType, string? specifier)
     {
         switch (baseType)
         {
@@ -1610,13 +1617,13 @@ internal static class ScalarConversionEmitter
             case "bool" or "System.Boolean":
                 return BoolFromText(valueExpression);
             case "DateTime" or "System.DateTime":
-                return DateTimeKeyTextRead(valueExpression, hasSpecifier);
+                return DateTimeKeyTextRead(valueExpression, specifier);
             case "DateTimeOffset" or "System.DateTimeOffset":
-                return DateTimeOffsetKeyTextRead(valueExpression, hasSpecifier);
+                return DateTimeOffsetKeyTextRead(valueExpression, specifier);
             case "DateOnly" or "System.DateOnly":
-                return DateOnlyKeyTextRead(valueExpression, hasSpecifier);
+                return DateOnlyKeyTextRead(valueExpression, specifier);
             case "TimeOnly" or "System.TimeOnly":
-                return TimeOnlyKeyTextRead(valueExpression, hasSpecifier);
+                return TimeOnlyKeyTextRead(valueExpression, specifier);
             // A TimeSpan component of a key string is its tick count, see KeyTextWrite
             case "TimeSpan" or "System.TimeSpan":
                 return TimeSpanFromText(valueExpression);
@@ -1629,9 +1636,13 @@ internal static class ScalarConversionEmitter
             // Any non-primitive type in an extracted property context must be an enum: extracted properties can
             // only be simple types parseable from string split parts. The isEnum flag is set from Roslyn semantic
             // analysis; this fallback handles cases where the flag isn't explicitly set (e.g., programmatic model
-            // construction).
+            // construction). The other integer types (short, ushort, uint, ulong, byte, sbyte) are numbers: they are
+            // written with ToString(InvariantCulture) and read with the invariant Integer styles.
             default:
-                return EnumFromText(baseType, valueExpression);
+                var numberKeyword = NumberKeyword(baseType);
+                return numberKeyword != null
+                    ? NumberFromText(numberKeyword, valueExpression)
+                    : EnumFromText(baseType, valueExpression);
         }
     }
 
