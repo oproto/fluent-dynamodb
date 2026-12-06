@@ -221,6 +221,23 @@ public class DynamoDbMappingException : Exception
     }
 
     /// <summary>
+    /// Replaces the exception that <c>IFieldEncryptor.DecryptAsync</c> raised for an <c>[Encrypted]</c> property (issue #344).
+    /// The exception of an encryptor can hold the decrypted text in its message, <see cref="Exception.Data"/> or inner
+    /// exceptions, so none of it is kept: the result is a <see cref="FormatException"/> that names the property and the type
+    /// of the original exception, with no inner exception and no <see cref="Exception.Data"/>. It is the same exception type
+    /// that <see cref="SanitizeSensitiveFailure"/> returns, so the read paths throw one kind of sanitized exception.
+    /// </summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="innerException">The exception that the encryptor raised. Only its type name is used.</param>
+    /// <returns>A <see cref="FormatException"/> that does not contain the cause.</returns>
+    public static Exception DecryptionFailed(string propertyName, Exception innerException)
+    {
+        return new SensitiveValueFormatException(
+            $"Decryption of '{propertyName}' failed ({innerException.GetType().Name}). " +
+            "The cause message is not shown because the property is [Encrypted].");
+    }
+
+    /// <summary>
     /// Creates a mapping exception for the conversion failure of a <c>[Sensitive]</c> property that is not encrypted.
     /// It has the shape of <see cref="PropertyConversionFailed"/> but neither the message, nor
     /// <see cref="Context"/>, nor the inner exception holds the stored value (issue #344).

@@ -676,11 +676,7 @@ internal static class StreamMapperGenerator
 
         sb.AppendLine("                };");
         sb.AppendLine();
-        sb.AppendLine($"                var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"                    {propertyName}Ciphertext,");
-        sb.AppendLine($"                    \"{propertyName}\",");
-        sb.AppendLine($"                    {propertyName}Context,");
-        sb.AppendLine("                    cancellationToken).ConfigureAwait(false);");
+        PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", $"{propertyName}Context", "cancellationToken", "                ");
         sb.AppendLine();
         sb.AppendLine($"                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
         PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, "                ");

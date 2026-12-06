@@ -69,6 +69,21 @@ public class SensitiveMappingExceptionTests
         once.Message.Should().NotContain("SECRET");
     }
 
+    // The cause of a failed decrypt is not kept: only the property and the type name of the exception of the encryptor.
+    [Fact]
+    public void DecryptionFailed_NamesThePropertyAndTheTypeOfTheCauseOnly()
+    {
+        var cause = new AggregateException($"decrypted {Secret}", new InvalidOperationException(Secret));
+        cause.Data["plaintext"] = Secret;
+
+        var ex = DynamoDbMappingException.DecryptionFailed("BirthDate", cause);
+
+        ex.Should().BeAssignableTo<FormatException>();
+        ex.Message.Should().Be("Decryption of 'BirthDate' failed (AggregateException). The cause message is not shown because the property is [Encrypted].");
+        ex.InnerException.Should().BeNull();
+        ex.Data.Count.Should().Be(0);
+        ex.ToString().Should().NotContain("SECRET");
+    }
     [Fact]
     public void PropertyConversionFailed_IsUnchangedForAPropertyThatIsNotSensitive()
     {

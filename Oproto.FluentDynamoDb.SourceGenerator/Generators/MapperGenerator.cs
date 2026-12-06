@@ -2225,11 +2225,7 @@ internal static class MapperGenerator
         
         sb.AppendLine($"{indentation}                }};");
         sb.AppendLine();
-        sb.AppendLine($"{indentation}                var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"{indentation}                    {propertyName}Ciphertext,");
-        sb.AppendLine($"{indentation}                    \"{propertyName}\",");
-        sb.AppendLine($"{indentation}                    encryptionContext,");
-        sb.AppendLine($"{indentation}                    cancellationToken).ConfigureAwait(false);");
+        PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", $"{indentation}                ");
         sb.AppendLine();
         sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
         PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, $"{indentation}                ");

@@ -826,11 +826,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                            };");
             sb.AppendLine();
 
-            sb.AppendLine($"                            var decryptedBytes = await fieldEncryptor.DecryptAsync(");
-            sb.AppendLine("                                encryptedBytes,");
-            sb.AppendLine($"                                \"{propertyName}\",");
-            sb.AppendLine("                                encryptionContext,");
-            sb.AppendLine("                                ct).ConfigureAwait(false);");
+            EmitDecryptCall(sb, propertyName, "decryptedBytes", "encryptedBytes", "encryptionContext", "ct", "                            ");
             sb.AppendLine();
             
             if (isJsonBlob)
@@ -1641,11 +1637,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine();
 
         // Call DecryptAsync
-        sb.AppendLine($"                            var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"                                {propertyName}Ciphertext,");
-        sb.AppendLine($"                                \"{propertyName}\",");
-        sb.AppendLine("                                encryptionContext,");
-        sb.AppendLine("                                cancellationToken).ConfigureAwait(false);");
+        EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", "                            ");
         sb.AppendLine();
 
         // Convert bytes back to property type
@@ -1752,6 +1744,38 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    {attributeValueVariable},");
         sb.AppendLine($"{indentation}    typeof({GetTypeForMetadata(property.PropertyType)}),");
         sb.AppendLine($"{indentation}    ex);");
+    }
+
+    /// <summary>
+    /// Emits the call of <c>IFieldEncryptor.DecryptAsync</c> and the assignment of its result to <paramref name="resultVariable"/>.
+    /// A failure of the encryptor is replaced by <c>DynamoDbMappingException.DecryptionFailed</c>: the exception of an
+    /// encryptor can hold the decrypted text in its message, <c>Data</c> or inner exceptions, so it is not kept, and the
+    /// replacement names the property and the type of the exception only (issue #344). A cancellation passes unchanged.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="resultVariable">The variable that receives the plaintext bytes, declared by this method.</param>
+    /// <param name="ciphertextExpression">The expression of the ciphertext.</param>
+    /// <param name="contextExpression">The expression of the <c>FieldEncryptionContext</c>.</param>
+    /// <param name="cancellationExpression">The expression of the cancellation token.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    internal static void EmitDecryptCall(
+        StringBuilder sb, string propertyName, string resultVariable, string ciphertextExpression,
+        string contextExpression, string cancellationExpression, string indentation)
+    {
+        sb.AppendLine($"{indentation}byte[] {resultVariable};");
+        sb.AppendLine($"{indentation}try");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    {resultVariable} = await fieldEncryptor.DecryptAsync(");
+        sb.AppendLine($"{indentation}        {ciphertextExpression},");
+        sb.AppendLine($"{indentation}        \"{propertyName}\",");
+        sb.AppendLine($"{indentation}        {contextExpression},");
+        sb.AppendLine($"{indentation}        {cancellationExpression}).ConfigureAwait(false);");
+        sb.AppendLine($"{indentation}}}");
+        sb.AppendLine($"{indentation}catch (Exception decryptionFailure) when (decryptionFailure is not OperationCanceledException)");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    throw DynamoDbMappingException.DecryptionFailed(\"{propertyName}\", decryptionFailure);");
+        sb.AppendLine($"{indentation}}}");
     }
 
     /// <summary>

@@ -155,6 +155,65 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
             () => EncryptedParseLeakItem.FromDynamoDbStreamAsync(image, new FixedPlaintextFieldEncryptor(Secret)),
             culture, property);
     }
+    // The exception of an encryptor can hold the decrypted text in its message, its Data and its inner exceptions. None of it
+    // may reach the caller: the failure of an [Encrypted] property names the property and the type of the exception only.
+    [Fact]
+    public async Task GetItem_EncryptorFailure_ChainHasNoPlaintext()
+    {
+        var pk = await StoreValidAsync();
+        var reader = ThrowingReaderTable();
+        await AssertDecryptionFailureAsync(() => reader.EncryptedParseLeakItems.Get(pk).GetItemAsync());
+    }
+    [Fact]
+    public async Task Query_EncryptorFailure_ChainHasNoPlaintext()
+    {
+        var pk = await StoreValidAsync();
+        var reader = ThrowingReaderTable();
+        await AssertDecryptionFailureAsync(() => reader.EncryptedParseLeakItems.Query(x => x.Pk == pk).ToListAsync());
+    }
+    [Fact]
+    public async Task Scan_EncryptorFailure_ChainHasNoPlaintext()
+    {
+        var pk = await StoreValidAsync();
+        var reader = ThrowingReaderTable();
+        await AssertDecryptionFailureAsync(() => reader.EncryptedParseLeakItems.Scan().WithFilter(x => x.Pk == pk).ToListAsync());
+    }
+    [Fact]
+    public async Task Projection_EncryptorFailure_ChainHasNoPlaintext()
+    {
+        var pk = await StoreValidAsync();
+        var reader = ThrowingReaderTable();
+        await AssertDecryptionFailureAsync(() => reader.EncryptedParseLeakItems.Query(x => x.Pk == pk)
+            .ToListAsync<EncryptedParseLeakItem, EncryptedParseLeakView>());
+    }
+    [Fact]
+    public async Task StreamMapper_EncryptorFailure_ChainHasNoPlaintext()
+    {
+        var pk = await StoreValidAsync();
+        var stored = (await DynamoDb.GetItemAsync(TableName, new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new AttributeValue { S = pk },
+        })).Item;
+        var image = ToStreamImage(stored);
+        await AssertDecryptionFailureAsync(() => EncryptedParseLeakItem.FromDynamoDbStreamAsync(image, new ThrowingFieldEncryptor()));
+    }
+    [Fact]
+    public async Task Mapper_WithThrowingEncryptor_ChainHasNoPlaintext()
+    {
+        var item = FakeItem(nameof(EncryptedParseLeakItem.EncInt));
+        await AssertDecryptionFailureAsync(() => EncryptedParseLeakItem.FromDynamoDbAsync<EncryptedParseLeakItem>(
+            item, blobProvider: null, fieldEncryptor: new ThrowingFieldEncryptor()));
+    }
+    private async Task AssertDecryptionFailureAsync(Func<Task> read)
+    {
+        var caught = await AssertNoPlaintextAsync(read, "en-US", "an encrypted property (the encryptor throws)");
+        var messages = ChainStrings(caught).Where(e => e.Where.EndsWith(".Message")).Select(e => e.Text).ToList();
+        messages.Should().Contain(m => m.StartsWith("Decryption of '") && m.Contains("failed (AggregateException)"),
+            "the sanitized exception names the property and the type of the exception of the encryptor");
+        ChainOf(caught).Select(e => e.GetType()).Should().NotContain(typeof(AggregateException), "the exception of the encryptor is not kept");
+    }
+    private EncryptedParseLeakTable ThrowingReaderTable() =>
+        new(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(new ThrowingFieldEncryptor()));
     // Decision, with its evidence: a property that is neither [Sensitive] nor [Encrypted] keeps the message of the BCL in the
     // inner exception. The user did not mark the value as one that must stay out of the logs, and the message is the
     // diagnostic that shows which text failed to parse (the data migration guide relies on it).
@@ -201,6 +260,13 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":v"] = new AttributeValue { S = Secret } },
             });
         }
+        return pk;
+    }
+    // Stores a valid item, with every encrypted property encrypted by the real write path.
+    private async Task<string> StoreValidAsync()
+    {
+        var pk = $"valid-{Guid.NewGuid():N}";
+        await ReaderTable().EncryptedParseLeakItems.Put(ValidItem(pk)).PutAsync();
         return pk;
     }
     private EncryptedParseLeakTable ReaderTable() =>
@@ -264,7 +330,7 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
             B = kvp.Value.B != null ? new MemoryStream(kvp.Value.B.ToArray()) : null,
         });
     // Runs the read, requires that it fails, and requires that no string of the exception chain holds the text.
-    private static async Task AssertNoPlaintextAsync(Func<Task> read, string culture, string property)
+    private static async Task<Exception> AssertNoPlaintextAsync(Func<Task> read, string culture, string property)
     {
         Exception? caught = null;
         try
@@ -284,6 +350,7 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         leaks.Should().BeEmpty(
             $"no string of the exception chain may contain the text of '{property}' ({culture}), but the chain was: " +
             string.Join(" | ", ChainStrings(caught!).Where(e => e.Where.EndsWith(".Message")).Select(e => $"{e.Where}: {Shorten(e.Text)}")));
+        return caught!;
     }
     private static IEnumerable<Exception> ChainOf(Exception root)
     {
@@ -358,6 +425,24 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         public Task<byte[]> DecryptAsync(byte[] ciphertext, string fieldName, FieldEncryptionContext context,
             CancellationToken cancellationToken = default) =>
             _inner.DecryptAsync(ciphertext, fieldName, context, cancellationToken);
+    }
+    /// <summary>
+    /// An encryptor whose failure holds the decrypted text everywhere an exception can: the message, <c>Data</c>, an inner
+    /// exception and an <see cref="AggregateException"/>.
+    /// </summary>
+    private sealed class ThrowingFieldEncryptor : IFieldEncryptor
+    {
+        public Task<byte[]> EncryptAsync(byte[] plaintext, string fieldName, FieldEncryptionContext context,
+            CancellationToken cancellationToken = default) => Task.FromResult(plaintext);
+        public Task<byte[]> DecryptAsync(byte[] ciphertext, string fieldName, FieldEncryptionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var inner = new InvalidOperationException($"inner failure with {Secret}");
+            inner.Data["plaintext"] = Secret;
+            var outer = new AggregateException($"decryption failed for {Secret}", inner);
+            outer.Data["plaintext"] = Secret;
+            throw outer;
+        }
     }
     /// <summary>An in-memory fake that decrypts every ciphertext to the same text.</summary>
     private sealed class FixedPlaintextFieldEncryptor : IFieldEncryptor
