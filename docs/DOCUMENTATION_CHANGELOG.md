@@ -52,6 +52,17 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-05]
+
+### Removed: documented settings that never existed
+
+**Affected pages:** `docs/reference/AttributeReference.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`
+
+- `[JsonBlob]` has no properties. `InlineThreshold` (a size above which the JSON would be stored externally) is deleted from the attribute and from the "Properties" table of `AttributeReference.md`. It was never read ([#309](https://github.com/oproto/fluent-dynamodb/issues/309)).
+- `AwsEncryptionSdkOptions` has only `DefaultKeyId`, `ContextKeyMap`, `EnableCaching` and `Algorithm`. `AutoExternalBlobThreshold`, `ExternalBlobBucket` and `ExternalBlobKeyPrefix` and the "Automatic External Storage" section (large encrypted values stored externally without `[BlobStorage]`) are removed from `FieldLevelSecurity.md` and the KMS package README. They never existed.
+- The KMS package README no longer lists "Blob Storage Support" as a feature, and its "External Blob Storage" section and the matching example under "Common Scenarios" are replaced by one sentence: `[Encrypted]` together with `[BlobStorage]` is not supported yet ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). The removed text passed a blob provider (`S3BlobStorage`) to the `AwsEncryptionSdkFieldEncryptor` constructor; that class and that constructor parameter do not exist.
+- The XML documentation of `[BlobStorage]` no longer lists `[Encrypted]` among the attributes it can be combined with. The combination does not compile yet ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
 ## [2026-12-05]
 ### Corrected Behavior: a list or set operation can be the whole body of `Set`, and nested map updates are assignment-only
 **Affected pages:** `.kiro/steering/fluentdynamodb.md`, `docs/core-features/MapsAndLists.md`, `docs/core-features/ExpressionBasedUpdates.md`

@@ -13,7 +13,6 @@ This package provides transparent field-level encryption for DynamoDB entities u
 - ⚡ **Keyring Caching** - Reduce object creation overhead with cached keyrings
 - 🛡️ **AWS Encryption SDK** - Battle-tested encryption library with key commitment
 - 📊 **CloudTrail Integration** - Audit trail of encryption operations
-- 🔗 **Blob Storage Support** - Integrate with external storage for large encrypted fields
 
 ## When to Use This Package
 
@@ -124,12 +123,7 @@ var options = new AwsEncryptionSdkOptions
     
     // Algorithm suite used to encrypt (default shown). The only other accepted value is
     // "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY"; anything else throws ArgumentException.
-    Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384",
-    
-    // External blob storage configuration
-    ExternalBlobBucket = "my-encrypted-blobs",
-    ExternalBlobKeyPrefix = "encrypted-fields/",
-    AutoExternalBlobThreshold = 350 * 1024  // 350KB
+    Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
 };
 ```
 
@@ -272,59 +266,7 @@ var options = new AwsEncryptionSdkOptions
 
 ## External Blob Storage
 
-### Overview
-
-For large fields that might exceed DynamoDB's 400KB item size limit, use external blob storage.
-
-### Large Fields with BlobStorage
-
-```csharp
-[DynamoDbEntity]
-public partial class Document
-{
-    [PartitionKey]
-    public string DocumentId { get; set; } = string.Empty;
-    
-    // Stored in S3 through the registered blob provider
-    [BlobStorage]
-    [Sensitive]
-    public BlobData<byte[]> LargeContent { get; set; } = default!;
-}
-```
-
-`[BlobStorage]` and `[Encrypted]` on the same property do not compile today ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
-
-### Setup
-
-```csharp
-using Oproto.FluentDynamoDb.BlobStorage.S3;
-
-var s3Client = new AmazonS3Client();
-var blobStorage = new S3BlobStorage(
-    s3Client,
-    bucketName: "my-encrypted-blobs",
-    keyPrefix: "documents/");
-
-var encryptor = new AwsEncryptionSdkFieldEncryptor(
-    keyResolver,
-    options,
-    blobStorage);  // Pass blob storage provider
-```
-
-### Automatic External Storage
-
-Configure automatic external storage for large fields:
-
-```csharp
-var options = new AwsEncryptionSdkOptions
-{
-    AutoExternalBlobThreshold = 350 * 1024,  // 350KB
-    ExternalBlobBucket = "my-encrypted-blobs",
-    ExternalBlobKeyPrefix = "auto/"
-};
-```
-
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobStorage]`.
+`[Encrypted]` together with `[BlobStorage]` is not supported yet. It is tracked in [#280](https://github.com/oproto/fluent-dynamodb/issues/280).
 
 ## Error Handling
 
@@ -589,36 +531,6 @@ public class DynamicKeyResolver : IKmsKeyResolver
 // Usage
 var keyResolver = new DynamicKeyResolver(configuration);
 var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
-```
-
-### External Blob Storage
-
-```csharp
-// Setup with blob storage
-var s3Client = new AmazonS3Client();
-var blobStorage = new S3BlobStorage(s3Client, "my-bucket", "encrypted/");
-
-var options = new AwsEncryptionSdkOptions
-{
-    DefaultKeyId = kmsKeyArn,
-    AutoExternalBlobThreshold = 350 * 1024
-};
-
-var encryptor = new AwsEncryptionSdkFieldEncryptor(
-    keyResolver,
-    options,
-    blobStorage);
-
-// Entity with a large blob field
-[DynamoDbEntity]
-public partial class Document
-{
-    [PartitionKey]
-    public string DocumentId { get; set; } = string.Empty;
-    
-    [BlobStorage]
-    public BlobData<byte[]> LargeContent { get; set; } = default!;
-}
 ```
 
 ## See Also
