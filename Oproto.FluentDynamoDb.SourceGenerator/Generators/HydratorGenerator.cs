@@ -294,7 +294,7 @@ internal static class HydratorGenerator
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"registry\">The hydrator registry to register with.</param>");
         sb.AppendLine($"        /// <returns>The registry for method chaining.</returns>");
-        sb.AppendLine($"        public static IEntityHydratorRegistry Register{entity.ClassName}Hydrator(this IEntityHydratorRegistry registry)");
+        sb.AppendLine($"        public static IEntityHydratorRegistry Register{entity.ClassName.TrimStart('@')}Hydrator(this IEntityHydratorRegistry registry)");
         sb.AppendLine("        {");
         sb.AppendLine($"            ArgumentNullException.ThrowIfNull(registry);");
         sb.AppendLine($"            registry.Register({entity.ClassName}Hydrator.Instance);");

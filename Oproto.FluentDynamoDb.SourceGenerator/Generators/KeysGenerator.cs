@@ -168,14 +168,14 @@ internal static class KeysGenerator
         var returnProperties = extractedProperties.OrderBy(p => p.ExtractedKey!.Index).ToArray();
         var returnType = returnProperties.Length == 1
             ? GetParameterType(returnProperties[0].PropertyType)
-            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {p.PropertyName}"))})";
+            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}"))})";
 
         sb.AppendLine();
         sb.AppendLine($"{indent}/// <summary>");
         sb.AppendLine($"{indent}/// Extracts component values from the {sourcePropertyName} composite key.");
         sb.AppendLine($"{indent}/// Separator: '{separator}'");
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName)}\">The composite key value to extract from.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName).TrimStart('@')}\">The composite key value to extract from.</param>");
         sb.AppendLine($"{indent}/// <returns>The extracted component values.</returns>");
         sb.AppendLine($"{indent}public static {returnType} {methodName}(string {GetParameterName(sourcePropertyName)})");
         sb.AppendLine($"{indent}{{");
@@ -229,7 +229,7 @@ internal static class KeysGenerator
             {
                 var pi = p.ExtractedKey!.Index;
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
-                return $"{p.PropertyName}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
+                return $"{PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
             });
             EmitExtractionReturn(sb, indent, $"return ({string.Join(", ", returnValues)});", hidesValue, sourcePropertyName, "typeof(System.ValueTuple)");
         }
@@ -364,7 +364,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
@@ -434,7 +434,7 @@ internal static class KeysGenerator
             }
             else
             {
-                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
                 sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
                 sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
             }
@@ -459,7 +459,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");
@@ -526,7 +526,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
@@ -596,7 +596,7 @@ internal static class KeysGenerator
             }
             else
             {
-                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
                 sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
                 sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
             }
@@ -621,7 +621,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");
@@ -814,7 +814,7 @@ internal static class KeysGenerator
     }
 
     /// <summary>
-    /// Gets a safe parameter name from a property name.
+    /// Gets a safe parameter name from a property name. A name that is a reserved C# keyword is escaped with @.
     /// </summary>
     private static string GetParameterName(string propertyName)
     {
@@ -822,7 +822,7 @@ internal static class KeysGenerator
         if (string.IsNullOrEmpty(propertyName))
             return "value";
 
-        return char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+        return PropertyMappingEmitter.EscapePropertyName(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1), includeDynamoDbReservedWords: false);
     }
 
     /// <summary>
@@ -909,7 +909,8 @@ internal static class KeysGenerator
             result = "_Keys";
         }
 
-        return result;
+        // An index named like a reserved keyword ("class") must still be a valid nested class name
+        return PropertyMappingEmitter.EscapePropertyName(result, includeDynamoDbReservedWords: false);
     }
 
     /// <summary>

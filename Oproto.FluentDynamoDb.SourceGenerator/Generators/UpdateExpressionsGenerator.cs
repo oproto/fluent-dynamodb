@@ -357,7 +357,7 @@ internal static class UpdateExpressionsGenerator
         }
 
         // Property declaration
-        sb.AppendLine($"        public UpdateExpressionProperty<{propertyType}> {propertyName} {{ get; }} = new();");
+        sb.AppendLine($"        public UpdateExpressionProperty<{propertyType}> {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} {{ get; }} = new();");
     }
 
     /// <summary>
@@ -441,7 +441,7 @@ internal static class UpdateExpressionsGenerator
         sb.AppendLine("        /// </remarks>");
 
         // Property declaration
-        sb.AppendLine($"        public {nullableType} {propertyName} {{ get; set; }}");
+        sb.AppendLine($"        public {nullableType} {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} {{ get; set; }}");
     }
 
     /// <summary>

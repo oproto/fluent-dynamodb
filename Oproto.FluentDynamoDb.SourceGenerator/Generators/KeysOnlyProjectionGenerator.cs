@@ -237,7 +237,7 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine($"        /// Gets or sets the {keyProp.Description} value.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        [global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"{keyProp.AttributeName}\")]");
-        sb.AppendLine($"        public {keyProp.PropertyType} {keyProp.PropertyName} {{ get; init; }} = {GetDefaultValue(keyProp.PropertyType)};");
+        sb.AppendLine($"        public {keyProp.PropertyType} {PropertyMappingEmitter.EscapePropertyName(keyProp.PropertyName, includeDynamoDbReservedWords: false)} {{ get; init; }} = {GetDefaultValue(keyProp.PropertyType)};");
     }
 
     private static void GenerateFromDynamoDbMethod(StringBuilder sb, string projectionName, List<KeyPropertyInfo> keyProperties)
@@ -259,7 +259,7 @@ internal static class KeysOnlyProjectionGenerator
         foreach (var keyProp in keyProperties)
         {
             var conversion = GetAttributeValueConversion(keyProp);
-            sb.AppendLine($"                {keyProp.PropertyName} = attributes.TryGetValue(\"{keyProp.AttributeName}\", out var {keyProp.PropertyName.ToLower()}Attr) ? {conversion} : {GetDefaultValue(keyProp.PropertyType)},");
+            sb.AppendLine($"                {PropertyMappingEmitter.EscapePropertyName(keyProp.PropertyName, includeDynamoDbReservedWords: false)} = attributes.TryGetValue(\"{keyProp.AttributeName}\", out var {keyProp.PropertyName.ToLower()}Attr) ? {conversion} : {GetDefaultValue(keyProp.PropertyType)},");
         }
         
         sb.AppendLine("            };");
@@ -403,8 +403,9 @@ internal static class KeysOnlyProjectionGenerator
         // GetPartitionKey instance method
         sb.AppendLine();
         sb.AppendLine($"        /// <summary>");
-        var pkText = ScalarConversionEmitter.KeyTextWrite(tablePk?.PropertyName ?? "Pk", tablePk?.PropertyType ?? "string");
-        if (pkText == (tablePk?.PropertyName ?? "Pk"))
+        var pkName = PropertyMappingEmitter.EscapePropertyName(tablePk?.PropertyName ?? "Pk", includeDynamoDbReservedWords: false);
+        var pkText = ScalarConversionEmitter.KeyTextWrite(pkName, tablePk?.PropertyType ?? "string");
+        if (pkText == pkName)
         {
             sb.AppendLine($"        /// Gets the base table partition key value for entity lookup.");
         }
@@ -420,8 +421,9 @@ internal static class KeysOnlyProjectionGenerator
         // GetSortKey instance method
         sb.AppendLine();
         sb.AppendLine($"        /// <summary>");
-        var skText = tableSk != null ? ScalarConversionEmitter.KeyTextWrite(tableSk.PropertyName, tableSk.PropertyType) : null;
-        if (tableSk == null || skText == tableSk.PropertyName)
+        var skName = tableSk != null ? PropertyMappingEmitter.EscapePropertyName(tableSk.PropertyName, includeDynamoDbReservedWords: false) : null;
+        var skText = tableSk != null ? ScalarConversionEmitter.KeyTextWrite(skName!, tableSk.PropertyType) : null;
+        if (tableSk == null || skText == skName)
         {
             sb.AppendLine($"        /// Gets the base table sort key value for entity lookup.");
         }
