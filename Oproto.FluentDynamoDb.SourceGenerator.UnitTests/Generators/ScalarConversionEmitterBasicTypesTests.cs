@@ -319,20 +319,15 @@ public class ScalarConversionEmitterBasicTypesTests
         var write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
         result.Add("GetBytes(" + write + ")");
 
-        // Read: the number types, bool and Guid have an arm. Every other type is parsed with
-        // {type}.Parse (which does not compile for an enum).
-        var read = type switch
+        // Read: TryParse of the invariant text (issue #344). The generated code names the Ulid and the enum of the
+        // probe with their full names.
+        var emitted = type switch
         {
-            // Every number type has an invariant arm (issue #277).
-            _ when Family(type) == "number" => ScalarConversionEmitter.NumberFromText(type, "GoldenPropString"),
-            "bool" => ScalarConversionEmitter.BoolFromText("GoldenPropString"),
-            "Guid" => ScalarConversionEmitter.GuidFromText("GoldenPropString"),
-            // The generated code names the Ulid and the enum of the probe with their full names.
-            "Ulid" => ScalarConversionEmitter.ParseFromText("System.Ulid", "GoldenPropString"),
-            EnumTypeName => ScalarConversionEmitter.ParseFromText(EnumEmittedName, "GoldenPropString"),
-            _ => ScalarConversionEmitter.ParseFromText(type, "GoldenPropString")
+            "Ulid" => "System.Ulid",
+            EnumTypeName => EnumEmittedName,
+            _ => type
         };
-        result.Add("entity.GoldenProp = " + read + ";");
+        result.AddRange(EncryptedTextReadFragments.For(emitted, null));
     }
 
     private static void KeyTextFragments(ScalarConversionGoldenCase c, List<string> result)

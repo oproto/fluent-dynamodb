@@ -1710,6 +1710,29 @@ internal static class MapperGenerator
         sb.AppendLine("        }");
     }
 
+    /// <summary>
+    /// The expression of the item that <c>EntityConstructionFailed</c> carries: the first item of the group, and for an
+    /// entity with a <c>[Sensitive]</c> or <c>[Encrypted]</c> property a copy in which the value of each of those
+    /// attributes is replaced by a placeholder, because <c>DynamoDbMappingException.ToString()</c> writes the item as
+    /// JSON (issue #344).
+    /// </summary>
+    private static string ItemForConstructionError(EntityModel entity)
+    {
+        const string first = "items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>()";
+        var sensitiveAttributes = entity.Properties
+            .Where(p => p.HasAttributeMapping && PropertyMappingEmitter.HidesValue(p))
+            .Select(p => p.AttributeName)
+            .Distinct()
+            .ToList();
+        if (sensitiveAttributes.Count == 0)
+        {
+            return first;
+        }
+
+        var names = string.Join(", ", sensitiveAttributes.Select(n => $"\"{n}\""));
+        return $"Oproto.FluentDynamoDb.Logging.SensitiveDataRedactor.RedactSensitiveFields({first}, new HashSet<string> {{ {names} }})!";
+    }
+
     private static void GenerateDynamicFieldsCapture(StringBuilder sb)
     {
         sb.AppendLine();
@@ -1885,7 +1908,7 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                throw DynamoDbMappingException.EntityConstructionFailed(");
         sb.AppendLine($"                    typeof({entity.ClassName}),");
-        sb.AppendLine("                    items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>(),");
+        sb.AppendLine($"                    {ItemForConstructionError(entity)},");
         sb.AppendLine("                    ex)");
         sb.AppendLine("                    .WithContext(\"ItemCount\", items.Count)");
         sb.AppendLine("                    .WithContext(\"MappingType\", \"MultiItem\");");
@@ -2115,7 +2138,6 @@ internal static class MapperGenerator
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
-        var escapedPropertyName = EscapePropertyName(propertyName);
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
 
@@ -2158,7 +2180,7 @@ internal static class MapperGenerator
         sb.AppendLine($"{indentation}                    cancellationToken).ConfigureAwait(false);");
         sb.AppendLine();
         sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
+        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, $"{indentation}                ");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -2571,7 +2593,7 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                throw DynamoDbMappingException.EntityConstructionFailed(");
         sb.AppendLine($"                    typeof({entity.ClassName}),");
-        sb.AppendLine("                    items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>(),");
+        sb.AppendLine($"                    {ItemForConstructionError(entity)},");
         sb.AppendLine("                    ex)");
         sb.AppendLine("                    .WithContext(\"ItemCount\", items.Count)");
         sb.AppendLine("                    .WithContext(\"MappingType\", \"MultiItem\");");

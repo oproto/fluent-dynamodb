@@ -1164,6 +1164,7 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "int", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1172,9 +1173,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "int?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1183,9 +1186,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "long", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1194,9 +1199,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!long.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "long?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1205,9 +1212,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = long.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!long.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "short", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1216,9 +1225,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!short.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "short?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1227,9 +1238,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = short.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!short.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "byte", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1238,9 +1251,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!byte.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "byte?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1249,9 +1264,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = byte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!byte.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "sbyte", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1260,9 +1277,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!sbyte.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "sbyte?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1271,9 +1290,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = sbyte.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!sbyte.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "ushort", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1282,9 +1303,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!ushort.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "ushort?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1293,9 +1316,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ushort.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!ushort.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "uint", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1304,9 +1329,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!uint.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "uint?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1315,9 +1342,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = uint.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!uint.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "ulong", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1326,9 +1355,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!ulong.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "ulong?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1337,9 +1368,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = ulong.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!ulong.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "float", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1348,9 +1381,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!float.TryParse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "float?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1359,9 +1394,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = float.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!float.TryParse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "double", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1370,9 +1407,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!double.TryParse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "double?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1381,9 +1420,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = double.Parse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!double.TryParse(GoldenPropString, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "decimal", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1392,9 +1433,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!decimal.TryParse(GoldenPropString, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2). A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "decimal?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1403,8 +1446,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = decimal.Parse(GoldenPropString, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!decimal.TryParse(GoldenPropString, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "bool", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
@@ -1413,8 +1458,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = bool.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!bool.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "bool?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
@@ -1423,9 +1470,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = bool.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!bool.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1434,9 +1483,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1445,9 +1496,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1456,9 +1509,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTimeOffset.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None);
+            Entity.FromDynamoDbAsync | if (!DateTimeOffset.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTimeOffset?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1467,9 +1522,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTimeOffset.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None);
+            Entity.FromDynamoDbAsync | if (!DateTimeOffset.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateOnly", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1478,9 +1535,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!DateOnly.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateOnly?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1489,9 +1548,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!DateOnly.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "TimeOnly", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1500,9 +1561,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!TimeOnly.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "TimeOnly?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1511,8 +1574,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeOnly.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!TimeOnly.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "TimeSpan", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1521,8 +1586,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeSpan.FromTicks(long.Parse(GoldenPropString, System.Globalization.CultureInfo.InvariantCulture));
+            Entity.FromDynamoDbAsync | if (!long.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeSpan.FromTicks(GoldenPropParsed);
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "TimeSpan?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1531,8 +1598,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeSpan.FromTicks(long.Parse(GoldenPropString, System.Globalization.CultureInfo.InvariantCulture));
+            Entity.FromDynamoDbAsync | if (!long.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = TimeSpan.FromTicks(GoldenPropParsed);
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "char", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
@@ -1541,8 +1610,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = char.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!char.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "char?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
@@ -1551,8 +1622,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = char.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!char.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "Guid", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
@@ -1561,8 +1634,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = Guid.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!Guid.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "Guid?", null, null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.ToString()!);
@@ -1571,7 +1646,8 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = Guid.Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | if (!Guid.TryParse(GoldenPropString, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         new(ScalarConversionForm.EncryptedText, "Ulid", null, null,
             """
@@ -1614,6 +1690,7 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | entity.GoldenProp = Gold.Color.Parse(GoldenPropString);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1622,9 +1699,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", "Local", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1633,9 +1712,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Local);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", "Unspecified", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1644,9 +1725,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", "yyyy-MM-dd",
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1655,9 +1738,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime", null, "yyyy-MM-dd",
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1666,9 +1751,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Utc", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1677,9 +1764,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Local", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1688,9 +1777,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Local);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Unspecified", null,
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1699,9 +1790,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Utc", "yyyy-MM-dd",
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1710,9 +1803,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "DateTime?", null, "yyyy-MM-dd",
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
@@ -1721,9 +1816,11 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(DateTime.ParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Unspecified);
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
+        // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
         new(ScalarConversionForm.EncryptedText, "int", null, "D5",
             """
             Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1732,7 +1829,8 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = int.Parse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDbAsync | if (!int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
         new(ScalarConversionForm.EncryptedText, "byte[]", null, null,
             """
