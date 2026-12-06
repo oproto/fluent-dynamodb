@@ -489,15 +489,47 @@ public DateTime EventDate { get; set; }
 public DateTime CreatedAt { get; set; }
 ```
 
-**Nullable key types** are also supported — the generated code uses `.Value` before serialization:
-
-```csharp
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-public int? Score { get; set; }
-```
+**A key part cannot be null.** A partition or sort key of a nullable value type (`int?`, `Guid?`, `DateTime?` and the others above) is a build error, see [Nullable Parts of a Key](#nullable-parts-of-a-key).
 
 > **Note:** A `Prefix` is only valid on a `string` key. A `Prefix` on a non-string key property (`int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` and the others above) is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). To put a prefix on a typed value, use a `[Computed]` string key with the prefix in the format (`[Computed("CUSTOMER#{CustomerId}")]`); a computed key takes `string` parameters in `.WithKey()` and the typed components in `Keys.Pk(...)`.
+
+### Nullable Parts of a Key
+
+A key is built from its parts, and an item cannot be addressed by a part that is missing. The generated `Keys` builders and the typed `Get`, `Update` and `Delete` overloads take every part as a parameter, so these shapes are a build error ([DYNDB132](../diagnostics/DYNDB/DYNDB132.md)) that names the property:
+
+- a partition key or sort key of a nullable value type (`int?`, `long?`, `decimal?`, `bool?`, `Guid?`, `DateTime?`, `DateTimeOffset?`, `DateOnly?`, `TimeOnly?`, `char?`, `TimeSpan?`, an enum that can be null)
+- a nullable value type component of a computed key, in a partition key, a sort key or an index key
+- a `string?` component of a computed partition key or sort key
+
+```csharp skip
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int? CustomerId { get; set; }   // DYNDB132: a key part cannot be null
+}
+```
+
+Declare the part with the non-nullable type. When the item can have no value for the part, store a default value such as `0` or `Guid.Empty`, or leave the part out of the key:
+
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int CustomerId { get; set; }
+}
+```
+
+These nullable forms compile and are not reported: a `string?` partition key or sort key (with or without a `Prefix`), a `string?` component of a computed index key (`[GsiPartitionKey]`, `[GsiSortKey]`, `[LsiSortKey]`), and a nullable value type as a bare index key. The `Keys` builders still throw `ArgumentNullException` for a `null` string part at run time. A nullable property that is not part of any key is not affected.
 
 ### `char` and `TimeSpan` Properties
 
@@ -672,7 +704,7 @@ Limits of computed keys with these types:
 - A key built from ticks is a string, so it sorts as text. `"9"` sorts after `"10"`, and negative values do not sort in time order. When the order matters, use a bare `TimeSpan` key property, which is stored as a number.
 - A `char` component that equals the separator breaks the split of the key, as a string component that contains the separator does.
 - A format specifier on a `TimeSpan` component (`{Offset:c}`) is a build error ([DYNDB130](../diagnostics/DYNDB/DYNDB130.md)), because `Keys.Extract*Components` reads ticks. Leave out the specifier.
-- `char?` and `TimeSpan?` cannot be components of a computed key. The generated `Keys` builder does not compile for a nullable component of any type.
+- `char?` and `TimeSpan?` cannot be components of a computed key. A nullable component is a build error ([DYNDB132](../diagnostics/DYNDB/DYNDB132.md)), see [Nullable Parts of a Key](#nullable-parts-of-a-key).
 
 ### Key Prefixes
 

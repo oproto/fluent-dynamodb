@@ -1,0 +1,56 @@
+        public static partial class Keys
+        {
+
+            /// <summary>
+            /// Builds the partition key value for Pk.
+            /// </summary>
+            /// <param name="pk">The Pk value. Must not be null or empty.</param>
+            /// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>
+            /// <exception cref="System.ArgumentNullException">Thrown when pk is null.</exception>
+            /// <exception cref="System.ArgumentException">Thrown when pk is invalid (empty, whitespace, or contains invalid characters).</exception>
+            /// <remarks>
+            /// This method automatically formats the key value according to the configured key format.
+            /// The generated key is validated to ensure it meets DynamoDB requirements (max 2048 bytes).
+            /// </remarks>
+            public static string Pk(string? pk)
+            {
+                if (pk == null)
+                    throw new System.ArgumentNullException(nameof(pk), "Key parameter cannot be null.");
+
+                if (string.IsNullOrWhiteSpace(pk))
+                    throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(pk));
+
+                if (pk.Contains('\0'))
+                    throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(pk));
+
+                var keyValue = "K#" + pk;
+                return keyValue;
+            }
+
+            /// <summary>
+            /// Builds the sort key value for Sk.
+            /// </summary>
+            /// <param name="sk">The Sk value. Must not be null or empty.</param>
+            /// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>
+            /// <exception cref="System.ArgumentNullException">Thrown when sk is null.</exception>
+            /// <exception cref="System.ArgumentException">Thrown when sk is invalid (empty, whitespace, or contains invalid characters).</exception>
+            /// <remarks>
+            /// This method automatically formats the key value according to the configured key format.
+            /// The generated key is validated to ensure it meets DynamoDB requirements (max 2048 bytes).
+            /// Sort keys enable range queries and ordered retrieval of items.
+            /// </remarks>
+            public static string Sk(string? sk)
+            {
+                if (sk == null)
+                    throw new System.ArgumentNullException(nameof(sk), "Key parameter cannot be null.");
+
+                if (string.IsNullOrWhiteSpace(sk))
+                    throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(sk));
+
+                if (sk.Contains('\0'))
+                    throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(sk));
+
+                var keyValue = "S_" + sk;
+                return keyValue;
+            }
+        }

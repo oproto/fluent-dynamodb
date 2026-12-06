@@ -1,0 +1,178 @@
+        public static partial class Keys
+        {
+
+            /// <summary>
+            /// Extracts component values from the GPk composite key.
+            /// Separator: '#'
+            /// </summary>
+            /// <param name="gPk">The composite key value to extract from.</param>
+            /// <returns>The extracted component values.</returns>
+            public static (string? Val, string Marker) ExtractGPkComponents(string gPk)
+            {
+                if (string.IsNullOrEmpty(gPk))
+                    throw new System.ArgumentException("Composite key cannot be null or empty.", nameof(gPk));
+
+                var parts = gPk.Split('#');
+
+                if (parts.Length <= 3)
+                    throw new System.ArgumentException($"Composite key does not contain enough components. Expected at least 4, got {parts.Length}.");
+
+                return (Val: parts[1], Marker: parts[3]);
+            }
+
+            /// <summary>
+            /// Extracts component values from the GSk composite key.
+            /// Separator: '#'
+            /// </summary>
+            /// <param name="gSk">The composite key value to extract from.</param>
+            /// <returns>The extracted component values.</returns>
+            public static (string? Code, string Tag) ExtractGSkComponents(string gSk)
+            {
+                if (string.IsNullOrEmpty(gSk))
+                    throw new System.ArgumentException("Composite key cannot be null or empty.", nameof(gSk));
+
+                var parts = gSk.Split('#');
+
+                if (parts.Length <= 3)
+                    throw new System.ArgumentException($"Composite key does not contain enough components. Expected at least 4, got {parts.Length}.");
+
+                return (Code: parts[1], Tag: parts[3]);
+            }
+
+            /// <summary>
+            /// Key builder methods for by-c Global Secondary Index.
+            /// Provides strongly-typed methods to construct GSI partition keys and sort keys
+            /// with proper formatting and validation specific to this index.
+            /// </summary>
+            /// <remarks>
+            /// This nested class provides key builders specifically for the by-c GSI.
+            /// Use these methods when querying or filtering on this Global Secondary Index.
+            /// The key format may differ from the main table keys based on your GSI configuration.
+            /// </remarks>
+            /// <example>
+            /// <code>
+            /// // Build GSI partition key
+            /// var gsiPk = Keyed.Keys.by_c.Pk(value);
+            ///
+            /// // Use in a GSI query
+            /// var results = await table.by-c.Query()
+            ///     .Where("gsi_pk = {0}", Keyed.Keys.by_c.Pk(value))
+            ///     .ToListAsync();
+            /// </code>
+            /// </example>
+            public static partial class by_c
+            {
+
+                /// <summary>
+                /// Builds the partition key value for GPk.
+                /// Combines: Val, Marker
+                /// Used for by-c Global Secondary Index.
+                /// </summary>
+                /// <param name="val">The Val value.</param>
+                /// <param name="marker">The Marker value.</param>
+                /// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>
+                public static string Pk(string? val, string marker)
+                {
+                    if (val == null)
+                        throw new System.ArgumentNullException(nameof(val), "Key parameter cannot be null.");
+
+                    if (string.IsNullOrWhiteSpace(val))
+                        throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(val));
+
+                    if (val.Contains('\0'))
+                        throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(val));
+
+                    if (marker == null)
+                        throw new System.ArgumentNullException(nameof(marker), "Key parameter cannot be null.");
+
+                    if (string.IsNullOrWhiteSpace(marker))
+                        throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(marker));
+
+                    if (marker.Contains('\0'))
+                        throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(marker));
+
+                    try
+                    {
+                        var keyValue = string.Format("G#{0}#M#{1}", val, marker);
+
+                        // Validate generated key
+                        if (string.IsNullOrEmpty(keyValue))
+                        {
+                            throw new System.ArgumentException("Generated key cannot be null or empty. Check input parameters.");
+                        }
+
+                        if (keyValue.Length > 2048)
+                        {
+                            throw new System.ArgumentException($"Generated key length ({keyValue.Length}) exceeds DynamoDB limit of 2048 bytes.");
+                        }
+
+                        return keyValue;
+                    }
+                    catch (System.ArgumentException)
+                    {
+                        throw;
+                    }
+                    catch (System.Exception ex)
+                    {
+                        throw new System.InvalidOperationException(
+                            $"Failed to generate partition key GPk with parameters: val: {val}, marker: {marker}. {ex.Message}", ex);
+                    }
+                }
+
+                /// <summary>
+                /// Builds the sort key value for GSk.
+                /// Combines: Code, Tag
+                /// Used for by-c Global Secondary Index.
+                /// </summary>
+                /// <param name="code">The Code value.</param>
+                /// <param name="tag">The Tag value.</param>
+                /// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>
+                public static string Sk(string? code, string tag)
+                {
+                    if (code == null)
+                        throw new System.ArgumentNullException(nameof(code), "Key parameter cannot be null.");
+
+                    if (string.IsNullOrWhiteSpace(code))
+                        throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(code));
+
+                    if (code.Contains('\0'))
+                        throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(code));
+
+                    if (tag == null)
+                        throw new System.ArgumentNullException(nameof(tag), "Key parameter cannot be null.");
+
+                    if (string.IsNullOrWhiteSpace(tag))
+                        throw new System.ArgumentException("String key parameter cannot be null, empty, or whitespace.", nameof(tag));
+
+                    if (tag.Contains('\0'))
+                        throw new System.ArgumentException("Key parameter cannot contain null characters.", nameof(tag));
+
+                    try
+                    {
+                        var keyValue = string.Format("C#{0}#T#{1}", code, tag);
+
+                        // Validate generated key
+                        if (string.IsNullOrEmpty(keyValue))
+                        {
+                            throw new System.ArgumentException("Generated key cannot be null or empty. Check input parameters.");
+                        }
+
+                        if (keyValue.Length > 2048)
+                        {
+                            throw new System.ArgumentException($"Generated key length ({keyValue.Length}) exceeds DynamoDB limit of 2048 bytes.");
+                        }
+
+                        return keyValue;
+                    }
+                    catch (System.ArgumentException)
+                    {
+                        throw;
+                    }
+                    catch (System.Exception ex)
+                    {
+                        throw new System.InvalidOperationException(
+                            $"Failed to generate sort key GSk with parameters: code: {code}, tag: {tag}. {ex.Message}", ex);
+                    }
+                }
+            }
+        }

@@ -136,7 +136,7 @@ public partial class Event
 }
 ```
 
-`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129, see Key Handling & Prefixes). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters.
+`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129, see Key Handling & Prefixes). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters. A key part cannot be nullable: a bare `int?`, `Guid?` or `DateTime?` partition or sort key, a nullable value-type component of a computed key and a `string?` component of a computed pk/sk are error DYNDB132 (`string?` in a computed index key, and a `string?` bare key, still compile).
 
 ```csharp
 [DynamoDbTable("Races")]

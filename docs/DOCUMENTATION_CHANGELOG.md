@@ -53,6 +53,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-06]
+### Corrected Behavior: a key part cannot be null (DYNDB132)
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Non-String Key Types", "Nullable Parts of a Key" (new), "`char` and `TimeSpan` Properties"), `docs/diagnostics/DYNDB/DYNDB132.md` (new), `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md`
+
+- The page said that nullable key types are supported and that the generated code uses `.Value` before serialization, with `[PartitionKey] public int? Score` as the example. That code never compiled. A partition or sort key of a nullable value type, a nullable value type component of a computed key and a `string?` component of a computed partition or sort key are the build error `DYNDB132`. The page now documents the error, the shapes that are accepted (a `string?` partition or sort key, a `string?` component of a computed index key, a nullable value type as a bare index key) and the fix (a non-nullable type, with a default value where the item has none).
+- The note "`char?` and `TimeSpan?` cannot be components of a computed key, the generated `Keys` builder does not compile for a nullable component of any type" now points to `DYNDB132`.
+
 ### Corrected Behavior: a `Prefix` is only valid on a string key (DYNDB129)
 
 **Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Non-String Key Types", "`char` and `TimeSpan` Properties", "Key Prefixes", "Key Text of a Computed Key Component"), `docs/diagnostics/DYNDB/DYNDB129.md`, `docs/diagnostics/README.md`, `docs/diagnostics/DYNDB/DYNDB130.md`, `.kiro/steering/fluentdynamodb.md`

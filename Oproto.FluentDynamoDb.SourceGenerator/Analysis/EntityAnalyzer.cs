@@ -591,6 +591,7 @@ internal class EntityAnalyzer
             PropertyType = propertySymbol.Type.ToDisplayString(),
             PropertyDeclaration = propertyDecl,
             IsNullable = propertySymbol.Type.CanBeReferencedByName && propertySymbol.NullableAnnotation == NullableAnnotation.Annotated,
+            IsNullableValueType = propertySymbol.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T },
             IsCollection = IsCollectionType(propertySymbol.Type)
         };
 
@@ -2628,6 +2629,45 @@ internal class EntityAnalyzer
 
         // Check for circular dependencies between computed properties
         ValidateComputedKeyCircularDependencies(computedProperties, entityModel);
+        ValidateKeyPartsAreNotNullable(entityModel);
+    }
+    /// <summary>
+    /// DYNDB132: a key part cannot be null. The generated key builders and the typed <c>Get</c>, <c>Update</c> and
+    /// <c>Delete</c> overloads take each part as a parameter, and these shapes generate code that does not compile:
+    /// a nullable value type component of a computed key (partition, sort or index key), a <c>string?</c> component
+    /// of a computed partition or sort key, and a nullable value type partition or sort key. A <c>string?</c>
+    /// component of a computed index key, a <c>string?</c> partition or sort key and a nullable value type index key
+    /// compile and are not reported. A nullable value type key with a Prefix is DYNDB129 and is not reported twice.
+    /// </summary>
+    private void ValidateKeyPartsAreNotNullable(EntityModel entityModel)
+    {
+        foreach (var key in entityModel.Properties)
+        {
+            var isPartitionOrSortKey = key.IsPartitionKey || key.IsSortKey;
+            if (key.IsComputed)
+            {
+                if (!isPartitionOrSortKey && !key.IsPartOfGsi && !key.IsPartOfLsi)
+                    continue;
+                foreach (var sourceName in key.ComputedKey!.SourceProperties.Distinct())
+                {
+                    var part = entityModel.Properties.FirstOrDefault(p => p.PropertyName == sourceName);
+                    if (part == null)
+                        continue;
+                    if (part.IsNullableValueType || (isPartitionOrSortKey && part.IsNullable && IsStringType(part.PropertyType)))
+                    {
+                        ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                            part.PropertyDeclaration?.Identifier.GetLocation(),
+                            part.PropertyName, part.PropertyType, key.PropertyName);
+                    }
+                }
+            }
+            else if (isPartitionOrSortKey && key.IsNullableValueType && string.IsNullOrEmpty(key.KeyFormat?.Prefix))
+            {
+                ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                    key.PropertyDeclaration?.Identifier.GetLocation(),
+                    key.PropertyName, key.PropertyType, key.PropertyName);
+            }
+        }
     }
 
     private void ValidateComputedProperty(PropertyModel computedProperty, HashSet<string> propertyNames, EntityModel entityModel)
@@ -3158,6 +3198,7 @@ internal class EntityAnalyzer
             "FDDB123" => true, // Empty constant key value
             "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
             "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
+            "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };
