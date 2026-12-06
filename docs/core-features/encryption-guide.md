@@ -244,7 +244,7 @@ The generated mapper encrypts one string per property: the text of the value, en
 | `bool`, `Guid`, `char` | `ToString()` | `True` |
 | `TimeSpan` | The tick count in invariant digits | `-2592000000000` |
 
-The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type, for example `The decrypted value of 'BirthDate' is not a valid DateOnly in the expected invariant text form.` The text is parsed with `TryParse` and `TryParseExact`, so no exception holds the decrypted text: not the message, not `ToString()`, not `Data` and not an inner exception. A logger that writes the exception chain does not write the value. A `Format` on an `[Encrypted]` property is not applied.
+The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type, for example `The decrypted value of 'BirthDate' is not a valid DateOnly in the expected invariant text form.` The text is parsed with `TryParse` and `TryParseExact`, so no exception holds the decrypted text: not the message, not `ToString()`, not `Data` and not an inner exception. A logger that writes the exception chain does not write the value. A `Format` on an `[Encrypted]` property is not applied. The cause of a failed decrypt is not shown either: when `IFieldEncryptor.DecryptAsync` throws, the inner exception is a `FormatException` such as `Decryption of 'BirthDate' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`, with no inner exception and no `Data`, because the exception of an encryptor can hold the decrypted text. If you need the underlying AWS error, have the encryptor log it.
 
 ### Items Written by an Older Version
 
@@ -311,7 +311,7 @@ var contacts = await usersTable.Users.Query(x => x.UserId == userId)
 - **Entity reads**: `Query(...).ToListAsync()`, `Get(...).GetItemAsync()`, `Scan(...).ToListAsync()` and the composite entity terminals deliver the same ambient id to the encryptor as the projection terminals do, so one `DynamoDbOperationContext.EncryptionContextId` works for both.
 - **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal, or `FromDynamoDbAsync()` with the table options.
 - **No encryptor configured**: the query throws a `DynamoDbMappingException` whose inner `InvalidOperationException` says the property is marked with `[Encrypted]` and no `IFieldEncryptor` is configured. The property is never left `null` silently.
-- **Decrypt failure**: an exception thrown by the encryptor is the innermost exception of a `DynamoDbMappingException` whose message starts with `Failed to execute Query operation and map to` and the projection name.
+- **Decrypt failure**: a `DynamoDbMappingException` whose message starts with `Failed to execute Query operation and map to` and the projection name. Its innermost exception is a `FormatException` that names the property and the type of the exception that the encryptor threw. The message and the data of the encryptor's exception are not kept.
 - **Cost**: the mapper decrypts one field after the other, row by row. A list of 1,000 rows with 3 encrypted properties makes 3,000 `DecryptAsync` calls. A projection without encrypted or blob properties never calls the encryptor, and the table needs no encryptor for it. For list views, leave the encrypted properties out of the projection.
 
 See [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) for the same rules with blob properties, and [Field-Level Security](../advanced-topics/FieldLevelSecurity.md#encrypted-and-sensitive-properties-in-projections) for log redaction.
@@ -759,13 +759,13 @@ aws kms encrypt \
 
 ### Error: "Failed to convert DynamoDB attribute 'SocialSecurityNumber' to String" with a context mismatch inside
 
-**Cause**: The encryptor threw while decrypting, for example because it is bound to a context id and `DynamoDbOperationContext.EncryptionContextId` was not set when the query ran. The encryptor's exception is the innermost exception.
+**Cause**: The encryptor threw while decrypting, for example because it is bound to a context id and `DynamoDbOperationContext.EncryptionContextId` was not set when the query ran. The innermost exception is a `FormatException` that names the property and the type of the encryptor's exception (`Decryption of 'SocialSecurityNumber' failed (...)`). Its message is not shown, so look in the log of the encryptor for the cause.
 
 **Solution**: Set `DynamoDbOperationContext.EncryptionContextId` in the calling flow before the query. A builder method `WithEncryptionContext(...)` no longer exists; it never reached the decrypt call.
 
 ### Error: "Failed to decrypt: Invalid ciphertext"
 
-**Cause**: Data was encrypted with a different key or corrupted
+**Cause**: Data was encrypted with a different key or corrupted. The exception chain of a read shows only the type of the encryptor's exception, so the text "Invalid ciphertext" is in the log of the encryptor, not in the exception.
 
 **Solution**:
 1. Verify you're using the same KMS key for encryption and decryption
