@@ -519,6 +519,8 @@ FluentDynamoDb provides extension methods for common list operations. Import the
 using Oproto.FluentDynamoDb.Expressions;
 ```
 
+A list operation can be the whole body of `Set` (`Set(x => x.Tags.Append("a"))`), which updates that one property. To update several properties in one call, use the object initializer form, `Set(x => new ProductUpdateModel { Tags = x.Tags.Append("a"), Name = "renamed" })`. Both forms generate the same expressions.
+
 ### Append to List
 
 Add elements to the end of a list:
@@ -586,7 +588,7 @@ await table.Products.Update(productId)
 
 ### Nested List Operations
 
-> ⚠️ **Does not compile with the current generated types.** The generated `ProductUpdateExpressions.Metadata` property is an `UpdateExpressionProperty<Metadata>`, which exposes no `Keywords` member, so the three expressions below fail with CS1061. The documentation validator tracks this example as a known failure. Until it is resolved, assign the complete nested list through the nested update model:
+Nested map properties are assignment-only in update lambdas. You can assign a nested update model, which generates one `SET` per assigned member, but you cannot read a nested member inside the lambda. The generated `ProductUpdateExpressions.Metadata` property is an `UpdateExpressionProperty<Metadata>` with no `Keywords` member, so `x.Metadata.Keywords.Append("sale")`, `x.Metadata.Keywords.SetAt(0, "updated")` and `x.Metadata.Keywords.RemoveAt(1)` fail with CS1061. Assign the complete nested list instead:
 
 ```csharp fixture=maps-lists
 await table.Products.Update(productId)
@@ -595,32 +597,10 @@ await table.Products.Update(productId)
         Metadata = new MetadataUpdateModel { Keywords = new List<string> { "first", "sale" } }
     })
     .UpdateAsync();
+// Generated: SET #metadata.#keywords = :v0
 ```
 
-List operations are meant to work with nested lists:
-
-```csharp fixture=maps-lists
-// Append to nested list
-await table.Products.Update(productId)
-    .Set(x => x.Metadata.Keywords.Append("sale"))
-    .UpdateAsync();
-
-// Generated: SET #metadata.#keywords = list_append(#metadata.#keywords, :v0)
-
-// SetAt on nested list
-await table.Products.Update(productId)
-    .Set(x => x.Metadata.Keywords.SetAt(0, "updated"))
-    .UpdateAsync();
-
-// Generated: SET #metadata.#keywords[0] = :v0
-
-// RemoveAt on nested list
-await table.Products.Update(productId)
-    .Set(x => x.Metadata.Keywords.RemoveAt(1))
-    .UpdateAsync();
-
-// Generated: REMOVE #metadata.#keywords[1]
-```
+List operations (`Append`, `Prepend`, `SetAt`, `RemoveAt`) and set operations (`Add`, `Delete`) work on top-level properties only. Reading nested members in update lambdas is not supported yet.
 
 ### Dynamic Index Support
 
@@ -802,8 +782,14 @@ Sets in DynamoDB are unordered collections of unique values. FluentDynamoDb supp
 
 ### Add to Set
 
+As with lists, a set operation can be the whole body of `Set` (`Set(x => x.Categories.Add("electronics"))`) or one assignment in the object initializer.
+
 ```csharp fixture=maps-lists
-// Add single element
+// Add single element, bare form
+await table.Products.Update(productId)
+    .Set(x => x.Categories.Add("electronics"))
+    .UpdateAsync();
+// Add single element, object initializer form
 await table.Products.Update(productId)
     .Set(x => new ProductUpdateModel { Categories = x.Categories.Add("electronics") })
     .UpdateAsync();
@@ -868,12 +854,12 @@ await table.Products.Update(productId)
 
 | Operation | Method | DynamoDB Expression |
 |-----------|--------|---------------------|
-| Add single | `Set = x.Set.Add(value)` | `ADD #attr :val` |
-| Add multiple | `Set = x.Set.Add(value1, value2, ...)` | `ADD #attr :val` |
-| Delete single | `Set = x.Set.Delete(value)` | `DELETE #attr :val` |
-| Delete multiple | `Set = x.Set.Delete(value1, value2, ...)` | `DELETE #attr :val` |
+| Add single | `x.Set.Add(value)` | `ADD #attr :val` |
+| Add multiple | `x.Set.Add(value1, value2, ...)` | `ADD #attr :val` |
+| Delete single | `x.Set.Delete(value)` | `DELETE #attr :val` |
+| Delete multiple | `x.Set.Delete(value1, value2, ...)` | `DELETE #attr :val` |
 
-Each row is used inside a `Set(x => new ProductUpdateModel { ... })` call, as in the examples above.
+Each row is the whole body of `Set(x => ...)`, or the right-hand side of one assignment inside `Set(x => new ProductUpdateModel { Set = ... })`. The update builders also have `AddToSet(x => x.Set, ...)` and `DeleteFromSet(x => x.Set, ...)`.
 
 ### Important Notes on Sets
 
@@ -997,28 +983,19 @@ await table.Products.Update(productId)
     .UpdateAsync();
 ```
 
-### Pattern: Atomic Counter in Nested Object
+### Pattern: Counter in a Nested Object
 
-> ⚠️ **Does not compile with the current generated types.** `x.Stats` is an `UpdateExpressionProperty<Stats>` in the generated update expressions class and has no `ViewCount` member (CS1061), so the nested increment below cannot be written yet. The documentation validator tracks this example as a known failure. Top-level counters work (`Count = x.Count.Add(1)`, see [Expression-Based Updates](ExpressionBasedUpdates.md)).
+Nested map properties are assignment-only in update lambdas, so an atomic increment of a nested counter (`ViewCount = x.Stats.ViewCount + 1`) cannot be written: `x.Stats` is an `UpdateExpressionProperty<Stats>` with no `ViewCount` member (CS1061). You can set the nested value from a value you already hold. Use a condition if a concurrent writer must not be overwritten. Top-level counters support atomic increments (`Count = x.Count.Add(1)`, see [Expression-Based Updates](ExpressionBasedUpdates.md)).
 
 ```csharp fixture=maps-lists
-[DynamoDbEntity]
-public partial class Stats
-{
-    [DynamoDbAttribute("viewCount")]
-    public int ViewCount { get; set; }
-    
-    [DynamoDbAttribute("likeCount")]
-    public int LikeCount { get; set; }
-}
-
-// Increment nested counter
+// Set a nested counter to a known value
 await table.Products.Update(productId)
-    .Set(x => new ProductUpdateModel 
-    { 
-        Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 }
+    .Set(x => new ProductUpdateModel
+    {
+        Stats = new StatsUpdateModel { ViewCount = 11 }
     })
     .UpdateAsync();
+// Generated: SET #stats.#viewCount = :v0
 ```
 
 ### Best Practices Summary
