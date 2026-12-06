@@ -1,5 +1,7 @@
-using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
+using Microsoft.CodeAnalysis;
+using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using System.Text;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
@@ -14,29 +16,94 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 /// StreamMapperGenerator creates conversion methods specifically for DynamoDB Streams processing:
 /// - FromDynamoDbStream: Converts Lambda AttributeValue dictionaries to C# entities
 /// - FromStreamImage: Helper method that selects NewImage or OldImage from StreamRecord
+/// - FromDynamoDbStreamAsync and FromStreamImageAsync: the same for an entity with an [Encrypted] property,
+///   which has to be decrypted with the asynchronous IFieldEncryptor (the stream counterpart of FromDynamoDbAsync)
 /// </para>
 /// <para><strong>Key Differences from Standard Mapping:</strong></para>
 /// <list type="bullet">
 /// <item><description>Uses Amazon.Lambda.DynamoDBEvents.AttributeValue instead of SDK AttributeValue</description></item>
-/// <item><description>Handles encryption/decryption using IFieldEncryptor</description></item>
 /// <item><description>Validates discriminators when configured</description></item>
 /// <item><description>Returns null for null input (stream records may have null images)</description></item>
 /// </list>
+/// <para>
+/// A property is read with the same conversion as the entity mapper reads it with: the expression comes from
+/// <see cref="ScalarConversionEmitter"/> and this class only decides which member of the attribute value holds the
+/// property and wraps the expression in the null checks. A property that the stream mapper cannot read (a shape that
+/// needs the table options, a blob provider or the SDK attribute value) is not assigned and is reported with
+/// DYNDB131, and the generated code says so in a comment.
+/// </para>
 /// </remarks>
 internal static class StreamMapperGenerator
 {
+    /// <summary>The kinds of read that the stream mapper generates for a property.</summary>
+    private enum ReadKind
+    {
+        /// <summary>A constant key: it has no setter, so nothing is read.</summary>
+        Constant,
+        /// <summary>The property cannot be read by the stream mapper: DYNDB131 and a comment.</summary>
+        Unsupported,
+        /// <summary>An [Encrypted] property: decrypted by the asynchronous method.</summary>
+        Encrypted,
+        /// <summary>A [TimeToLive] DateTime or DateTimeOffset: Unix epoch seconds in an N attribute.</summary>
+        TimeToLive,
+        /// <summary>A scalar: S, N, B or BOOL.</summary>
+        Scalar,
+        /// <summary>A scalar stored as formatted text in S.</summary>
+        Formatted,
+        /// <summary>A list: L.</summary>
+        List,
+        /// <summary>A set: SS, NS or BS.</summary>
+        Set,
+        /// <summary>A Dictionary&lt;string, string&gt;: M.</summary>
+        StringMap,
+    }
+
+    /// <summary>How the stream mapper reads one property.</summary>
+    private sealed class ReadPlan
+    {
+        public ReadPlan(PropertyModel property, ReadKind kind, string? reason = null, string? elementType = null)
+        {
+            Property = property;
+            Kind = kind;
+            Reason = reason;
+            ElementType = elementType;
+        }
+
+        public PropertyModel Property { get; }
+
+        public ReadKind Kind { get; }
+
+        public string? Reason { get; }
+
+        public string? ElementType { get; }
+    }
+
     /// <summary>
     /// Generates stream conversion methods for an entity.
     /// Only generates if GenerateStreamConversion is true.
     /// </summary>
     /// <param name="entity">The entity model to generate stream conversion for.</param>
+    /// <param name="diagnostics">Receives DYNDB131 for each property that the stream mapper does not read. May be null.</param>
     /// <returns>The generated C# source code, or empty string if not applicable.</returns>
-    public static string GenerateStreamConversion(EntityModel entity)
+    public static string GenerateStreamConversion(EntityModel entity, ICollection<Diagnostic>? diagnostics = null)
     {
         if (!entity.GenerateStreamConversion)
         {
             return string.Empty;
         }
+
+        var plans = entity.Properties
+            .Where(p => p.HasAttributeMapping && !p.IsExtracted)
+            .Select(p => Plan(p, entity))
+            .ToList();
+
+        if (diagnostics != null)
+        {
+            ReportUnsupported(entity, plans, diagnostics);
+        }
+
+        // An encrypted property that the stream mapper cannot read at all (an unsupported type) is only reported
+        var hasEncryptedProperties = plans.Any(p => p.Kind == ReadKind.Encrypted);
 
         var sb = new StringBuilder();
 
@@ -46,18 +113,17 @@ internal static class StreamMapperGenerator
         // All necessary using statements
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
+        sb.AppendLine("using System.Linq;");
+        if (hasEncryptedProperties)
+        {
+            sb.AppendLine("using System.Threading;");
+            sb.AppendLine("using System.Threading.Tasks;");
+        }
+
         sb.AppendLine("using Amazon.Lambda.DynamoDBEvents;");
         sb.AppendLine("using Oproto.FluentDynamoDb.Context;");
         sb.AppendLine("using Oproto.FluentDynamoDb.Mapping;");
         sb.AppendLine("using Oproto.FluentDynamoDb.Providers.Encryption;");
-        
-        // Add encryption support if needed
-        var hasEncryptedProperties = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
-        if (hasEncryptedProperties)
-        {
-            sb.AppendLine("using Oproto.FluentDynamoDb.Logging;");
-        }
-        
         sb.AppendLine();
 
         // Namespace declaration
@@ -73,11 +139,19 @@ internal static class StreamMapperGenerator
         sb.AppendLine($"    public partial class {entity.ClassName}");
         sb.AppendLine("    {");
 
-        // Generate FromDynamoDbStream method
-        GenerateFromDynamoDbStreamMethod(sb, entity);
-
-        // Generate FromStreamImage helper method
-        GenerateFromStreamImageMethod(sb, entity);
+        if (hasEncryptedProperties)
+        {
+            // The encrypted property needs the asynchronous IFieldEncryptor: the synchronous methods say so, as the
+            // synchronous methods of the entity mapper do, and the asynchronous methods read the image
+            GenerateEncryptedSyncStubs(sb, entity);
+            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: true);
+            GenerateFromStreamImageAsyncMethod(sb, entity);
+        }
+        else
+        {
+            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: false);
+            GenerateFromStreamImageMethod(sb, entity);
+        }
 
         // Closing braces for class and namespace
         sb.AppendLine("    }");
@@ -86,45 +160,255 @@ internal static class StreamMapperGenerator
         return sb.ToString();
     }
 
-    private static void GenerateFromDynamoDbStreamMethod(StringBuilder sb, EntityModel entity)
+    // ---- Planning: which read each property gets ---------------------------------------------------------------
+
+    private static ReadPlan Plan(PropertyModel property, EntityModel entity)
     {
-        var hasEncryptedProperties = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
-        
+        var propertyType = property.PropertyType;
+        var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
+
+        // A constant key has no setter: the entity mapper only validates it
+        if (property.IsConstantKey || property.IsReadOnlyKeyProperty)
+        {
+            return new ReadPlan(property, ReadKind.Constant);
+        }
+
+        if (property.Security?.IsEncrypted == true)
+        {
+            return ScalarConversionEmitter.IsStreamScalar(baseType, false)
+                && !property.IsEnum
+                && baseType is not ("byte[]" or "System.Byte[]")
+                ? new ReadPlan(property, ReadKind.Encrypted)
+                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid and Ulid property only");
+        }
+
+        if (property.ComplexType?.IsBlobStorage == true)
+        {
+            return Unsupported(property, "[BlobStorage] loads the value from a blob provider, which the stream mapper does not have");
+        }
+
+        if (PropertyMappingEmitter.IsGeoLocationType(propertyType))
+        {
+            return Unsupported(property, "a GeoLocation is stored by the geospatial mapper, which the stream mapper does not use");
+        }
+
+        if (property.ComplexType?.IsTtl == true)
+        {
+            return baseType is "DateTime" or "System.DateTime" or "DateTimeOffset" or "System.DateTimeOffset"
+                ? new ReadPlan(property, ReadKind.TimeToLive)
+                : Unsupported(property, "[TimeToLive] is read for a DateTime or DateTimeOffset property only");
+        }
+
+        if (property.ComplexType?.IsJsonBlob == true)
+        {
+            return Unsupported(property, "[JsonBlob] is deserialized with the JSON serializer of the table options, which the stream mapper does not have");
+        }
+
+        if (property.ComplexType?.IsMap == true)
+        {
+            return IsStringMap(propertyType)
+                ? new ReadPlan(property, ReadKind.StringMap)
+                : Unsupported(property, "only a Dictionary<string, string> map is read; another map, or a nested entity, is converted with the SDK attribute value");
+        }
+
+        if (property.ComplexType?.IsListOfMaps == true)
+        {
+            return Unsupported(property, "a list of nested entities is converted with the SDK attribute value");
+        }
+
+        // A byte[] is a scalar (B) although it is also a collection
+        if (!(baseType is "byte[]" or "System.Byte[]") && TryGetCollection(propertyType, out var isSet, out var elementType))
+        {
+            return PlanCollection(property, baseType, isSet, elementType);
+        }
+
+        if (property.IsCollection && !(baseType is "byte[]" or "System.Byte[]" or "string" or "System.String"))
+        {
+            return Unsupported(property, "a collection of this type has no stream conversion; use List<T> or HashSet<T>");
+        }
+
+        if (!ScalarConversionEmitter.IsStreamScalar(baseType, property.IsEnum))
+        {
+            return Unsupported(property, "the type has no stream conversion");
+        }
+
+        if (!string.IsNullOrEmpty(property.Format))
+        {
+            if (ScalarConversionEmitter.StreamFormattedTryParse(baseType, "v", property.Format!, property.DateTimeKind) != null)
+            {
+                return new ReadPlan(property, ReadKind.Formatted);
+            }
+
+            // The entity mapper writes a string, an enum, a Guid and a Ulid with a format string as their plain text
+            if (!(property.IsEnum || baseType is "string" or "System.String" or "Guid" or "System.Guid" or "Ulid" or "System.Ulid"))
+            {
+                return Unsupported(property, "a format string on a property of this type has no stream conversion");
+            }
+        }
+
+        return new ReadPlan(property, ReadKind.Scalar);
+    }
+
+    private static ReadPlan PlanCollection(PropertyModel property, string baseType, bool isSet, string elementType)
+    {
+        var elementBase = PropertyMappingEmitter.GetBaseType(elementType);
+        if (!isSet)
+        {
+            return ScalarConversionEmitter.StreamListElementRead(elementType) != null
+                ? new ReadPlan(property, ReadKind.List, elementType: elementType)
+                : Unsupported(property, $"the list element type '{elementType}' has no stream conversion");
+        }
+
+        var isNullableValue = elementType.EndsWith("?", StringComparison.Ordinal)
+            && elementBase is not ("string" or "System.String" or "byte[]" or "System.Byte[]");
+        var supported = !isNullableValue
+            && (elementBase is "string" or "System.String" or "byte[]" or "System.Byte[]"
+                || ScalarConversionEmitter.IsNumber(elementBase));
+        return supported
+            ? new ReadPlan(property, ReadKind.Set, elementType: elementType)
+            : Unsupported(property, $"the set element type '{elementType}' has no stream conversion; a set holds strings, numbers or byte arrays");
+    }
+
+    private static ReadPlan Unsupported(PropertyModel property, string reason) =>
+        new(property, ReadKind.Unsupported, reason);
+
+    private static bool IsStringMap(string propertyType)
+    {
+        var type = propertyType.TrimEnd('?');
+        return type is "Dictionary<string, string>" or "System.Collections.Generic.Dictionary<string, string>"
+            or "IDictionary<string, string>" or "System.Collections.Generic.IDictionary<string, string>";
+    }
+
+    /// <summary>
+    /// Parses a list or set property type (<c>List&lt;T&gt;</c>, <c>IList&lt;T&gt;</c>, <c>ICollection&lt;T&gt;</c>,
+    /// <c>IEnumerable&lt;T&gt;</c>, <c>IReadOnlyList&lt;T&gt;</c>, <c>HashSet&lt;T&gt;</c> or <c>ISet&lt;T&gt;</c>, with or
+    /// without the <c>System.Collections.Generic.</c> prefix).
+    /// </summary>
+    private static bool TryGetCollection(string propertyType, out bool isSet, out string elementType)
+    {
+        isSet = false;
+        elementType = string.Empty;
+        var type = propertyType.TrimEnd('?');
+        const string prefix = "System.Collections.Generic.";
+        if (type.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            type = type.Substring(prefix.Length);
+        }
+
+        var open = type.IndexOf('<');
+        if (open <= 0 || !type.EndsWith(">", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var name = type.Substring(0, open);
+        if (name is "List" or "IList" or "ICollection" or "IEnumerable" or "IReadOnlyList" or "IReadOnlyCollection")
+        {
+            isSet = false;
+        }
+        else if (name is "HashSet" or "ISet")
+        {
+            isSet = true;
+        }
+        else
+        {
+            return false;
+        }
+
+        elementType = type.Substring(open + 1, type.Length - open - 2).Trim();
+        return true;
+    }
+
+    private static void ReportUnsupported(EntityModel entity, List<ReadPlan> plans, ICollection<Diagnostic> diagnostics)
+    {
+        foreach (var plan in plans.Where(p => p.Kind == ReadKind.Unsupported))
+        {
+            var location = plan.Property.PropertyDeclaration?.Identifier.GetLocation()
+                ?? entity.ClassDeclaration?.Identifier.GetLocation()
+                ?? Location.None;
+            diagnostics.Add(Diagnostic.Create(
+                DiagnosticDescriptors.StreamPropertyNotSupported,
+                location,
+                plan.Property.PropertyName,
+                entity.ClassName,
+                plan.Property.PropertyType,
+                plan.Reason));
+        }
+
+        if (entity.EnableDynamicFields)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                DiagnosticDescriptors.StreamPropertyNotSupported,
+                entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None,
+                "DynamicFields",
+                entity.ClassName,
+                "DynamicFields",
+                DynamicFieldsReason));
+        }
+    }
+
+    private const string DynamicFieldsReason = "the dynamic fields are captured from the SDK attribute values of the entity mapper";
+
+    // ---- The methods ---------------------------------------------------------------------------------------------
+
+    private static void GenerateFromDynamoDbStreamMethod(StringBuilder sb, EntityModel entity, List<ReadPlan> plans, bool isAsync)
+    {
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Converts a DynamoDB Stream image (Lambda AttributeValue dictionary) to an entity instance.");
         sb.AppendLine("        /// This method is specifically designed for processing DynamoDB Stream events in AWS Lambda.");
+        if (isAsync)
+        {
+            sb.AppendLine("        /// Encrypted properties are decrypted with the field encryptor, as FromDynamoDbAsync does.");
+        }
+
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <param name=\"item\">The Lambda AttributeValue dictionary from a stream record image.</param>");
-        
-        if (hasEncryptedProperties)
+
+        if (isAsync)
         {
-            sb.AppendLine("        /// <param name=\"fieldEncryptor\">Optional field encryptor for decrypting encrypted properties.</param>");
+            sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+            sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
         }
-        
+
         sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the input is null.</returns>");
-        
-        if (hasEncryptedProperties)
+
+        if (isAsync)
         {
-            sb.AppendLine($"        public static {entity.ClassName}? FromDynamoDbStream(");
+            sb.AppendLine($"        public static async Task<{entity.ClassName}?> FromDynamoDbStreamAsync(");
             sb.AppendLine("            Dictionary<string, DynamoDBEvent.AttributeValue>? item,");
-            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null)");
+            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+            sb.AppendLine("            CancellationToken cancellationToken = default)");
         }
         else
         {
             sb.AppendLine($"        public static {entity.ClassName}? FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item)");
         }
-        
+
         sb.AppendLine("        {");
         sb.AppendLine("            if (item == null) return null;");
         sb.AppendLine();
         sb.AppendLine($"            var entity = new {entity.ClassName}();");
         sb.AppendLine();
 
-        // Generate property mappings
-        foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping && !p.IsComputed))
+        foreach (var plan in plans)
         {
-            GeneratePropertyFromStreamAttributeValue(sb, property, entity);
+            GeneratePropertyFromStreamAttributeValue(sb, plan);
+        }
+
+        // Extracted properties are read from the key that holds them, as the entity mapper does
+        var extracted = entity.Properties.Where(p => p.IsExtracted).ToArray();
+        if (extracted.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("            // Extract component properties from composite keys");
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extracted, MappingTarget.From(entity));
+        }
+
+        if (entity.EnableDynamicFields)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"            // DynamicFields is not read by the stream mapper: {DynamicFieldsReason}");
         }
 
         // Generate discriminator validation if configured
@@ -138,166 +422,230 @@ internal static class StreamMapperGenerator
         sb.AppendLine("        }");
     }
 
+    private static void GenerateEncryptedSyncStubs(StringBuilder sb, EntityModel entity)
+    {
+        const string message = "FromDynamoDbStream cannot decrypt the encrypted properties of {0}. Use FromDynamoDbStreamAsync with an IFieldEncryptor instead.";
+        var text = string.Format(System.Globalization.CultureInfo.InvariantCulture, message, entity.ClassName);
+
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Not supported: the entity has encrypted properties, which need the asynchronous field encryptor.");
+        sb.AppendLine("        /// Use <see cref=\"FromDynamoDbStreamAsync\"/> instead.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <param name=\"item\">The Lambda AttributeValue dictionary from a stream record image.</param>");
+        sb.AppendLine($"        public static {entity.ClassName}? FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            throw new NotSupportedException(");
+        sb.AppendLine($"                \"{text}\");");
+        sb.AppendLine("        }");
+
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Not supported: the entity has encrypted properties, which need the asynchronous field encryptor.");
+        sb.AppendLine("        /// Use <see cref=\"FromStreamImageAsync\"/> instead.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
+        sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
+        sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
+        sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
+        sb.AppendLine("            bool useNewImage)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var image = useNewImage ? streamRecord.NewImage : streamRecord.OldImage;");
+        sb.AppendLine("            return FromDynamoDbStream(image);");
+        sb.AppendLine("        }");
+    }
+
     private static void GenerateFromStreamImageMethod(StringBuilder sb, EntityModel entity)
     {
-        var hasEncryptedProperties = entity.Properties.Any(p => p.Security?.IsEncrypted == true);
-        
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image.");
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
         sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
-        
-        if (hasEncryptedProperties)
-        {
-            sb.AppendLine("        /// <param name=\"fieldEncryptor\">Optional field encryptor for decrypting encrypted properties.</param>");
-        }
-        
         sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
-        
-        if (hasEncryptedProperties)
-        {
-            sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
-            sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
-            sb.AppendLine("            bool useNewImage,");
-            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null)");
-        }
-        else
-        {
-            sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
-            sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
-            sb.AppendLine("            bool useNewImage)");
-        }
-        
+        sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
+        sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
+        sb.AppendLine("            bool useNewImage)");
         sb.AppendLine("        {");
         sb.AppendLine("            var image = useNewImage ? streamRecord.NewImage : streamRecord.OldImage;");
-        
-        if (hasEncryptedProperties)
-        {
-            sb.AppendLine("            return FromDynamoDbStream(image, fieldEncryptor);");
-        }
-        else
-        {
-            sb.AppendLine("            return FromDynamoDbStream(image);");
-        }
-        
+        sb.AppendLine("            return FromDynamoDbStream(image);");
         sb.AppendLine("        }");
     }
 
-    private static void GeneratePropertyFromStreamAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateFromStreamImageAsyncMethod(StringBuilder sb, EntityModel entity)
     {
-        var attributeName = property.AttributeName;
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image.");
+        sb.AppendLine("        /// Encrypted properties are decrypted with the field encryptor.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
+        sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
+        sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+        sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
+        sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
+        sb.AppendLine($"        public static Task<{entity.ClassName}?> FromStreamImageAsync(");
+        sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
+        sb.AppendLine("            bool useNewImage,");
+        sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+        sb.AppendLine("            CancellationToken cancellationToken = default)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var image = useNewImage ? streamRecord.NewImage : streamRecord.OldImage;");
+        sb.AppendLine("            return FromDynamoDbStreamAsync(image, fieldEncryptor, cancellationToken);");
+        sb.AppendLine("        }");
+    }
+
+    // ---- The properties --------------------------------------------------------------------------------------------
+
+    private static void GeneratePropertyFromStreamAttributeValue(StringBuilder sb, ReadPlan plan)
+    {
+        var property = plan.Property;
         var propertyName = property.PropertyName;
+        var attributeName = property.AttributeName;
         var varName = propertyName.ToLowerInvariant() + "Value";
 
-        // Handle encrypted properties
-        if (property.Security?.IsEncrypted == true)
+        switch (plan.Kind)
         {
-            GenerateEncryptedPropertyFromStream(sb, property, entity);
-            return;
-        }
-
-        // Handle extracted properties (skip - they're computed from other properties)
-        if (property.IsExtracted)
-        {
-            return;
+            case ReadKind.Constant:
+                sb.AppendLine($"            // {propertyName} is a constant key and has no setter: it is not read by the stream mapper");
+                return;
+            case ReadKind.Unsupported:
+                sb.AppendLine($"            // {propertyName} is not read by the stream mapper: {plan.Reason}");
+                return;
+            case ReadKind.Encrypted:
+                GenerateEncryptedPropertyFromStream(sb, property);
+                return;
         }
 
         sb.AppendLine($"            // Map {propertyName} from stream attribute");
         sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}))");
         sb.AppendLine("            {");
 
-        // Generate conversion based on property type
-        GenerateStreamAttributeValueConversion(sb, property, varName);
+        switch (plan.Kind)
+        {
+            case ReadKind.Scalar:
+                GenerateScalarConversion(sb, property, varName);
+                break;
+            case ReadKind.Formatted:
+                GenerateFormattedConversion(sb, property, varName);
+                break;
+            case ReadKind.TimeToLive:
+                GenerateTtlConversion(sb, property, varName);
+                break;
+            case ReadKind.List:
+                GenerateListConversion(sb, property, varName, plan.ElementType!);
+                break;
+            case ReadKind.Set:
+                GenerateSetConversion(sb, property, varName, plan.ElementType!);
+                break;
+            case ReadKind.StringMap:
+                GenerateMapConversion(sb, property, varName);
+                break;
+        }
 
         sb.AppendLine("            }");
     }
 
-    private static void GenerateStreamAttributeValueConversion(StringBuilder sb, PropertyModel property, string varName)
+    private static void GenerateScalarConversion(StringBuilder sb, PropertyModel property, string varName)
     {
-        var propertyName = property.PropertyName;
-        var propertyType = property.PropertyType;
-        var baseType = GetBaseType(propertyType);
+        var baseType = PropertyMappingEmitter.GetBaseType(property.PropertyType);
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
+        var member = ScalarConversionEmitter.StreamAttributeMember(baseType, hasFormat: false);
+        var read = ScalarConversionEmitter.StreamAttributeValueRead(property.PropertyType, property.IsEnum, property.DateTimeKind, varName);
 
-        // Handle different attribute types
-        if (IsStringType(baseType))
+        // A BOOL is a nullable bool that has a value or not
+        sb.AppendLine(member == "BOOL"
+            ? $"                if ({varName}.BOOL.HasValue)"
+            : $"                if ({varName}.{member} != null)");
+        sb.AppendLine($"                    entity.{propertyName} = {read};");
+    }
+
+    private static void GenerateFormattedConversion(StringBuilder sb, PropertyModel property, string varName)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(property.PropertyType);
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
+        var format = property.Format!;
+        var tryParse = ScalarConversionEmitter.StreamFormattedTryParse(baseType, varName, format, property.DateTimeKind)!;
+        var parsed = ScalarConversionEmitter.StreamFormattedParsedValue(baseType, property.DateTimeKind);
+
+        sb.AppendLine($"                if ({varName}.S != null)");
+        sb.AppendLine("                {");
+        sb.AppendLine($"                    if ({tryParse})");
+        sb.AppendLine($"                        entity.{propertyName} = {parsed};");
+        sb.AppendLine("                    else");
+        sb.AppendLine("                        throw new DynamoDbMappingException(");
+        // The format is not repeated in the message: it is a user string that may hold characters of a string literal
+        sb.AppendLine($"                            $\"Failed to parse the {baseType.Replace("System.", string.Empty)} value '{{{varName}.S}}' of property '{property.PropertyName}' (DynamoDB attribute: '{property.AttributeName}') with the declared format string.\");");
+        sb.AppendLine("                }");
+    }
+
+    private static void GenerateTtlConversion(StringBuilder sb, PropertyModel property, string varName)
+    {
+        var baseType = PropertyMappingEmitter.GetBaseType(property.PropertyType);
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
+
+        sb.AppendLine($"                if ({varName}.N != null)");
+        sb.AppendLine("                {");
+        sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlSecondsRead(varName)};");
+        if (baseType is "DateTime" or "System.DateTime")
         {
-            sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StringAttributeValueRead(varName)};");
-        }
-        else if (IsNumericType(baseType))
-        {
-            sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamNumberRead(baseType, varName + ".N")};");
-        }
-        else if (IsBoolType(baseType))
-        {
-            sb.AppendLine($"                if ({varName}.BOOL.HasValue)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamBoolRead(varName)};");
-        }
-        else if (IsBinaryType(baseType))
-        {
-            sb.AppendLine($"                if ({varName}.B != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.ByteArrayAttributeValueRead(varName)};");
-        }
-        else if (IsCharType(baseType))
-        {
-            // A char is stored as a one-character string
-            sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamCharRead(varName)};");
-        }
-        else if (IsTimeSpanType(baseType))
-        {
-            // A TimeSpan is stored as its tick count
-            sb.AppendLine($"                if ({varName}.N != null)");
-            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.StreamTimeSpanRead(varName + ".N")};");
-        }
-        else if (IsListType(baseType))
-        {
-            GenerateListConversion(sb, property, varName);
-        }
-        else if (IsSetType(baseType))
-        {
-            GenerateSetConversion(sb, property, varName);
-        }
-        else if (IsDictionaryType(baseType))
-        {
-            GenerateMapConversion(sb, property, varName);
+            sb.AppendLine($"                    {ScalarConversionEmitter.TtlEpochDeclaration()}");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.TtlDateTimeRead()};");
         }
         else
         {
-            // Complex type - assume it's stored as JSON string
-            sb.AppendLine($"                if ({varName}.S != null)");
-            sb.AppendLine($"                    entity.{propertyName} = System.Text.Json.JsonSerializer.Deserialize<{baseType}>({varName}.S);");
+            sb.AppendLine($"                    entity.{propertyName} = {ScalarConversionEmitter.TtlDateTimeOffsetRead()};");
         }
+
+        sb.AppendLine("                }");
     }
 
-    private static void GenerateEncryptedPropertyFromStream(StringBuilder sb, PropertyModel property, EntityModel entity)
+    private static void GenerateEncryptedPropertyFromStream(StringBuilder sb, PropertyModel property)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
+        var escapedPropertyName = PropertyMappingEmitter.EscapePropertyName(propertyName);
         var varName = propertyName.ToLowerInvariant() + "Value";
+        var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
+        var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
 
+        // The stored form is the one of the entity mapper: the ciphertext of the invariant text, in B
         sb.AppendLine($"            // Decrypt encrypted property {propertyName}");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}) && {varName}.S != null)");
+        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}) && {varName}.B != null)");
         sb.AppendLine("            {");
         sb.AppendLine("                if (fieldEncryptor == null)");
         sb.AppendLine("                {");
-        sb.AppendLine($"                    throw new InvalidOperationException(");
-        sb.AppendLine($"                        \"Property {propertyName} is encrypted but no IFieldEncryptor was provided. \" +");
-        sb.AppendLine($"                        \"Pass an IFieldEncryptor to FromDynamoDbStream to decrypt encrypted properties.\");");
+        sb.AppendLine("                    throw new InvalidOperationException(");
+        sb.AppendLine($"                        \"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor was provided. \" +");
+        sb.AppendLine("                        \"Pass an IFieldEncryptor to FromDynamoDbStreamAsync to decrypt encrypted properties.\");");
         sb.AppendLine("                }");
         sb.AppendLine();
-        sb.AppendLine("                var context = new FieldEncryptionContext");
+        sb.AppendLine($"                var {propertyName}Ciphertext = {varName}.B.ToArray();");
+        sb.AppendLine();
+        sb.AppendLine($"                var {propertyName}Context = new FieldEncryptionContext");
         sb.AppendLine("                {");
-        sb.AppendLine($"                    EntityType = typeof({entity.ClassName}),");
-        sb.AppendLine($"                    PropertyName = \"{propertyName}\",");
-        sb.AppendLine("                    EncryptionContextId = DynamoDbOperationContext.EncryptionContextId");
+        sb.AppendLine("                    ContextId = DynamoDbOperationContext.EncryptionContextId,");
+        if (!string.IsNullOrWhiteSpace(keyAlias))
+        {
+            sb.AppendLine($"                    CacheTtlSeconds = {cacheTtlSeconds},");
+            sb.AppendLine($"                    KeyAlias = \"{keyAlias}\"");
+        }
+        else
+        {
+            sb.AppendLine($"                    CacheTtlSeconds = {cacheTtlSeconds}");
+        }
+
         sb.AppendLine("                };");
         sb.AppendLine();
-        sb.AppendLine($"                var decrypted = fieldEncryptor.Decrypt({varName}.S, context);");
-        sb.AppendLine($"                entity.{propertyName} = decrypted;");
+        sb.AppendLine($"                var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
+        sb.AppendLine($"                    {propertyName}Ciphertext,");
+        sb.AppendLine($"                    \"{propertyName}\",");
+        sb.AppendLine($"                    {propertyName}Context,");
+        sb.AppendLine("                    cancellationToken).ConfigureAwait(false);");
+        sb.AppendLine();
+        sb.AppendLine($"                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
+        sb.AppendLine($"                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(PropertyMappingEmitter.GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
         sb.AppendLine("            }");
     }
 
@@ -305,225 +653,72 @@ internal static class StreamMapperGenerator
     {
         var discriminator = entity.Discriminator!;
         var property = entity.Properties.FirstOrDefault(p => p.AttributeName == discriminator.PropertyName);
-        
-        if (property == null)
+
+        if (property == null || !discriminator.IsValid)
         {
             return;
         }
 
+        // The condition and the expected text are those of the projection mapper (DiscriminatorCodeGenerator)
         sb.AppendLine();
         sb.AppendLine("            // Validate discriminator");
         sb.AppendLine($"            if (item.TryGetValue(\"{discriminator.PropertyName}\", out var discriminatorValue) && discriminatorValue.S != null)");
         sb.AppendLine("            {");
-
-        if (!string.IsNullOrEmpty(discriminator.Pattern))
-        {
-            // Pattern matching
-            var pattern = discriminator.Pattern;
-            if (pattern.StartsWith("*") && pattern.EndsWith("*"))
-            {
-                // Contains
-                var value = pattern.Trim('*');
-                sb.AppendLine($"                if (!discriminatorValue.S.Contains(\"{value}\"))");
-            }
-            else if (pattern.StartsWith("*"))
-            {
-                // EndsWith
-                var value = pattern.TrimStart('*');
-                sb.AppendLine($"                if (!discriminatorValue.S.EndsWith(\"{value}\"))");
-            }
-            else if (pattern.EndsWith("*"))
-            {
-                // StartsWith
-                var value = pattern.TrimEnd('*');
-                sb.AppendLine($"                if (!discriminatorValue.S.StartsWith(\"{value}\"))");
-            }
-            else
-            {
-                // Exact match
-                sb.AppendLine($"                if (discriminatorValue.S != \"{pattern}\")");
-            }
-        }
-        else if (!string.IsNullOrEmpty(discriminator.ExactValue))
-        {
-            // Exact value match
-            sb.AppendLine($"                if (discriminatorValue.S != \"{discriminator.ExactValue}\")");
-        }
-
+        sb.AppendLine("                var actualDiscriminator = discriminatorValue.S;");
+        sb.AppendLine($"                if (!({DiscriminatorCodeGenerator.GenerateMatchCondition(discriminator)}))");
         sb.AppendLine("                {");
-        sb.AppendLine("                    throw new DiscriminatorMismatchException(");
-        sb.AppendLine($"                        \"{discriminator.ExactValue ?? discriminator.Pattern}\",");
-        sb.AppendLine("                        discriminatorValue.S,");
-        sb.AppendLine($"                        \"{discriminator.PropertyName}\");");
+        sb.AppendLine("                    throw global::Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException.Create(");
+        sb.AppendLine($"                        typeof({entity.ClassName}),");
+        sb.AppendLine($"                        \"{DiscriminatorCodeGenerator.GetExpectedValueForError(discriminator)}\",");
+        sb.AppendLine("                        actualDiscriminator);");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
     }
 
-    private static void GenerateListConversion(StringBuilder sb, PropertyModel property, string varName)
+    private static void GenerateListConversion(StringBuilder sb, PropertyModel property, string varName, string elementType)
     {
-        var propertyName = property.PropertyName;
-        var propertyType = property.PropertyType;
-        var elementType = GetListElementType(propertyType);
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
+        var read = ScalarConversionEmitter.StreamListElementRead(elementType)!;
 
         sb.AppendLine($"                if ({varName}.L != null)");
-        sb.AppendLine("                {");
-        sb.AppendLine($"                    var list = new List<{elementType}>();");
-        sb.AppendLine($"                    foreach (var item in {varName}.L)");
-        sb.AppendLine("                    {");
-
-        if (IsStringType(elementType))
-        {
-            sb.AppendLine($"                        if (item.S != null) list.Add({ScalarConversionEmitter.StringAttributeValueRead("item")});");
-        }
-        else if (IsNumericType(elementType))
-        {
-            sb.AppendLine($"                        if (item.N != null) list.Add({ScalarConversionEmitter.StreamNumberRead(elementType, "item.N")});");
-        }
-        else if (IsBoolType(elementType))
-        {
-            sb.AppendLine($"                        if (item.BOOL.HasValue) list.Add({ScalarConversionEmitter.StreamBoolRead("item")});");
-        }
-
-        sb.AppendLine("                    }");
-        sb.AppendLine($"                    entity.{propertyName} = list;");
-        sb.AppendLine("                }");
+        sb.AppendLine($"                    entity.{propertyName} = new List<{elementType}>({varName}.L.Select({read}));");
     }
 
-    private static void GenerateSetConversion(StringBuilder sb, PropertyModel property, string varName)
+    private static void GenerateSetConversion(StringBuilder sb, PropertyModel property, string varName, string elementType)
     {
-        var propertyName = property.PropertyName;
-        var propertyType = property.PropertyType;
-        var elementType = GetSetElementType(propertyType);
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
+        var elementBase = PropertyMappingEmitter.GetBaseType(elementType);
 
-        if (IsStringType(elementType))
+        if (elementBase is "string" or "System.String")
         {
             sb.AppendLine($"                if ({varName}.SS != null)");
             sb.AppendLine($"                    entity.{propertyName} = new HashSet<{elementType}>({varName}.SS);");
         }
-        else if (IsNumericType(elementType))
+        else if (ScalarConversionEmitter.IsNumber(elementBase))
         {
             sb.AppendLine($"                if ({varName}.NS != null)");
-            sb.AppendLine("                {");
-            sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
-            sb.AppendLine($"                    foreach (var item in {varName}.NS)");
-            sb.AppendLine($"                        set.Add({ScalarConversionEmitter.StreamNumberRead(elementType, "item")});");
-            sb.AppendLine($"                    entity.{propertyName} = set;");
-            sb.AppendLine("                }");
+            sb.AppendLine($"                    entity.{propertyName} = new HashSet<{elementType}>({varName}.NS.Select({ScalarConversionEmitter.StreamNumberSetReadElement(elementBase)}));");
         }
-        else if (IsBinaryType(elementType))
+        else
         {
             sb.AppendLine($"                if ({varName}.BS != null)");
-            sb.AppendLine("                {");
-            sb.AppendLine($"                    var set = new HashSet<{elementType}>();");
-            sb.AppendLine($"                    foreach (var item in {varName}.BS)");
-            sb.AppendLine($"                        set.Add({ScalarConversionEmitter.BinarySetElementRead("item")});");
-            sb.AppendLine($"                    entity.{propertyName} = set;");
-            sb.AppendLine("                }");
+            sb.AppendLine($"                    entity.{propertyName} = new HashSet<{elementType}>({varName}.BS.Select({ScalarConversionEmitter.BinarySetReadElement()}));");
         }
     }
 
     private static void GenerateMapConversion(StringBuilder sb, PropertyModel property, string varName)
     {
-        var propertyName = property.PropertyName;
-        var propertyType = property.PropertyType;
+        var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
 
-        // Simple Dictionary<string, string> case
-        if (propertyType.Contains("Dictionary<string, string>"))
-        {
-            sb.AppendLine($"                if ({varName}.M != null)");
-            sb.AppendLine("                {");
-            sb.AppendLine("                    var dict = new Dictionary<string, string>();");
-            sb.AppendLine($"                    foreach (var kvp in {varName}.M)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        if ({ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")} != null)");
-            sb.AppendLine($"                            dict[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")};");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    entity.{propertyName} = dict;");
-            sb.AppendLine("                }");
-        }
-    }
-
-    // Helper methods for type checking
-    private static string GetBaseType(string type)
-    {
-        // Remove nullable suffix
-        if (type.EndsWith("?"))
-        {
-            type = type.TrimEnd('?');
-        }
-
-        // Remove generic List/HashSet/Dictionary wrappers
-        if (type.StartsWith("List<") || type.StartsWith("System.Collections.Generic.List<"))
-        {
-            return type;
-        }
-
-        return type;
-    }
-
-    private static bool IsStringType(string type)
-    {
-        return type == "string" || type == "String" || type == "System.String";
-    }
-
-    private static bool IsNumericType(string type)
-    {
-        return type is "int" or "Int32" or "System.Int32" or
-                        "long" or "Int64" or "System.Int64" or
-                        "decimal" or "Decimal" or "System.Decimal" or
-                        "double" or "Double" or "System.Double" or
-                        "float" or "Single" or "System.Single" or
-                        "short" or "Int16" or "System.Int16" or
-                        "byte" or "Byte" or "System.Byte";
-    }
-
-    private static bool IsCharType(string type)
-    {
-        return type is "char" or "Char" or "System.Char";
-    }
-    private static bool IsTimeSpanType(string type)
-    {
-        return type is "TimeSpan" or "System.TimeSpan";
-    }
-    private static bool IsBoolType(string type)
-    {
-        return type == "bool" || type == "Boolean" || type == "System.Boolean";
-    }
-
-    private static bool IsBinaryType(string type)
-    {
-        return type == "byte[]" || type == "Byte[]" || type == "System.Byte[]";
-    }
-
-    private static bool IsListType(string type)
-    {
-        return type.StartsWith("List<") || type.StartsWith("System.Collections.Generic.List<") ||
-               type.StartsWith("IList<") || type.StartsWith("System.Collections.Generic.IList<");
-    }
-
-    private static bool IsSetType(string type)
-    {
-        return type.StartsWith("HashSet<") || type.StartsWith("System.Collections.Generic.HashSet<") ||
-               type.StartsWith("ISet<") || type.StartsWith("System.Collections.Generic.ISet<");
-    }
-
-    private static bool IsDictionaryType(string type)
-    {
-        return type.StartsWith("Dictionary<") || type.StartsWith("System.Collections.Generic.Dictionary<") ||
-               type.StartsWith("IDictionary<") || type.StartsWith("System.Collections.Generic.IDictionary<");
-    }
-
-    private static string GetListElementType(string type)
-    {
-        var start = type.IndexOf('<') + 1;
-        var end = type.LastIndexOf('>');
-        return type.Substring(start, end - start);
-    }
-
-    private static string GetSetElementType(string type)
-    {
-        var start = type.IndexOf('<') + 1;
-        var end = type.LastIndexOf('>');
-        return type.Substring(start, end - start);
+        sb.AppendLine($"                if ({varName}.M != null)");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    var dict = new Dictionary<string, string>();");
+        sb.AppendLine($"                    foreach (var kvp in {varName}.M)");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        if ({ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")} != null)");
+        sb.AppendLine($"                            dict[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")};");
+        sb.AppendLine("                    }");
+        sb.AppendLine($"                    entity.{propertyName} = dict;");
+        sb.AppendLine("                }");
     }
 }

@@ -610,7 +610,50 @@ public class DiscriminatorStreamProcessorBuilderTests
         exception.Message.Should().Contain("table.OnStream(record)");
     }
 
-    // NOTE: Tests for WithRegistry() have been removed because WithRegistry is an internal API
-    // used by the source generator. Those tests were testing internal implementation details
-    // that are not part of the public API surface.
+    // WithRegistry is public (and hidden from IntelliSense) because the generated OnStream method of a table class calls it
+    // from the assembly of the table class (GitHub issue #281)
+    [Fact]
+    public void WithRegistry_IsPublic_AndLetsForResolveTheDiscriminatorFromTheRegistry()
+    {
+        // Arrange
+        var record = CreateStreamRecord(
+            "INSERT",
+            newImage: new Dictionary<string, LambdaAttributeValue>
+            {
+                ["PK"] = new LambdaAttributeValue { S = "USER#123" },
+                ["EntityType"] = new LambdaAttributeValue { S = "User" }
+            });
+        var lookedUp = new List<Type>();
+
+        // Act
+        var builder = record.Process()
+            .WithDiscriminator("EntityType")
+            .WithRegistry(type =>
+            {
+                lookedUp.Add(type);
+                return new DiscriminatorInfo
+                {
+                    Property = "EntityType",
+                    Strategy = DiscriminatorStrategy.ExactMatch,
+                    Value = "User"
+                };
+            });
+        var registration = builder.For<UserEntity>();
+
+        // Assert
+        registration.Should().NotBeNull();
+        lookedUp.Should().ContainSingle().Which.Should().Be(typeof(UserEntity));
+        typeof(DiscriminatorStreamProcessorBuilder).GetMethod(nameof(DiscriminatorStreamProcessorBuilder.WithRegistry))!
+            .IsPublic.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithRegistry_WithNullLookup_Throws()
+    {
+        var record = CreateStreamRecord("INSERT", newImage: new Dictionary<string, LambdaAttributeValue>());
+
+        var act = () => record.Process().WithDiscriminator("EntityType").WithRegistry(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+    }
 }

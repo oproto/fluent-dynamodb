@@ -19,6 +19,8 @@
     <ProjectReference Include="..\Oproto.FluentDynamoDb\Oproto.FluentDynamoDb.csproj" />
     <!-- Blob provider package, so [BlobStorage] properties compile (DYNDB103) -->
     <ProjectReference Include="..\Oproto.FluentDynamoDb.BlobStorage.S3\Oproto.FluentDynamoDb.BlobStorage.S3.csproj" />
+    <!-- Stream mapper of [GenerateStreamConversion]: the generated table stream processor uses the Streams package -->
+    <ProjectReference Include="..\Oproto.FluentDynamoDb.Streams\Oproto.FluentDynamoDb.Streams.csproj" />
   </ItemGroup>
   <!-- Source generator as analyzer: generates the projection mapper that AotIoEntities.cs exercises -->
   <ItemGroup>
@@ -29,6 +31,7 @@
 
   <ItemGroup>
     <PackageReference Include="AWSSDK.DynamoDBv2" />
+    <PackageReference Include="Amazon.Lambda.DynamoDBEvents" />
   </ItemGroup>
 
 </Project>

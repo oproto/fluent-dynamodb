@@ -293,8 +293,11 @@ internal static class StreamTestRunner
 
                 return (isSet ? "set[" : "list[") + string.Join(",", parts) + "]";
             }
-            case IConvertible convertible:
-                return value.GetType().Name + ":" + convertible.ToString(CultureInfo.InvariantCulture);
+            case decimal d:
+                // 1234.5m and 1234.50m are the same value
+                return "Decimal:" + (d / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
+            case IFormattable formattable:
+                return value.GetType().Name + ":" + formattable.ToString(null, CultureInfo.InvariantCulture);
             default:
                 return value.GetType().Name + ":" + value;
         }

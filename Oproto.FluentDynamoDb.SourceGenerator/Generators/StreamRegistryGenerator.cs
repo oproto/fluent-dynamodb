@@ -175,7 +175,8 @@ internal static class StreamRegistryGenerator
         sb.AppendLine("    public Oproto.FluentDynamoDb.Streams.Processing.DiscriminatorStreamProcessorBuilder OnStream(");
         sb.AppendLine("        Amazon.Lambda.DynamoDBEvents.DynamoDBEvent.DynamodbStreamRecord record)");
         sb.AppendLine("    {");
-        sb.AppendLine("        return record.Process()");
+        // Process is an extension method of Oproto.FluentDynamoDb.Streams.Extensions, which this file does not import
+        sb.AppendLine("        return global::Oproto.FluentDynamoDb.Streams.Extensions.DynamoDbStreamRecordExtensions.Process(record)");
         sb.AppendLine($"            .WithDiscriminator(\"{discriminatorProperty}\")");
         sb.AppendLine("            .WithRegistry(StreamDiscriminatorRegistry.GetInfo);");
         sb.AppendLine("    }");

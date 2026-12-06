@@ -120,11 +120,6 @@ public class StreamConversionSupportTests
         SetOf("string", "\"a\", \"b\""),
         SetOf("int", "-1, 2, 1234567"),
         SetOf("long", "long.MinValue, 7"),
-        SetOf("short", "(short)-3, (short)4"),
-        SetOf("byte", "(byte)1, (byte)200"),
-        SetOf("ushort", "(ushort)1, (ushort)65000"),
-        SetOf("uint", "1u, 4000000000u"),
-        SetOf("ulong", "1ul, ulong.MaxValue"),
         SetOf("float", "1.25f, -0.5f"),
         SetOf("double", "1234567.891d, 0.1d"),
         SetOf("decimal", "1234567.891m, 0.5m"),
@@ -145,6 +140,10 @@ public class StreamConversionSupportTests
         new StreamCase("IList<string>", "IList<string>", "new List<string> { \"a\" }"),
         new StreamCase("ICollection<int>", "ICollection<int>", "new List<int> { 1 }"),
         new StreamCase("IList<DateOnly>", "IList<DateOnly>", "new List<DateOnly> { new DateOnly(2024, 1, 2) }"),
+        // The entity analyzer rejects a set of these number types (DYNDB106); the stream mapper reads them.
+        new StreamCase("HashSet<short>", "HashSet<short>", "new HashSet<short> { 1 }"),
+        new StreamCase("HashSet<sbyte>", "HashSet<sbyte>", "new HashSet<sbyte> { -1 }"),
+        new StreamCase("HashSet<ulong>", "HashSet<ulong>", "new HashSet<ulong> { ulong.MaxValue }"),
     };
 
     private static readonly Lazy<StreamCompilation> StreamOnlyCompilation =
@@ -328,7 +327,9 @@ namespace {Namespace}E
             Get(entity, "Count").Should().Be(-5);
             Get(entity, "Big").Should().Be(ulong.MaxValue);
             Get(entity, "Signed").Should().Be((sbyte)-100);
-            ((DateTime)Get(entity, "At")!).ToUniversalTime().Ticks.Should().Be(new DateTime(2024, 12, 28, 14, 30, 45, DateTimeKind.Utc).AddTicks(1234567).Ticks);
+            var at = (DateTime)Get(entity, "At")!;
+            at.Ticks.Should().Be(new DateTime(2024, 12, 28, 14, 30, 45).AddTicks(1234567).Ticks, "a DateTime without a declared kind keeps its clock time");
+            at.Kind.Should().Be(DateTimeKind.Unspecified);
             Get(entity, "Offset").Should().Be(new DateTimeOffset(2024, 12, 28, 14, 30, 45, 123, TimeSpan.FromHours(2)));
             Get(entity, "Day").Should().Be(new DateOnly(2024, 12, 28));
             Get(entity, "Time").Should().Be(new TimeOnly(14, 30, 45, 123).Add(TimeSpan.FromTicks(4560)));

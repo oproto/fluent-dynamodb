@@ -78,16 +78,18 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// <returns>This builder instance for fluent chaining.</returns>
     /// <remarks>
     /// <para>
-    /// This method is called internally by the generated OnStream method on table classes
+    /// This method is called by the generated OnStream method on table classes
     /// to attach the static discriminator registry. It enables the parameterless For&lt;TEntity&gt;()
     /// method to automatically look up discriminator values from entity configuration.
     /// </para>
     /// <para>
-    /// This method is not intended for direct use by application code. Use the generated
-    /// OnStream method on table classes instead.
+    /// It is public because the generated OnStream method lives in the assembly of the table class, which cannot
+    /// call an internal method of this assembly. It is not intended for direct use by application code (it is hidden
+    /// from IntelliSense). Use the generated OnStream method on table classes instead.
     /// </para>
     /// </remarks>
-    internal DiscriminatorStreamProcessorBuilder WithRegistry(
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public DiscriminatorStreamProcessorBuilder WithRegistry(
         Func<Type, DiscriminatorInfo?> registryLookup)
     {
         if (registryLookup == null)

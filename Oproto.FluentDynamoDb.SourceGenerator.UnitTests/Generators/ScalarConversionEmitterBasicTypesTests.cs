@@ -397,21 +397,15 @@ public class ScalarConversionEmitterBasicTypesTests
         if (type.Contains('<'))
         {
             var element = ElementOrSelf(type);
-            if (Family(element) == "number" && c.Expected.Contains("item.N"))
+            // A number set is parsed with the stream form (all eleven number types), a list with the element lambda
+            // of the entity mapper (issue #292)
+            if (Family(element) == "number" && c.Expected.Contains(".NS"))
             {
-                result.Add("list.Add(" + ScalarConversionEmitter.StreamNumberRead(element, "item.N") + ")");
+                result.Add("NS.Select(" + ScalarConversionEmitter.StreamNumberSetReadElement(element) + ")");
             }
-            else if (Family(element) == "number" && c.Expected.Contains(".NS"))
+            else if (c.Expected.Contains(".L.Select("))
             {
-                result.Add("set.Add(" + ScalarConversionEmitter.StreamNumberRead(element, "item") + ")");
-            }
-            else if (element == "bool" && c.Expected.Contains("item.BOOL"))
-            {
-                result.Add("list.Add(" + ScalarConversionEmitter.StreamBoolRead("item") + ")");
-            }
-            else if (element == "string" && c.Expected.Contains("item.S"))
-            {
-                result.Add("list.Add(" + ScalarConversionEmitter.StringAttributeValueRead("item") + ")");
+                result.Add("L.Select(" + ScalarConversionEmitter.StreamListElementRead(element) + ")");
             }
             return;
         }
