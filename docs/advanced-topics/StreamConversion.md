@@ -91,7 +91,7 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | `Dictionary<string, string>` | `M` | A value that is not a string is skipped |
 | `[Computed]` key | `S` | Read as the stored string |
 | `[Extracted]` properties | the computed key | Taken from the key text, as the entity mapper does |
-| `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `TimeSpan`, `char` | `B` | See [Encrypted properties](#encrypted-properties) |
+| `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `Ulid`, `TimeSpan`, `char` | `B` | See [Encrypted properties](#encrypted-properties) |
 
 The entity mapper builds a `List<object>` for a list property that is declared with an interface type, which does not compile (`CS0266`). The stream mapper compiles for those types and is tested by its compilation only, because no assembly with such an entity can be loaded to run it. Declare `List<T>` or `HashSet<T>` until the entity mapper is fixed.
 
@@ -101,7 +101,7 @@ A constant key (`public string Sk => "PROFILE";`) has no setter, so the stream m
 
 ## Properties That Are Not Read
 
-Some shapes need something that a static stream mapper does not have: the JSON serializer of the table options, a blob provider, or the SDK `AttributeValue` that the entity mapper of a nested type reads. The generator reports each such property with [DYNDB131](../diagnostics/DYNDB/DYNDB131.md) (a warning). The generated code does not read it, says so in a comment, and the property keeps its default value. Nothing is skipped without a report.
+Some shapes need something that a static stream mapper does not have: the JSON serializer of the table options, a blob provider, or the SDK `AttributeValue` that the entity mapper of a nested type reads. The generator reports each such property in the table below, except `[RelatedEntity]`, with [DYNDB131](../diagnostics/DYNDB/DYNDB131.md) (a warning). The generated code does not read it, says so in a comment, and the property keeps its default value. `[RelatedEntity]` is an explicit skip without a diagnostic: it is not a stored attribute, and a stream record is one item.
 
 | Property | Why it is not read |
 |----------|--------------------|
