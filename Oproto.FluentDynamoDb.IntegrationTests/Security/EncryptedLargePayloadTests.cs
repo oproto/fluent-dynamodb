@@ -4,18 +4,18 @@ using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 namespace Oproto.FluentDynamoDb.IntegrationTests.Security;
 
 /// <summary>
-/// Integration tests for encrypted fields with external blob storage.
-/// Validates that encryption works correctly when combined with external blob storage.
+/// Tests of the mock field encryptor with large payloads: round trip, context validation and data integrity.
+/// These tests do not use blob storage.
 /// </summary>
 [Collection("DynamoDB Local")]
-public class EncryptedBlobStorageTests : IntegrationTestBase
+public class EncryptedLargePayloadTests : IntegrationTestBase
 {
-    public EncryptedBlobStorageTests(DynamoDbLocalFixture fixture) : base(fixture)
+    public EncryptedLargePayloadTests(DynamoDbLocalFixture fixture) : base(fixture)
     {
     }
 
     [Fact]
-    public async Task EncryptedBlob_EncryptsBeforeStoringExternally()
+    public async Task EncryptedLargePayload_EncryptsAndDecrypts()
     {
         // Arrange
         var encryptor = new MockFieldEncryptor();
@@ -33,11 +33,7 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
         encrypted.Should().NotEqual(largeData);
         encrypted.Length.Should().BeGreaterThan(largeData.Length, "encrypted data includes metadata");
 
-        // Simulate storing blob reference in DynamoDB
-        var blobReference = $"s3://my-bucket/encrypted-blobs/tenant-123/large_document/{Guid.NewGuid()}";
         
-        // In real implementation, encrypted data would be uploaded to S3 here
-        // and only the reference stored in DynamoDB
 
         // Verify decryption works
         var decrypted = await encryptor.DecryptAsync(
@@ -50,7 +46,7 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task EncryptedBlob_ValidatesContextDuringDecryption()
+    public async Task EncryptedLargePayload_ValidatesContextDuringDecryption()
     {
         // Arrange
         var encryptor = MockFieldEncryptor.CreateWithContextKeys("tenant-a", "tenant-b");
@@ -76,7 +72,7 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
 
 
     [Fact]
-    public async Task EncryptedBlob_RoundTripsLargePayload()
+    public async Task EncryptedLargePayload_RoundTrips()
     {
         // Arrange
         var encryptor = new MockFieldEncryptor();
@@ -91,7 +87,6 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
             new FieldEncryptionContext 
             { 
                 ContextId = "tenant-123",
-                IsExternalBlob = true,
                 EntityId = "entity-456"
             },
             CancellationToken.None);
@@ -107,7 +102,7 @@ public class EncryptedBlobStorageTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task EncryptedBlob_PreservesDataIntegrity()
+    public async Task EncryptedLargePayload_PreservesDataIntegrity()
     {
         // Arrange
         var encryptor = new MockFieldEncryptor();

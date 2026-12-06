@@ -38,7 +38,6 @@ Oproto.FluentDynamoDb.Encryption.Kms (new assembly)
 - **Encryption.Kms Assembly**: 
   - AWS.EncryptionSDK (3.0.0+)
   - Oproto.FluentDynamoDb (reference)
-  - Optional: Oproto.FluentDynamoDb.BlobStorage.S3 (for external blob storage integration)
 
 ## Encryption Context Flow
 
@@ -247,18 +246,15 @@ public class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
 {
     private readonly ESDK _encryptionSdk;
     private readonly IKmsKeyResolver _keyResolver;
-    private readonly IBlobStorage? _blobStorage;
     private readonly CachingCryptoMaterialsManager? _cachingCmm;
     private readonly ILogger? _logger;
     
     public AwsEncryptionSdkFieldEncryptor(
         IKmsKeyResolver keyResolver,
         AwsEncryptionSdkOptions? options = null,
-        IBlobStorage? blobStorage = null,
         ILogger? logger = null)
     {
         _keyResolver = keyResolver;
-        _blobStorage = blobStorage;
         _logger = logger;
         _encryptionSdk = AwsEncryptionSdkFactory.CreateDefaultAwsEncryptionSdk();
         
@@ -279,10 +275,7 @@ public class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
         // 2. Create KMS keyring with resolved key
         // 3. Build encryption context with field name and context ID
         // 4. Encrypt using AWS Encryption SDK
-        // 5. If encrypted size exceeds AutoExternalBlobThreshold:
-        //    - Upload encrypted data to blob storage
-        //    - Return blob reference (e.g., S3 URI) as bytes
-        // 6. Else: Return encrypted message (AWS Encryption SDK format)
+        // 5. Return encrypted message (AWS Encryption SDK format)
     }
     
     public async Task<byte[]> DecryptAsync(
@@ -291,94 +284,11 @@ public class AwsEncryptionSdkFieldEncryptor : IFieldEncryptor
         FieldEncryptionContext context,
         CancellationToken cancellationToken = default)
     {
-        // 1. Check if ciphertext is a blob reference (starts with "s3://")
-        //    - If yes: Download encrypted data from blob storage
-        //    - Use downloaded data as ciphertext
-        // 2. Resolve KMS key ARN (for keyring)
-        // 3. Create KMS keyring
-        // 4. Decrypt using AWS Encryption SDK
-        // 4. Decrypt using AWS Encryption SDK
-        // 5. Validate encryption context matches expected values
-        // 6. Return plaintext
-    }
-}
-```
-
-#### IBlobStorage Interface
-```csharp
-public interface IBlobStorage
-{
-    /// <summary>
-    /// Uploads encrypted data and returns a reference (e.g., S3 URI).
-    /// </summary>
-    Task<string> UploadAsync(
-        byte[] encryptedData,
-        string fieldName,
-        string? contextId,
-        string? entityId,
-        CancellationToken cancellationToken = default);
-    
-    /// <summary>
-    /// Downloads encrypted data using a reference.
-    /// </summary>
-    Task<byte[]> DownloadAsync(
-        string blobReference,
-        CancellationToken cancellationToken = default);
-    
-    /// <summary>
-    /// Deletes a blob (for cleanup).
-    /// </summary>
-    Task DeleteAsync(
-        string blobReference,
-        CancellationToken cancellationToken = default);
-}
-```
-
-#### S3BlobStorage
-```csharp
-public class S3BlobStorage : IBlobStorage
-{
-    private readonly IAmazonS3 _s3Client;
-    private readonly string _bucketName;
-    private readonly string? _keyPrefix;
-    
-    public S3BlobStorage(
-        IAmazonS3 s3Client,
-        string bucketName,
-        string? keyPrefix = null)
-    {
-        _s3Client = s3Client;
-        _bucketName = bucketName;
-        _keyPrefix = keyPrefix;
-    }
-    
-    public async Task<string> UploadAsync(
-        byte[] encryptedData,
-        string fieldName,
-        string? contextId,
-        string? entityId,
-        CancellationToken cancellationToken = default)
-    {
-        // Build S3 key: {prefix}/{contextId}/{entityId}/{fieldName}/{guid}
-        // Upload to S3
-        // Return S3 URI: s3://{bucket}/{key}
-    }
-    
-    public async Task<byte[]> DownloadAsync(
-        string blobReference,
-        CancellationToken cancellationToken = default)
-    {
-        // Parse S3 URI
-        // Download from S3
-        // Return bytes
-    }
-    
-    public async Task DeleteAsync(
-        string blobReference,
-        CancellationToken cancellationToken = default)
-    {
-        // Parse S3 URI
-        // Delete from S3
+        // 1. Resolve KMS key ARN (for keyring)
+        // 2. Create KMS keyring
+        // 3. Decrypt using AWS Encryption SDK
+        // 4. Validate encryption context matches expected values
+        // 5. Return plaintext
     }
 }
 ```
@@ -492,24 +402,6 @@ public class AwsEncryptionSdkOptions
     /// </summary>
     public CryptoAlgorithm Algorithm { get; set; } = CryptoAlgorithm.AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384;
     
-    /// <summary>
-    /// S3 bucket name for external blob storage.
-    /// Required if using IsExternalBlob = true on any fields.
-    /// </summary>
-    public string? ExternalBlobBucket { get; set; }
-    
-    /// <summary>
-    /// Optional S3 key prefix for external blobs.
-    /// Example: "encrypted-fields/" results in keys like "encrypted-fields/tenant-a/entity-123/FieldName/guid"
-    /// </summary>
-    public string? ExternalBlobKeyPrefix { get; set; }
-    
-    /// <summary>
-    /// Threshold size (bytes) above which fields are automatically stored as external blobs.
-    /// Default: 350KB (DynamoDB item size limit is 400KB).
-    /// Set to null to disable automatic external storage.
-    /// </summary>
-    public int? AutoExternalBlobThreshold { get; set; } = 350 * 1024;
 }
 ```
 
@@ -744,41 +636,7 @@ await customerTable.GetItem("key").ExecuteAsync();
 // Context automatically cleared when request completes
 ```
 
-### Example 4: External Blob Storage for Large Fields
-```csharp
-[DynamoDbEntity]
-public class Document
-{
-    [PartitionKey]
-    public string DocumentId { get; set; }
-    
-    public string Title { get; set; }
-    
-    // Combine encryption with external blob storage
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-encrypted-blobs", KeyPrefix = "documents/")]
-    [Sensitive]
-    public byte[] LargeEncryptedContent { get; set; }
-}
-
-// Setup - encryption integrates with existing blob storage
-var options = new AwsEncryptionSdkOptions
-{
-    DefaultKeyId = configuration["Kms:DefaultKeyArn"],
-    AutoExternalBlobThreshold = 350 * 1024  // Auto-externalize if > 350KB
-};
-
-var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver, options);
-
-// Usage - encryption happens before blob storage
-await documentTable.PutItem(document).ExecuteAsync();
-// 1. Data is encrypted using AWS Encryption SDK
-// 2. Encrypted data is stored in S3 via existing blob provider
-// 3. DynamoDB stores: s3://my-encrypted-blobs/documents/{guid}
-// 4. S3 stores: Encrypted content in AWS Encryption SDK format
-```
-
-### Example 5: Custom Key Resolver
+### Example 4: Custom Key Resolver
 ```csharp
 // Load keys from database, external service, etc.
 public class DatabaseKmsKeyResolver : IKmsKeyResolver
