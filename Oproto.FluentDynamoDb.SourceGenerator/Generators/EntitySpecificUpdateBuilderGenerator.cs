@@ -291,7 +291,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         // Generate parameter documentation
         foreach (var param in method.Parameters.Skip(1)) // Skip 'this' parameter
         {
-            sb.AppendLine($"    /// <param name=\"{param.Name}\">{GetParameterDescription(param)}</param>");
+            sb.AppendLine($"    /// <param name=\"{param.Name.TrimStart('@')}\">{GetParameterDescription(param)}</param>");
         }
         
         sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
@@ -445,7 +445,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         // Generate parameter documentation
         foreach (var param in method.Parameters.Skip(1)) // Skip 'this' parameter
         {
-            sb.AppendLine($"    /// <param name=\"{param.Name}\">{GetParameterDescription(param)}</param>");
+            sb.AppendLine($"    /// <param name=\"{param.Name.TrimStart('@')}\">{GetParameterDescription(param)}</param>");
         }
         
         sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");

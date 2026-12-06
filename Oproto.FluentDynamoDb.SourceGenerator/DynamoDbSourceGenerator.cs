@@ -256,13 +256,13 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         {
             // Generate optimized entity implementation with mapping methods, Keys, and Fields
             var sourceCode = GenerateOptimizedEntityImplementation(entity);
-            context.AddSource($"{entity.ClassName}.g.cs", sourceCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}.g.cs", sourceCode);
 
             // Generate security metadata if entity has sensitive fields
             var securityMetadata = SecurityMetadataGenerator.GenerateSecurityMetadata(entity);
             if (!string.IsNullOrEmpty(securityMetadata))
             {
-                context.AddSource($"{entity.ClassName}SecurityMetadata.g.cs", securityMetadata);
+                context.AddSource($"{entity.ClassName.TrimStart('@')}SecurityMetadata.g.cs", securityMetadata);
             }
 
             // Generate stream conversion methods if requested
@@ -272,7 +272,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 var streamCode = StreamMapperGenerator.GenerateStreamConversion(entity, streamDiagnostics);
                 if (!string.IsNullOrEmpty(streamCode))
                 {
-                    context.AddSource($"{entity.ClassName}StreamMapper.g.cs", streamCode);
+                    context.AddSource($"{entity.ClassName.TrimStart('@')}StreamMapper.g.cs", streamCode);
                 }
 
                 // DYNDB131: a property that the stream mapper does not read
@@ -284,11 +284,11 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
             // Generate UpdateExpressions and UpdateModel classes for type-safe update operations
             var updateExpressionsCode = UpdateExpressionsGenerator.GenerateUpdateExpressionsClass(entity);
-            context.AddSource($"{entity.ClassName}UpdateExpressions.g.cs", updateExpressionsCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateExpressions.g.cs", updateExpressionsCode);
 
             var updateModelDiagnostics = new List<Diagnostic>();
             var updateModelCode = UpdateExpressionsGenerator.GenerateUpdateModelClass(entity, updateModelDiagnostics);
-            context.AddSource($"{entity.ClassName}UpdateModel.g.cs", updateModelCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateModel.g.cs", updateModelCode);
             foreach (var diagnostic in updateModelDiagnostics)
             {
                 context.ReportDiagnostic(diagnostic);
@@ -324,7 +324,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
             // Generate entity-specific update builder with extension method wrappers
             var updateBuilderCode = EntitySpecificUpdateBuilderGenerator.GenerateUpdateBuilder(entity, extensionMethods);
-            context.AddSource($"{entity.ClassName}UpdateBuilder.g.cs", updateBuilderCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateBuilder.g.cs", updateBuilderCode);
 
             // Generate IAsyncEntityHydrator implementation for entities with blob references
             if (HydratorGenerator.RequiresHydrator(entity))
@@ -332,7 +332,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 var hydratorCode = HydratorGenerator.GenerateHydrator(entity);
                 if (hydratorCode != null)
                 {
-                    context.AddSource($"{entity.ClassName}Hydrator.g.cs", hydratorCode);
+                    context.AddSource($"{entity.ClassName.TrimStart('@')}Hydrator.g.cs", hydratorCode);
                 }
             }
         }
@@ -354,7 +354,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             if (!string.IsNullOrEmpty(tableCode.Code))
             {
                 // Use the determined table class name for the file name
-                context.AddSource($"{tableClassName}.g.cs", tableCode.Code);
+                context.AddSource($"{tableClassName.TrimStart('@')}.g.cs", tableCode.Code);
                 
                 // Report any diagnostics from index aggregation
                 foreach (var diagnostic in tableCode.Diagnostics)
@@ -372,7 +372,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             
             if (!string.IsNullOrEmpty(streamCode))
             {
-                context.AddSource($"{tableClassName}StreamProcessor.g.cs", streamCode);
+                context.AddSource($"{tableClassName.TrimStart('@')}StreamProcessor.g.cs", streamCode);
                 
                 // Validate consistent discriminator properties
                 if (!StreamRegistryGenerator.ValidateConsistentDiscriminatorProperty(tableEntities))
@@ -416,7 +416,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
                 // Generate FromDynamoDb method for projection model
                 var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projectionModel);
-                context.AddSource($"{projectionModel.ClassName}.g.cs", fromDynamoDbCode);
+                context.AddSource($"{projectionModel.ClassName.TrimStart('@')}.g.cs", fromDynamoDbCode);
                 
                 validProjectionModels.Add(projectionModel);
             }

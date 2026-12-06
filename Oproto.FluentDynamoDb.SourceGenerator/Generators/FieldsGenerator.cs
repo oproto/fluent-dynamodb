@@ -394,6 +394,7 @@ internal static class FieldsGenerator
             result = "_Index";
         }
 
-        return result;
+        // An index named like a reserved keyword ("class") must still be a valid nested class name
+        return PropertyMappingEmitter.EscapePropertyName(result, includeDynamoDbReservedWords: false);
     }
 }

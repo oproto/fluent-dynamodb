@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
@@ -1805,25 +1806,28 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
-    /// Escapes a property name if it's a C# reserved keyword by adding @ prefix.
+    /// Escapes a property name if it's a C# reserved keyword (<c>as</c>, <c>class</c>, ...) or, by default,
+    /// a DynamoDB reserved word by adding @ prefix. Contextual keywords (<c>value</c>, <c>var</c>, ...)
+    /// are valid identifiers and are never escaped.
+    /// Pass <c>includeDynamoDbReservedWords: false</c> for an identifier that is only a C# name (accessor
+    /// properties, update model properties, parameters, locals): a DynamoDB reserved word such as
+    /// <c>Users</c> is a valid C# name there and must not change.
     /// </summary>
     /// <param name="propertyName">The property name to escape.</param>
+    /// <param name="includeDynamoDbReservedWords">Whether DynamoDB reserved words are escaped too.</param>
     /// <returns>The escaped property name.</returns>
-    internal static string EscapePropertyName(string propertyName)
+    internal static string EscapePropertyName(string propertyName, bool includeDynamoDbReservedWords = true)
     {
-        // C# reserved keywords that need escaping
-        var csharpKeywords = new HashSet<string>
+        // Check if it's a C# keyword (case-sensitive)
+        if (SyntaxFacts.GetKeywordKind(propertyName) != SyntaxKind.None)
         {
-            "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked",
-            "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
-            "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for",
-            "foreach", "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock",
-            "long", "namespace", "new", "null", "object", "operator", "out", "override", "params",
-            "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
-            "short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw",
-            "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using",
-            "virtual", "void", "volatile", "while"
-        };
+            return "@" + propertyName;
+        }
+
+        if (!includeDynamoDbReservedWords)
+        {
+            return propertyName;
+        }
 
         // DynamoDB reserved words that might also be used as property names
         var dynamoDbKeywords = new HashSet<string>
@@ -1899,11 +1903,6 @@ internal static partial class PropertyMappingEmitter
         };
 
         // Check if it's a C# keyword (case-sensitive)
-        if (csharpKeywords.Contains(propertyName))
-        {
-            return "@" + propertyName;
-        }
-
         // Check if it's a DynamoDB reserved word (case-insensitive)
         if (dynamoDbKeywords.Contains(propertyName.ToUpperInvariant()))
         {

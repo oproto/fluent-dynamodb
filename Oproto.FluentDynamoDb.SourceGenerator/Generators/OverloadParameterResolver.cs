@@ -119,6 +119,8 @@ internal static class OverloadParameterResolver
 
     /// <summary>
     /// Converts a property name to camelCase (first character lowercased, rest unchanged).
+    /// A result that is a reserved C# keyword (a property named <c>Namespace</c>) is escaped with @,
+    /// so the name is valid as a parameter name.
     /// </summary>
     /// <param name="propertyName">The property name to convert.</param>
     /// <returns>The camelCase version of the property name.</returns>
@@ -126,6 +128,6 @@ internal static class OverloadParameterResolver
     {
         if (string.IsNullOrEmpty(propertyName))
             return propertyName;
-        return char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+        return PropertyMappingEmitter.EscapePropertyName(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1), includeDynamoDbReservedWords: false);
     }
 }
