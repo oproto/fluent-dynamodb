@@ -244,7 +244,7 @@ The generated mapper encrypts one string per property: the text of the value, en
 | `bool`, `Guid`, `char` | `ToString()` | `True` |
 | `TimeSpan` | The tick count in invariant digits | `-2592000000000` |
 
-The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is the `FormatException`. A `Format` on an `[Encrypted]` property is not applied.
+The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type, for example `The decrypted value of 'BirthDate' is not a valid DateOnly in the expected invariant text form.` The text is parsed with `TryParse` and `TryParseExact`, so no exception holds the decrypted text: not the message, not `ToString()`, not `Data` and not an inner exception. A logger that writes the exception chain does not write the value. A `Format` on an `[Encrypted]` property is not applied.
 
 ### Items Written by an Older Version
 

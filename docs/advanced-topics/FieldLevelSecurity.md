@@ -83,6 +83,7 @@ The `[Sensitive]` attribute affects:
 - Put operation logging
 - Update operation logging
 - Error messages containing entity data
+- The exception of a failed read: for a `[Sensitive]` or `[Encrypted]` property, the message, `Context`, `ToString()` and the inner exceptions of the `DynamoDbMappingException` hold neither the stored nor the decrypted value. The inner exception is a `FormatException` that names the property and the expected type
 - All diagnostic output from `IDynamoDbLogger`
 
 ### Redaction in LINQ Expressions

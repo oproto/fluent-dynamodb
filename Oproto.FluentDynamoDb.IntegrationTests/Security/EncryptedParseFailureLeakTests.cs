@@ -155,6 +155,32 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
             () => EncryptedParseLeakItem.FromDynamoDbStreamAsync(image, new FixedPlaintextFieldEncryptor(Secret)),
             culture, property);
     }
+    // Decision, with its evidence: a property that is neither [Sensitive] nor [Encrypted] keeps the message of the BCL in the
+    // inner exception. The user did not mark the value as one that must stay out of the logs, and the message is the
+    // diagnostic that shows which text failed to parse (the data migration guide relies on it).
+    [Fact]
+    public async Task PlainProperty_ParseFailure_KeepsTheBclMessage()
+    {
+        var pk = $"plain-{Guid.NewGuid():N}";
+        await ReaderTable().EncryptedParseLeakItems.Put(ValidItem(pk)).PutAsync();
+        await DynamoDb.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = TableName,
+            Key = new Dictionary<string, AttributeValue> { ["pk"] = new AttributeValue { S = pk } },
+            UpdateExpression = "SET #a = :v",
+            ExpressionAttributeNames = new Dictionary<string, string> { ["#a"] = AttributeNameOf(nameof(EncryptedParseLeakItem.PlainDateOnly)) },
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":v"] = new AttributeValue { S = Secret } },
+        });
+
+        var act = () => ReaderTable().EncryptedParseLeakItems.Get(pk).GetItemAsync();
+
+        var root = (await act.Should().ThrowAsync<DynamoDbMappingException>()).Which;
+        var propertyFailure = ChainOf(root).OfType<DynamoDbMappingException>()
+            .Single(e => e.PropertyName == nameof(EncryptedParseLeakItem.PlainDateOnly));
+        propertyFailure.InnerException.Should().BeAssignableTo<FormatException>();
+        propertyFailure.InnerException!.Message.Should().Contain("12/28/1990", because: "the BCL message of a property that is not sensitive is kept");
+    }
+
     // Stores an item whose one property holds the text that does not parse. Returns the partition key.
     private async Task<string> StoreAsync(string property)
     {
@@ -221,6 +247,7 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         SenDateTimeUtc = new DateTime(2024, 12, 28, 14, 30, 45, DateTimeKind.Utc),
         SenDateTimeFormat = new DateTime(2024, 12, 28, 14, 30, 45),
         SenDateOnlyFormat = new DateOnly(1990, 12, 28),
+        PlainDateOnly = new DateOnly(1990, 12, 28),
         SenIntFormat = 42,
         SenDecimalFormat = 12.5m,
     };
@@ -256,6 +283,13 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         leaks.Should().BeEmpty(
             $"no string of the exception chain may contain the text of '{property}' ({culture}), but the chain was: " +
             string.Join(" | ", ChainStrings(caught!).Where(e => e.Where.EndsWith(".Message")).Select(e => $"{e.Where}: {Shorten(e.Text)}")));
+    }
+    private static IEnumerable<Exception> ChainOf(Exception root)
+    {
+        for (var ex = root; ex != null; ex = ex.InnerException)
+        {
+            yield return ex;
+        }
     }
     private static string Shorten(string text) => text.Length <= 400 ? text : text[..400] + "...";
     // Every string the exception chain can hold: message, ToString(), Data, Source, HelpLink, the mapping context and the
