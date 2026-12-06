@@ -166,16 +166,6 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     }
 
     [Fact]
-    public void EncryptedTextRead_ReturnsAStringAsItIsAndGuessesTheTypesWithoutAnArm()
-    {
-        // A float is parsed with the invariant number parse. An enum has no arm and is parsed with {type}.Parse, which does not compile.
-        ScalarConversionEmitter.EncryptedTextRead("string", null, "s").Should().Be("s");
-        ScalarConversionEmitter.EncryptedTextRead("System.String", null, "s").Should().Be("s");
-        ScalarConversionEmitter.EncryptedTextRead("float", null, "s").Should().Be(ScalarConversionEmitter.NumberFromText("float", "s"));
-        ScalarConversionEmitter.EncryptedTextRead("Gold.Color", null, "s").Should().Be(ScalarConversionEmitter.ParseFromText("Gold.Color", "s"));
-    }
-
-    [Fact]
     public void KeysOnlyAttributeValueRead_ReadsTheArmOfTheTypeOrTheText()
     {
         // A type without an arm is read as its text, like a string.
@@ -205,10 +195,9 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
             result.Add("GetBytes(" + ScalarConversionEmitter.EncryptedTextWrite(emittedBase, "typedEntity.GoldenProp", nullable) + ")");
 
             // A string is read as it is, and the row has no line for it.
-            var read = ScalarConversionEmitter.EncryptedTextRead(emittedBase, Kind(c.Kind), "GoldenPropString");
-            if (read != "GoldenPropString")
+            if (emittedBase is not ("string" or "System.String"))
             {
-                result.Add("entity.GoldenProp = " + read + ";");
+                result.AddRange(EncryptedTextReadFragments.For(emittedBase, Kind(c.Kind), BaseType(c.TypeName) == EnumTypeName));
             }
         }
         else

@@ -4,7 +4,7 @@
   - Create Oproto.FluentDynamoDb.Attributes project targeting .NET Standard 2.0
   - Define TimeToLiveAttribute for TTL field marking
   - Define DynamoDbMapAttribute for explicit map conversion
-  - Define JsonBlobAttribute with InlineThreshold property
+  - Define JsonBlobAttribute
   - Define BlobReferenceAttribute with provider configuration
   - Define DynamoDbJsonSerializerAttribute for assembly-level serializer selection
   - Define BlobProvider and JsonSerializerType enums

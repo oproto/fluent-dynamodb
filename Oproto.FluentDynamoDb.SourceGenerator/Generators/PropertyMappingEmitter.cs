@@ -126,13 +126,18 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
-        sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
+        EmitSanitizedCatch(sb, property, "                    ");
+        sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"                        typeof({target.TypeName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        {varName}Value,");
         sb.AppendLine($"                        typeof({GetTypeForMetadata(property.PropertyType)}),");
         sb.AppendLine("                        ex)");
-        sb.AppendLine($"                        .WithContext(\"TtlValue\", {varName}Value.N ?? \"<null>\")");
+        // The seconds of a sensitive TTL property are its value: they stay out of the context
+        if (!HidesValue(property))
+        {
+            sb.AppendLine($"                        .WithContext(\"TtlValue\", {varName}Value.N ?? \"<null>\")");
+        }
         sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlDeserialization\");");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
@@ -176,7 +181,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}    {{");
             sb.AppendLine($"{indentation}        options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.ConstantKeyValidationMismatch,");
             sb.AppendLine($"{indentation}            \"Expected constant key '{{AttributeName}}' = \\\"{{ExpectedValue}}\\\" but got \\\"{{ActualValue}}\\\"\",");
-            sb.AppendLine($"{indentation}            \"{attributeName}\", \"{MapperGenerator.EscapeString(property.ConstantKeyValue!)}\", {attrVarName}.S);");
+            sb.AppendLine($"{indentation}            \"{attributeName}\", \"{MapperGenerator.EscapeString(property.ConstantKeyValue!)}\", {(HidesValue(property) ? "\"[redacted]\"" : attrVarName + ".S")});");
             sb.AppendLine($"{indentation}    }}");
             sb.AppendLine($"{indentation}}}");
             sb.AppendLine($"{indentation}else");
@@ -309,7 +314,8 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
-        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
+        EmitSanitizedCatch(sb, property, $"{indentation}        ");
+        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
@@ -380,6 +386,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
+        EmitSanitizedCatch(sb, property, $"{indentation}        ");
         
         // Generate error logging for Map conversion
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "DynamoDB Map", propertyType, "ex"));
@@ -389,7 +396,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}            \"Failed to deserialize DynamoDbMap property {{PropertyName}} of type {{PropertyType}} for entity {{EntityType}}. Actual DynamoDB type: {{ActualType}}. Error: {{Error}}\",");
         sb.AppendLine($"{indentation}            \"{propertyName}\", \"{property.PropertyType}\", \"{target.TypeName}\", {varName}.M != null ? \"M (Map)\" : \"null\", ex.Message);");
         
-        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
@@ -446,13 +453,14 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
+        EmitSanitizedCatch(sb, property, $"{indentation}        ");
         
         // Log the DynamoDbMap list deserialization failure with enhanced details
         sb.AppendLine($"{indentation}        options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.DynamoDbMapDeserializationFailed,");
         sb.AppendLine($"{indentation}            \"Failed to deserialize List<DynamoDbMap> property {{PropertyName}} with element type {{ElementType}} for entity {{EntityType}}. Error: {{Error}}\",");
         sb.AppendLine($"{indentation}            \"{propertyName}\", \"{elementType}\", \"{target.TypeName}\", ex.Message);");
         
-        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
@@ -526,7 +534,8 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{innerIndent}    }}");
             sb.AppendLine($"{innerIndent}    catch (Exception ex)");
             sb.AppendLine($"{innerIndent}    {{");
-            sb.AppendLine($"{innerIndent}        throw DynamoDbMappingException.PropertyConversionFailed(");
+            EmitSanitizedCatch(sb, property, $"{innerIndent}        ");
+            sb.AppendLine($"{innerIndent}        throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"{innerIndent}            typeof({target.TypeName}),");
             sb.AppendLine($"{innerIndent}            \"{propertyName}\",");
             sb.AppendLine($"{innerIndent}            {varName},");
@@ -711,7 +720,8 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
-        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.PropertyConversionFailed(");
+        EmitSanitizedCatch(sb, property, $"{indentation}        ");
+        sb.AppendLine($"{indentation}        throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"{indentation}            typeof({target.TypeName}),");
         sb.AppendLine($"{indentation}            \"{propertyName}\",");
         sb.AppendLine($"{indentation}            {varName},");
@@ -817,11 +827,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                            };");
             sb.AppendLine();
 
-            sb.AppendLine($"                            var decryptedBytes = await fieldEncryptor.DecryptAsync(");
-            sb.AppendLine("                                encryptedBytes,");
-            sb.AppendLine($"                                \"{propertyName}\",");
-            sb.AppendLine("                                encryptionContext,");
-            sb.AppendLine("                                ct).ConfigureAwait(false);");
+            EmitDecryptCall(sb, propertyName, "decryptedBytes", "encryptedBytes", "encryptionContext", "ct", "                            ");
             sb.AppendLine();
             
             if (isJsonBlob)
@@ -835,7 +841,7 @@ internal static partial class PropertyMappingEmitter
                 sb.AppendLine($"                                    \"Call .WithSystemTextJson() or .WithNewtonsoftJson() on FluentDynamoDbOptions.\");");
                 sb.AppendLine("                            }");
                 sb.AppendLine("                            var json = System.Text.Encoding.UTF8.GetString(decryptedBytes);");
-                sb.AppendLine($"                            return options.JsonSerializer.Deserialize<{innerType}>(json);");
+                EmitBlobJsonDeserialize(sb, property, innerType, "                            ");
             }
             else if (innerType == "byte[]" || innerType == "System.Byte[]")
             {
@@ -858,7 +864,7 @@ internal static partial class PropertyMappingEmitter
                 sb.AppendLine($"                                    \"Call .WithSystemTextJson() or .WithNewtonsoftJson() on FluentDynamoDbOptions.\");");
                 sb.AppendLine("                            }");
                 sb.AppendLine("                            var json = System.Text.Encoding.UTF8.GetString(decryptedBytes);");
-                sb.AppendLine($"                            return options.JsonSerializer.Deserialize<{innerType}>(json);");
+                EmitBlobJsonDeserialize(sb, property, innerType, "                            ");
             }
             sb.AppendLine("                        };");
         }
@@ -875,7 +881,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                            }");
             sb.AppendLine("                            using var reader = new StreamReader(stream);");
             sb.AppendLine("                            var json = await reader.ReadToEndAsync().ConfigureAwait(false);");
-            sb.AppendLine($"                            return options.JsonSerializer.Deserialize<{innerType}>(json);");
+            EmitBlobJsonDeserialize(sb, property, innerType, "                            ");
             sb.AppendLine("                        };");
         }
         else if (innerType == "byte[]" || innerType == "System.Byte[]")
@@ -910,7 +916,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                            }");
             sb.AppendLine("                            using var reader = new StreamReader(stream);");
             sb.AppendLine("                            var json = await reader.ReadToEndAsync().ConfigureAwait(false);");
-            sb.AppendLine($"                            return options.JsonSerializer.Deserialize<{innerType}>(json);");
+            EmitBlobJsonDeserialize(sb, property, innerType, "                            ");
             sb.AppendLine("                        };");
         }
 
@@ -919,7 +925,16 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                        entity.{escapedPropertyName} = BlobDataOperations.CreateFromReferenceKey<{innerType}>(");
         sb.AppendLine("                            referenceKey,");
         sb.AppendLine($"                            blobProvider_{propertyName},");
-        sb.AppendLine("                            deserializer);");
+        if (HidesValue(property))
+        {
+            // A load that fails later (lazy loading) must not show the reference key either (issue #344)
+            sb.AppendLine("                            deserializer,");
+            sb.AppendLine($"                            \"{propertyName}\");");
+        }
+        else
+        {
+            sb.AppendLine("                            deserializer);");
+        }
         sb.AppendLine();
 
         // Handle eager loading (LazyLoad = false is default)
@@ -937,11 +952,24 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
-        sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"", "Retrieve", "ex"));
-        sb.AppendLine("                    throw new BlobStorageException(");
-        sb.AppendLine($"                        $\"Failed to load blob data for property '{propertyName}'. ReferenceKey: {{{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"}}\",");
-        sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value.S,");
-        sb.AppendLine("                        ex);");
+        if (HidesValue(property))
+        {
+            // The reference key is the stored value of a sensitive property, and so is the content that the provider or the
+            // deserializer can quote: neither the log call nor the exception of the read holds them (issue #344)
+            EmitSanitizedCatch(sb, property, "                    ");
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, "\"[redacted]\"", "Retrieve", "ex"));
+            sb.AppendLine("                    throw new BlobStorageException(");
+            sb.AppendLine($"                        \"Failed to load blob data for property '{propertyName}'. The reference key is not shown because the property is marked [Sensitive].\",");
+            sb.AppendLine("                        ex);");
+        }
+        else
+        {
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, $"{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"", "Retrieve", "ex"));
+            sb.AppendLine("                    throw new BlobStorageException(");
+            sb.AppendLine($"                        $\"Failed to load blob data for property '{propertyName}'. ReferenceKey: {{{propertyName.ToLowerInvariant()}Value.S ?? \"<null>\"}}\",");
+            sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value.S,");
+            sb.AppendLine("                        ex);");
+        }
         sb.AppendLine("                }");
         sb.AppendLine("            }");
     }
@@ -978,6 +1006,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
+        EmitSanitizedCatch(sb, property, "                    ");
         
         // Generate error logging for collection conversion
         var isSetType = property.PropertyType.Contains("HashSet<") || 
@@ -985,7 +1014,7 @@ internal static partial class PropertyMappingEmitter
         var collectionType = isSetType ? "Set" : "List";
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"DynamoDB {collectionType}", property.PropertyType, "ex"));
         
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"                        typeof({target.TypeName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value,");
@@ -1544,7 +1573,22 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                var {partsVariable} = entity.{escapedSourceProperty}.Split('{separator}');");
         sb.AppendLine($"                if ({partsVariable}.Length > {actualIndex})");
         sb.AppendLine("                {");
-        sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
+        if (HidesValue(extractedProperty) || (sourcePropertyModel != null && HidesValue(sourcePropertyModel)))
+        {
+            // The text of a component of a sensitive key is its value: the parse exception of the BCL quotes it (issue #344)
+            sb.AppendLine("                    try");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        entity.{escapedPropertyName} = {conversionExpression};");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    catch (Exception ex)");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{propertyName}\", typeof({GetTypeForMetadata(extractedProperty.PropertyType)}), ex);");
+            sb.AppendLine("                    }");
+        }
+        else
+        {
+            sb.AppendLine($"                    entity.{escapedPropertyName} = {conversionExpression};");
+        }
         sb.AppendLine("                }");
         sb.AppendLine("            }");
     }
@@ -1553,7 +1597,6 @@ internal static partial class PropertyMappingEmitter
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
-        var escapedPropertyName = EscapePropertyName(propertyName);
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
 
@@ -1595,16 +1638,12 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine();
 
         // Call DecryptAsync
-        sb.AppendLine($"                            var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"                                {propertyName}Ciphertext,");
-        sb.AppendLine($"                                \"{propertyName}\",");
-        sb.AppendLine("                                encryptionContext,");
-        sb.AppendLine("                                cancellationToken).ConfigureAwait(false);");
+        EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", "                            ");
         sb.AppendLine();
 
         // Convert bytes back to property type
         sb.AppendLine($"                            var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"                            entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
+        EmitEncryptedTextRead(sb, property, "                            ");
         
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
@@ -1623,6 +1662,147 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"                    throw new InvalidOperationException(\"Property {propertyName} is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.\");");
         sb.AppendLine("                }");
         sb.AppendLine("            }");
+    }
+
+    /// <summary>
+    /// Whether the value of the property must not reach an exception message, <c>Data</c>, <c>ToString()</c> or a log:
+    /// a <c>[Sensitive]</c> property, and an <c>[Encrypted]</c> property, which the analyzer treats as sensitive (issue #344).
+    /// </summary>
+    internal static bool HidesValue(PropertyModel property)
+    {
+        return property.Security?.IsSensitive == true;
+    }
+
+    /// <summary>
+    /// The factory of <c>DynamoDbMappingException</c> for the conversion failure of a property: the one that redacts the
+    /// stored value for a sensitive property, <c>PropertyConversionFailed</c> for any other. The encrypted read does not use
+    /// it, because it throws its own sanitized exception and the failure of the encryptor must stay visible.
+    /// </summary>
+    internal static string ConversionFailedFactory(PropertyModel property)
+    {
+        return HidesValue(property) ? "SensitivePropertyConversionFailed" : "PropertyConversionFailed";
+    }
+
+    /// <summary>
+    /// For a sensitive property, the first statement of a <c>catch (Exception ex)</c> block that reads it: <c>ex</c> becomes
+    /// the sanitized exception, so that the log calls and the exception that follow use it and not the BCL exception,
+    /// whose message quotes the stored text (issue #344). Emits nothing for any other property.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The property that is read.</param>
+    /// <param name="indentation">The indentation of the statement.</param>
+    internal static void EmitSanitizedCatch(StringBuilder sb, PropertyModel property, string indentation)
+    {
+        if (!HidesValue(property))
+        {
+            return;
+        }
+
+        sb.AppendLine($"{indentation}ex = DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof({GetTypeForMetadata(property.PropertyType)}), ex);");
+    }
+
+    /// <summary>
+    /// Emits the JSON deserialization of the blob of a property. For a sensitive or encrypted property a failure of the
+    /// serializer is replaced by the sanitized exception: the message of a serializer can quote the value (Newtonsoft.Json:
+    /// <c>Error converting value "..." to type 'System.Int32'</c>) and the JSON is the value of the property (issue #344).
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The blob property.</param>
+    /// <param name="innerType">The type that the JSON is deserialized to.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    private static void EmitBlobJsonDeserialize(StringBuilder sb, PropertyModel property, string innerType, string indentation)
+    {
+        if (!HidesValue(property))
+        {
+            sb.AppendLine($"{indentation}return options.JsonSerializer.Deserialize<{innerType}>(json);");
+            return;
+        }
+
+        sb.AppendLine($"{indentation}try");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    return options.JsonSerializer.Deserialize<{innerType}>(json);");
+        sb.AppendLine($"{indentation}}}");
+        sb.AppendLine($"{indentation}catch (Exception ex)");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof({innerType}), ex);");
+        sb.AppendLine($"{indentation}}}");
+    }
+
+    /// <summary>
+    /// Emits the throw of a failed read of a sensitive <c>GeoLocation</c>: the redacted mapping exception, which holds neither
+    /// the coordinates, nor the spatial index text, nor the message of the exception that the decoding raised (issue #344).
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The <c>GeoLocation</c> property.</param>
+    /// <param name="target">The mapping target that owns the property.</param>
+    /// <param name="indentation">The indentation of the statement.</param>
+    /// <param name="attributeValueVariable">The variable that holds the attribute value that was read.</param>
+    private static void EmitSensitiveGeoFailure(StringBuilder sb, PropertyModel property, MappingTarget target, string indentation, string attributeValueVariable)
+    {
+        sb.AppendLine($"{indentation}throw DynamoDbMappingException.SensitivePropertyConversionFailed(");
+        sb.AppendLine($"{indentation}    typeof({target.TypeName}),");
+        sb.AppendLine($"{indentation}    \"{property.PropertyName}\",");
+        sb.AppendLine($"{indentation}    {attributeValueVariable},");
+        sb.AppendLine($"{indentation}    typeof({GetTypeForMetadata(property.PropertyType)}),");
+        sb.AppendLine($"{indentation}    ex);");
+    }
+
+    /// <summary>
+    /// Emits the call of <c>IFieldEncryptor.DecryptAsync</c> and the assignment of its result to <paramref name="resultVariable"/>.
+    /// A failure of the encryptor is replaced by <c>DynamoDbMappingException.DecryptionFailed</c>: the exception of an
+    /// encryptor can hold the decrypted text in its message, <c>Data</c> or inner exceptions, so it is not kept, and the
+    /// replacement names the property and the type of the exception only (issue #344). A cancellation passes unchanged.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="resultVariable">The variable that receives the plaintext bytes, declared by this method.</param>
+    /// <param name="ciphertextExpression">The expression of the ciphertext.</param>
+    /// <param name="contextExpression">The expression of the <c>FieldEncryptionContext</c>.</param>
+    /// <param name="cancellationExpression">The expression of the cancellation token.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    internal static void EmitDecryptCall(
+        StringBuilder sb, string propertyName, string resultVariable, string ciphertextExpression,
+        string contextExpression, string cancellationExpression, string indentation)
+    {
+        sb.AppendLine($"{indentation}byte[] {resultVariable};");
+        sb.AppendLine($"{indentation}try");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    {resultVariable} = await fieldEncryptor.DecryptAsync(");
+        sb.AppendLine($"{indentation}        {ciphertextExpression},");
+        sb.AppendLine($"{indentation}        \"{propertyName}\",");
+        sb.AppendLine($"{indentation}        {contextExpression},");
+        sb.AppendLine($"{indentation}        {cancellationExpression}).ConfigureAwait(false);");
+        sb.AppendLine($"{indentation}}}");
+        sb.AppendLine($"{indentation}catch (Exception decryptionFailure) when (decryptionFailure is not OperationCanceledException)");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    throw DynamoDbMappingException.DecryptionFailed(\"{propertyName}\", decryptionFailure);");
+        sb.AppendLine($"{indentation}}}");
+    }
+
+    /// <summary>
+    /// Emits the statements that read the decrypted text in <c>{propertyName}String</c> into the property of
+    /// <c>entity</c>. A text that is not valid for the type throws a <see cref="FormatException"/> that names the property
+    /// and the type and does not hold the text (issue #344, see <see cref="ScalarConversionEmitter.EncryptedTextReadLines"/>).
+    /// Every encrypted read of the entity mapper, the multi-item mapper and the stream mapper emits it.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The encrypted property.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    internal static void EmitEncryptedTextRead(StringBuilder sb, PropertyModel property, string indentation)
+    {
+        var propertyName = property.PropertyName;
+        var lines = ScalarConversionEmitter.EncryptedTextReadLines(
+            GetBaseType(property.PropertyType),
+            property.DateTimeKind,
+            $"{propertyName}String",
+            propertyName,
+            $"entity.{EscapePropertyName(propertyName)}",
+            $"{propertyName}Parsed",
+            property.IsEnum);
+        foreach (var line in lines)
+        {
+            sb.AppendLine(indentation + line);
+        }
     }
 
     /// <summary>
@@ -1808,11 +1988,19 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    throw new DynamoDbMappingException(");
-            sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' from coordinate attributes ('{property.LatitudeAttributeName}', '{property.LongitudeAttributeName}'). \" +");
-            sb.AppendLine($"                        $\"Latitude: '{{{propertyName.ToLowerInvariant()}LatValue.N}}', Longitude: '{{{propertyName.ToLowerInvariant()}LonValue.N}}'. \" +");
-            sb.AppendLine($"                        $\"Error: {{ex.Message}}\",");
-            sb.AppendLine("                        ex);");
+            if (HidesValue(property))
+            {
+                // A sensitive location: neither the coordinates nor the message of the parse are part of the exception (issue #344)
+                EmitSensitiveGeoFailure(sb, property, target, "                    ", $"{propertyName.ToLowerInvariant()}LatValue");
+            }
+            else
+            {
+                sb.AppendLine($"                    throw new DynamoDbMappingException(");
+                sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' from coordinate attributes ('{property.LatitudeAttributeName}', '{property.LongitudeAttributeName}'). \" +");
+                sb.AppendLine($"                        $\"Latitude: '{{{propertyName.ToLowerInvariant()}LatValue.N}}', Longitude: '{{{propertyName.ToLowerInvariant()}LonValue.N}}'. \" +");
+                sb.AppendLine($"                        $\"Error: {{ex.Message}}\",");
+                sb.AppendLine("                        ex);");
+            }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
             sb.AppendLine($"            else if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
@@ -1827,11 +2015,18 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    throw new DynamoDbMappingException(");
-            sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
-            sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
-            sb.AppendLine($"                        $\"Ensure the stored value is a valid {indexTypeName} string.\",");
-            sb.AppendLine("                        ex);");
+            if (HidesValue(property))
+            {
+                EmitSensitiveGeoFailure(sb, property, target, "                    ", $"{propertyName.ToLowerInvariant()}Value");
+            }
+            else
+            {
+                sb.AppendLine($"                    throw new DynamoDbMappingException(");
+                sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
+                sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
+                sb.AppendLine($"                        $\"Ensure the stored value is a valid {indexTypeName} string.\",");
+                sb.AppendLine("                        ex);");
+            }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
@@ -1851,11 +2046,18 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    }");
             sb.AppendLine("                    catch (Exception ex)");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
-            sb.AppendLine($"                            $\"Error: {{ex.Message}}. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid {indexTypeName} string.\",");
-            sb.AppendLine("                            ex);");
+            if (HidesValue(property))
+            {
+                EmitSensitiveGeoFailure(sb, property, target, "                        ", $"{propertyName.ToLowerInvariant()}Value");
+            }
+            else
+            {
+                sb.AppendLine($"                        throw new DynamoDbMappingException(");
+                sb.AppendLine($"                            $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
+                sb.AppendLine($"                            $\"Error: {{ex.Message}}. \" +");
+                sb.AppendLine($"                            $\"Ensure the stored value is a valid {indexTypeName} string.\",");
+                sb.AppendLine("                            ex);");
+            }
             sb.AppendLine("                    }");
             sb.AppendLine("                }");
             sb.AppendLine("            }");

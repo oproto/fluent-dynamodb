@@ -52,7 +52,50 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-06]
+
+### Corrected Behavior: the exception of a failed read of an `[Encrypted]` or `[Sensitive]` property holds no value
+
+**Affected pages:** `docs/core-features/encryption-guide.md` (section "The Text of an Encrypted Value"), `docs/advanced-topics/FieldLevelSecurity.md` (section "What Gets Redacted"), `docs/reference/DataMigration.md` (the first code example)
+
+- A read that fails because the decrypted text of an `[Encrypted]` property does not parse throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type. The pages said that the inner exception is "the `FormatException`", which was the BCL exception and quoted the decrypted text. No string of the exception chain holds the decrypted or stored value of an `[Encrypted]` or `[Sensitive]` property.
+- A failed decrypt (`IFieldEncryptor.DecryptAsync` throws) is no longer the innermost exception: it is a `FormatException` that names the property and the type of the encryptor's exception, and the pages (`encryption-guide.md`, the projection section and the troubleshooting entries) say to log the cause in the encryptor.
+- An `[Encrypted]` enum is read with `Enum.TryParse`, and the stream mapper decrypts it: `docs/advanced-topics/StreamConversion.md` and `docs/diagnostics/DYNDB/DYNDB131.md` no longer list it as unsupported.
+- For a `[Sensitive]` property that is not encrypted, `DynamoDbMappingException.Message` says `Attribute value: [redacted]` and `Context["AttributeValue"]` is `[redacted]`. A property that is neither sensitive nor encrypted keeps the message of the BCL.
+
+### Newly Documented: the stream mapper of `[GenerateStreamConversion]`
+
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/README.md`, `docs/INDEX.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md` (section "Stream Conversion")
+
+- Newly documented: the property types that `FromDynamoDbStream` reads and the attribute member of each (`S`, `N`, `B`, `BOOL`, `L`, `SS`, `NS`, `BS`, `M`). It reads the stored form that the entity mapper writes, in the invariant culture. A `Format` string, `[TimeToLive]`, computed and extracted keys, lists, sets and `Dictionary<string, string>` are included.
+- Newly documented: the properties that the stream mapper does not read (`[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested entities, other maps, unsupported element types, dynamic fields). They keep their default value and the warning `DYNDB131` reports each one.
+- Newly documented: `table.OnStream(record).For<T>()` and the stream mapper match a discriminator pattern with an inner wildcard (`INVOICE#*#LINE#*`) the same way, and an enum with a `Format` is reported with `DYNDB131`.
+- Newly documented: an entity with an `[Encrypted]` property has `FromDynamoDbStreamAsync` and `FromStreamImageAsync`. The synchronous methods of that entity throw `NotSupportedException`, and the `Process<T>()` pipeline does not decrypt.
+
+- Newly documented: `[RelatedEntity]` properties are an explicit skip of the stream mapper, with no `DYNDB131`, because a stream record is one item.
+
+### Corrected Behavior: `[GenerateStreamConversion]` does not decrypt automatically in `Process<T>()`
+
+**Affected pages:** XML documentation of `GenerateStreamConversionAttribute`
+
+- The attribute comment said that encrypted fields are decrypted automatically when processing streams. They are decrypted by `FromDynamoDbStreamAsync` and `FromStreamImageAsync` only.
+
+
 ## [2026-12-05]
+
+### Removed: documented settings that never existed
+
+**Affected pages:** `docs/reference/AttributeReference.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`
+
+- `[JsonBlob]` has no properties. `InlineThreshold` (a size above which the JSON would be stored externally) is deleted from the attribute and from the "Properties" table of `AttributeReference.md`. It was never read ([#309](https://github.com/oproto/fluent-dynamodb/issues/309)).
+- `AwsEncryptionSdkOptions` has only `DefaultKeyId`, `ContextKeyMap`, `EnableCaching` and `Algorithm`. `AutoExternalBlobThreshold`, `ExternalBlobBucket` and `ExternalBlobKeyPrefix` and the "Automatic External Storage" section (large encrypted values stored externally without `[BlobStorage]`) are removed from `FieldLevelSecurity.md` and the KMS package README. They never existed.
+- The KMS package README no longer lists "Blob Storage Support" as a feature, and its "External Blob Storage" section and the matching example under "Common Scenarios" are replaced by one sentence: `[Encrypted]` together with `[BlobStorage]` is not supported yet ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). The removed text passed a blob provider (`S3BlobStorage`) to the `AwsEncryptionSdkFieldEncryptor` constructor; that class and that constructor parameter do not exist.
+- The XML documentation of `[BlobStorage]` no longer lists `[Encrypted]` among the attributes it can be combined with. The combination does not compile yet ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
+## [2026-12-05]
+### Newly Documented: data migration after upgrading from 1.1.1
+**Affected pages:** `docs/reference/DataMigration.md` (new; deliberately not linked from `docs/README.md`, `docs/INDEX.md` or the root `README.md`, only from the `CHANGELOG.md` BREAKING entries and release notes)
+- Newly documented: the stored data that needs a one-time rewrite after the upgrade, how to detect it and how to migrate it. Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly`, encrypted `decimal`, `double` and `float` under a decimal-comma culture and encrypted negative integers under sv-SE: decrypt, parse the old text with the writing culture, encrypt the invariant text, write it back with a condition on the old value. Computed key text of `DateTime` in a `Format` key, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float` and negative integers under some cultures: re-key with the generated `Keys.Pk/Sk`, `Put` and `Delete` in one transaction, or update a GSI key attribute in place when the table key is unchanged. The text of a `Format` key with a specifier on another placeholder is parsed with the invariant culture, every other old key text with the culture that wrote it. Encrypted numbers and booleans that an older `Update().Set()` stored as plaintext `N` or `BOOL`: scan for a non-binary encrypted attribute and encrypt it.
+- Newly documented: what needs nothing (plain attribute values, projections, the removed `[BlobReference]` attribute, `char` and `TimeSpan`, en-US and invariant-culture data for numbers) and which old values cannot be recovered exactly (a `DateTimeOffset` key at an offset other than 0, which this release reads as another instant without an error unless you know the offset that wrote it, a `TimeOnly` key and the old `TimeOnly` text of an encrypted value without seconds, the milliseconds of an old `DateTime`).
 ### Corrected Behavior: a list or set operation can be the whole body of `Set`, and nested map updates are assignment-only
 **Affected pages:** `.kiro/steering/fluentdynamodb.md`, `docs/core-features/MapsAndLists.md`, `docs/core-features/ExpressionBasedUpdates.md`
 - Newly documented: `Set(x => x.Tags.Append("a"))` (also `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `ListPrepend`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) is a valid single-operation form. It applies one operation to one property and generates the same expression as `Set(x => new ItemUpdateModel { Tags = x.Tags.Append("a") })`. Use the object initializer to update several properties in one call. Before, the single-operation form compiled and threw `UnsupportedExpressionException` ([#252](https://github.com/oproto/fluent-dynamodb/issues/252)).

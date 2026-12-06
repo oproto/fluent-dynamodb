@@ -128,6 +128,28 @@ internal static class KeysGenerator
     }
 
     /// <summary>
+    /// Emits the return statement of an extraction helper. For a sensitive key it is inside a <c>try</c> block whose
+    /// <c>catch</c> throws the sanitized exception, so that the text of the key is not in the exception (issue #344).
+    /// </summary>
+    private static void EmitExtractionReturn(StringBuilder sb, string indent, string returnStatement, bool hidesValue, string propertyName, string typeofExpression)
+    {
+        if (!hidesValue)
+        {
+            sb.AppendLine($"{indent}    {returnStatement}");
+            return;
+        }
+
+        sb.AppendLine($"{indent}    try");
+        sb.AppendLine($"{indent}    {{");
+        sb.AppendLine($"{indent}        {returnStatement}");
+        sb.AppendLine($"{indent}    }}");
+        sb.AppendLine($"{indent}    catch (System.Exception ex)");
+        sb.AppendLine($"{indent}    {{");
+        sb.AppendLine($"{indent}        throw Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{propertyName}\", {typeofExpression}, ex);");
+        sb.AppendLine($"{indent}    }}");
+    }
+
+    /// <summary>
     /// Generates an extraction helper method for a composite key.
     /// </summary>
     private static void GenerateExtractionHelper(StringBuilder sb, string sourcePropertyName, PropertyModel[] extractedProperties, EntityModel entity, int indentLevel = 2)
@@ -139,6 +161,8 @@ internal static class KeysGenerator
         var methodName = $"Extract{sourcePropertyName}Components";
         var separator = extractedProperties.First().ExtractedKey!.Separator;
         var indent = new string(' ', indentLevel * 4);
+        // The text of a component of a sensitive key is its value, and the parse exception of the BCL quotes it (issue #344)
+        var hidesValue = PropertyMappingEmitter.HidesValue(sourceProperty) || extractedProperties.Any(PropertyMappingEmitter.HidesValue);
 
         // Determine return type based on extracted properties
         var returnProperties = extractedProperties.OrderBy(p => p.ExtractedKey!.Index).ToArray();
@@ -187,7 +211,8 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    if (parts.Length <= {splitIndex})");
             sb.AppendLine($"{indent}        throw new System.ArgumentException($\"Composite key does not contain enough components. Expected at least {splitIndex + 1}, got {{parts.Length}}.\");");
             sb.AppendLine();
-            sb.AppendLine($"{indent}    return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, placeholderIndex))};");
+            EmitExtractionReturn(sb, indent, $"return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, placeholderIndex))};",
+                hidesValue, sourcePropertyName, $"typeof({GetParameterType(extractedProperty.PropertyType)})");
         }
         else
         {
@@ -206,7 +231,7 @@ internal static class KeysGenerator
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
                 return $"{PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
             });
-            sb.AppendLine($"{indent}    return ({string.Join(", ", returnValues)});");
+            EmitExtractionReturn(sb, indent, $"return ({string.Join(", ", returnValues)});", hidesValue, sourcePropertyName, "typeof(System.ValueTuple)");
         }
 
         sb.AppendLine($"{indent}}}");
@@ -400,9 +425,19 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
-            sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
-            sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            if (sourceProperties.Any(p => PropertyMappingEmitter.HidesValue(p!)))
+            {
+                // The parameters are the components of a sensitive key, and the cause can quote them (issue #344)
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            \"Failed to generate partition key {property.PropertyName}. The parameters and the cause are not shown because a component is marked [Sensitive] or [Encrypted].\",");
+                sb.AppendLine($"{indent}            Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof(string), ex));");
+            }
+            else
+            {
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            }
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine($"{indent}}}");
             return;
@@ -552,9 +587,19 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
-            sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
-            sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            if (sourceProperties.Any(p => PropertyMappingEmitter.HidesValue(p!)))
+            {
+                // The parameters are the components of a sensitive key, and the cause can quote them (issue #344)
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            \"Failed to generate sort key {property.PropertyName}. The parameters and the cause are not shown because a component is marked [Sensitive] or [Encrypted].\",");
+                sb.AppendLine($"{indent}            Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof(string), ex));");
+            }
+            else
+            {
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            }
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine($"{indent}}}");
             return;

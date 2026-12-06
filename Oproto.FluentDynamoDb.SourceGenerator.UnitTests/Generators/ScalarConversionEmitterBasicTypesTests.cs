@@ -319,20 +319,15 @@ public class ScalarConversionEmitterBasicTypesTests
         var write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
         result.Add("GetBytes(" + write + ")");
 
-        // Read: the number types, bool and Guid have an arm. Every other type is parsed with
-        // {type}.Parse (which does not compile for an enum).
-        var read = type switch
+        // Read: TryParse of the invariant text (issue #344). The generated code names the Ulid and the enum of the
+        // probe with their full names.
+        var emitted = type switch
         {
-            // Every number type has an invariant arm (issue #277).
-            _ when Family(type) == "number" => ScalarConversionEmitter.NumberFromText(type, "GoldenPropString"),
-            "bool" => ScalarConversionEmitter.BoolFromText("GoldenPropString"),
-            "Guid" => ScalarConversionEmitter.GuidFromText("GoldenPropString"),
-            // The generated code names the Ulid and the enum of the probe with their full names.
-            "Ulid" => ScalarConversionEmitter.ParseFromText("System.Ulid", "GoldenPropString"),
-            EnumTypeName => ScalarConversionEmitter.ParseFromText(EnumEmittedName, "GoldenPropString"),
-            _ => ScalarConversionEmitter.ParseFromText(type, "GoldenPropString")
+            "Ulid" => "System.Ulid",
+            EnumTypeName => EnumEmittedName,
+            _ => type
         };
-        result.Add("entity.GoldenProp = " + read + ";");
+        result.AddRange(EncryptedTextReadFragments.For(emitted, null, type == EnumTypeName));
     }
 
     private static void KeyTextFragments(ScalarConversionGoldenCase c, List<string> result)
@@ -396,21 +391,15 @@ public class ScalarConversionEmitterBasicTypesTests
         if (type.Contains('<'))
         {
             var element = ElementOrSelf(type);
-            if (Family(element) == "number" && c.Expected.Contains("item.N"))
+            // A number set is parsed with the stream form (all eleven number types), a list with the element lambda
+            // of the entity mapper (issue #292)
+            if (Family(element) == "number" && c.Expected.Contains(".NS"))
             {
-                result.Add("list.Add(" + ScalarConversionEmitter.StreamNumberRead(element, "item.N") + ")");
+                result.Add("NS.Select(" + ScalarConversionEmitter.StreamNumberSetReadElement(element) + ")");
             }
-            else if (Family(element) == "number" && c.Expected.Contains(".NS"))
+            else if (c.Expected.Contains(".L.Select("))
             {
-                result.Add("set.Add(" + ScalarConversionEmitter.StreamNumberRead(element, "item") + ")");
-            }
-            else if (element == "bool" && c.Expected.Contains("item.BOOL"))
-            {
-                result.Add("list.Add(" + ScalarConversionEmitter.StreamBoolRead("item") + ")");
-            }
-            else if (element == "string" && c.Expected.Contains("item.S"))
-            {
-                result.Add("list.Add(" + ScalarConversionEmitter.StringAttributeValueRead("item") + ")");
+                result.Add("L.Select(" + ScalarConversionEmitter.StreamListElementRead(element) + ")");
             }
             return;
         }

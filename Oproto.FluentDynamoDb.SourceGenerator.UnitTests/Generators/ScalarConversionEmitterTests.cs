@@ -91,9 +91,10 @@ public class ScalarConversionEmitterTests
                 CheckAttributeValue(row, lines, kind, isNullable);
                 break;
             case ScalarConversionForm.EncryptedText:
-                lines.Should().Contain(
-                    l => l.Contains("entity.GoldenProp = " + ScalarConversionEmitter.DateTimeEncryptedTextRead(kind, "GoldenPropString") + ";"),
-                    because: id);
+                foreach (var fragment in EncryptedTextReadFragments.For("DateTime", kind))
+                {
+                    lines.Should().Contain(l => l.Contains(fragment), because: id + ": " + fragment);
+                }
                 break;
             case ScalarConversionForm.TableSetKey:
                 var tableLines = lines.Where(l => l.Contains("k[\"golden_attr\"]")).ToList();

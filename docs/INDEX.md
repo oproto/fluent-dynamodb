@@ -156,6 +156,11 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Direct batch execution: [Direct SDK Requests](advanced-topics/DirectSdkRequests.md#direct-batch-execution)
 - Migration pattern: [Direct SDK Requests](advanced-topics/DirectSdkRequests.md#migration-pattern)
 
+**Stream Conversion**
+- Complete guide: [Stream Conversion](advanced-topics/StreamConversion.md)
+- Supported types: [Stream Conversion](advanced-topics/StreamConversion.md#supported-property-types)
+- Properties that are not read: [Stream Conversion](advanced-topics/StreamConversion.md#properties-that-are-not-read)
+- Encrypted properties: [Stream Conversion](advanced-topics/StreamConversion.md#encrypted-properties)
 **Discriminators**
 - Complete guide: [Discriminators](advanced-topics/Discriminators.md)
 - Auto-derivation from key formats: [Discriminators](advanced-topics/Discriminators.md#auto-derived-discriminators-from-key-formats)

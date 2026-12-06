@@ -1120,6 +1120,48 @@ A lambda that uses an `[Encrypted]` property for anything except `AttributeExist
 .WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
 ```
 
+## Stream Conversion (Lambda DynamoDB Streams)
+
+`[GenerateStreamConversion]` generates a mapper from the Lambda `DynamoDBEvent.AttributeValue` image of a stream record to the entity. It needs the `Amazon.Lambda.DynamoDBEvents` package (SEC002 otherwise). Scalars, nullable forms, enums, `List<T>`, `HashSet<T>` and `Dictionary<string, string>` are read with the same invariant text as the entity mapper. A property the stream mapper cannot read gets the warning DYNDB131, a comment in the generated code, and keeps its default value. `[RelatedEntity]` properties are left out without a diagnostic (a stream record is one item). The key properties keep the stored text (`USER#123`), as after a `Get`.
+
+```csharp
+using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+[DynamoDbTable("StreamOrders", DiscriminatorProperty = "entity_type", DiscriminatorValue = "ORDER")]
+[GenerateStreamConversion]
+public partial class StreamOrder
+{
+    [PartitionKey(Prefix = "ORDER")] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("tags")] public List<string> Tags { get; set; } = new();
+}
+
+[DynamoDbTable("StreamSecrets")]
+[GenerateStreamConversion]
+public partial class StreamSecret
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("secret")] public string Secret { get; set; } = string.Empty;
+}
+
+DynamoDBEvent.StreamRecord streamRecord = new();
+IFieldEncryptor fieldEncryptor = null!;
+
+// No [Encrypted] property: synchronous methods
+StreamOrder? order = StreamOrder.FromStreamImage(streamRecord, useNewImage: true);       // NewImage, or OldImage with false
+StreamOrder? fromImage = StreamOrder.FromDynamoDbStream(streamRecord.NewImage);          // null image returns null
+
+// An [Encrypted] property: asynchronous methods (the counterpart of FromDynamoDbAsync), decrypt with IFieldEncryptor
+StreamSecret? secret = await StreamSecret.FromStreamImageAsync(streamRecord, useNewImage: true, fieldEncryptor);
+StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(streamRecord.NewImage, fieldEncryptor);
+// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) exist for Process<T>() and throw NotSupportedException
+```
+
+- The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
+- The `Process<T>()` pipeline does not decrypt: for an entity with `[Encrypted]` properties call `FromStreamImageAsync` in the handler.
+- An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`).
+- Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` `byte[]` or collection. See `docs/advanced-topics/StreamConversion.md`.
+
 ## Common Patterns
 
 ```csharp

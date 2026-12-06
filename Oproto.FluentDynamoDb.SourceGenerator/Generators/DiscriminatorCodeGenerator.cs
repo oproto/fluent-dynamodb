@@ -52,7 +52,7 @@ internal static class DiscriminatorCodeGenerator
     /// <summary>
     /// Generates the condition expression for matching discriminator values.
     /// </summary>
-    private static string GenerateMatchCondition(DiscriminatorConfig discriminator)
+    internal static string GenerateMatchCondition(DiscriminatorConfig discriminator)
     {
         return discriminator.Strategy switch
         {
@@ -131,7 +131,7 @@ internal static class DiscriminatorCodeGenerator
     /// <summary>
     /// Gets the expected value string for error messages.
     /// </summary>
-    private static string GetExpectedValueForError(DiscriminatorConfig discriminator)
+    internal static string GetExpectedValueForError(DiscriminatorConfig discriminator)
     {
         if (discriminator.Strategy == DiscriminatorStrategy.ExactMatch && !string.IsNullOrEmpty(discriminator.ExactValue))
             return EscapeString(discriminator.ExactValue);

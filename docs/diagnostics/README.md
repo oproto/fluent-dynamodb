@@ -1,13 +1,13 @@
 # Diagnostics Reference
 
-This reference documents all **134** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **135** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–129, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–129, 131, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
@@ -112,6 +112,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB127](DYNDB/DYNDB127.md) | Error | GSI/LSI index name conflict |
 | [DYNDB128](DYNDB/DYNDB128.md) | Error | Format is not supported for char and TimeSpan |
 | [DYNDB129](DYNDB/DYNDB129.md) | Error | Prefix is not supported on a char or TimeSpan key |
+| [DYNDB131](DYNDB/DYNDB131.md) | Warning | Property is not read by the generated stream mapper |
 | [DYNDB130](DYNDB/DYNDB130.md) | Error | Format specifier is not supported on a TimeSpan key component |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |

@@ -197,6 +197,93 @@ public class DynamoDbMappingException : Exception
     }
 
     /// <summary>
+    /// Replaces the exception that a failed conversion of a <c>[Sensitive]</c> or <c>[Encrypted]</c> property raised
+    /// with an exception that cannot contain the value (issue #344). The BCL parse exceptions quote the text that failed
+    /// to parse (<c>String '12/28/1990' was not recognized as a valid DateOnly.</c>), so the original exception is not
+    /// kept: the result is a <see cref="FormatException"/> with no inner exception and no <see cref="Exception.Data"/>
+    /// that names the property and the target type only.
+    /// </summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="targetType">The .NET type that the value was converted to.</param>
+    /// <param name="innerException">The exception that the conversion raised. Its message is not used.</param>
+    /// <returns>A <see cref="FormatException"/> whose message holds the property name and the type name.</returns>
+    public static Exception SanitizeSensitiveFailure(string propertyName, Type targetType, Exception innerException)
+    {
+        // An exception that already is the sanitized form is returned as it is, so that sanitizing twice is harmless.
+        if (innerException is SensitiveValueFormatException)
+        {
+            return innerException;
+        }
+
+        return new SensitiveValueFormatException(
+            $"The stored value of '{propertyName}' could not be converted to {targetType.Name}. " +
+            "The value is not shown because the property is marked [Sensitive] or [Encrypted].");
+    }
+
+    /// <summary>
+    /// Replaces the exception that <c>IFieldEncryptor.DecryptAsync</c> raised for an <c>[Encrypted]</c> property (issue #344).
+    /// The exception of an encryptor can hold the decrypted text in its message, <see cref="Exception.Data"/> or inner
+    /// exceptions, so none of it is kept: the result is a <see cref="FormatException"/> that names the property and the type
+    /// of the original exception, with no inner exception and no <see cref="Exception.Data"/>. It is the same exception type
+    /// that <see cref="SanitizeSensitiveFailure"/> returns, so the read paths throw one kind of sanitized exception.
+    /// </summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="innerException">The exception that the encryptor raised. Only its type name is used.</param>
+    /// <returns>A <see cref="FormatException"/> that does not contain the cause.</returns>
+    public static Exception DecryptionFailed(string propertyName, Exception innerException)
+    {
+        return new SensitiveValueFormatException(
+            $"Decryption of '{propertyName}' failed ({innerException.GetType().Name}). " +
+            "The cause message is not shown because the property is [Encrypted].");
+    }
+
+    /// <summary>
+    /// Creates a mapping exception for the conversion failure of a <c>[Sensitive]</c> property that is not encrypted.
+    /// It has the shape of <see cref="PropertyConversionFailed"/> but neither the message, nor
+    /// <see cref="Context"/>, nor the inner exception holds the stored value (issue #344).
+    /// </summary>
+    /// <param name="entityType">The entity type being mapped.</param>
+    /// <param name="propertyName">The property that failed to convert.</param>
+    /// <param name="attributeValue">The DynamoDB attribute value that couldn't be converted. Only its type is reported.</param>
+    /// <param name="targetType">The target .NET type for conversion.</param>
+    /// <param name="innerException">The underlying conversion exception. Its message is dropped, see <see cref="SanitizeSensitiveFailure"/>.</param>
+    /// <returns>A configured DynamoDbMappingException that does not contain the value.</returns>
+    public static DynamoDbMappingException SensitivePropertyConversionFailed(
+        Type entityType,
+        string propertyName,
+        AttributeValue attributeValue,
+        Type targetType,
+        Exception innerException)
+    {
+        var message = $"Failed to convert DynamoDB attribute '{propertyName}' to {targetType.Name}. " +
+                     $"Attribute type: {GetAttributeValueType(attributeValue)}, " +
+                     $"Attribute value: {RedactedValue}";
+
+        return new DynamoDbMappingException(
+            message,
+            entityType,
+            MappingOperation.FromDynamoDb,
+            propertyName: propertyName,
+            innerException: SanitizeSensitiveFailure(propertyName, targetType, innerException))
+            .WithContext("TargetType", targetType.FullName ?? targetType.Name)
+            .WithContext("AttributeType", GetAttributeValueType(attributeValue))
+            .WithContext("AttributeValue", RedactedValue);
+    }
+
+    /// <summary>
+    /// The <see cref="FormatException"/> that stands for a conversion failure of a sensitive value. It is a type of its
+    /// own so that <see cref="SanitizeSensitiveFailure"/> can tell the sanitized form from a failure it has to replace.
+    /// </summary>
+    private sealed class SensitiveValueFormatException : FormatException
+    {
+        public SensitiveValueFormatException(string message) : base(message)
+        {
+        }
+    }
+
+    private const string RedactedValue = "[redacted]";
+
+    /// <summary>
     /// Creates a mapping exception for entity construction failures.
     /// </summary>
     /// <param name="entityType">The entity type that failed to construct.</param>

@@ -78,16 +78,18 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// <returns>This builder instance for fluent chaining.</returns>
     /// <remarks>
     /// <para>
-    /// This method is called internally by the generated OnStream method on table classes
+    /// This method is called by the generated OnStream method on table classes
     /// to attach the static discriminator registry. It enables the parameterless For&lt;TEntity&gt;()
     /// method to automatically look up discriminator values from entity configuration.
     /// </para>
     /// <para>
-    /// This method is not intended for direct use by application code. Use the generated
-    /// OnStream method on table classes instead.
+    /// It is public because the generated OnStream method lives in the assembly of the table class, which cannot
+    /// call an internal method of this assembly. It is not intended for direct use by application code (it is hidden
+    /// from IntelliSense). Use the generated OnStream method on table classes instead.
     /// </para>
     /// </remarks>
-    internal DiscriminatorStreamProcessorBuilder WithRegistry(
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public DiscriminatorStreamProcessorBuilder WithRegistry(
         Func<Type, DiscriminatorInfo?> registryLookup)
     {
         if (registryLookup == null)
@@ -171,6 +173,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// - "USER#*" - prefix match (starts with "USER#")
     /// - "*#USER" - suffix match (ends with "#USER")
     /// - "*#USER#*" - contains match (contains "#USER#")
+    /// - "INVOICE#*#LINE#*" - multi-segment match (starts with "INVOICE#" and contains "#LINE#")
     /// </param>
     /// <returns>
     /// A <see cref="TypeHandlerRegistration{TEntity}"/> for configuring filters and event handlers
@@ -187,6 +190,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// - Leading wildcard (*): EndsWith matching (e.g., "*#USER" matches "ADMIN#USER", "GUEST#USER")
     /// - Both wildcards: Contains matching (e.g., "*#USER#*" matches "ADMIN#USER#123")
     /// - No wildcards: Exact matching (e.g., "USER" matches only "USER")
+    /// - A wildcard between two parts: Multi-segment matching (e.g., "INVOICE#*#LINE#*" matches "INVOICE#INV-1#LINE#2")
     /// </para>
     /// <para>
     /// When multiple patterns could match a discriminator value, the first registered pattern wins.
@@ -385,6 +389,11 @@ public sealed class DiscriminatorStreamProcessorBuilder
             return false;
         }
 
+        // A wildcard between two parts (INVOICE#*#LINE#*) is the multi-segment match of the generated stream mapper
+        if (pattern.Trim('*').Contains('*'))
+        {
+            return MatchesComplexPattern(discriminatorValue, pattern);
+        }
         // Check for wildcard patterns
         var hasLeadingWildcard = pattern.StartsWith("*");
         var hasTrailingWildcard = pattern.EndsWith("*");
@@ -412,5 +421,29 @@ public sealed class DiscriminatorStreamProcessorBuilder
             // Exact match: USER
             return discriminatorValue == pattern;
         }
+    }
+
+    /// <summary>
+    /// Matches a pattern that has an inner wildcard, with the rules of the multi-segment condition that the source generator
+    /// writes into the stream mapper (<c>DiscriminatorCodeGenerator</c>): the first part is a prefix unless the pattern starts
+    /// with a wildcard, the last part is a suffix unless the pattern ends with a wildcard, and every other part is contained.
+    /// </summary>
+    private static bool MatchesComplexPattern(string discriminatorValue, string pattern)
+    {
+        var parts = pattern.Split(new[] { '*' }, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            var matches = i == 0 && !pattern.StartsWith("*")
+                ? discriminatorValue.StartsWith(part)
+                : i == parts.Length - 1 && !pattern.EndsWith("*")
+                    ? discriminatorValue.EndsWith(part)
+                    : discriminatorValue.Contains(part);
+            if (!matches)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }

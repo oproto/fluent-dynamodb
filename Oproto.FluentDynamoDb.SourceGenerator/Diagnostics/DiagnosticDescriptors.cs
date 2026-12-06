@@ -1467,6 +1467,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a char or TimeSpan property back from a single character or from a tick count, so the item could not be read. A TimeSpan key is also stored as a number (N) so that it sorts in time order. Remove the Prefix, or use a string key property with a [Computed] format that contains the value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB129"));
+
+    /// <summary>
+    /// Warning when the stream mapper that [GenerateStreamConversion] generates does not read a property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor StreamPropertyNotSupported = new(
+        "DYNDB131",
+        "Property is not read by the generated stream mapper",
+        "Property '{0}' of entity '{1}' (type '{2}') is not read by the generated stream mapper: {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The stream mapper of an entity with [GenerateStreamConversion] reads a DynamoDB stream image without the table options, a blob provider or the SDK mappers of nested types. A property whose conversion needs one of them keeps its default value in the entity that FromDynamoDbStream returns. Read the property from the image yourself, or remove it from the stream entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB131"));
+
     /// <summary>
     /// Error when a <c>TimeSpan</c> component of a computed key <c>Format</c> has a format specifier.
     /// </summary>
