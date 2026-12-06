@@ -383,6 +383,84 @@ namespace {TestNamespace}
         paramTagWarnings.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// Two or more <c>[Extracted]</c> properties named like reserved keywords come back from
+    /// <c>Extract*Components</c> as a tuple, whose element names are identifiers too.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GeneratedCode_ForKeywordNamedExtractedProperties_Compiles(bool multiEntity)
+    {
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {TestNamespace}
+{{
+    [DynamoDbTable(""{TableName}"", IsDefault = true)]
+    public partial class Order
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] [Computed(""event"", ""class"", Separator = ""#"")] public string Pk {{ get; set; }} = string.Empty;
+        [Extracted(""Pk"", 0)] public string @event {{ get; set; }} = string.Empty;
+        [Extracted(""Pk"", 1)] public int @class {{ get; set; }}
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+    }}
+{(multiEntity ? $@"
+    [DynamoDbTable(""{TableName}"")]
+    public partial class Other
+    {{
+        [PartitionKey(Prefix = ""O"")] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+    }}" : string.Empty)}
+    public static class ExtractUse
+    {{
+        public static string Use(string pk) => Order.Keys.ExtractPkComponents(pk).@event;
+    }}
+}}";
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+        AssertNoErrors(generatorDiagnostics, compilation);
+    }
+
+    /// <summary>
+    /// A DynamoDB index named like a reserved keyword ("class") becomes a nested class of the generated
+    /// <c>Fields</c> and <c>Keys</c> classes.
+    /// </summary>
+    [Theory]
+    [InlineData("class", false)]
+    [InlineData("class", true)]
+    [InlineData("event", false)]
+    [InlineData("namespace", true)]
+    public void GeneratedCode_ForKeywordNamedIndex_Compiles(string indexName, bool multiEntity)
+    {
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {TestNamespace}
+{{
+    [DynamoDbTable(""{TableName}"", IsDefault = true)]
+    public partial class Order
+    {{
+        [PartitionKey(Prefix = ""ORDER"")] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+        [GsiPartitionKey(""{indexName}"")] [DynamoDbAttribute(""status"")] public string Status {{ get; set; }} = string.Empty;
+        [GsiSortKey(""{indexName}"")] [DynamoDbAttribute(""created"")] public string Created {{ get; set; }} = string.Empty;
+    }}
+{(multiEntity ? $@"
+    [DynamoDbTable(""{TableName}"")]
+    public partial class Other
+    {{
+        [PartitionKey(Prefix = ""O"")] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+    }}" : string.Empty)}
+    public static class IndexUse
+    {{
+        public static string Use() => Order.Fields.@{indexName}.PartitionKey + Order.Keys.@{indexName}.Pk(""x"");
+    }}
+}}";
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+        AssertNoErrors(generatorDiagnostics, compilation);
+    }
+
     [Theory]
     [InlineData("class", false)]
     [InlineData("class", true)]
