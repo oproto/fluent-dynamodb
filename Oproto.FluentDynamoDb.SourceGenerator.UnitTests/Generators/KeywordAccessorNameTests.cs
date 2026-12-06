@@ -25,6 +25,9 @@ public class KeywordAccessorNameTests
         var references = DynamicCompilationHelper.GetFluentDynamoDbReferences().ToList();
         references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(global::FluentResults.Result)));
         references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(Oproto.FluentDynamoDb.FluentResults.DynamoDbError)));
+        references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(Oproto.FluentDynamoDb.SystemTextJson.SystemTextJsonBlobSerializer)));
+        references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(Amazon.Lambda.DynamoDBEvents.DynamoDBEvent)));
+        references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(Oproto.FluentDynamoDb.Streams.Processing.DiscriminatorInfo)));
         references.Add(DynamicCompilationHelper.CreateReferenceFromRuntime("System.Threading.Tasks.dll"));
         return references;
     });
@@ -37,6 +40,20 @@ public class KeywordAccessorNameTests
         FluentResultsHidden,
         /// <summary>[UseFluentResults(HideGeneratedAsyncMethods = false)].</summary>
         FluentResultsBoth
+    }
+
+    public enum PropertyStyle
+    {
+        /// <summary>Pk, Sk, Name.</summary>
+        Plain,
+        /// <summary>Properties spelled like keywords (<c>@class</c>), as key, index key and ordinary properties.</summary>
+        LowercaseKeywords,
+        /// <summary>PascalCase properties whose camelCase parameter name is a keyword (<c>Namespace</c> gives <c>namespace</c>).</summary>
+        PascalCaseKeywords,
+        /// <summary>Key properties whose DynamoDB attribute name is a keyword ([DynamoDbAttribute("namespace")]).</summary>
+        KeywordAttributeNames,
+        /// <summary>A computed key whose source properties are named <c>Namespace</c> and <c>Event</c>.</summary>
+        ComputedKeyKeywords
     }
 
     // ------------------------------------------------------------------------------------
@@ -89,7 +106,7 @@ public class KeywordAccessorNameTests
     [MemberData(nameof(EntityNameCases))]
     public void GeneratedCode_ForKeywordEntityName_CompilesAndAccessorIsUsable(string entityName, Shape shape, bool multiEntity)
     {
-        var source = BuildEntitySource(entityName, shape, multiEntity, accessorName: null, keywordProperties: false);
+        var source = BuildEntitySource(entityName, shape, multiEntity, accessorName: null, PropertyStyle.Plain);
 
         var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
 
@@ -114,7 +131,7 @@ public class KeywordAccessorNameTests
     [MemberData(nameof(CustomAccessorNameCases))]
     public void GeneratedCode_ForKeywordCustomAccessorName_CompilesAndAccessorIsUsable(string accessorName, Shape shape)
     {
-        var source = BuildEntitySource("Order", shape, multiEntity: true, accessorName, keywordProperties: false);
+        var source = BuildEntitySource("Order", shape, multiEntity: true, accessorName, PropertyStyle.Plain);
 
         var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
 
@@ -124,22 +141,186 @@ public class KeywordAccessorNameTests
 
     public static IEnumerable<object[]> KeywordPropertyCases()
     {
+        foreach (var style in Enum.GetValues<PropertyStyle>().Where(s => s != PropertyStyle.Plain))
         foreach (var shape in Enum.GetValues<Shape>())
         foreach (var multiEntity in new[] { false, true })
         {
-            yield return new object[] { shape, multiEntity };
+            yield return new object[] { style, shape, multiEntity };
         }
     }
 
     [Theory]
     [MemberData(nameof(KeywordPropertyCases))]
-    public void GeneratedCode_ForKeywordPropertyNames_Compiles(Shape shape, bool multiEntity)
+    public void GeneratedCode_ForKeywordPropertyNames_Compiles(PropertyStyle style, Shape shape, bool multiEntity)
     {
-        var source = BuildEntitySource("Order", shape, multiEntity, accessorName: null, keywordProperties: true);
+        var source = BuildEntitySource("Order", shape, multiEntity, accessorName: null, style);
 
         var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
 
         AssertNoErrors(generatorDiagnostics, compilation);
+    }
+
+    public static IEnumerable<object[]> AllFeatureCases()
+    {
+        foreach (var shape in Enum.GetValues<Shape>())
+        {
+            yield return new object[] { shape };
+        }
+    }
+
+    /// <summary>
+    /// Keyword-named properties across the generated artifacts: nested map entity, JSON blob, sets,
+    /// dictionaries, a related entity collection, a KeysOnly index, a projection and a stream mapper.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllFeatureCases))]
+    public void GeneratedCode_ForKeywordNamesInEveryFeature_Compiles(Shape shape)
+    {
+        var fluentResults = shape switch
+        {
+            Shape.FluentResultsHidden => "[UseFluentResults]",
+            Shape.FluentResultsBoth => "[UseFluentResults(HideGeneratedAsyncMethods = false)]",
+            _ => string.Empty
+        };
+        var source = $@"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Metadata;
+namespace {TestNamespace}
+{{
+    [DynamoDbEntity]
+    public partial class Address
+    {{
+        [DynamoDbAttribute(""class"")] public string @class {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""Event"")] public string Event {{ get; set; }} = string.Empty;
+    }}
+    public class Payload {{ public string @string {{ get; set; }} = string.Empty; }}
+    [DynamoDbTable(""{TableName}"", IsDefault = true)]
+    {fluentResults}
+    [Scannable]
+    public partial class Order
+    {{
+        [PartitionKey(Prefix = ""ORDER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
+        [SortKey(Prefix = ""LINE"")] [DynamoDbAttribute(""sk"")] public string Event {{ get; set; }} = string.Empty;
+        [DynamoDbMap] [DynamoDbAttribute(""address"")] public Address @params {{ get; set; }} = new();
+        [JsonBlob] [DynamoDbAttribute(""payload"")] public Payload? @base {{ get; set; }}
+        [DynamoDbAttribute(""tags"")] public HashSet<string> @lock {{ get; set; }} = new();
+        [DynamoDbAttribute(""attrs"")] public Dictionary<string, string> @checked {{ get; set; }} = new();
+        [DynamoDbAttribute(""amount"")] public decimal @decimal {{ get; set; }}
+        [GsiPartitionKey(""keys-index"", ProjectionType = ProjectionType.KeysOnly)] [DynamoDbAttribute(""state"")] public string @switch {{ get; set; }} = string.Empty;
+        [GsiPartitionKey(""sum-index"")] [UseProjection(typeof(OrderSummary))] [DynamoDbAttribute(""customer"")] public string @object {{ get; set; }} = string.Empty;
+    }}
+    [DynamoDbProjection(typeof(Order))]
+    public partial class OrderSummary
+    {{
+        public string Namespace {{ get; set; }} = string.Empty;
+        public string @object {{ get; set; }} = string.Empty;
+        public decimal @decimal {{ get; set; }}
+    }}
+}}";
+
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+
+        AssertNoErrors(generatorDiagnostics, compilation);
+    }
+
+    /// <summary>
+    /// Keyword-named properties in the remaining features: composite entity with a related entity
+    /// collection, a computed sort key with named placeholders, constant keys, an LSI, encrypted and
+    /// sensitive properties, dynamic fields.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllFeatureCases))]
+    public void GeneratedCode_ForKeywordNamesInCompositeAndSecurityFeatures_Compiles(Shape shape)
+    {
+        var fluentResults = shape switch
+        {
+            Shape.FluentResultsHidden => "[UseFluentResults]",
+            Shape.FluentResultsBoth => "[UseFluentResults(HideGeneratedAsyncMethods = false)]",
+            _ => string.Empty
+        };
+        var source = $@"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {TestNamespace}
+{{
+    [DynamoDbTable(""{TableName}"", IsDefault = true)]
+    {fluentResults}
+    [EnableDynamicFields]
+    public partial class Invoice
+    {{
+        [PartitionKey(Prefix = ""CUSTOMER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
+        [SortKey(Prefix = ""INVOICE"")] [DynamoDbAttribute(""sk"")] public string Event {{ get; set; }} = string.Empty;
+        [LsiSortKey(""lsi-when"")] [DynamoDbAttribute(""when"")] public DateTime @fixed {{ get; set; }}
+        [Encrypted] [DynamoDbAttribute(""secret"")] public string @internal {{ get; set; }} = string.Empty;
+        [Sensitive] [DynamoDbAttribute(""token"")] public string @ref {{ get; set; }} = string.Empty;
+        [RelatedEntity] public List<Line> @params {{ get; set; }} = new();
+    }}
+    [DynamoDbTable(""{TableName}"")]
+    public partial class Line
+    {{
+        [PartitionKey(Prefix = ""CUSTOMER"")] [DynamoDbAttribute(""pk"")] public string Namespace {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] [Computed(""INVOICE#{{Event}}#LINE#{{Number}}"")] public string Sk {{ get; set; }} = string.Empty;
+        [Extracted(""Sk"", 0)] public string Event {{ get; set; }} = string.Empty;
+        [Extracted(""Sk"", 1)] public int Number {{ get; set; }}
+        [DynamoDbAttribute(""amount"")] public decimal @decimal {{ get; set; }}
+    }}
+    [DynamoDbTable(""{TableName}"")]
+    public partial class Settings
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; }} = ""SETTINGS"";
+        [SortKey] [DynamoDbAttribute(""sk"")] public string @default => ""DEFAULT"";
+    }}
+}}";
+
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+
+        AssertNoErrors(generatorDiagnostics, compilation);
+    }
+
+    /// <summary>
+    /// The stream mapper assigns every property by name, so keyword-named properties must be escaped there too.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GeneratedCode_ForKeywordPropertyNamesInStreamMapper_Compiles(bool keywordNames)
+    {
+        var names = keywordNames
+            ? new[] { "Namespace", "Event", "@class", "@params", "@decimal", "@lock" }
+            : new[] { "Namespace0", "Event0", "Klass", "Parameters", "Amount", "Locker" };
+        var source = $@"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {TestNamespace}
+{{
+    [DynamoDbTable(""{TableName}"", IsDefault = true)]
+    [GenerateStreamConversion]
+    public partial class Invoice
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string {names[0]} {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string {names[1]} {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""class"")] public string {names[2]} {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""params"")] public int {names[3]} {{ get; set; }}
+        [DynamoDbAttribute(""amount"")] public decimal {names[4]} {{ get; set; }}
+        [DynamoDbAttribute(""lock"")] public HashSet<string> {names[5]} {{ get; set; }} = new();
+    }}
+}}";
+
+        var compilation = GenerateAndCompile(source, out var generatorDiagnostics);
+
+        // The stream processor of the table refers to extension methods that the unit test
+        // references do not provide; only errors in the mapper are of interest here.
+        var errors = generatorDiagnostics.Concat(compilation.GetDiagnostics())
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(d => d.Location.SourceTree?.FilePath.EndsWith("InvoiceStreamMapper.g.cs") == true
+                        || d.Location.SourceTree?.FilePath.EndsWith("Invoice.g.cs") == true)
+            .Select(d => d.ToString())
+            .ToList();
+        errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -154,6 +335,31 @@ public class KeywordAccessorNameTests
         code.Should().Contain("public OrderAccessor Orders { get; }");
         code.Should().Contain("Orders = new OrderAccessor(this);");
         code.Should().NotContain("@Orders");
+    }
+
+    [Theory]
+    [InlineData("as", "@as")]
+    [InlineData("is", "@is")]
+    [InlineData("do", "@do")]
+    [InlineData("in", "@in")]
+    [InlineData("if", "@if")]
+    [InlineData("class", "@class")]
+    [InlineData("string", "@string")]
+    [InlineData("namespace", "@namespace")]
+    [InlineData("params", "@params")]
+    // Contextual keywords are valid identifiers and keep their spelling.
+    [InlineData("value", "value")]
+    [InlineData("var", "var")]
+    [InlineData("async", "async")]
+    [InlineData("record", "record")]
+    [InlineData("partial", "partial")]
+    // Keywords are case sensitive.
+    [InlineData("As", "As")]
+    [InlineData("Class", "Class")]
+    [InlineData("orders", "orders")]
+    public void EscapeKeyword_EscapesOnlyReservedKeywords(string name, string expected)
+    {
+        PropertyMappingEmitter.EscapeKeyword(name).Should().Be(expected);
     }
 
     // ------------------------------------------------------------------------------------
@@ -173,11 +379,17 @@ public class KeywordAccessorNameTests
         var errors = generatorDiagnostics
             .Concat(compilation.GetDiagnostics())
             .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => d.ToString())
+            .Select(d =>
+            {
+                var span = d.Location.GetLineSpan();
+                var file = Path.GetFileName(span.Path);
+                var line = d.Location.SourceTree?.GetText().Lines[span.StartLinePosition.Line].ToString().Trim();
+                return $"{file}({span.StartLinePosition.Line + 1}): {d.Id} {d.GetMessage()} | {line}";
+            })
             .Distinct()
-            .Take(10)
+            .Take(15)
             .ToList();
-        errors.Should().BeEmpty("the generated code must compile, first errors: {0}", string.Join(Environment.NewLine, errors));
+        errors.Should().BeEmpty("the generated code must compile, first errors:{0}{1}", Environment.NewLine, string.Join(Environment.NewLine, errors));
     }
 
     private static Compilation GenerateAndCompile(string source, out IReadOnlyList<Diagnostic> generatorDiagnostics)
@@ -199,7 +411,7 @@ public class KeywordAccessorNameTests
     /// it is a keyword) and, for a multi-entity table, a second entity <c>Other</c>.
     /// </summary>
     private static string BuildEntitySource(
-        string entityName, Shape shape, bool multiEntity, string? accessorName, bool keywordProperties)
+        string entityName, Shape shape, bool multiEntity, string? accessorName, PropertyStyle style)
     {
         var declared = IsKeyword(entityName) ? "@" + entityName : entityName;
         var sb = new StringBuilder();
@@ -224,24 +436,45 @@ public class KeywordAccessorNameTests
         if (entityProperty.Length > 0) sb.AppendLine($"    {entityProperty}");
         sb.AppendLine($"    public partial class {declared}");
         sb.AppendLine("    {");
-        if (keywordProperties)
+        switch (style)
         {
-            // Keys and ordinary properties named like reserved words.
-            sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"pk\")] public string @namespace { get; set; } = string.Empty;");
-            sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string @event { get; set; } = string.Empty;");
-            sb.AppendLine("        [DynamoDbAttribute(\"class\")] public string @class { get; set; } = string.Empty;");
-            sb.AppendLine("        [DynamoDbAttribute(\"string\")] public string @string { get; set; } = string.Empty;");
-            sb.AppendLine("        [DynamoDbAttribute(\"params\")] public int @params { get; set; }");
-            sb.AppendLine("        [DynamoDbAttribute(\"base\")] public DateTime @base { get; set; }");
-            sb.AppendLine("        [DynamoDbAttribute(\"in\")] public List<string> @in { get; set; } = new();");
-            sb.AppendLine("        [GsiPartitionKey(\"lock-index\")] [DynamoDbAttribute(\"lock\")] public string @lock { get; set; } = string.Empty;");
-            sb.AppendLine("        [GsiSortKey(\"lock-index\")] [DynamoDbAttribute(\"checked\")] public string @checked { get; set; } = string.Empty;");
-        }
-        else
-        {
-            sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"pk\")] public string Pk { get; set; } = string.Empty;");
-            sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string Sk { get; set; } = string.Empty;");
-            sb.AppendLine("        [DynamoDbAttribute(\"name\")] public string Name { get; set; } = string.Empty;");
+            case PropertyStyle.LowercaseKeywords:
+                sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"pk\")] public string @namespace { get; set; } = string.Empty;");
+                sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string @event { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"class\")] public string @class { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"string\")] public string @string { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"params\")] public int @params { get; set; }");
+                sb.AppendLine("        [DynamoDbAttribute(\"base\")] public DateTime @base { get; set; }");
+                sb.AppendLine("        [DynamoDbAttribute(\"in\")] public List<string> @in { get; set; } = new();");
+                sb.AppendLine("        [GsiPartitionKey(\"lock-index\")] [DynamoDbAttribute(\"lock\")] public string @lock { get; set; } = string.Empty;");
+                sb.AppendLine("        [GsiSortKey(\"lock-index\")] [DynamoDbAttribute(\"checked\")] public string @checked { get; set; } = string.Empty;");
+                // An index whose custom accessor name is a keyword.
+                sb.AppendLine("        [GsiPartitionKey(\"switch-index\", Name = \"is\")] [DynamoDbAttribute(\"switch\")] public string @switch { get; set; } = string.Empty;");
+                break;
+            case PropertyStyle.PascalCaseKeywords:
+                sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"pk\")] public string Namespace { get; set; } = string.Empty;");
+                sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string Event { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"class\")] public string Class { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"object\")] public string Object { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"default\")] public int Default { get; set; }");
+                sb.AppendLine("        [GsiPartitionKey(\"lock-index\")] [DynamoDbAttribute(\"lock\")] public string Lock { get; set; } = string.Empty;");
+                sb.AppendLine("        [GsiSortKey(\"lock-index\")] [DynamoDbAttribute(\"checked\")] public string Checked { get; set; } = string.Empty;");
+                break;
+            case PropertyStyle.KeywordAttributeNames:
+                sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"namespace\")] public string Pk { get; set; } = string.Empty;");
+                sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"event\")] public string Sk { get; set; } = string.Empty;");
+                break;
+            case PropertyStyle.ComputedKeyKeywords:
+                sb.AppendLine("        [PartitionKey] [DynamoDbAttribute(\"pk\")] [Computed(\"Namespace\", \"Event\", Separator = \"#\")] public string Pk { get; set; } = string.Empty;");
+                sb.AppendLine("        [Extracted(\"Pk\", 0)] public string Namespace { get; set; } = string.Empty;");
+                sb.AppendLine("        [Extracted(\"Pk\", 1)] public int Event { get; set; }");
+                sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string Sk { get; set; } = string.Empty;");
+                break;
+            default:
+                sb.AppendLine("        [PartitionKey(Prefix = \"E\")] [DynamoDbAttribute(\"pk\")] public string Pk { get; set; } = string.Empty;");
+                sb.AppendLine("        [SortKey] [DynamoDbAttribute(\"sk\")] public string Sk { get; set; } = string.Empty;");
+                sb.AppendLine("        [DynamoDbAttribute(\"name\")] public string Name { get; set; } = string.Empty;");
+                break;
         }
         sb.AppendLine("    }");
 

@@ -400,7 +400,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
+            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
             sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
             sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
             sb.AppendLine($"{indent}    }}");
@@ -552,7 +552,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
+            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
             sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
             sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
             sb.AppendLine($"{indent}    }}");
@@ -769,7 +769,7 @@ internal static class KeysGenerator
     }
 
     /// <summary>
-    /// Gets a safe parameter name from a property name.
+    /// Gets a safe parameter name from a property name. A name that is a reserved C# keyword is escaped with @.
     /// </summary>
     private static string GetParameterName(string propertyName)
     {
@@ -777,7 +777,7 @@ internal static class KeysGenerator
         if (string.IsNullOrEmpty(propertyName))
             return "value";
 
-        return char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+        return PropertyMappingEmitter.EscapeKeyword(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1));
     }
 
     /// <summary>

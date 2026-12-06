@@ -386,17 +386,19 @@ internal static class TableGenerator
     
     /// <summary>
     /// Gets the entity property name, using custom name if specified or pluralizing the entity class name.
+    /// The name is escaped with @ when it is a reserved C# keyword (an entity named <c>a</c> gets the
+    /// accessor <c>@as</c>), so it works as the declaration and in every expression that reads it.
     /// </summary>
     private static string GetEntityPropertyName(EntityModel entity)
     {
         // Use custom name if specified
         if (!string.IsNullOrEmpty(entity.EntityPropertyConfig.Name))
         {
-            return entity.EntityPropertyConfig.Name;
+            return PropertyMappingEmitter.EscapeKeyword(entity.EntityPropertyConfig.Name!);
         }
         
         // Otherwise, pluralize entity class name (simple "add s" rule)
-        return entity.ClassName + "s";
+        return PropertyMappingEmitter.EscapeKeyword(entity.ClassName + "s");
     }
     
     /// <summary>
@@ -4230,12 +4232,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {indexPropertyName} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {indexPropertyName} => new DynamoDbIndex(this, \"{index.IndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new DynamoDbIndex(this, \"{index.IndexName}\");");
             }
             sb.AppendLine();
         }
@@ -4326,12 +4328,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {indexPropertyName} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {indexPropertyName} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapeKeyword(indexPropertyName)} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
             }
             sb.AppendLine();
         }
@@ -5965,7 +5967,16 @@ internal static class TableGenerator
     
     #endregion
     
+    /// <summary>
+    /// Converts a name to camelCase for use as a parameter name. A result that is a reserved C# keyword
+    /// (an attribute named <c>namespace</c>) is escaped with @.
+    /// </summary>
     private static string ToCamelCase(string text)
+    {
+        return PropertyMappingEmitter.EscapeKeyword(ToCamelCaseCore(text));
+    }
+
+    private static string ToCamelCaseCore(string text)
     {
         if (string.IsNullOrEmpty(text))
             return text;
