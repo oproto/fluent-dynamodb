@@ -161,7 +161,7 @@ try
 }
 catch (DynamoDbMappingException ex)
 {
-    // Names the property. The inner exception is the FormatException.
+    // Names the property. The inner exception is a FormatException that names the property and the type, never the decrypted text.
     Console.WriteLine(ex.Message);
 }
 

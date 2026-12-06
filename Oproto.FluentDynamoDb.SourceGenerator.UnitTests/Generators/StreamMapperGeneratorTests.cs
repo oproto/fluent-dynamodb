@@ -261,14 +261,29 @@ public class StreamMapperGeneratorTests
         diagnostics.Should().ContainSingle().Which.GetMessage().Should().Contain("TimeToLive");
     }
 
+    // #344, #314: an encrypted enum is stored as its name and read by the asynchronous method with Enum.TryParse.
     [Fact]
-    public void EncryptedEnum_IsReportedAndTheEntityKeepsTheSynchronousMethod()
+    public void EncryptedEnum_IsDecryptedByTheAsynchronousMethodWithEnumTryParse()
     {
         var entity = EntityWith(Prop("Gold.Color", p =>
         {
             p.IsEnum = true;
             p.Security = new SecurityInfo { IsEncrypted = true };
         }));
+        var diagnostics = new List<Diagnostic>();
+
+        var result = StreamMapperGenerator.GenerateStreamConversion(entity, diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        result.Should().Contain("FromDynamoDbStreamAsync");
+        result.Should().Contain("Enum.TryParse<Gold.Color>(ProbeString, out var ProbeParsed)");
+        result.Should().NotContain("Gold.Color.Parse");
+    }
+
+    [Fact]
+    public void EncryptedByteArray_IsReportedAndTheEntityKeepsTheSynchronousMethod()
+    {
+        var entity = EntityWith(Prop("byte[]", p => p.Security = new SecurityInfo { IsEncrypted = true }));
         var diagnostics = new List<Diagnostic>();
 
         var result = StreamMapperGenerator.GenerateStreamConversion(entity, diagnostics);

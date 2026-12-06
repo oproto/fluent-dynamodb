@@ -16,6 +16,19 @@ public static class BlobDataOperations
         return BlobData<T>.FromReferenceKey(referenceKey, provider, deserializer);
     }
 
+    /// <summary>
+    /// For generated code use only. Creates a BlobData instance of a <c>[Sensitive]</c> property from a reference key. A failed
+    /// load throws a <see cref="BlobStorageException"/> without the reference key (issue #344).
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static BlobData<T> CreateFromReferenceKey<T>(
+        string referenceKey,
+        IBlobStorageProvider? provider,
+        Func<Stream, CancellationToken, Task<T>>? deserializer,
+        string sensitivePropertyName)
+    {
+        return BlobData<T>.FromReferenceKey(referenceKey, provider, deserializer, sensitivePropertyName);
+    }
     /// <summary>For generated code use only. Gets the pending value from a BlobData instance.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static T? GetBlobPendingValue<T>(BlobData<T> blobData)

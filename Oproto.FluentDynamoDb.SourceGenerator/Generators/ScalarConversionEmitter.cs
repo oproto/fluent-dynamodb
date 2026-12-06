@@ -220,24 +220,6 @@ internal static class ScalarConversionEmitter
         return $"{valueExpression}.ToString(\"O\", System.Globalization.CultureInfo.InvariantCulture)";
     }
 
-    /// <summary>
-    /// Reads the plaintext of an encrypted <see cref="DateTime"/>. The writer stores
-    /// <see cref="RoundtripEncryptedTextWrite"/>, and the text is parsed with <c>ParseExact(text, "O", InvariantCulture, styles)</c>.
-    /// The exact format means that a text of the old form (the current culture, for example <c>28.12.2024 14:30:45</c>
-    /// or <c>01/02/2024 10:00:00</c>) fails with a <see cref="FormatException"/> and is never read as another
-    /// date. The declared kind is applied the same way as for an unencrypted property (issue #299): <c>Utc</c> and
-    /// <c>Local</c> read a clock time as that kind and convert a zone-bearing text to it, <c>Unspecified</c> and
-    /// no declared kind return the clock time with <see cref="DateTimeKind.Unspecified"/>.
-    /// </summary>
-    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
-    /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
-    internal static string DateTimeEncryptedTextRead(DateTimeKind? kind, string stringVariable)
-    {
-        var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
-        var parseExpression = $"DateTime.ParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, {styles})";
-        return ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parseExpression);
-    }
-
     // ---- Numbers, bool, Guid, Ulid and enums: text primitives ------------------------------------------------
     // Every form that converts one of these types to or from text goes through one of these methods, so that a
     // change of the text of a type (for example the culture of a number, issue #277) is an edit here.
@@ -271,13 +253,21 @@ internal static class ScalarConversionEmitter
     /// <param name="textExpression">The string expression to parse.</param>
     internal static string NumberFromText(string typeKeyword, string textExpression)
     {
-        var styles = typeKeyword switch
+        return $"{typeKeyword}.Parse({textExpression}, System.Globalization.NumberStyles.{NumberStyleNames(typeKeyword)}, System.Globalization.CultureInfo.InvariantCulture)";
+    }
+    /// <summary>
+    /// The <c>NumberStyles</c> a number of the type is parsed with (see <see cref="NumberFromText"/>), as the text that
+    /// follows <c>System.Globalization.NumberStyles.</c>.
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type (for example <c>int</c>).</param>
+    private static string NumberStyleNames(string typeKeyword)
+    {
+        return typeKeyword switch
         {
             "float" or "double" => "Float",
             "decimal" => "AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint",
             _ => "Integer"
         };
-        return $"{typeKeyword}.Parse({textExpression}, System.Globalization.NumberStyles.{styles}, System.Globalization.CultureInfo.InvariantCulture)";
     }
 
     /// <summary>
@@ -999,15 +989,6 @@ internal static class ScalarConversionEmitter
             : $"DateTimeOffset.ParseExact({textExpression}, \"{KeyTextDateTimeParseFormat}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal)";
     }
 
-    /// <summary>
-    /// Parses a <see cref="DateTimeOffset"/> that the encrypted text form stored (<c>"O"</c>, invariant) with the
-    /// exact round-trip format, so that a text of the old current-culture form fails and is never read as another value.
-    /// </summary>
-    /// <param name="textExpression">The string expression to parse.</param>
-    internal static string DateTimeOffsetEncryptedTextRead(string textExpression)
-    {
-        return $"DateTimeOffset.ParseExact({textExpression}, \"O\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None)";
-    }
 
     /// <summary>The text of a <see cref="DateOnly"/>: <c>ToString("O")</c> in the invariant culture.</summary>
     /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
@@ -1858,73 +1839,182 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// Reads the plaintext of an encrypted property that the encryptor returned, in the invariant text that
-    /// <see cref="EncryptedTextWrite"/> wrote (issues #277 and #305). There is no fallback to the current culture:
-    /// a text of the old form fails with a <see cref="FormatException"/>. <c>string</c>, the eleven number types,
+    /// The statements that read the plaintext of an encrypted property that the encryptor returned, in the invariant
+    /// text that <see cref="EncryptedTextWrite"/> wrote (issues #277 and #305), and assign the value to the property.
+    /// There is no fallback to the current culture: a text of the old form is rejected.
+    /// </summary>
+    /// <remarks>
+    /// The text is parsed with <c>TryParse</c> or <c>TryParseExact</c>, never with <c>Parse</c> (issue #344). The
+    /// exception that <c>Parse</c> throws quotes the text that failed to parse (<c>String '12/28/1990' was not
+    /// recognized as a valid DateOnly.</c>), and the text is the decrypted value of the property. When the text is not
+    /// valid the statements throw a <see cref="FormatException"/> whose message holds the name of the property and the
+    /// type (<see cref="SanitizedParseFailure"/>) and has no inner exception. <c>string</c>, the eleven number types,
     /// <c>bool</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>Guid</c>,
     /// <c>TimeSpan</c> and <c>char</c> have an arm. Every other type is read with <c>{type}.Parse(text)</c>, which
-    /// does not compile for an enum.
-    /// </summary>
+    /// does not compile for an enum, inside a <c>try</c> block whose <c>catch</c> throws the same sanitized exception.
+    /// An enum (reported by semantic analysis, issue #314) is read with <c>Enum.TryParse&lt;T&gt;</c>.
+    /// </remarks>
     /// <param name="baseType">The type name without a nullable marker.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null (used by <c>DateTime</c>).</param>
     /// <param name="stringVariable">The name of the variable that holds the decrypted text.</param>
-    internal static string EncryptedTextRead(string baseType, DateTimeKind? kind, string stringVariable)
+    /// <param name="propertyName">The name of the property, as it appears in the exception message.</param>
+    /// <param name="target">The expression the value is assigned to (for example <c>entity.BirthDate</c>).</param>
+    /// <param name="parsedVariable">The name of the variable that receives the parsed value.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis: it is read with <c>Enum.TryParse</c> (issue #314).</param>
+    /// <returns>The lines of the statements, without indentation.</returns>
+    internal static IReadOnlyList<string> EncryptedTextReadLines(
+        string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
+        bool isEnum = false)
     {
         // For string properties, use directly
         if (baseType == "string" || baseType == "System.String")
         {
-            return stringVariable;
+            return new[] { $"{target} = {stringVariable};" };
+        }
+
+        var typeName = SanitizedTypeName(baseType);
+
+        // An enum is stored as its name (see EncryptedTextWrite) and read with Enum.TryParse, like the plain enum read
+        // (Enum.Parse). No other type of this method is an enum, so the check comes first.
+        if (isEnum)
+        {
+            return TryParseLines($"Enum.TryParse<{baseType}>({stringVariable}, out var {parsedVariable})", parsedVariable, propertyName, typeName, target);
         }
 
         var numberKeyword = NumberKeyword(baseType);
         if (numberKeyword != null)
         {
-            return NumberFromText(numberKeyword, stringVariable);
+            return TryParseLines(NumberTryParse(numberKeyword, stringVariable, parsedVariable), parsedVariable, propertyName, typeName, target);
         }
 
         if (baseType == "bool" || baseType == "System.Boolean")
         {
-            return BoolFromText(stringVariable);
+            return TryParseLines($"bool.TryParse({stringVariable}, out var {parsedVariable})", parsedVariable, propertyName, typeName, target);
         }
 
         if (IsDateTime(baseType))
         {
-            return DateTimeEncryptedTextRead(kind, stringVariable);
+            // The declared kind is applied the same way as for an unencrypted property (issue #299)
+            var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
+            return TryParseLines(
+                $"DateTime.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, {styles}, out var {parsedVariable})",
+                parsedVariable, propertyName, typeName, target,
+                ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parsedVariable));
         }
 
         if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
         {
-            return DateTimeOffsetEncryptedTextRead(stringVariable);
+            return TryParseLines(
+                $"DateTimeOffset.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var {parsedVariable})",
+                parsedVariable, propertyName, typeName, target);
         }
 
         if (baseType is "DateOnly" or "System.DateOnly")
         {
-            return DateOnlyFromText(stringVariable);
+            return TryParseLines(
+                $"DateOnly.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var {parsedVariable})",
+                parsedVariable, propertyName, typeName, target);
         }
 
         if (baseType is "TimeOnly" or "System.TimeOnly")
         {
-            return TimeOnlyFromText(stringVariable);
+            return TryParseLines(
+                $"TimeOnly.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var {parsedVariable})",
+                parsedVariable, propertyName, typeName, target);
         }
 
         if (baseType == "Guid" || baseType == "System.Guid")
         {
-            return GuidFromText(stringVariable);
+            return TryParseLines($"Guid.TryParse({stringVariable}, out var {parsedVariable})", parsedVariable, propertyName, typeName, target);
         }
 
         // TimeSpan: encrypted values hold the tick count as text, see EncryptedTextWrite
         if (baseType == "TimeSpan" || baseType == "System.TimeSpan")
         {
-            return TimeSpanFromText(stringVariable);
+            return TryParseLines(
+                NumberTryParse("long", stringVariable, parsedVariable), parsedVariable, propertyName, typeName, target,
+                $"TimeSpan.FromTicks({parsedVariable})");
         }
 
         if (baseType == "char" || baseType == "System.Char")
         {
-            return CharFromText(stringVariable);
+            return TryParseLines($"char.TryParse({stringVariable}, out var {parsedVariable})", parsedVariable, propertyName, typeName, target);
         }
 
-        // Default: assume the type has a Parse method or constructor that takes a string
-        return ParseFromText(baseType, stringVariable);
+        // Default: assume the type has a Parse method that takes a string. There is no TryParse to assume, so the
+        // exception of Parse is caught and dropped.
+        return new[]
+        {
+            "try",
+            "{",
+            $"    {target} = {ParseFromText(baseType, stringVariable)};",
+            "}",
+            "catch (Exception)",
+            "{",
+            $"    throw {SanitizedParseFailure(propertyName, typeName)};",
+            "}"
+        };
+    }
+
+    /// <summary>
+    /// The exception that the encrypted read throws when the decrypted text is not valid for the type:
+    /// <c>new FormatException("The decrypted value of 'BirthDate' is not a valid DateOnly in the expected invariant text form.")</c>.
+    /// The message names the property and the type and nothing else, because the text is the decrypted value of the
+    /// property and must not reach an exception message, a log or <c>ToString()</c> (issue #344).
+    /// </summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="typeName">The name of the type, without a namespace prefix of <c>System</c>.</param>
+    internal static string SanitizedParseFailure(string propertyName, string typeName)
+    {
+        return $"new FormatException(\"{SanitizedParseFailureMessage(propertyName, typeName)}\")";
+    }
+
+    /// <summary>The message of <see cref="SanitizedParseFailure"/>.</summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="typeName">The name of the type.</param>
+    internal static string SanitizedParseFailureMessage(string propertyName, string typeName)
+    {
+        return $"The decrypted value of '{propertyName}' is not a valid {typeName} in the expected invariant text form.";
+    }
+
+    /// <summary>The type name that the message of <see cref="SanitizedParseFailure"/> shows: the name without <c>System.</c>.</summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    private static string SanitizedTypeName(string baseType)
+    {
+        return baseType.StartsWith("System.", StringComparison.Ordinal) && baseType.IndexOf('.', 7) < 0
+            ? baseType.Substring("System.".Length)
+            : baseType;
+    }
+
+    /// <summary>
+    /// <c>{type}.TryParse(text, NumberStyles.X, CultureInfo.InvariantCulture, out var parsed)</c>: the styles of
+    /// <see cref="NumberFromText"/> without the exception.
+    /// </summary>
+    private static string NumberTryParse(string typeKeyword, string textExpression, string parsedVariable)
+    {
+        return $"{typeKeyword}.TryParse({textExpression}, System.Globalization.NumberStyles.{NumberStyleNames(typeKeyword)}, System.Globalization.CultureInfo.InvariantCulture, out var {parsedVariable})";
+    }
+
+    /// <summary>
+    /// <c>if (!tryParse) { throw sanitized; }</c> followed by the assignment of the parsed value.
+    /// </summary>
+    /// <param name="tryParse">The <c>TryParse</c> call that declares the parsed variable with <c>out var</c>.</param>
+    /// <param name="parsedVariable">The name of the parsed variable.</param>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="typeName">The name of the type.</param>
+    /// <param name="target">The expression the value is assigned to.</param>
+    /// <param name="assigned">The expression assigned to the target, or null for the parsed variable itself.</param>
+    private static IReadOnlyList<string> TryParseLines(
+        string tryParse, string parsedVariable, string propertyName, string typeName, string target, string? assigned = null)
+    {
+        return new[]
+        {
+            $"if (!{tryParse})",
+            "{",
+            $"    throw {SanitizedParseFailure(propertyName, typeName)};",
+            "}",
+            $"{target} = {assigned ?? parsedVariable};"
+        };
     }
 
     // ---- Shared helpers --------------------------------------------------------------------------------------

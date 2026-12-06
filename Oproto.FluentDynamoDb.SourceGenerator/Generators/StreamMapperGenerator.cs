@@ -175,11 +175,11 @@ internal static class StreamMapperGenerator
 
         if (property.Security?.IsEncrypted == true)
         {
-            return ScalarConversionEmitter.IsStreamScalar(baseType, false)
-                && !property.IsEnum
+            // An encrypted enum is read as its name by the shared encrypted read (Enum.TryParse, issues #314 and #344)
+            return ScalarConversionEmitter.IsStreamScalar(baseType, property.IsEnum)
                 && baseType is not ("byte[]" or "System.Byte[]")
                 ? new ReadPlan(property, ReadKind.Encrypted)
-                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid and Ulid property only");
+                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid, Ulid and enum property only");
         }
 
         if (property.ComplexType?.IsBlobStorage == true)
@@ -527,29 +527,61 @@ internal static class StreamMapperGenerator
         sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}))");
         sb.AppendLine("            {");
 
+        // The conversion of a sensitive property is emitted into its own builder, so that it can be wrapped (issue #344)
+        var conversion = PropertyMappingEmitter.HidesValue(property) ? new StringBuilder() : sb;
         switch (plan.Kind)
         {
             case ReadKind.Scalar:
-                GenerateScalarConversion(sb, property, varName);
+                GenerateScalarConversion(conversion, property, varName);
                 break;
             case ReadKind.Formatted:
-                GenerateFormattedConversion(sb, property, varName);
+                GenerateFormattedConversion(conversion, property, varName);
                 break;
             case ReadKind.TimeToLive:
-                GenerateTtlConversion(sb, property, varName);
+                GenerateTtlConversion(conversion, property, varName);
                 break;
             case ReadKind.List:
-                GenerateListConversion(sb, property, varName, plan.ElementType!);
+                GenerateListConversion(conversion, property, varName, plan.ElementType!);
                 break;
             case ReadKind.Set:
-                GenerateSetConversion(sb, property, varName, plan.ElementType!);
+                GenerateSetConversion(conversion, property, varName, plan.ElementType!);
                 break;
             case ReadKind.StringMap:
-                GenerateMapConversion(sb, property, varName);
+                GenerateMapConversion(conversion, property, varName);
                 break;
         }
 
+        if (!ReferenceEquals(conversion, sb))
+        {
+            EmitSanitizedConversion(sb, property, conversion.ToString());
+        }
+
         sb.AppendLine("            }");
+    }
+
+    /// <summary>
+    /// Emits the conversion of a <c>[Sensitive]</c> property inside a <c>try</c> block whose <c>catch</c> throws the
+    /// sanitized exception: the BCL exception of a failed parse quotes the stored text, which the stream mapper has no
+    /// wrapper for (issue #344). The exception that the conversion of a format string throws itself is not caught.
+    /// </summary>
+    private static void EmitSanitizedConversion(StringBuilder sb, PropertyModel property, string conversion)
+    {
+        sb.AppendLine("                try");
+        sb.AppendLine("                {");
+        foreach (var line in conversion.Split('\n'))
+        {
+            var text = line.TrimEnd('\r');
+            if (text.Length > 0)
+            {
+                sb.AppendLine("    " + text);
+            }
+        }
+
+        sb.AppendLine("                }");
+        sb.AppendLine("                catch (Exception ex) when (ex is not DynamoDbMappingException)");
+        sb.AppendLine("                {");
+        sb.AppendLine($"                    throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof({PropertyMappingEmitter.GetTypeForMetadata(property.PropertyType)}), ex);");
+        sb.AppendLine("                }");
     }
 
     private static void GenerateScalarConversion(StringBuilder sb, PropertyModel property, string varName)
@@ -581,7 +613,9 @@ internal static class StreamMapperGenerator
         sb.AppendLine("                    else");
         sb.AppendLine("                        throw new DynamoDbMappingException(");
         // The format is not repeated in the message: it is a user string that may hold characters of a string literal
-        sb.AppendLine($"                            $\"Failed to parse the {baseType.Replace("System.", string.Empty)} value '{{{varName}.S}}' of property '{property.PropertyName}' (DynamoDB attribute: '{property.AttributeName}') with the declared format string.\");");
+        // The value of a sensitive property is not part of the message (issue #344)
+        var valueText = PropertyMappingEmitter.HidesValue(property) ? string.Empty : $"value '{{{varName}.S}}' of ";
+        sb.AppendLine($"                            $\"Failed to parse the {baseType.Replace("System.", string.Empty)} {valueText}property '{property.PropertyName}' (DynamoDB attribute: '{property.AttributeName}') with the declared format string.\");");
         sb.AppendLine("                }");
     }
 
@@ -610,7 +644,6 @@ internal static class StreamMapperGenerator
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
-        var escapedPropertyName = PropertyMappingEmitter.EscapePropertyName(propertyName);
         var varName = propertyName.ToLowerInvariant() + "Value";
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
@@ -643,14 +676,10 @@ internal static class StreamMapperGenerator
 
         sb.AppendLine("                };");
         sb.AppendLine();
-        sb.AppendLine($"                var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"                    {propertyName}Ciphertext,");
-        sb.AppendLine($"                    \"{propertyName}\",");
-        sb.AppendLine($"                    {propertyName}Context,");
-        sb.AppendLine("                    cancellationToken).ConfigureAwait(false);");
+        PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", $"{propertyName}Context", "cancellationToken", "                ");
         sb.AppendLine();
         sb.AppendLine($"                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(PropertyMappingEmitter.GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
+        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, "                ");
         sb.AppendLine("            }");
     }
 

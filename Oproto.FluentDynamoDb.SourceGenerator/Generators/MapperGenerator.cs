@@ -1050,13 +1050,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
-                sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                    ");
+                sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
                 sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                }
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1081,13 +1086,18 @@ internal static class MapperGenerator
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
-                sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                ");
+                sb.AppendLine($"                throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
                 sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                }
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1111,13 +1121,18 @@ internal static class MapperGenerator
                 sb.AppendLine("                }");
                 sb.AppendLine("                catch (Exception ex)");
                 sb.AppendLine("                {");
-                sb.AppendLine($"                    throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                    ");
+                sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                        typeof({entity.ClassName}),");
                 sb.AppendLine($"                        \"{propertyName}\",");
                 sb.AppendLine($"                        new AttributeValue {{ S = {errorTextOfValue} }},");
                 sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                        ex)");
-                sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                        .WithContext(\"TtlValue\", {errorTextOfValue})");
+                }
                 sb.AppendLine($"                        .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("                }");
                 sb.AppendLine("            }");
@@ -1136,13 +1151,18 @@ internal static class MapperGenerator
                 sb.AppendLine("            }");
                 sb.AppendLine("            catch (Exception ex)");
                 sb.AppendLine("            {");
-                sb.AppendLine($"                throw DynamoDbMappingException.PropertyConversionFailed(");
+                EmitSanitizedCatch(sb, property, "                ");
+                sb.AppendLine($"                throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
                 sb.AppendLine($"                    typeof({entity.ClassName}),");
                 sb.AppendLine($"                    \"{propertyName}\",");
                 sb.AppendLine($"                    new AttributeValue {{ S = {errorTextOfNonNullable} }},");
                 sb.AppendLine($"                    typeof({GetTypeForMetadata(propertyType)}),");
                 sb.AppendLine("                    ex)");
-                sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                // The text of a sensitive TTL value is its value: it stays out of the context
+                if (!HidesValue(property))
+                {
+                    sb.AppendLine($"                    .WithContext(\"TtlValue\", {errorTextOfNonNullable})");
+                }
                 sb.AppendLine($"                    .WithContext(\"Operation\", \"TtlConversion\");");
                 sb.AppendLine("            }");
             }
@@ -1179,11 +1199,12 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
             
             // Generate error logging for JSON serialization
             sb.Append(LoggingCodeGenerator.GenerateJsonSerializationErrorLogging(propertyName, baseType, "RuntimeConfigured", "ex"));
             
-            sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                        typeof({entity.ClassName}),");
             sb.AppendLine($"                        \"{propertyName}\",");
             sb.AppendLine($"                        new AttributeValue {{ S = \"<json serialization failed>\" }},");
@@ -1212,11 +1233,12 @@ internal static class MapperGenerator
             sb.AppendLine("            }");
             sb.AppendLine("            catch (Exception ex)");
             sb.AppendLine("            {");
+            EmitSanitizedCatch(sb, property, "                ");
             
             // Generate error logging for JSON serialization
             sb.Append(LoggingCodeGenerator.GenerateJsonSerializationErrorLogging(propertyName, baseType, "RuntimeConfigured", "ex"));
             
-            sb.AppendLine("                throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                    typeof({entity.ClassName}),");
             sb.AppendLine($"                    \"{propertyName}\",");
             sb.AppendLine($"                    new AttributeValue {{ S = \"<json serialization failed>\" }},");
@@ -1257,11 +1279,12 @@ internal static class MapperGenerator
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
+        EmitSanitizedCatch(sb, property, "                    ");
         
         // Generate error logging for JSON deserialization
         sb.Append(LoggingCodeGenerator.GenerateJsonSerializationErrorLogging(propertyName, baseType, "RuntimeConfigured", "ex"));
         
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"                        typeof({entity.ClassName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Value,");
@@ -1304,11 +1327,12 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
             
             // Generate error logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "Dictionary<string, string>", "DynamoDB Map", "ex"));
             
-            sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                        typeof({entity.ClassName}),");
             sb.AppendLine($"                        \"{propertyName}\",");
             sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
@@ -1342,11 +1366,12 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
             
             // Generate error logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "Dictionary<string, object>", "DynamoDB Map", "ex"));
             
-            sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                        typeof({entity.ClassName}),");
             sb.AppendLine($"                        \"{propertyName}\",");
             sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
@@ -1372,11 +1397,12 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
             
             // Generate error logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, "Dictionary<string, AttributeValue>", "DynamoDB Map", "ex"));
             
-            sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                        typeof({entity.ClassName}),");
             sb.AppendLine($"                        \"{propertyName}\",");
             sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
@@ -1407,11 +1433,12 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
             
             // Generate error logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, propertyType, "DynamoDB Map", "ex"));
             
-            sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
             sb.AppendLine($"                        typeof({entity.ClassName}),");
             sb.AppendLine($"                        \"{propertyName}\",");
             sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
@@ -1452,7 +1479,8 @@ internal static class MapperGenerator
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+        EmitSanitizedCatch(sb, property, "                    ");
+        sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"                        typeof({entity.ClassName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        new AttributeValue {{ L = new List<AttributeValue>() }},");
@@ -1495,12 +1523,13 @@ internal static class MapperGenerator
         sb.AppendLine("                }");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
+        EmitSanitizedCatch(sb, property, "                    ");
         
         // Generate error logging for collection conversion
         var collectionType = isSet ? "Set" : "List";
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, property.PropertyType, $"DynamoDB {collectionType}", "ex"));
         
-        sb.AppendLine("                    throw DynamoDbMappingException.PropertyConversionFailed(");
+        sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
         sb.AppendLine($"                        typeof({entity.ClassName}),");
         sb.AppendLine($"                        \"{propertyName}\",");
         sb.AppendLine($"                        new AttributeValue {{ L = new List<AttributeValue>() }},");
@@ -1710,6 +1739,52 @@ internal static class MapperGenerator
         sb.AppendLine("        }");
     }
 
+    /// <summary>
+    /// The expression of the sort key that the related-entity log calls write: the variable <c>sortKey</c>, or a placeholder
+    /// when the sort key of the entity is <c>[Sensitive]</c> or <c>[Encrypted]</c>. A related child item has the sort key
+    /// attribute of the table, so the declaration on this entity stands for the child items (issue #344).
+    /// </summary>
+    private static string SortKeyLogExpression(EntityModel entity)
+    {
+        return entity.SortKeyProperty != null && PropertyMappingEmitter.HidesValue(entity.SortKeyProperty)
+            ? "\"[redacted]\""
+            : "sortKey";
+    }
+
+    /// <summary>
+    /// The expression of the item that <c>EntityConstructionFailed</c> carries: the first item of the group, and for an
+    /// entity with a <c>[Sensitive]</c> or <c>[Encrypted]</c> property a copy in which the value of each of those
+    /// attributes is replaced by a placeholder, because <c>DynamoDbMappingException.ToString()</c> writes the item as
+    /// JSON (issue #344). The first item of a composite entity (<c>IsMultiItemEntity</c>) can be a related child item, whose
+    /// sensitive attributes this entity does not know, so only the values of its key attributes are kept.
+    /// </summary>
+    private static string ItemForConstructionError(EntityModel entity)
+    {
+        const string first = "items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>()";
+        if (entity.IsMultiItemEntity)
+        {
+            var keyAttributes = entity.Properties
+                .Where(p => p.HasAttributeMapping && (p.IsPartitionKey || p.IsSortKey) && !PropertyMappingEmitter.HidesValue(p))
+                .Select(p => p.AttributeName)
+                .Distinct()
+                .ToList();
+            var kept = string.Join(", ", keyAttributes.Select(n => $"\"{n}\""));
+            return $"Oproto.FluentDynamoDb.Logging.SensitiveDataRedactor.RedactAllExcept({first}, new HashSet<string> {{ {kept} }})!";
+        }
+        var sensitiveAttributes = entity.Properties
+            .Where(p => p.HasAttributeMapping && PropertyMappingEmitter.HidesValue(p))
+            .Select(p => p.AttributeName)
+            .Distinct()
+            .ToList();
+        if (sensitiveAttributes.Count == 0)
+        {
+            return first;
+        }
+
+        var names = string.Join(", ", sensitiveAttributes.Select(n => $"\"{n}\""));
+        return $"Oproto.FluentDynamoDb.Logging.SensitiveDataRedactor.RedactSensitiveFields({first}, new HashSet<string> {{ {names} }})!";
+    }
+
     private static void GenerateDynamicFieldsCapture(StringBuilder sb)
     {
         sb.AppendLine();
@@ -1885,7 +1960,7 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                throw DynamoDbMappingException.EntityConstructionFailed(");
         sb.AppendLine($"                    typeof({entity.ClassName}),");
-        sb.AppendLine("                    items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>(),");
+        sb.AppendLine($"                    {ItemForConstructionError(entity)},");
         sb.AppendLine("                    ex)");
         sb.AppendLine("                    .WithContext(\"ItemCount\", items.Count)");
         sb.AppendLine("                    .WithContext(\"MappingType\", \"MultiItem\");");
@@ -2115,7 +2190,6 @@ internal static class MapperGenerator
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
-        var escapedPropertyName = EscapePropertyName(propertyName);
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
 
@@ -2151,14 +2225,10 @@ internal static class MapperGenerator
         
         sb.AppendLine($"{indentation}                }};");
         sb.AppendLine();
-        sb.AppendLine($"{indentation}                var {propertyName}Plaintext = await fieldEncryptor.DecryptAsync(");
-        sb.AppendLine($"{indentation}                    {propertyName}Ciphertext,");
-        sb.AppendLine($"{indentation}                    \"{propertyName}\",");
-        sb.AppendLine($"{indentation}                    encryptionContext,");
-        sb.AppendLine($"{indentation}                    cancellationToken).ConfigureAwait(false);");
+        PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", $"{indentation}                ");
         sb.AppendLine();
         sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName} = {ScalarConversionEmitter.EncryptedTextRead(GetBaseType(property.PropertyType), property.DateTimeKind, $"{propertyName}String")};");
+        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, $"{indentation}                ");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -2315,7 +2385,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{relationship.EntityType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                                // Skip this item and continue processing");
             sb.AppendLine("                            }");
         }
@@ -2331,7 +2401,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{elementType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                    \"{elementType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                            }");
         }
 
@@ -2442,7 +2512,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{relationship.EntityType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                            }");
         }
         else
@@ -2571,7 +2641,7 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                throw DynamoDbMappingException.EntityConstructionFailed(");
         sb.AppendLine($"                    typeof({entity.ClassName}),");
-        sb.AppendLine("                    items.FirstOrDefault() ?? new Dictionary<string, AttributeValue>(),");
+        sb.AppendLine($"                    {ItemForConstructionError(entity)},");
         sb.AppendLine("                    ex)");
         sb.AppendLine("                    .WithContext(\"ItemCount\", items.Count)");
         sb.AppendLine("                    .WithContext(\"MappingType\", \"MultiItem\");");
@@ -3655,7 +3725,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{relationship.EntityType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                            // Skip this item and continue processing");
             sb.AppendLine("                        }");
         }
@@ -3672,7 +3742,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{elementType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                \"{elementType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                        }");
         }
 
@@ -3760,7 +3830,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{relationship.EntityType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                            // Skip this item and continue processing");
             sb.AppendLine("                        }");
         }
@@ -3776,7 +3846,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{propertyType}\", sortKey, ex.Message);");
+            sb.AppendLine($"                                \"{propertyType}\", {SortKeyLogExpression(entity)}, ex.Message);");
             sb.AppendLine("                        }");
             sb.AppendLine("                        break; // Found the related entity");
         }

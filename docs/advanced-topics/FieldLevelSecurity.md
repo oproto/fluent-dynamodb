@@ -83,6 +83,7 @@ The `[Sensitive]` attribute affects:
 - Put operation logging
 - Update operation logging
 - Error messages containing entity data
+- The exception of a failed read: for a `[Sensitive]` or `[Encrypted]` property, the message, `Context`, `ToString()` and the inner exceptions of the `DynamoDbMappingException` hold neither the stored nor the decrypted value. The inner exception is a `FormatException` that names the property and the expected type. A failed decrypt names the property and the type of the encryptor's exception, not its message. The reference key of a `[Sensitive]` `[BlobStorage]` property, the text of the components of a `[Sensitive]` key (`Keys.Extract*Components`, `[Extracted]`, the failure of a computed key, the warnings of a constant key and of a related child item) and the attribute values of a composite entity that failed to assemble (only the key attributes are kept) are not shown either
 - All diagnostic output from `IDynamoDbLogger`
 
 ### Redaction in LINQ Expressions

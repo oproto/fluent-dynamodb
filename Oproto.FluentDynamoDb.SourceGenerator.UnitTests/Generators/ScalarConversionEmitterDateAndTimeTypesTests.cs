@@ -279,33 +279,14 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
     {
         var type = BaseType(c.TypeName);
         var nullable = c.TypeName.EndsWith("?");
-        string write;
-        string read;
-        switch (type)
-        {
-            case "TimeSpan":
-                // The tick count, the same text that an unencrypted property stores.
-                write = ScalarConversionEmitter.TimeSpanToText(nullable ? "typedEntity.GoldenProp!.Value" : "typedEntity.GoldenProp");
-                read = ScalarConversionEmitter.TimeSpanFromText("GoldenPropString");
-                break;
-            case "char":
-                write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
-                read = ScalarConversionEmitter.CharFromText("GoldenPropString");
-                break;
-            default:
-                // DateTimeOffset, DateOnly and TimeOnly are written as ToString("O", InvariantCulture) and read with
-                // ParseExact("O") (issue #305).
-                write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
-                read = type switch
-                {
-                    "DateTimeOffset" => ScalarConversionEmitter.DateTimeOffsetEncryptedTextRead("GoldenPropString"),
-                    "DateOnly" => ScalarConversionEmitter.DateOnlyFromText("GoldenPropString"),
-                    _ => ScalarConversionEmitter.TimeOnlyFromText("GoldenPropString")
-                };
-                break;
-        }
+        // The write: a TimeSpan is its tick count, the same text that an unencrypted property stores. DateTimeOffset,
+        // DateOnly and TimeOnly are written as ToString("O", InvariantCulture) and read with TryParseExact("O")
+        // (issues #305 and #344).
+        var write = type == "TimeSpan"
+            ? ScalarConversionEmitter.TimeSpanToText(nullable ? "typedEntity.GoldenProp!.Value" : "typedEntity.GoldenProp")
+            : ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
         result.Add("GetBytes(" + write + ")");
-        result.Add("entity.GoldenProp = " + read + ";");
+        result.AddRange(EncryptedTextReadFragments.For(type, null));
     }
 
     private static void KeyTextFragments(ScalarConversionGoldenCase c, List<string> result)

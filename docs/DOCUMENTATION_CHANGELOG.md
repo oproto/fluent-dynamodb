@@ -54,6 +54,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-06]
 
+### Corrected Behavior: the exception of a failed read of an `[Encrypted]` or `[Sensitive]` property holds no value
+
+**Affected pages:** `docs/core-features/encryption-guide.md` (section "The Text of an Encrypted Value"), `docs/advanced-topics/FieldLevelSecurity.md` (section "What Gets Redacted"), `docs/reference/DataMigration.md` (the first code example)
+
+- A read that fails because the decrypted text of an `[Encrypted]` property does not parse throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type. The pages said that the inner exception is "the `FormatException`", which was the BCL exception and quoted the decrypted text. No string of the exception chain holds the decrypted or stored value of an `[Encrypted]` or `[Sensitive]` property.
+- A failed decrypt (`IFieldEncryptor.DecryptAsync` throws) is no longer the innermost exception: it is a `FormatException` that names the property and the type of the encryptor's exception, and the pages (`encryption-guide.md`, the projection section and the troubleshooting entries) say to log the cause in the encryptor.
+- An `[Encrypted]` enum is read with `Enum.TryParse`, and the stream mapper decrypts it: `docs/advanced-topics/StreamConversion.md` and `docs/diagnostics/DYNDB/DYNDB131.md` no longer list it as unsupported.
+- For a `[Sensitive]` property that is not encrypted, `DynamoDbMappingException.Message` says `Attribute value: [redacted]` and `Context["AttributeValue"]` is `[redacted]`. A property that is neither sensitive nor encrypted keeps the message of the BCL.
+
 ### Newly Documented: the stream mapper of `[GenerateStreamConversion]`
 
 **Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/README.md`, `docs/INDEX.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md` (section "Stream Conversion")
