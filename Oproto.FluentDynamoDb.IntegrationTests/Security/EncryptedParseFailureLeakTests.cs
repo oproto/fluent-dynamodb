@@ -217,6 +217,12 @@ public class EncryptedParseFailureLeakTests : IntegrationTestBase
         SenTimeOnly = new TimeOnly(14, 30, 45),
         SenGuid = Guid.NewGuid(),
         SenEnum = EncryptedParseLeakColor.Green,
+        SenDateTimeN = new DateTime(2024, 12, 28, 14, 30, 45),
+        SenDateTimeUtc = new DateTime(2024, 12, 28, 14, 30, 45, DateTimeKind.Utc),
+        SenDateTimeFormat = new DateTime(2024, 12, 28, 14, 30, 45),
+        SenDateOnlyFormat = new DateOnly(1990, 12, 28),
+        SenIntFormat = 42,
+        SenDecimalFormat = 12.5m,
     };
     private static PropertyInfo[] PropertiesWith<TAttribute>() where TAttribute : Attribute =>
         typeof(EncryptedParseLeakItem).GetProperties().Where(p => p.GetCustomAttribute<TAttribute>() != null).ToArray();

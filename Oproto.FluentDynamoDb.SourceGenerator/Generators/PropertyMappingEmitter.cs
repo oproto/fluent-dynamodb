@@ -1699,6 +1699,25 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// Emits the throw of a failed read of a sensitive <c>GeoLocation</c>: the redacted mapping exception, which holds neither
+    /// the coordinates, nor the spatial index text, nor the message of the exception that the decoding raised (issue #344).
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The <c>GeoLocation</c> property.</param>
+    /// <param name="target">The mapping target that owns the property.</param>
+    /// <param name="indentation">The indentation of the statement.</param>
+    /// <param name="attributeValueVariable">The variable that holds the attribute value that was read.</param>
+    private static void EmitSensitiveGeoFailure(StringBuilder sb, PropertyModel property, MappingTarget target, string indentation, string attributeValueVariable)
+    {
+        sb.AppendLine($"{indentation}throw DynamoDbMappingException.SensitivePropertyConversionFailed(");
+        sb.AppendLine($"{indentation}    typeof({target.TypeName}),");
+        sb.AppendLine($"{indentation}    \"{property.PropertyName}\",");
+        sb.AppendLine($"{indentation}    {attributeValueVariable},");
+        sb.AppendLine($"{indentation}    typeof({GetTypeForMetadata(property.PropertyType)}),");
+        sb.AppendLine($"{indentation}    ex);");
+    }
+
+    /// <summary>
     /// Emits the statements that read the decrypted text in <c>{propertyName}String</c> into the property of
     /// <c>entity</c>. A text that is not valid for the type throws a <see cref="FormatException"/> that names the property
     /// and the type and does not hold the text (issue #344, see <see cref="ScalarConversionEmitter.EncryptedTextReadLines"/>).
@@ -1908,11 +1927,19 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    throw new DynamoDbMappingException(");
-            sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' from coordinate attributes ('{property.LatitudeAttributeName}', '{property.LongitudeAttributeName}'). \" +");
-            sb.AppendLine($"                        $\"Latitude: '{{{propertyName.ToLowerInvariant()}LatValue.N}}', Longitude: '{{{propertyName.ToLowerInvariant()}LonValue.N}}'. \" +");
-            sb.AppendLine($"                        $\"Error: {{ex.Message}}\",");
-            sb.AppendLine("                        ex);");
+            if (HidesValue(property))
+            {
+                // A sensitive location: neither the coordinates nor the message of the parse are part of the exception (issue #344)
+                EmitSensitiveGeoFailure(sb, property, target, "                    ", $"{propertyName.ToLowerInvariant()}LatValue");
+            }
+            else
+            {
+                sb.AppendLine($"                    throw new DynamoDbMappingException(");
+                sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' from coordinate attributes ('{property.LatitudeAttributeName}', '{property.LongitudeAttributeName}'). \" +");
+                sb.AppendLine($"                        $\"Latitude: '{{{propertyName.ToLowerInvariant()}LatValue.N}}', Longitude: '{{{propertyName.ToLowerInvariant()}LonValue.N}}'. \" +");
+                sb.AppendLine($"                        $\"Error: {{ex.Message}}\",");
+                sb.AppendLine("                        ex);");
+            }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
             sb.AppendLine($"            else if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
@@ -1927,11 +1954,18 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    throw new DynamoDbMappingException(");
-            sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
-            sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
-            sb.AppendLine($"                        $\"Ensure the stored value is a valid {indexTypeName} string.\",");
-            sb.AppendLine("                        ex);");
+            if (HidesValue(property))
+            {
+                EmitSensitiveGeoFailure(sb, property, target, "                    ", $"{propertyName.ToLowerInvariant()}Value");
+            }
+            else
+            {
+                sb.AppendLine($"                    throw new DynamoDbMappingException(");
+                sb.AppendLine($"                        $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
+                sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
+                sb.AppendLine($"                        $\"Ensure the stored value is a valid {indexTypeName} string.\",");
+                sb.AppendLine("                        ex);");
+            }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
@@ -1951,11 +1985,18 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine("                    }");
             sb.AppendLine("                    catch (Exception ex)");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        throw new DynamoDbMappingException(");
-            sb.AppendLine($"                            $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
-            sb.AppendLine($"                            $\"Error: {{ex.Message}}. \" +");
-            sb.AppendLine($"                            $\"Ensure the stored value is a valid {indexTypeName} string.\",");
-            sb.AppendLine("                            ex);");
+            if (HidesValue(property))
+            {
+                EmitSensitiveGeoFailure(sb, property, target, "                        ", $"{propertyName.ToLowerInvariant()}Value");
+            }
+            else
+            {
+                sb.AppendLine($"                        throw new DynamoDbMappingException(");
+                sb.AppendLine($"                            $\"Failed to deserialize GeoLocation property '{propertyName}' (DynamoDB attribute: '{attributeName}') from {indexTypeName} string '{{{propertyName.ToLowerInvariant()}Value.S}}'. \" +");
+                sb.AppendLine($"                            $\"Error: {{ex.Message}}. \" +");
+                sb.AppendLine($"                            $\"Ensure the stored value is a valid {indexTypeName} string.\",");
+                sb.AppendLine("                            ex);");
+            }
             sb.AppendLine("                    }");
             sb.AppendLine("                }");
             sb.AppendLine("            }");

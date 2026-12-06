@@ -67,6 +67,13 @@ public partial class EncryptedParseLeakItem
     [Sensitive] [DynamoDbAttribute("s_timeOnly")] public TimeOnly SenTimeOnly { get; set; }
     [Sensitive] [DynamoDbAttribute("s_guid")] public Guid SenGuid { get; set; }
     [Sensitive] [DynamoDbAttribute("s_enum")] public EncryptedParseLeakColor SenEnum { get; set; }
+    // The plain read has a block of its own for a nullable value, a declared kind and a format string.
+    [Sensitive] [DynamoDbAttribute("s_dateTimeN")] public DateTime? SenDateTimeN { get; set; }
+    [Sensitive] [DynamoDbAttribute("s_dateTimeUtc", DateTimeKind = DateTimeKind.Utc)] public DateTime SenDateTimeUtc { get; set; }
+    [Sensitive] [DynamoDbAttribute("s_dateTimeFormat", Format = "yyyy-MM-dd HH:mm:ss")] public DateTime SenDateTimeFormat { get; set; }
+    [Sensitive] [DynamoDbAttribute("s_dateOnlyFormat", Format = "MM/dd/yyyy")] public DateOnly SenDateOnlyFormat { get; set; }
+    [Sensitive] [DynamoDbAttribute("s_intFormat", Format = "D5")] public int SenIntFormat { get; set; }
+    [Sensitive] [DynamoDbAttribute("s_decimalFormat", Format = "F2")] public decimal SenDecimalFormat { get; set; }
 }
 #pragma warning restore DYNDB027
 #pragma warning disable PROJ101
@@ -114,5 +121,11 @@ public partial class EncryptedParseLeakView
     public TimeOnly SenTimeOnly { get; set; }
     public Guid SenGuid { get; set; }
     public EncryptedParseLeakColor SenEnum { get; set; }
+    public DateTime? SenDateTimeN { get; set; }
+    public DateTime SenDateTimeUtc { get; set; }
+    public DateTime SenDateTimeFormat { get; set; }
+    public DateOnly SenDateOnlyFormat { get; set; }
+    public int SenIntFormat { get; set; }
+    public decimal SenDecimalFormat { get; set; }
 }
 #pragma warning restore PROJ101
