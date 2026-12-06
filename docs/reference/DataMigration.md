@@ -12,7 +12,7 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 
 | Group | Stored data | Symptom after the upgrade |
 |-------|-------------|---------------------------|
-| [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under sv-SE | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
+| [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under a culture with a non-ASCII minus sign (sv-SE, fi-FI, fa-IR) | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
 | [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 
@@ -21,7 +21,7 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 ## What Needs Nothing
 
 - Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes. Their stored text did not change.
-- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under sv-SE), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
+- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture with a non-ASCII minus sign such as sv-SE, fi-FI or fa-IR), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
 - Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
 - Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
 - Projections. They read what the entity stores and write nothing.
