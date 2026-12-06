@@ -111,7 +111,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB126](DYNDB/DYNDB126.md) | Error | Empty LsiSortKey index name |
 | [DYNDB127](DYNDB/DYNDB127.md) | Error | GSI/LSI index name conflict |
 | [DYNDB128](DYNDB/DYNDB128.md) | Error | Format is not supported for char and TimeSpan |
-| [DYNDB129](DYNDB/DYNDB129.md) | Error | Prefix is not supported on a char or TimeSpan key |
+| [DYNDB129](DYNDB/DYNDB129.md) | Error | Prefix is only supported on a string key |
 | [DYNDB131](DYNDB/DYNDB131.md) | Warning | Property is not read by the generated stream mapper |
 | [DYNDB130](DYNDB/DYNDB130.md) | Error | Format specifier is not supported on a TimeSpan key component |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |

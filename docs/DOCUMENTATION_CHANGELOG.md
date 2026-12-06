@@ -53,6 +53,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-06]
+### Corrected Behavior: a `Prefix` is only valid on a string key (DYNDB129)
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Non-String Key Types", "`char` and `TimeSpan` Properties", "Key Prefixes", "Key Text of a Computed Key Component"), `docs/diagnostics/DYNDB/DYNDB129.md`, `docs/diagnostics/README.md`, `docs/diagnostics/DYNDB/DYNDB130.md`, `.kiro/steering/fluentdynamodb.md`
+
+- `[PartitionKey(Prefix = ...)]` and `[SortKey(Prefix = ...)]` on a key property that is not a `string` is the build error `DYNDB129`. The documentation said that a non-string key with a `Prefix` keeps a `string` parameter and that reading it back was a separate problem. Such a key could not be read back (`FromDynamoDb` threw, a `bool` read back `false`, `CreateTableAsync` declared an `N` key for a string value), and it is now rejected.
+- `DYNDB129` was documented for `char` and `TimeSpan` only. Its page and title ("Prefix is only supported on a string key") now cover every non-string type. To prefix a typed value, use a `[Computed]` string key with the prefix in the format (`[Computed("CUSTOMER#{CustomerId}")]`) and an `[Extracted]` component.
+
 
 ### Corrected Behavior: the exception of a failed read of an `[Encrypted]` or `[Sensitive]` property holds no value
 

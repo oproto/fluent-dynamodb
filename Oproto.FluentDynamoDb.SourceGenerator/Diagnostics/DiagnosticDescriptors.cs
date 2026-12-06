@@ -1456,16 +1456,16 @@ internal static class DiagnosticDescriptors
         description: "A char property is stored as a one-character string and a TimeSpan property is stored as a number of ticks, so neither has a configurable text format. Remove the Format setting from the [DynamoDbAttribute].",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB128"));
     /// <summary>
-    /// Error when a <c>char</c> or <c>TimeSpan</c> partition or sort key property has a Prefix.
+    /// Error when a partition or sort key property that is not a <c>string</c> has a Prefix.
     /// </summary>
-    public static readonly DiagnosticDescriptor PrefixNotSupportedForCharOrTimeSpanKey = new(
+    public static readonly DiagnosticDescriptor PrefixNotSupportedForNonStringKey = new(
         "DYNDB129",
-        "Prefix is not supported on a char or TimeSpan key",
-        "Key property '{0}' of type '{1}' cannot have a Prefix",
+        "Prefix is only supported on a string key",
+        "Key property '{0}' of type '{1}' cannot have a Prefix because only a string key can",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a char or TimeSpan property back from a single character or from a tick count, so the item could not be read. A TimeSpan key is also stored as a number (N) so that it sorts in time order. Remove the Prefix, or use a string key property with a [Computed] format that contains the value.",
+        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a typed key property (int, Guid, DateTime, bool, enum, char, TimeSpan and every other non-string type) back from its typed attribute form, so the item could not be read, and CreateTableAsync declares a numeric key as N. Remove the Prefix, or use a string key property with a [Computed] format that contains the prefix and the value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB129"));
 
     /// <summary>

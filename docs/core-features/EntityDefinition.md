@@ -497,7 +497,7 @@ public DateTime CreatedAt { get; set; }
 public int? Score { get; set; }
 ```
 
-> **Note:** When a non-string key has a `Prefix` configured or is `[Computed]`, the parameter type remains `string` and uses `.WithKey()` as before — the caller supplies the fully-formed prefixed string value.
+> **Note:** A `Prefix` is only valid on a `string` key. A `Prefix` on a non-string key property (`int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` and the others above) is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). To put a prefix on a typed value, use a `[Computed]` string key with the prefix in the format (`[Computed("CUSTOMER#{CustomerId}")]`); a computed key takes `string` parameters in `.WithKey()` and the typed components in `Keys.Pk(...)`.
 
 ### `char` and `TimeSpan` Properties
 
@@ -640,7 +640,7 @@ await table.Races.Update(raceId, TimeSpan.FromMinutes(30))
 #### Keys
 
 - **A bare key property** of type `TimeSpan` (key type `N`) or `char` (key type `S`) works for the table and for index keys. The generated accessors take the native type: `table.Races.Get(raceId, TimeSpan.FromMinutes(30))`. A `TimeSpan` key sorts in time order.
-- **A `Prefix` on a `char` or `TimeSpan` key property** is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). The prefixed string could not be read back as a `char` or as a number.
+- **A `Prefix` on a `char` or `TimeSpan` key property** is a build error, as on every non-string key, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md).
 - **A computed key** (`[Computed]` with a separator or a format) can use `char` and `TimeSpan` components. The generated `Keys.Pk(...)`, `Keys.Sk(...)`, `Keys.Extract*Components(...)` and the entity mapper all use the same text: a `char` component is the character and a `TimeSpan` component is its tick count in invariant decimal digits.
 
 ```csharp
@@ -733,6 +733,22 @@ var user = await table.Get<User>()
     .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
     .WithKey(User.Fields.ProfileType, User.Keys.Sk("MAIN"))
     .GetItemAsync();
+```
+
+A `Prefix` is only valid on a `string` key property. On any other type (`int`, `Guid`, `DateTime`, an enum, `bool` and so on) it is the build error [DYNDB129](../diagnostics/DYNDB/DYNDB129.md), because the prefixed string cannot be read back into the typed property. Use a `[Computed]` string key with the prefix in the format instead:
+
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public int CustomerId { get; set; }
+}
 ```
 
 ### Custom Separators
@@ -926,7 +942,7 @@ A component of a computed key (`Separator` or `Format`, with or without a prefix
 
 **A key written by an older version.** The text of a `DateTime` under `th-TH`, `ar-SA`, `fa-IR` and `fi-FI`, of a `DateTimeOffset`, `DateOnly`, `TimeOnly`, and of a `decimal`, `double` or `float` under a culture with a decimal comma, was written in the culture of the process and has changed. The reader does not accept the old text and never reads it as another value: `Keys.Extract*Components` throws a `FormatException`, and a `Get` or `Query` that maps the item throws a `DynamoDbMappingException` with the `FormatException` inside. See the **BREAKING** entry in `CHANGELOG.md` for which keys changed and how to re-key them.
 
-The text of a prefixed key (`[PartitionKey(Prefix = "P")]` on a `DateOnly`, a number or another non-string type) is the same canonical text after the prefix (`P#2024-12-25`). Reading such a key property back is a separate problem ([#291](https://github.com/oproto/fluent-dynamodb/issues/291)).
+A `Prefix` on a typed key (`[PartitionKey(Prefix = "P")]` on a `DateOnly`, a number or another non-string type) is a build error ([DYNDB129](../diagnostics/DYNDB/DYNDB129.md)). To get a prefixed text such as `P#2024-12-25`, use a `[Computed]` key with the prefix in the format (`[Computed("P#{Day}")]`): the component is written as the canonical text above.
 
 ### Default Separator (No Format)
 

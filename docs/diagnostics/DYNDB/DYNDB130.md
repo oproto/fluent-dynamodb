@@ -62,4 +62,4 @@ The key is a string, so it sorts as text (`DUR#9` sorts after `DUR#10`, and nega
 ## See Also
 
 - [DYNDB128](DYNDB128.md): Format is not supported for char and TimeSpan
-- [DYNDB129](DYNDB129.md): Prefix is not supported on a char or TimeSpan key
+- [DYNDB129](DYNDB129.md): Prefix is only supported on a string key

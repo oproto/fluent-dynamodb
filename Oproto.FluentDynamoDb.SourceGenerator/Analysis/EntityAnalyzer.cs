@@ -1822,12 +1822,13 @@ internal class EntityAnalyzer
         }
 
         // A prefixed key is written as the string "prefix#value", which the mapper cannot read back into a
-        // char (one character) or a TimeSpan (a tick count in an N attribute)
+        // typed property (int.Parse(pk.N), bool reads BOOL, a char is one character, a TimeSpan is a tick count),
+        // and CreateTableAsync declares the key as N for a numeric type. Only a string key can have a Prefix.
         if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey)
             && !string.IsNullOrEmpty(propertyModel.KeyFormat?.Prefix)
-            && IsCharOrTimeSpanType(propertyModel.PropertyType))
+            && !IsStringType(propertyModel.PropertyType))
         {
-            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForCharOrTimeSpanKey,
+            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForNonStringKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
                 propertyModel.PropertyName, propertyModel.PropertyType);
         }
@@ -2308,6 +2309,14 @@ internal class EntityAnalyzer
 
         // Non-nullable, non-collection type — use directly
         return type.ToDisplayString();
+    }
+
+    /// <summary>
+    /// Determines whether a property type is <c>string</c> (a nullable annotation is ignored).
+    /// </summary>
+    private static bool IsStringType(string typeName)
+    {
+        return typeName.TrimEnd('?') is "string" or "System.String" or "String";
     }
 
     /// <summary>
@@ -3148,7 +3157,7 @@ internal class EntityAnalyzer
             "FDDB122" => true, // Extracted from constant key conflict
             "FDDB123" => true, // Empty constant key value
             "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
-            "DYNDB129" => true, // Prefix on a char/TimeSpan key: the stored key string cannot be read back
+            "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

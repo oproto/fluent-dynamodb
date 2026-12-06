@@ -136,7 +136,7 @@ public partial class Event
 }
 ```
 
-`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters.
+`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129, see Key Handling & Prefixes). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters.
 
 ```csharp
 [DynamoDbTable("Races")]
@@ -265,6 +265,8 @@ Hierarchical sort keys enable single-query retrieval. Query with `begins_with(sk
 ## Key Handling & Prefixes
 
 ### Understanding Key Prefixes
+
+A `Prefix` is only valid on a `string` key. On `int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` or any other non-string key property it is the build error DYNDB129 (the prefixed text cannot be read back). To prefix a typed value, use a `[Computed("CUSTOMER#{CustomerId}")]` string key with an `[Extracted]` component.
 
 When you define a key with a prefix, the source generator creates helper methods but does NOT automatically apply prefixes in CRUD operations:
 
