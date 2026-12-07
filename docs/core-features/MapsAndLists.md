@@ -49,6 +49,8 @@ DynamoDB supports complex data types including maps (nested objects), lists, and
 | String Set (SS) | `HashSet<string>` | Unordered unique strings |
 | Number Set (NS) | `HashSet<int>`, `HashSet<decimal>` | Unordered unique numbers |
 
+A list property can also be declared as `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>`, and a set property as `ISet<T>` or `IReadOnlySet<T>`. They are stored like `List<T>` and `HashSet<T>`, and a read creates a `List<T>` or a `HashSet<T>`. The list and set operations in update expressions (`Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add`, `Delete`) are written on `List<T>` and `HashSet<T>` properties. An interface-typed property is assigned as a whole value in an update expression.
+
 ### Important Limitation
 
 > ⚠️ **Nested property access is NOT supported in key condition expressions.**

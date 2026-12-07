@@ -14,6 +14,42 @@ namespace Oproto.FluentDynamoDb.Requests.Extensions;
 public static class EntityExecuteAsyncExtensions
 {
     /// <summary>
+    /// Returns the function that groups the items of a composite Query or Scan result by the stored partition key:
+    /// the attribute type and the stored value (S, N or B), so two items belong to one group exactly when
+    /// DynamoDB sees one partition. The canonical text of <c>GetPartitionKey(item)</c> is not used: it can be the
+    /// same for two stored keys (a DateTime with seven fraction digits is written with three).
+    /// An entity without a partition key attribute in its metadata falls back to <c>GetPartitionKey(item)</c>.
+    /// </summary>
+    private static Func<Dictionary<string, AttributeValue>, string> PartitionKeyIdentity<T>()
+        where T : class, IDynamoDbEntity
+    {
+        var attributeName = T.GetEntityMetadata().PartitionKeyAttributeName;
+        if (string.IsNullOrEmpty(attributeName))
+        {
+            return T.GetPartitionKey;
+        }
+        return item =>
+        {
+            if (!item.TryGetValue(attributeName, out var value))
+            {
+                return string.Empty;
+            }
+            if (value.S != null)
+            {
+                return "S:" + value.S;
+            }
+            if (value.N != null)
+            {
+                return "N:" + value.N;
+            }
+            if (value.B != null)
+            {
+                return "B:" + Convert.ToBase64String(value.B.ToArray());
+            }
+            return string.Empty;
+        };
+    }
+    /// <summary>
     /// Executes a GetItem operation and returns a strongly-typed entity (Primary API).
     /// This method populates DynamoDbOperationContext.Current with operation metadata.
     /// </summary>
@@ -221,7 +257,7 @@ public static class EntityExecuteAsyncExtensions
             if (hydrator != null)
             {
                 var blobProvider = options.BlobStorageProvider;
-                var groups = matchingItems.GroupBy(T.GetPartitionKey).ToList();
+                var groups = matchingItems.GroupBy(PartitionKeyIdentity<T>()).ToList();
                 var results = new List<T>(groups.Count);
                 foreach (var group in groups)
                 {
@@ -234,7 +270,7 @@ public static class EntityExecuteAsyncExtensions
             }
             
             var entityItems = matchingItems
-                .GroupBy(T.GetPartitionKey)
+                .GroupBy(PartitionKeyIdentity<T>())
                 .Select(group => group.Count() == 1
                     ? T.FromDynamoDb<T>(group.First(), options)
                     : T.FromDynamoDb<T>(group.ToList(), options))
@@ -479,7 +515,7 @@ public static class EntityExecuteAsyncExtensions
             if (hydrator != null)
             {
                 var blobProvider = options.BlobStorageProvider;
-                var groups = matchingItems.GroupBy(T.GetPartitionKey).ToList();
+                var groups = matchingItems.GroupBy(PartitionKeyIdentity<T>()).ToList();
                 var results = new List<T>(groups.Count);
                 foreach (var group in groups)
                 {
@@ -492,7 +528,7 @@ public static class EntityExecuteAsyncExtensions
             }
             
             var entityItems = matchingItems
-                .GroupBy(T.GetPartitionKey)
+                .GroupBy(PartitionKeyIdentity<T>())
                 .Select(group => group.Count() == 1
                     ? T.FromDynamoDb<T>(group.First(), options)
                     : T.FromDynamoDb<T>(group.ToList(), options))

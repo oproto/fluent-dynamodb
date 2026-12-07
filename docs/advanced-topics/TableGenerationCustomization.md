@@ -51,6 +51,8 @@ public class GenerateEntityPropertyAttribute : Attribute
 }
 ```
 
+The accessor property name must differ from the other members of the generated table class: `Name`, `Options`, `Logger`, `DynamoDbClient`, `Query`, `Get`, `Put`, `Update`, `Delete`, `Scan` and their `...Async` forms, the accessor property of every other entity of the table and the property of every index. The default name is the entity class name with an `s` appended, so an entity named `Option` has the accessor name `Options`. A name that is already taken is error [DYNDB146](../diagnostics/DYNDB/DYNDB146.md); set another name with `[GenerateEntityProperty(Name = "OptionItems")]`.
+
 ### GenerateAccessors Attribute
 
 Controls which operation methods are generated and their visibility:

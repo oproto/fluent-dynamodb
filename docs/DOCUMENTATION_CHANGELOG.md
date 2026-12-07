@@ -53,6 +53,22 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Newly Documented: names of accessor and index properties
+**Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`
+- The accessor property name (`[GenerateEntityProperty(Name = ...)]` or the class name with an `s`) and the index property name must differ from the fixed members of the generated table class and from each other. A clash is error DYNDB146.
+
+### Corrected Behavior: interface collections and unmapped properties
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/TroubleshootingGuide.md`
+- `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` (stored as a list) and `ISet<T>`, `IReadOnlySet<T>` (stored as a set) are supported entity property types, as `List<T>` and `HashSet<T>`. The pages said that they were rejected with DYNDB009 or did not compile in the entity mapper.
+- A property without `[DynamoDbAttribute]` is not validated: no DYNDB009 (and no DYNDB106 for a set) is reported for it. A mapped property of an unsupported type still stops generation.
+
+### Corrected Behavior: key attribute type of a number key with a `Format`
+**Affected pages:** `docs/core-features/format-strings-guide.md` ("Integer Formats")
+- A number with a `Format` is stored as a string (`S`), also as a table key or an index key: `CreateTableAsync` and the key metadata declare `S` for it, and `N` for a number without a `Format` (an `sbyte` is a number).
+
+### Corrected Behavior: `Format` on a type that has no format string
+**Affected pages:** `docs/core-features/format-strings-guide.md` (Troubleshooting), `docs/diagnostics/DYNDB/DYNDB145.md`
+- The Troubleshooting entry "Type Mismatch" showed a runtime `FormatException` for `Format = "F2"` on a `string` and said that format strings work with `IFormattable` types. A `Format` on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` is build error `DYNDB145` (as `char` and `TimeSpan` are `DYNDB128`); the types that take a format are numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums.
 
 ### Corrected Behavior: discriminator patterns with an inner wildcard
 

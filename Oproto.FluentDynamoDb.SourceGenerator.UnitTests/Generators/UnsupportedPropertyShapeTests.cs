@@ -79,13 +79,12 @@ namespace {ns}
         { "DYNDB009", "object", Mapped("object"), "'V'" },
         { "DYNDB009", "Plain", Mapped("Plain"), "'V'" },
         { "DYNDB009", "IDictionary<string, string>", Mapped("IDictionary<string, string>"), "'V'" },
-        // Interface collections (issue #339 asks for support): reported instead of CS errors in a generated file
-        { "DYNDB009", "IList<string>", Mapped("IList<string>"), "'V'" },
-        { "DYNDB009", "ICollection<int>", Mapped("ICollection<int>"), "'V'" },
-        { "DYNDB009", "IReadOnlyList<string>", Mapped("IReadOnlyList<string>"), "'V'" },
-        { "DYNDB009", "IReadOnlyCollection<int>", Mapped("IReadOnlyCollection<int>"), "'V'" },
-        { "DYNDB009", "IEnumerable<Guid>", Mapped("IEnumerable<Guid>"), "'V'" },
-        { "DYNDB009", "ISet<string>", Mapped("ISet<string>"), "'V'" },
+        // Interface collections are supported since issue #339 (see InterfaceCollectionPropertyTests); an element
+        // that has no conversion is rejected like the element of a List<T> or HashSet<T>
+        { "DYNDB134", "IList<Plain>", Mapped("IList<Plain>"), "a list element must be" },
+        { "DYNDB134", "IEnumerable<int?>", Mapped("IEnumerable<int?>"), "a nullable element or value is not supported" },
+        { "DYNDB134", "IReadOnlyList<List<string>>", Mapped("IReadOnlyList<List<string>>"), "a list element must be" },
+        { "DYNDB135", "IList<Addr>", Mapped("IList<Addr>"), "[DynamoDbMap]" },
     };
 
     [Theory]
@@ -360,13 +359,13 @@ namespace {NextNamespace("Shp248Json")}
     }
 
     [Fact]
-    public void UnmappedPropertyOfAnUnknownType_KeepsItsDyndb009ReportButStillGenerates()
+    public void UnmappedPropertyOfAnUnknownType_IsNotValidated_AndGenerates()
     {
-        // DYNDB009 for a property the mapper never touches is a known false positive (an unmapped property should be ignored).
-        // It does not stop generation: the entity compiled before this change and still does.
+        // An unmapped property is never read or written by the generated mapper, so its type is not checked (issue #361).
+        // Before, DYNDB009 (an error) was reported for it although the entity compiled and worked.
         var (generated, diagnostics) = Generate(Source(NextNamespace("Shp248U"), "        public Plain? Cache { get; set; }"));
-
-        Errors(diagnostics).Should().OnlyContain(e => e.Id == "DYNDB009");
+        Errors(diagnostics).Select(e => e.ToString()).Should().BeEmpty();
+        diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
         generated.Should().Contain(g => g.Contains("partial class Holder"));
     }
 }

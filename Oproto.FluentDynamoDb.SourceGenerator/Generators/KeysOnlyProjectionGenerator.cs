@@ -354,12 +354,12 @@ internal static class KeysOnlyProjectionGenerator
         sb.AppendLine("            {");
         sb.AppendLine($"                TableName = \"{EscapeString(entity.TableName)}\",");
         sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(tablePk?.AttributeName ?? "pk")}\",");
-        sb.AppendLine($"                PartitionKeyAttributeType = \"{GetAttributeType(tablePk?.PropertyType ?? "string")}\",");
+        sb.AppendLine($"                PartitionKeyAttributeType = \"{GetAttributeType(tablePk?.PropertyType ?? "string", tablePk?.Format)}\",");
         
         if (tableSk != null && !string.IsNullOrEmpty(tableSk.AttributeName))
         {
             sb.AppendLine($"                SortKeyAttributeName = \"{EscapeString(tableSk.AttributeName)}\",");
-            sb.AppendLine($"                SortKeyAttributeType = \"{GetAttributeType(tableSk.PropertyType)}\",");
+            sb.AppendLine($"                SortKeyAttributeType = \"{GetAttributeType(tableSk.PropertyType, tableSk.Format)}\",");
         }
         else
         {
@@ -502,11 +502,11 @@ internal static class KeysOnlyProjectionGenerator
         return propertyType.TrimEnd('?');
     }
 
-    private static string GetAttributeType(string propertyType)
+    private static string GetAttributeType(string propertyType, string? format)
     {
         // The same attribute type as the entity metadata and the table creation give the key (N for every number type
-        // and TimeSpan, S for the rest).
-        return PropertyMappingEmitter.GetDynamoDbAttributeType(propertyType);
+        // and TimeSpan, S for the rest and for a number with a Format).
+        return PropertyMappingEmitter.GetDynamoDbAttributeType(propertyType, format);
     }
 
     private static string GetTypeForMetadata(string propertyType)

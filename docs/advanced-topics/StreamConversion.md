@@ -84,8 +84,8 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | A property with `Format = "..."` on a number, `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` | `S` | Parsed with that format in the invariant culture. A text that does not match throws `DynamoDbMappingException`. |
 | `[TimeToLive]` `DateTime` or `DateTimeOffset` | `N` | Unix epoch seconds |
 | `List<T>` | `L` | `T` is `string`, a number, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `Guid`, `Ulid` or `byte[]` |
-| `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `L` | As `List<T>`. The stream mapper builds a `List<T>` for them. The entity mapper does not compile a property of these types yet, so an entity cannot declare one today (see the note below the table) |
-| `HashSet<string>`, `ISet<string>` | `SS` | `ISet<string>` has the same note as the list interfaces |
+| `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `L` | As `List<T>`. The stream mapper builds a `List<T>` for them, as the entity mapper does |
+| `HashSet<string>`, `ISet<string>`, `IReadOnlySet<string>` | `SS` | As `HashSet<string>` |
 | `HashSet<T>` of a number | `NS` | |
 | `HashSet<byte[]>` | `BS` | |
 | `Dictionary<string, string>` | `M` | A value that is not a string is skipped |
@@ -93,7 +93,6 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | `[Extracted]` properties | the computed key | Taken from the key text, as the entity mapper does |
 | `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `Ulid`, `TimeSpan`, `char` | `B` | See [Encrypted properties](#encrypted-properties) |
 
-The entity mapper builds a `List<object>` for a list property that is declared with an interface type, which does not compile (`CS0266`). The stream mapper compiles for those types and is tested by its compilation only, because no assembly with such an entity can be loaded to run it. Declare `List<T>` or `HashSet<T>` until the entity mapper is fixed.
 
 The key properties keep the stored text. A key declared with `Prefix = "USER"` reads as `USER#123`, as it does after a `Get`.
 

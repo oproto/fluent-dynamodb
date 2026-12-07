@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 
@@ -179,11 +180,7 @@ internal class ComplexTypeAnalyzer
         if (HasAttribute(property, "DynamoDbMapAttribute"))
         {
             // If it's a List<T>, it's not a map type - it's a list of maps
-            if (propertyType.StartsWith("List<") || 
-                propertyType.StartsWith("System.Collections.Generic.List<") ||
-                propertyType.StartsWith("IList<") ||
-                propertyType.StartsWith("ICollection<") ||
-                propertyType.StartsWith("IEnumerable<"))
+            if (CollectionTypeText.IsList(propertyType))
             {
                 return false;
             }
@@ -202,11 +199,7 @@ internal class ComplexTypeAnalyzer
         var propertyType = property.PropertyType;
 
         // Must be a List<T> type
-        if (!propertyType.StartsWith("List<") && 
-            !propertyType.StartsWith("System.Collections.Generic.List<") &&
-            !propertyType.StartsWith("IList<") &&
-            !propertyType.StartsWith("ICollection<") &&
-            !propertyType.StartsWith("IEnumerable<"))
+        if (!CollectionTypeText.IsList(propertyType))
         {
             return false;
         }
@@ -216,37 +209,26 @@ internal class ComplexTypeAnalyzer
     }
 
     /// <summary>
-    /// Determines if a property is a Set type (HashSet&lt;T&gt;).
+    /// Determines if a property is a Set type (HashSet&lt;T&gt;, ISet&lt;T&gt; or IReadOnlySet&lt;T&gt;).
     /// </summary>
     private bool IsSetType(PropertyModel property, SemanticModel semanticModel)
     {
         var propertyType = property.PropertyType;
 
-        // Check for HashSet<T>
-        if (propertyType.StartsWith("HashSet<") || 
-            propertyType.StartsWith("System.Collections.Generic.HashSet<"))
-        {
-            return true;
-        }
-
-        return false;
+        // HashSet<T>, ISet<T> or IReadOnlySet<T>
+        return CollectionTypeText.IsSet(propertyType);
     }
 
     /// <summary>
-    /// Determines if a property is a List type (List&lt;T&gt;).
+    /// Determines if a property is a List type (List&lt;T&gt;, IList&lt;T&gt;, ICollection&lt;T&gt;, IEnumerable&lt;T&gt;,
+    /// IReadOnlyList&lt;T&gt; or IReadOnlyCollection&lt;T&gt;).
     /// </summary>
     private bool IsListType(PropertyModel property, SemanticModel semanticModel)
     {
         var propertyType = property.PropertyType;
 
-        // Check for List<T>
-        if (propertyType.StartsWith("List<") || 
-            propertyType.StartsWith("System.Collections.Generic.List<"))
-        {
-            return true;
-        }
-
-        return false;
+        // List<T>, IList<T>, ICollection<T>, IEnumerable<T>, IReadOnlyList<T> or IReadOnlyCollection<T>
+        return CollectionTypeText.IsList(propertyType);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
+using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// <summary>
@@ -43,11 +44,22 @@ internal static class PropertyShapeValidator
         }
         // The mapper picks the encrypted conversion before the format, map and list conversions, so the rules below do
         // not apply to an [Encrypted] property that DYNDB133 accepted (a Format on it is not applied).
-        if (property.Security?.IsEncrypted == true || IsHandledElsewhere(property, symbol))
+        if (property.Security?.IsEncrypted == true)
+        {
+            return reported;
+        }
+        // A constant key is written as the text of its constant and never formatted, so a Format on it is as unused as on
+        // any other string (DYNDB145). The other shapes handled elsewhere keep their own rules.
+        if (property.IsConstantKey || property.IsReadOnlyKeyProperty)
+        {
+            return reported | ValidateFormatOnUnformattedType(property, location, report);
+        }
+        if (IsHandledElsewhere(property, symbol))
         {
             return reported;
         }
         reported |= ValidateEnumFormat(property, location, report);
+        reported |= ValidateFormatOnUnformattedType(property, location, report);
         reported |= ValidateMapOrListShape(property, symbol, location, report);
         return reported;
     }
@@ -179,6 +191,38 @@ internal static class PropertyShapeValidator
             new object[] { property.PropertyName, property.Format! });
         return true;
     }
+    /// <summary>
+    /// A <c>Format</c> on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>, <c>bool</c> or <c>byte[]</c> property: these types have no
+    /// format that the mapper applies and reads back (DYNDB145, GitHub issues #340 and #362). Which types they are is
+    /// decided by <see cref="ScalarConversionEmitter.HasNoFormat"/>, next to the conversions.
+    /// </summary>
+    private static bool ValidateFormatOnUnformattedType(
+        PropertyModel property,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        if (string.IsNullOrEmpty(property.Format))
+        {
+            return false;
+        }
+        var baseType = PropertyMappingEmitter.GetBaseType(property.PropertyType);
+        if (property.IsEnum || !ScalarConversionEmitter.HasNoFormat(baseType))
+        {
+            return false;
+        }
+        var kind = baseType switch
+        {
+            "string" or "System.String" or "String" => "string",
+            "Guid" or "System.Guid" => "Guid",
+            "Ulid" or "System.Ulid" => "Ulid",
+            "bool" or "System.Boolean" or "Boolean" => "bool",
+            _ => "byte[]"
+        };
+        report(DiagnosticDescriptors.FormatNotSupportedOnType, location,
+            new object[] { property.PropertyName, property.PropertyType, property.Format!, kind });
+        return true;
+    }
+
     /// <summary>
     /// Map keys and values, list elements and nested entities that have no conversion (DYNDB134, DYNDB135).
     /// </summary>

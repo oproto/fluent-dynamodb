@@ -239,7 +239,7 @@ internal static class StreamMapperGenerator
                 return new ReadPlan(property, ReadKind.Formatted);
             }
 
-            // The entity mapper writes a string, a Guid and a Ulid with a format string as their plain text
+            // A Format on a string, a Guid or a Ulid is error DYNDB145 and generates no entity code; this arm only keeps the stream mapper total
             if (property.IsEnum)
             {
                 // "D" writes the number and "X" hexadecimal digits: no parse reverses every format, so the property is reported
@@ -285,43 +285,13 @@ internal static class StreamMapperGenerator
     }
 
     /// <summary>
-    /// Parses a list or set property type (<c>List&lt;T&gt;</c>, <c>IList&lt;T&gt;</c>, <c>ICollection&lt;T&gt;</c>,
-    /// <c>IEnumerable&lt;T&gt;</c>, <c>IReadOnlyList&lt;T&gt;</c>, <c>HashSet&lt;T&gt;</c> or <c>ISet&lt;T&gt;</c>, with or
-    /// without the <c>System.Collections.Generic.</c> prefix).
+    /// Parses a list or set property type (see <see cref="CollectionTypeText"/>).
     /// </summary>
     private static bool TryGetCollection(string propertyType, out bool isSet, out string elementType)
     {
-        isSet = false;
-        elementType = string.Empty;
-        var type = propertyType.TrimEnd('?');
-        const string prefix = "System.Collections.Generic.";
-        if (type.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            type = type.Substring(prefix.Length);
-        }
-
-        var open = type.IndexOf('<');
-        if (open <= 0 || !type.EndsWith(">", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var name = type.Substring(0, open);
-        if (name is "List" or "IList" or "ICollection" or "IEnumerable" or "IReadOnlyList" or "IReadOnlyCollection")
-        {
-            isSet = false;
-        }
-        else if (name is "HashSet" or "ISet")
-        {
-            isSet = true;
-        }
-        else
-        {
-            return false;
-        }
-
-        elementType = type.Substring(open + 1, type.Length - open - 2).Trim();
-        return true;
+        var parsed = CollectionTypeText.TryParse(propertyType, out var kind, out _, out elementType);
+        isSet = kind == CollectionTypeKind.Set;
+        return parsed;
     }
 
     private static void ReportUnsupported(EntityModel entity, List<ReadPlan> plans, ICollection<Diagnostic> diagnostics)

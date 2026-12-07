@@ -6,8 +6,7 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 // generated record <Name>KeysProjection holds the index key and both table keys. A key of the table is a bare key
 // (no Prefix, no Computed): the type of the property is the type of the key.
 // bool and byte[] are not DynamoDB key types, so they have no entity here. Ulid has none because the integration project
-// has no Ulid package, and sbyte has none because table creation maps an sbyte key to S (see
-// .agents/tasks/fix-key-types/issue-drafts/sbyte-index-key-attribute-type.md). The generator tests cover those types.
+// has no Ulid package. The generator tests cover Ulid. An sbyte key is covered by KeyAttributeTypeIntegrationTests (#354).
 public partial class KeysOnlyGuidDateOnlyTable;
 /// <summary>Guid partition key, DateOnly sort key.</summary>
 [DynamoDbTable(typeof(KeysOnlyGuidDateOnlyTable))]

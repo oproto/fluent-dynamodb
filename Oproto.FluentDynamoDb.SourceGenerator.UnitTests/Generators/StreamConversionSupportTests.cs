@@ -130,15 +130,14 @@ public class StreamConversionSupportTests
     }.SelectMany(g => g).ToList();
 
     /// <summary>
-    /// Shapes whose entity mapper does not compile on develop (a <c>Format</c> on a
-    /// string is the cast <c>(IFormattable)string</c>). They are not part of the entity mapper parity. The test only requires
-    /// that the stream mapper file itself compiles. The interface collections (<c>IList</c>, <c>IReadOnlyList</c>, <c>ISet</c>
-    /// and the like) are not in this group any more: the entity analyzer rejects them with DYNDB009, so no stream mapper is
-    /// generated for the entity (see <c>UnsupportedPropertyShapeTests</c>; support is issue #339).
+    /// Shapes that the stream mapper reads but that the entity analyzer rejects (a set of the number types that have no
+    /// <c>NS</c> conversion in the entity mapper, DYNDB106). They are not part of the entity mapper parity. The test only
+    /// requires that the stream mapper file itself compiles. A <c>Format</c> on a string is not in this group any more: it is
+    /// DYNDB145, so no entity code and no stream mapper is generated (see <c>FormatOnUnformattedTypeTests</c>, issues #340
+    /// and #362). The interface collections are entity properties now (issue #339).
     /// </summary>
     private static readonly IReadOnlyList<StreamCase> StreamOnlyCases = new[]
     {
-        new StreamCase("string format", "string", "\"text\"", AttributeArgs: ", Format = \"X\""),
         // The entity analyzer rejects a set of these number types (DYNDB106); the stream mapper reads them.
         new StreamCase("HashSet<short>", "HashSet<short>", "new HashSet<short> { 1 }"),
         new StreamCase("HashSet<sbyte>", "HashSet<sbyte>", "new HashSet<sbyte> { -1 }"),

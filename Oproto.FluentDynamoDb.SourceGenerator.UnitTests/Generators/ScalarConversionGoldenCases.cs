@@ -22,7 +22,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// Each line reads <c>{file}.{method} | {generated line}</c>. The entity name is written as <c>&lt;Entity&gt;</c>.
 /// A row whose expected text is <c>&lt;no conversion line&gt;</c> pins that the generator emits the entity but no
 /// conversion for the property (an unsupported combination that the generator skips). Combinations that the analyzer
-/// rejects (a Format on char or TimeSpan, a key Prefix on char or TimeSpan) emit no entity and have no row.
+/// rejects (a Format on char, TimeSpan, string, Guid, Ulid, bool or byte[], a key Prefix on char or TimeSpan) emit no entity and have no row.
 /// Where a nullable value type has no row of its own, the nullable form of the non-nullable row was not captured.
 /// </remarks>
 internal static class ScalarConversionGoldenCases
@@ -705,54 +705,6 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
             Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(goldenpropValue.S);
-            """),
-        new(ScalarConversionForm.AttributeValue, "Guid", null, "N",
-            """
-            Entity.ToDynamoDb | "N", "GoldenProp", "System.Guid");
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("N", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.ToDynamoDb | $"Invalid format string 'N' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') of type 'System.Guid'. " +
-            Entity.FromDynamoDb | "GoldenProp", "System.Guid", "N");
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "Guid?", null, "N",
-            """
-            Entity.ToDynamoDb | "N", "GoldenProp", "System.Guid");
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("N", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.ToDynamoDb | $"Invalid format string 'N' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') of type 'System.Guid'. " +
-            Entity.FromDynamoDb | "GoldenProp", "System.Guid", "N");
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "bool", null, "G",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("G", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "bool?", null, "G",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("G", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "string", null, "X",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("X", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "Ulid", null, "G",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("G", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "Ulid?", null, "G",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("G", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
         // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
         new(ScalarConversionForm.AttributeValue, "DateTimeOffset", "Utc", null,
@@ -3718,19 +3670,6 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | throw new DynamoDbMappingException(
             StreamMapper.FromDynamoDbStream | $"Failed to parse the DateTime value '{goldenpropValue.S}' of property 'GoldenProp' (DynamoDB attribute: 'golden_attr') with the declared format string.");
             """),
-        // #292: new row, pins the stream form of this type.
-        new(ScalarConversionForm.Stream, "string", null, "X",
-            """
-            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
-            StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = goldenpropValue.S;
-            """),
-        // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
-        new(ScalarConversionForm.Stream, "bool", null, "G",
-            """
-            <no conversion line>
-            """),
-
         // ---- Keys-only projection record in the table class ----
         new(ScalarConversionForm.KeysOnlyRecord, "string", null, null,
             """
@@ -4048,21 +3987,6 @@ internal static class ScalarConversionGoldenCases
             Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
             Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
             """),
-        new(ScalarConversionForm.TableSetKey, "Guid", null, "N",
-            """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            """),
-        new(ScalarConversionForm.TableSetKey, "bool", null, "G",
-            """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString() }; });
-            """),
-
         // ---- Time to live: [TimeToLive] DateTime and DateTimeOffset as Unix epoch seconds in an N attribute (current-culture ToString and long.Parse; DateTimeKind is ignored) ----
         // #277: the epoch seconds are written with ToString(InvariantCulture) and read with the invariant culture.
         new(ScalarConversionForm.TimeToLive, "DateTime", null, null,

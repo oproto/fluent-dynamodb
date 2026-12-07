@@ -1646,6 +1646,34 @@ internal static class DiagnosticDescriptors
         description: "ProjectedProperties is used only when the index has ProjectionType = Include. An All index projects every attribute and a KeysOnly index projects only the keys, so the list has no effect. Set ProjectionType = ProjectionType.Include on the index attribute, or remove ProjectedProperties.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB144"));
 
+    /// <summary>
+    /// Error when a <c>Format</c> is set on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>, <c>bool</c> or <c>byte[]</c>
+    /// property (GitHub issues #340 and #362).
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatNotSupportedOnType = new(
+        "DYNDB145",
+        "Format is not supported on this type",
+        "Property '{0}' of type '{1}' has Format '{2}', but a {3} has no format string; remove the Format",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string, a Guid, a Ulid, a bool and a byte[] are stored as they are (text, text, text, BOOL and Binary) and have no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030) and the generated read assigned the text to the property (CS0029). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB145"));
+
+    /// <summary>
+    /// Error when an entity accessor property or an index property of a table class has the name of another member of
+    /// that class (GitHub issue #368).
+    /// </summary>
+    public static readonly DiagnosticDescriptor TableMemberNameCollision = new(
+        "DYNDB146",
+        "Name collides with a member of the generated table class",
+        "{0} is named '{1}', which {2}; give it another name with {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated table class declares fixed members (Name, Options, Logger, DynamoDbClient, Query, Get, Put, Update, Delete, Scan and their Async forms, and others), one accessor property for each entity and one property for each index. Two members cannot have the same name, so an accessor or index property named like one of them gave CS0102 in the generated table file. The default accessor name is the entity class name with an s appended, so an entity named Option collides with Options. The generator now reports this diagnostic and does not generate the table class. Set another name with [GenerateEntityProperty(Name = \"...\")] on the entity, or with the Name setting of the index attribute.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB146"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

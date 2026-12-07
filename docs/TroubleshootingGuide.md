@@ -734,7 +734,7 @@ Each of these shapes failed with errors in a generated file (`CS0117`, `CS1503`,
 | [DYNDB139](diagnostics/DYNDB/DYNDB139.md) | An entity that uses (`[DynamoDbMap]`, or `[RelatedEntity]` with a sort key pattern) an entity that has one of these errors | Fix the error of the used entity. |
 | [DYNDB140](diagnostics/DYNDB/DYNDB140.md) | `[BlobStorage]` and `[Encrypted]` on one property | Keep `[BlobStorage]` with `[Sensitive]` and encrypt the content in the blob provider (for example S3 server-side encryption), or use `[Encrypted]` on an inline property. |
 | [DYNDB141](diagnostics/DYNDB/DYNDB141.md) | A `[RelatedEntity]` with a sort key pattern whose type (the property type, the element of the collection or `EntityType`) is not an entity, such as a plain class | Mark the type with `[DynamoDbTable]` for the same table, or remove `[RelatedEntity]`. |
-A mapped property of an unknown type (`string[]`, `Uri`, `object`, a class that is not a `[DynamoDbEntity]`, `IReadOnlyList<T>`) is [DYNDB009](diagnostics/DYNDB/DYNDB009.md) and also stops generation for the entity.
+A mapped property of an unknown type (`string[]`, `Uri`, `object`, a class that is not a `[DynamoDbEntity]`) is [DYNDB009](diagnostics/DYNDB/DYNDB009.md) and also stops generation for the entity. A property without `[DynamoDbAttribute]` is not checked.
 ## Getting Help
 
 ### Enable Verbose Logging

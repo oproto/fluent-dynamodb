@@ -94,7 +94,7 @@ internal static partial class PropertyMappingEmitter
         }
     }
 
-    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -104,7 +104,7 @@ internal static partial class PropertyMappingEmitter
         var varName = attributeName.ToLowerInvariant().Replace("-", "").Replace("_", "");
 
         sb.AppendLine($"            // Convert TTL property {propertyName} from Unix epoch seconds");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}Value) && {varName}Value.N != null)");
+        sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {varName}Value) && {varName}Value.N != null)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
@@ -262,7 +262,7 @@ internal static partial class PropertyMappingEmitter
     {
         // Delegate to existing method with standard parameters for now
         // This can be fully parameterized in a future iteration
-        GenerateGeoLocationPropertyFromAttributeValue(sb, property, target);
+        GenerateGeoLocationPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -276,7 +276,7 @@ internal static partial class PropertyMappingEmitter
         string indentation)
     {
         // Delegate to existing method with standard parameters for now
-        GenerateTtlPropertyFromAttributeValue(sb, property, target);
+        GenerateTtlPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -472,15 +472,28 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}{{");
         sb.AppendLine($"{indentation}    try");
         sb.AppendLine($"{indentation}    {{");
-        sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = new List<{nonNullableElementType}>();");
+        // IEnumerable<T>, IReadOnlyList<T> and IReadOnlyCollection<T> have no Add: fill a local list, then assign it (issue #339)
+        var listTarget = CollectionTypeText.IsReadOnly(propertyType) ? $"{varName}Elements" : $"entity.{escapedPropertyName}";
+        if (CollectionTypeText.IsReadOnly(propertyType))
+        {
+            sb.AppendLine($"{indentation}        var {listTarget} = new List<{nonNullableElementType}>();");
+        }
+        else
+        {
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = new List<{nonNullableElementType}>();");
+        }
         sb.AppendLine($"{indentation}        foreach (var elementValue in {varName}.L)");
         sb.AppendLine($"{indentation}        {{");
         sb.AppendLine($"{indentation}            if (elementValue.M != null)");
         sb.AppendLine($"{indentation}            {{");
         sb.AppendLine($"{indentation}                var element = {simpleElementType}.FromDynamoDb<{simpleElementType}>(elementValue.M, options);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName}.Add(element);");
+        sb.AppendLine($"{indentation}                {listTarget}.Add(element);");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
+        if (CollectionTypeText.IsReadOnly(propertyType))
+        {
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {listTarget};");
+        }
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
@@ -516,7 +529,7 @@ internal static partial class PropertyMappingEmitter
     {
         // Delegate to existing method for now - collections use standard "item" variable
         // This can be fully parameterized in a future iteration if needed
-        GenerateCollectionPropertyFromAttributeValue(sb, property, target);
+        GenerateCollectionPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -1012,7 +1025,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("            }");
     }
 
-    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -1021,14 +1034,13 @@ internal static partial class PropertyMappingEmitter
         var baseElementType = GetBaseType(collectionElementType);
 
         sb.AppendLine($"            // Convert collection {propertyName} from native DynamoDB type");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
+        sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
         sb.AppendLine("            {");
         sb.AppendLine($"                try");
         sb.AppendLine("                {");
 
         // Check if this is a Set type (HashSet)
-        var isSet = property.PropertyType.Contains("HashSet<") || 
-                    property.PropertyType.Contains("System.Collections.Generic.HashSet<");
+        var isSet = CollectionTypeText.IsSet(property.PropertyType);
 
         if (isSet)
         {
@@ -1047,8 +1059,7 @@ internal static partial class PropertyMappingEmitter
         EmitSanitizedCatch(sb, property, "                    ");
         
         // Generate error logging for collection conversion
-        var isSetType = property.PropertyType.Contains("HashSet<") || 
-                    property.PropertyType.Contains("System.Collections.Generic.HashSet<");
+        var isSetType = CollectionTypeText.IsSet(property.PropertyType);
         var collectionType = isSetType ? "Set" : "List";
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"DynamoDB {collectionType}", property.PropertyType, "ex"));
         
@@ -1363,14 +1374,14 @@ internal static partial class PropertyMappingEmitter
         if (partitionKeyProperty != null)
         {
             sb.AppendLine($"                        PartitionKeyAttributeName = \"{partitionKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                        PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                        PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType, partitionKeyProperty.Format)}\",");
         }
 
         // Add sort key attribute name and type
         if (sortKeyProperty != null)
         {
             sb.AppendLine($"                        SortKeyAttributeName = \"{sortKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                        SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                        SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType, sortKeyProperty.Format)}\",");
         }
 
         // Add projection type from the index model (use full namespace to avoid ambiguity with Amazon.DynamoDBv2.ProjectionType)
@@ -1405,38 +1416,47 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
-    /// Gets the DynamoDB attribute type (S, N, B) for a C# property type.
+    /// Gets the DynamoDB attribute type (S, N, B) that the mapper writes for a property: the type that table creation
+    /// and the entity, index, projection and keys-only record metadata declare for a key.
     /// </summary>
-    internal static string GetDynamoDbAttributeType(string propertyType)
+    /// <param name="propertyType">The C# property type.</param>
+    /// <param name="format">
+    /// The <c>Format</c> of the property. A number with a format is written as formatted text (S), see
+    /// <c>ScalarConversionEmitter.FormattedAttributeValueWrite</c> (GitHub issue #355).
+    /// </param>
+    internal static string GetDynamoDbAttributeType(string propertyType, string? format = null)
     {
         var baseType = GetBaseType(propertyType);
-        
-        return baseType switch
+        var attributeType = baseType switch
         {
             // Numeric types -> N
             "int" or "Int32" or "System.Int32" => "N",
             "long" or "Int64" or "System.Int64" => "N",
             "short" or "Int16" or "System.Int16" => "N",
             "byte" or "Byte" or "System.Byte" => "N",
+            "sbyte" or "SByte" or "System.SByte" => "N",
             "double" or "Double" or "System.Double" => "N",
             "float" or "Single" or "System.Single" => "N",
             "decimal" or "Decimal" or "System.Decimal" => "N",
             "uint" or "UInt32" or "System.UInt32" => "N",
             "ulong" or "UInt64" or "System.UInt64" => "N",
             "ushort" or "UInt16" or "System.UInt16" => "N",
-            // TimeSpan is stored as its tick count
+            // TimeSpan is stored as its tick count (a Format on it is DYNDB128)
             "TimeSpan" or "System.TimeSpan" => "N",
-            
             // Binary types -> B
             "byte[]" or "Byte[]" or "System.Byte[]" => "B",
             "MemoryStream" or "System.IO.MemoryStream" => "B",
             "Stream" or "System.IO.Stream" => "B",
-            
             // Everything else (string, DateTime, Guid, etc.) -> S
             _ => "S"
         };
+        // A number with a Format is stored as the formatted text, not as N
+        if (attributeType == "N" && !string.IsNullOrEmpty(format) && baseType is not ("TimeSpan" or "System.TimeSpan"))
+        {
+            return "S";
+        }
+        return attributeType;
     }
-
     internal static string GetSimpleTypeName(string fullTypeName)
     {
         // Remove nullable annotations
@@ -1478,92 +1498,22 @@ internal static partial class PropertyMappingEmitter
 
     internal static string GetCollectionElementType(string collectionType)
     {
-        // Remove nullable annotation if present
-        var baseType = collectionType.TrimEnd('?');
-        
-        // Extract element type from collection types
-        // For "HashSet<int>", we want to extract "int"
-        // Start index is after "HashSet<" (8 characters)
-        // End index is before ">" (length - 1)
-        // Length to extract is: (length - 1) - 8 = length - 9
-        if (baseType.StartsWith("HashSet<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 8;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("System.Collections.Generic.HashSet<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 35;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("List<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 5;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("IList<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 6;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("ICollection<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 12;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("IEnumerable<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 12;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("System.Collections.Generic.List<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 32;  // Position after "System.Collections.Generic.List<"
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-
-        // Default to object if we can't determine the element type
-        return "object";
+        // The element type of a list or set type, with or without the System.Collections.Generic. prefix (issue #339).
+        // "object" when the element type cannot be determined.
+        return CollectionTypeText.GetElementType(collectionType);
     }
-
     private static string GetCollectionTypeName(string collectionType)
     {
-        // Remove nullable annotation if present
-        var baseType = collectionType.TrimEnd('?');
-        
-        // Extract just the collection type name without the element type
-        if (baseType.StartsWith("HashSet<") || baseType.StartsWith("System.Collections.Generic.HashSet<"))
-        {
-            return "HashSet";
-        }
-        if (baseType.StartsWith("List<") || baseType.StartsWith("System.Collections.Generic.List<"))
-        {
-            return "List";
-        }
-        if (baseType.StartsWith("IList<"))
-        {
-            return "List"; // Use concrete List for IList
-        }
-        if (baseType.StartsWith("ICollection<"))
-        {
-            return "List"; // Use concrete List for ICollection
-        }
-        if (baseType.StartsWith("IEnumerable<"))
-        {
-            return "List"; // Use concrete List for IEnumerable
-        }
-
-        // Default to List if we can't determine the collection type
-        return "List";
+        // The concrete type that the mapper creates: a List for every list type (List, IList, ICollection,
+        // IEnumerable, IReadOnlyList, IReadOnlyCollection), a HashSet for every set type. Default to List.
+        return CollectionTypeText.IsSet(collectionType) ? "HashSet" : "List";
     }
-
+    /// <summary>
+    /// The number of elements of a list or set property: <c>Count</c>, or <c>Count()</c> for an
+    /// <c>IEnumerable&lt;T&gt;</c> property, which has no <c>Count</c> property (issue #339).
+    /// </summary>
+    internal static string CollectionCount(string valueExpression, string propertyType) =>
+        CollectionTypeText.NeedsCountMethod(propertyType) ? $"{valueExpression}.Count()" : $"{valueExpression}.Count";
     internal static bool IsNumericType(string typeName)
     {
         var baseType = GetBaseType(typeName);
@@ -1984,7 +1934,7 @@ internal static partial class PropertyMappingEmitter
     /// Supports GeoHash, S2, and H3 spatial indexing systems.
     /// When coordinate storage is configured, prefers exact coordinates over spatial index decoding.
     /// </summary>
-    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -2026,8 +1976,8 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"            // Deserialize GeoLocation property {propertyName} from coordinates (if available) or {indexTypeName}");
             sb.AppendLine($"            // Priority: 1) Exact coordinates, 2) Spatial index decoding");
-            sb.AppendLine($"            if (item.TryGetValue(\"{property.LatitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LatValue) && ");
-            sb.AppendLine($"                item.TryGetValue(\"{property.LongitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LonValue) &&");
+            sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{property.LatitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LatValue) && ");
+            sb.AppendLine($"                {itemVariableName}.TryGetValue(\"{property.LongitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LonValue) &&");
             sb.AppendLine($"                {propertyName.ToLowerInvariant()}LatValue.N != null && {propertyName.ToLowerInvariant()}LonValue.N != null)");
             sb.AppendLine("            {");
             sb.AppendLine("                // Reconstruct from exact coordinates");
@@ -2037,7 +1987,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"                    var longitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LonValue.N")};");
             sb.AppendLine($"                    // Also read the spatial index if available to preserve it");
             sb.AppendLine($"                    string? spatialIndexValue = null;");
-            sb.AppendLine($"                    if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");
+            sb.AppendLine($"                    if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        spatialIndexValue = {propertyName.ToLowerInvariant()}IndexValue.S;");
             sb.AppendLine("                    }");
@@ -2060,7 +2010,7 @@ internal static partial class PropertyMappingEmitter
             }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
-            sb.AppendLine($"            else if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
+            sb.AppendLine($"            else if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
             sb.AppendLine("            {");
             sb.AppendLine($"                // Fallback to spatial index decoding (for backward compatibility or when coordinates are missing)");
             sb.AppendLine("                try");
@@ -2090,7 +2040,7 @@ internal static partial class PropertyMappingEmitter
         else
         {
             sb.AppendLine($"            // Deserialize GeoLocation property {propertyName} from {indexTypeName}");
-            sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
+            sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
             sb.AppendLine("            {");
             sb.AppendLine($"                if ({propertyName.ToLowerInvariant()}Value.S != null)");
             sb.AppendLine("                {");

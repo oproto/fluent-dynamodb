@@ -1946,11 +1946,14 @@ internal class EntityAnalyzer
         }
         // A [RelatedEntity] property holds one related entity or a collection of them. The mapper fills it from the
         // items that match its sort key pattern, not from an attribute, so its type needs no scalar conversion (#282).
-        if (!shapeReported && !propertyModel.IsRelatedEntity && !isComplexType && !isEnum
+        // A property without [DynamoDbAttribute] is never read or written by the mapper, so its type is not validated
+        // (issue #361). An [Extracted] property has no attribute name but the mapper fills it from the key text.
+        var mapperTouchesProperty = propertyModel.HasAttributeMapping || propertyModel.IsExtracted;
+        if (!shapeReported && mapperTouchesProperty && !propertyModel.IsRelatedEntity && !isComplexType && !isEnum
             && !IsSupportedPropertyType(propertyModel.PropertyType))
         {
-            // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An unmapped
-            // property is never touched by the mapper, so its report does not stop generation (as before).
+            // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An [Extracted]
+            // property is reported but does not stop generation (as before).
             var unsupported = Diagnostic.Create(DiagnosticDescriptors.UnsupportedPropertyType,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation() ?? Location.None,
                 propertyModel.PropertyName, propertyModel.PropertyType);
@@ -2385,6 +2388,13 @@ internal class EntityAnalyzer
         if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte, Rank: 1 })
             return false;
 
+        // IEnumerable<T> itself does not list itself among its interfaces
+        if (type is INamedTypeSymbol { IsGenericType: true } named
+            && named.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
+        {
+            return true;
+        }
+
         return type.AllInterfaces.Any(i =>
             i.IsGenericType &&
             i.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
@@ -2524,21 +2534,11 @@ internal class EntityAnalyzer
             return true; // Dictionary types are supported for Map conversion
         }
 
-        // Check for HashSet types (Set support)
-        if (baseType.StartsWith("System.Collections.Generic.HashSet<") ||
-            baseType.StartsWith("HashSet<"))
+        // Check for Set (HashSet, ISet, IReadOnlySet) and List (List, IList, ICollection, IEnumerable,
+        // IReadOnlyList, IReadOnlyCollection) types, with or without the System.Collections.Generic. prefix
+        if (CollectionTypeText.GetKind(baseType) != CollectionTypeKind.None)
         {
-            return true; // HashSet types are supported for Set conversion
-        }
-
-        // Check for List types (List support)
-        if (baseType.StartsWith("System.Collections.Generic.List<") ||
-            baseType.StartsWith("List<") ||
-            baseType.StartsWith("IList<") ||
-            baseType.StartsWith("ICollection<") ||
-            baseType.StartsWith("IEnumerable<"))
-        {
-            return true; // List types are supported
+            return true;
         }
 
         return supportedTypes.Contains(baseType);
@@ -3336,6 +3336,7 @@ internal class EntityAnalyzer
             "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB145" => true, // Format on a string, Guid, Ulid, bool or byte[]: the formatted mapper casts to IFormattable and assigns text to the property
             "DYNDB142" => true, // ProjectedProperties names a property the entity does not store: the index metadata would name a missing attribute
             "PROJ005" => true, // [UseProjection] type that is missing or not a projection model: the generated Query<T> does not compile
             "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
