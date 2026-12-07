@@ -6,9 +6,10 @@ using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 using static Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators.ProjectionSharedEmitterTestSupport;
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <summary>
-/// GitHub issue #354: the attribute type that table creation and the entity metadata declare for a key
-/// (<c>PartitionKeyAttributeType</c>, <c>SortKeyAttributeType</c> of the entity and of every index) must be the type
-/// that the mapper writes. An <c>sbyte</c> is a number (N).
+/// GitHub issues #354 and #355: the attribute type that table creation and the entity metadata declare for a key
+/// (<c>PartitionKeyAttributeType</c>, <c>SortKeyAttributeType</c> of the entity, of its projections, of a keys-only
+/// record and of every index) must be the type that the mapper writes. An <c>sbyte</c> is a number (N), and a number
+/// with a <c>Format</c> is written as text (S).
 /// </summary>
 [Trait("Category", "Unit")]
 [SuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "Source generator tests load generated code by reflection")]
@@ -29,6 +30,14 @@ public class KeyAttributeTypeTests
     public void NumberType_WithoutAFormat_IsN(string type)
     {
         PropertyMappingEmitter.GetDynamoDbAttributeType(type).Should().Be("N");
+        PropertyMappingEmitter.GetDynamoDbAttributeType(type, null).Should().Be("N");
+        PropertyMappingEmitter.GetDynamoDbAttributeType(type, "").Should().Be("N");
+    }
+    [Theory]
+    [MemberData(nameof(NumberTypes))]
+    public void NumberType_WithAFormat_IsS_BecauseTheMapperWritesText(string type)
+    {
+        PropertyMappingEmitter.GetDynamoDbAttributeType(type, "D5").Should().Be("S");
     }
     [Fact]
     public void EveryTypeThatTheMapperWritesAsNumber_IsN()
@@ -43,19 +52,22 @@ public class KeyAttributeTypeTests
         }
     }
     [Theory]
-    [InlineData("string", "S")]
-    [InlineData("Guid", "S")]
-    [InlineData("DateTime", "S")]
-    [InlineData("DateOnly", "S")]
-    [InlineData("TimeOnly", "S")]
-    [InlineData("DateTimeOffset", "S")]
-    [InlineData("char", "S")]
-    [InlineData("TimeSpan", "N")]
-    [InlineData("byte[]", "B")]
-    [InlineData("Color", "S")]
-    public void OtherTypes_KeepTheirAttributeType(string type, string expected)
+    [InlineData("string", null, "S")]
+    [InlineData("string", "X", "S")]
+    [InlineData("Guid", null, "S")]
+    [InlineData("DateTime", null, "S")]
+    [InlineData("DateTime", "yyyy-MM-dd", "S")]
+    [InlineData("DateOnly", "yyyy", "S")]
+    [InlineData("TimeOnly", "HH", "S")]
+    [InlineData("DateTimeOffset", "o", "S")]
+    [InlineData("char", null, "S")]
+    [InlineData("TimeSpan", null, "N")]
+    [InlineData("byte[]", null, "B")]
+    [InlineData("Color", null, "S")]
+    [InlineData("Color", "D", "S")]
+    public void OtherTypes_KeepTheirAttributeType(string type, string? format, string expected)
     {
-        PropertyMappingEmitter.GetDynamoDbAttributeType(type).Should().Be(expected);
+        PropertyMappingEmitter.GetDynamoDbAttributeType(type, format).Should().Be(expected);
     }
     private static string Source(string ns) => $@"
 #nullable enable
@@ -71,6 +83,21 @@ namespace {ns}
         [SortKey] [DynamoDbAttribute(""sk"")] public sbyte Sk {{ get; set; }}
         [GsiPartitionKey(""sbyte-index"", Name = ""SbyteIndex"")] [DynamoDbAttribute(""k"")] public sbyte K {{ get; set; }}
         [GsiSortKey(""sbyte-index"")] [DynamoDbAttribute(""k2"")] public sbyte K2 {{ get; set; }}
+    }}
+    [DynamoDbTable(""formatted_keys"")]
+    public partial class FormattedKeys
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"", Format = ""D5"")] public int Pk {{ get; set; }}
+        [SortKey] [DynamoDbAttribute(""sk"", Format = ""D8"")] public long Sk {{ get; set; }}
+        [GsiPartitionKey(""fint-index"", Name = ""FintIndex"")] [DynamoDbAttribute(""k"", Format = ""D5"")] public int K {{ get; set; }}
+        [GsiSortKey(""fint-index"")] [DynamoDbAttribute(""k2"", Format = ""F2"")] public decimal K2 {{ get; set; }}
+        [GsiPartitionKey(""plain-index"", Name = ""PlainIndex"", ProjectionType = ProjectionType.KeysOnly)] [DynamoDbAttribute(""g"")] public int G {{ get; set; }}
+    }}
+    [DynamoDbProjection(typeof(FormattedKeys))]
+    public partial class FormattedKeysView
+    {{
+        public int Pk {{ get; set; }}
+        public long Sk {{ get; set; }}
     }}
 }}";
     private static (Assembly Assembly, string Ns) Build()
@@ -95,5 +122,28 @@ namespace {ns}
         var index = metadata.Indexes.Single(i => i.IndexName == "sbyte-index");
         index.PartitionKeyAttributeType.Should().Be("N");
         index.SortKeyAttributeType.Should().Be("N");
+    }
+    [Fact]
+    public void FormattedNumberKeys_AreS_InTheEntityMetadata_AndInTheIndexMetadata()
+    {
+        var (assembly, ns) = Build();
+        var metadata = MetadataOf(assembly, $"{ns}.FormattedKeys");
+        metadata.PartitionKeyAttributeType.Should().Be("S", "the mapper writes the int with Format D5 as text");
+        metadata.SortKeyAttributeType.Should().Be("S", "the mapper writes the long with Format D8 as text");
+        var formatted = metadata.Indexes.Single(i => i.IndexName == "fint-index");
+        formatted.PartitionKeyAttributeType.Should().Be("S");
+        formatted.SortKeyAttributeType.Should().Be("S");
+        metadata.Indexes.Single(i => i.IndexName == "plain-index").PartitionKeyAttributeType.Should().Be("N", "an index key without a Format stays a number");
+    }
+    [Fact]
+    public void FormattedNumberKeys_AreS_InTheProjectionMetadata_AndTheKeysOnlyRecord()
+    {
+        var (assembly, ns) = Build();
+        MetadataOf(assembly, $"{ns}.FormattedKeysView").PartitionKeyAttributeType.Should().Be("S");
+        MetadataOf(assembly, $"{ns}.FormattedKeysView").SortKeyAttributeType.Should().Be("S");
+        var record = assembly.GetTypes().Single(t => t.Name == "PlainIndexKeysProjection");
+        var recordMetadata = (EntityMetadata)record.GetMethod("GetEntityMetadata", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
+        recordMetadata.PartitionKeyAttributeType.Should().Be("S", "the table keys of the entity have a Format");
+        recordMetadata.SortKeyAttributeType.Should().Be("S");
     }
 }

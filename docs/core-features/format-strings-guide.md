@@ -100,6 +100,8 @@ public class Order
 - `"X"` - Hexadecimal (uppercase)
 - `"x"` - Hexadecimal (lowercase)
 
+A number with a `Format` is stored as a string (S), not as a number (N). This holds for a table key and an index key too: `CreateTableAsync` declares a key property that has a `Format` as `S`, and the key metadata of the entity, its projections and its keys-only records says `S`. Number keys without a `Format` are `N`.
+
 ## Type-Specific Formatting Examples
 
 ### DateTime Formatting

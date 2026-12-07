@@ -3570,14 +3570,14 @@ internal static class MapperGenerator
         if (partitionKeyProperty != null)
         {
             sb.AppendLine($"                PartitionKeyAttributeName = \"{partitionKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType, partitionKeyProperty.Format)}\",");
         }
 
         // Add sort key attribute name and type
         if (sortKeyProperty != null)
         {
             sb.AppendLine($"                SortKeyAttributeName = \"{sortKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType, sortKeyProperty.Format)}\",");
         }
 
         // Add TTL attribute name

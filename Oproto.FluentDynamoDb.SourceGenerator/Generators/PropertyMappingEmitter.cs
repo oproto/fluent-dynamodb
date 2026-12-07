@@ -1374,14 +1374,14 @@ internal static partial class PropertyMappingEmitter
         if (partitionKeyProperty != null)
         {
             sb.AppendLine($"                        PartitionKeyAttributeName = \"{partitionKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                        PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                        PartitionKeyAttributeType = \"{GetDynamoDbAttributeType(partitionKeyProperty.PropertyType, partitionKeyProperty.Format)}\",");
         }
 
         // Add sort key attribute name and type
         if (sortKeyProperty != null)
         {
             sb.AppendLine($"                        SortKeyAttributeName = \"{sortKeyProperty.AttributeName}\",");
-            sb.AppendLine($"                        SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                        SortKeyAttributeType = \"{GetDynamoDbAttributeType(sortKeyProperty.PropertyType, sortKeyProperty.Format)}\",");
         }
 
         // Add projection type from the index model (use full namespace to avoid ambiguity with Amazon.DynamoDBv2.ProjectionType)
@@ -1416,13 +1416,18 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
-    /// Gets the DynamoDB attribute type (S, N, B) for a C# property type.
+    /// Gets the DynamoDB attribute type (S, N, B) that the mapper writes for a property: the type that table creation
+    /// and the entity, index, projection and keys-only record metadata declare for a key.
     /// </summary>
-    internal static string GetDynamoDbAttributeType(string propertyType)
+    /// <param name="propertyType">The C# property type.</param>
+    /// <param name="format">
+    /// The <c>Format</c> of the property. A number with a format is written as formatted text (S), see
+    /// <c>ScalarConversionEmitter.FormattedAttributeValueWrite</c> (GitHub issue #355).
+    /// </param>
+    internal static string GetDynamoDbAttributeType(string propertyType, string? format = null)
     {
         var baseType = GetBaseType(propertyType);
-        
-        return baseType switch
+        var attributeType = baseType switch
         {
             // Numeric types -> N
             "int" or "Int32" or "System.Int32" => "N",
@@ -1436,19 +1441,22 @@ internal static partial class PropertyMappingEmitter
             "uint" or "UInt32" or "System.UInt32" => "N",
             "ulong" or "UInt64" or "System.UInt64" => "N",
             "ushort" or "UInt16" or "System.UInt16" => "N",
-            // TimeSpan is stored as its tick count
+            // TimeSpan is stored as its tick count (a Format on it is DYNDB128)
             "TimeSpan" or "System.TimeSpan" => "N",
-            
             // Binary types -> B
             "byte[]" or "Byte[]" or "System.Byte[]" => "B",
             "MemoryStream" or "System.IO.MemoryStream" => "B",
             "Stream" or "System.IO.Stream" => "B",
-            
             // Everything else (string, DateTime, Guid, etc.) -> S
             _ => "S"
         };
+        // A number with a Format is stored as the formatted text, not as N
+        if (attributeType == "N" && !string.IsNullOrEmpty(format) && baseType is not ("TimeSpan" or "System.TimeSpan"))
+        {
+            return "S";
+        }
+        return attributeType;
     }
-
     internal static string GetSimpleTypeName(string fullTypeName)
     {
         // Remove nullable annotations

@@ -198,12 +198,12 @@ internal static class ProjectionExpressionGenerator
         if (partitionKeyProperty != null)
         {
             sb.AppendLine($"                PartitionKeyAttributeName = \"{EscapeString(partitionKeyProperty.AttributeName)}\",");
-            sb.AppendLine($"                PartitionKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(partitionKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                PartitionKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(partitionKeyProperty.PropertyType, partitionKeyProperty.Format)}\",");
         }
         if (sortKeyProperty != null)
         {
             sb.AppendLine($"                SortKeyAttributeName = \"{EscapeString(sortKeyProperty.AttributeName)}\",");
-            sb.AppendLine($"                SortKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(sortKeyProperty.PropertyType)}\",");
+            sb.AppendLine($"                SortKeyAttributeType = \"{PropertyMappingEmitter.GetDynamoDbAttributeType(sortKeyProperty.PropertyType, sortKeyProperty.Format)}\",");
         }
         if (ttlProperty != null)
         {

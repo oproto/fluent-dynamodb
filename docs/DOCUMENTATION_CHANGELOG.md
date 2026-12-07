@@ -53,6 +53,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Corrected Behavior: key attribute type of a number key with a `Format`
+**Affected pages:** `docs/core-features/format-strings-guide.md` ("Integer Formats")
+- A number with a `Format` is stored as a string (`S`), also as a table key or an index key: `CreateTableAsync` and the key metadata declare `S` for it, and `N` for a number without a `Format` (an `sbyte` is a number).
+## [2026-12-07]
 ### Corrected Behavior: `Format` on a type that has no format string
 **Affected pages:** `docs/core-features/format-strings-guide.md` (Troubleshooting), `docs/diagnostics/DYNDB/DYNDB145.md`
 - The Troubleshooting entry "Type Mismatch" showed a runtime `FormatException` for `Format = "F2"` on a `string` and said that format strings work with `IFormattable` types. A `Format` on a `string` is build error `DYNDB145` (as `char` and `TimeSpan` are `DYNDB128`); the types that take a format are numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums.

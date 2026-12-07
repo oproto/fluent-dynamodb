@@ -4,9 +4,10 @@ using Oproto.FluentDynamoDb.Provisioning;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// <summary>
-/// End-to-end proof of GitHub issue #354 on DynamoDB Local: <c>CreateTableAsync</c> declares each key with the
-/// attribute type that the mapper writes (an <c>sbyte</c> is N), so a <c>PutAsync</c> after it succeeds and the item
-/// reads back. Before, DynamoDB rejected the item with "Type mismatch for Index Key".
+/// End-to-end proof of GitHub issues #354 and #355 on DynamoDB Local: <c>CreateTableAsync</c> declares each key
+/// with the attribute type that the mapper writes (an <c>sbyte</c> is N, a number with a <c>Format</c> is S), so a
+/// <c>PutAsync</c> after it succeeds and the item reads back. Before, DynamoDB rejected the item with "Type mismatch
+/// for Index Key".
 /// </summary>
 [Collection("DynamoDB Local")]
 [Trait("Category", "Integration")]
@@ -40,5 +41,32 @@ public class KeyAttributeTypeIntegrationTests : IntegrationTestBase
         read!.Note.Should().Be("found");
         var viaIndex = await table.SbyteIndex.Query<SbyteKeyE2eItem>(x => x.K == -1).ToListAsync();
         viaIndex.Should().ContainSingle().Which.Pk.Should().Be(-5);
+    }
+    [Fact]
+    public async Task NumberKeysWithAFormat_AreDeclaredAsStrings_AndPutSucceeds()
+    {
+        await FormattedKeyE2eTable.CreateTableAsync(DynamoDb, TableName, Creation);
+        var description = (await DynamoDb.DescribeTableAsync(TableName)).Table;
+        var types = description.AttributeDefinitions.ToDictionary(a => a.AttributeName, a => a.AttributeType.Value);
+        types["pk"].Should().Be("S");
+        types["sk"].Should().Be("S");
+        types["k_fint"].Should().Be("S");
+        types["k_fdec"].Should().Be("S");
+        types["k_plain"].Should().Be("N", "an index key without a Format is still a number");
+        var table = new FormattedKeyE2eTable(DynamoDb, TableName, options: null);
+        await table.FormattedKeyE2eItems.Put(new FormattedKeyE2eItem
+        {
+            Pk = 42, Sk = 7, FormattedIntKey = 3, FormattedDecimalKey = 1.5m, PlainIntKey = 9, Note = "found"
+        }).PutAsync();
+        var stored = await StoredItemAsync();
+        stored["pk"].S.Should().Be("00042");
+        stored["sk"].S.Should().Be("00000007");
+        stored["k_fint"].S.Should().Be("00003");
+        stored["k_fdec"].S.Should().Be("1.50");
+        stored["k_plain"].N.Should().Be("9");
+        var viaFormatted = await table.FormattedIndex.Query<FormattedKeyE2eItem>(x => x.FormattedIntKey == 3).ToListAsync();
+        viaFormatted.Should().ContainSingle().Which.Pk.Should().Be(42);
+        var viaPlain = await table.PlainIndex.Query<FormattedKeyE2eItem>(x => x.PlainIntKey == 9).ToListAsync();
+        viaPlain.Should().ContainSingle().Which.Note.Should().Be("found");
     }
 }
