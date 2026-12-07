@@ -53,6 +53,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Newly Documented: names of accessor and index properties
+**Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`
+- The accessor property name (`[GenerateEntityProperty(Name = ...)]` or the class name with an `s`) and the index property name must differ from the fixed members of the generated table class and from each other. A clash is error DYNDB146.
+## [2026-12-07]
 ### Corrected Behavior: interface collections and unmapped properties
 **Affected pages:** `docs/core-features/MapsAndLists.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/TroubleshootingGuide.md`
 - `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` (stored as a list) and `ISet<T>`, `IReadOnlySet<T>` (stored as a set) are supported entity property types, as `List<T>` and `HashSet<T>`. The pages said that they were rejected with DYNDB009 or did not compile in the entity mapper.

@@ -389,14 +389,20 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             {
                 // Use the determined table class name for the file name
                 context.AddSource($"{tableClassName.TrimStart('@')}.g.cs", tableCode.Code);
-                
-                // Report any diagnostics from index aggregation
-                foreach (var diagnostic in tableCode.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
             }
-            
+
+            // Report any diagnostics from index aggregation and from the member names of the table class
+            foreach (var diagnostic in tableCode.Diagnostics)
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
+
+            // A table class that was rejected (DYNDB146) is not extended either
+            if (tableCode.IsRejected)
+            {
+                continue;
+            }
+
             // Generate OnStream method and registry if any entities have stream conversion enabled
             var streamCode = StreamRegistryGenerator.GenerateOnStreamMethod(
                 tableName,

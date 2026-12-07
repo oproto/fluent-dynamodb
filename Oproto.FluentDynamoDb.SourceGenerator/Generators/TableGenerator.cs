@@ -30,11 +30,18 @@ internal static class TableGenerator
         /// <summary>
         /// Initializes a new instance of the TableGenerationResult.
         /// </summary>
-        public TableGenerationResult(string code, IReadOnlyList<Diagnostic> diagnostics)
+        public TableGenerationResult(string code, IReadOnlyList<Diagnostic> diagnostics, bool isRejected = false)
         {
             Code = code;
             Diagnostics = diagnostics;
+            IsRejected = isRejected;
         }
+
+        /// <summary>
+        /// Gets a value indicating whether the table class was rejected because of an error in its member names
+        /// (DYNDB146): no table class is generated, and nothing that extends it should be either.
+        /// </summary>
+        public bool IsRejected { get; }
     }
 
     /// <summary>
@@ -106,6 +113,132 @@ internal static class TableGenerator
     }
 
     /// <summary>
+    /// Reports the entity accessor properties and the index properties of a table class whose name is the name of a
+    /// fixed member (<see cref="FixedTableMemberNames"/>) or of an accessor property that comes before it (DYNDB146,
+    /// GitHub issue #368). The generated table class would declare the member twice (CS0102).
+    /// </summary>
+    /// <param name="entities">The entities of the table.</param>
+    /// <param name="aggregatedIndexes">The aggregated indexes of the table.</param>
+    private static List<Diagnostic> ValidateTableMemberNames(IReadOnlyList<EntityModel> entities, IReadOnlyList<AggregatedIndexModel> aggregatedIndexes)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fixedNames = FixedMemberNamesOf(entities);
+        // The name of every accessor and index property that is declared so far, with a description of its owner
+        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!entity.EntityPropertyConfig.Generate)
+            {
+                continue;
+            }
+
+            var name = GetEntityPropertyName(entity).TrimStart('@');
+            var subject = $"The accessor property of entity '{entity.ClassName.TrimStart('@')}'";
+            const string fix = "[GenerateEntityProperty(Name = \"...\")] on the entity";
+            if (fixedNames.Contains(name))
+            {
+                diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, EntityAccessorLocation(entity),
+                    subject, name, "the generated table class already declares as a member", fix));
+            }
+            else if (declared.TryGetValue(name, out var owner))
+            {
+                diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, EntityAccessorLocation(entity),
+                    subject, name, $"is also the name of {owner}", fix));
+            }
+            else
+            {
+                declared[name] = $"the accessor property of entity '{entity.ClassName.TrimStart('@')}'";
+            }
+        }
+
+        // The index properties are generated only when the indexes have no conflict (the aggregator reports those)
+        if (IndexAggregator.HasNoConflicts(aggregatedIndexes.ToList()))
+        {
+            foreach (var index in aggregatedIndexes)
+            {
+                var name = index.ResolvedPropertyName.TrimStart('@');
+                var subject = $"The property of index '{index.DynamoDbIndexName}'";
+                const string fix = "the Name setting of the index attribute, for example [GsiPartitionKey(\"...\", Name = \"...\")]";
+                if (fixedNames.Contains(name))
+                {
+                    diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, IndexPropertyLocation(index),
+                        subject, name, "the generated table class already declares as a member", fix));
+                }
+                else if (declared.TryGetValue(name, out var owner))
+                {
+                    diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, IndexPropertyLocation(index),
+                        subject, name, $"is also the name of {owner}", fix));
+                }
+                else
+                {
+                    declared[name] = $"the property of index '{index.DynamoDbIndexName}'";
+                }
+            }
+        }
+
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The fixed members that a table class of these entities declares. <see cref="FixedTableMemberNames"/> lists every
+    /// member that any table class can have; the four <c>...AsyncResult</c> methods exist only when the default entity
+    /// uses FluentResults, and a name that is not declared cannot collide (the entity compiles).
+    /// </summary>
+    private static HashSet<string> FixedMemberNamesOf(IReadOnlyList<EntityModel> entities)
+    {
+        var defaultEntity = entities.Count == 1 ? entities[0] : entities.FirstOrDefault(e => e.IsDefault);
+        var names = new HashSet<string>(FixedTableMemberNames, StringComparer.Ordinal);
+        if (defaultEntity?.UseFluentResults != true)
+        {
+            names.ExceptWith(new[] { "QueryAsyncResult", "GetAsyncResult", "PutAsyncResult", "DeleteAsyncResult" });
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The location of the <c>[GenerateEntityProperty]</c> attribute of an entity when it sets the name, otherwise the
+    /// identifier of the entity class.
+    /// </summary>
+    private static Location EntityAccessorLocation(EntityModel entity)
+    {
+        if (!string.IsNullOrEmpty(entity.EntityPropertyConfig.Name) && entity.ClassDeclaration != null)
+        {
+            var attribute = entity.ClassDeclaration.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .FirstOrDefault(a => a.Name.ToString().Contains("GenerateEntityProperty"));
+            if (attribute != null)
+            {
+                return attribute.GetLocation();
+            }
+        }
+
+        return entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None;
+    }
+
+    /// <summary>
+    /// The location of the property that defines an index: the partition key property of the entity that sets its
+    /// custom name, or of the first entity that references it.
+    /// </summary>
+    private static Location IndexPropertyLocation(AggregatedIndexModel aggregatedIndex)
+    {
+        foreach (var entity in aggregatedIndex.ReferencingEntities)
+        {
+            var index = entity.Indexes.FirstOrDefault(i =>
+                string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
+            var property = index == null
+                ? null
+                : entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
+            if (property?.PropertyDeclaration != null)
+            {
+                return property.PropertyDeclaration.Identifier.GetLocation();
+            }
+        }
+
+        return aggregatedIndex.ReferencingEntities.FirstOrDefault()?.ClassDeclaration?.Identifier.GetLocation() ?? Location.None;
+    }
+
+    /// <summary>
     /// Returns the entity type as it is written in an expression inside the table class, such as
     /// <c>Widget.Keys.Pk(...)</c> or <c>Widget.GetEntityMetadata()</c>. A table member with the name of the
     /// entity type (an accessor property named <c>do</c> for an entity <c>@do</c>, or an entity named
@@ -164,6 +297,14 @@ internal static class TableGenerator
         var indexAggregator = new IndexAggregator();
         var aggregatedIndexes = indexAggregator.AggregateIndexes(entities);
         var diagnostics = indexAggregator.Diagnostics.ToList();
+        // An accessor or index property named like another member of the table class gives CS0102: report it and
+        // generate no table class (GitHub issue #368)
+        var nameCollisions = ValidateTableMemberNames(entities, aggregatedIndexes);
+        if (nameCollisions.Count > 0)
+        {
+            diagnostics.AddRange(nameCollisions);
+            return new TableGenerationResult(string.Empty, diagnostics, isRejected: true);
+        }
         // The member names of the table class decide which entity type references need a qualifier
         using var memberScope = new TableMemberScope(
             CollectTableMemberNames(entities, aggregatedIndexes.Select(i => i.ResolvedPropertyName)));

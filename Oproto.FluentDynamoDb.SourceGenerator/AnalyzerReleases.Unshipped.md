@@ -41,6 +41,7 @@ DYNDB142 | DynamoDb | Error | Unknown property in ProjectedProperties
 DYNDB143 | DynamoDb | Warning | Conflicting ProjectedProperties on an index
 DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored
 DYNDB145 | DynamoDb | Error | Format is not supported on this type
+DYNDB146 | DynamoDb | Error | Name collides with a member of the generated table class
 
 ### Removed Rules
 

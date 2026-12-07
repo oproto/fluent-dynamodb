@@ -1659,6 +1659,20 @@ internal static class DiagnosticDescriptors
         description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string is stored as it is and has no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB145"));
 
+    /// <summary>
+    /// Error when an entity accessor property or an index property of a table class has the name of another member of
+    /// that class (GitHub issue #368).
+    /// </summary>
+    public static readonly DiagnosticDescriptor TableMemberNameCollision = new(
+        "DYNDB146",
+        "Name collides with a member of the generated table class",
+        "{0} is named '{1}', which {2}; give it another name with {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated table class declares fixed members (Name, Options, Logger, DynamoDbClient, Query, Get, Put, Update, Delete, Scan and their Async forms, and others), one accessor property for each entity and one property for each index. Two members cannot have the same name, so an accessor or index property named like one of them gave CS0102 in the generated table file. The default accessor name is the entity class name with an s appended, so an entity named Option collides with Options. The generator now reports this diagnostic and does not generate the table class. Set another name with [GenerateEntityProperty(Name = \"...\")] on the entity, or with the Name setting of the index attribute.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB146"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>
