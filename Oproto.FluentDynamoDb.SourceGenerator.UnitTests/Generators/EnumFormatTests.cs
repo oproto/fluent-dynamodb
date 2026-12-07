@@ -135,6 +135,24 @@ namespace {ns}.Entities
     }
 
     [Theory]
+    [InlineData(" D ")]
+    [InlineData("D ")]
+    [InlineData(" G")]
+    public void PaddedFormat_IsDyndb138_BecauseEnumToStringThrowsOnIt(string format)
+    {
+        // Enum.ToString(" D ") throws FormatException at the first Put, so the text must be the exact one-character format.
+        var source = BuildMatrixSource(NextNamespace("EnumFmtPad"), new[]
+        {
+            new MatrixProperty("Color", "Padded", "Color.Blue", AttributeArgs: $", Format = \"{format}\""),
+        });
+        var (_, diagnostics) = Generate(source);
+
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "FDDB060").ToList();
+        errors.Should().ContainSingle().Which.Id.Should().Be("DYNDB138");
+        errors[0].GetMessage().Should().Contain("'Padded'").And.Contain($"'{format}'");
+    }
+
+    [Theory]
     [InlineData("X")]
     [InlineData("N")]
     [InlineData("0000")]

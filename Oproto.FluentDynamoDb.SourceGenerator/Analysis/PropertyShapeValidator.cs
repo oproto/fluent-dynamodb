@@ -169,7 +169,8 @@ internal static class PropertyShapeValidator
         {
             return false;
         }
-        var format = property.Format!.Trim().ToUpperInvariant();
+        // The text reaches Enum.ToString as written, which throws FormatException for " D ", so it is not trimmed
+        var format = property.Format!.ToUpperInvariant();
         if (format is "G" or "F" or "D")
         {
             return false;
