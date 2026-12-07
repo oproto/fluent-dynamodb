@@ -719,6 +719,9 @@ A class marked `[DynamoDbProjection(typeof(Source))]` is checked against its sou
 
 See [Projection Models](core-features/ProjectionModels.md#mapping-rules) for all mapping rules.
 
+### DYNDB133: [Encrypted] on a Collection, Map or Nested Entity
+`[Encrypted]` encrypts one value per property. On a `List<T>`, `HashSet<T>`, array, dictionary, nested entity, `GeoLocation` or `[JsonBlob]` property the generator reports [DYNDB133](diagnostics/DYNDB/DYNDB133.md) and generates no code for the entity. Before this diagnostic existed the build failed with `CS0117` (`Parse`) or `CS1525` in a generated file.
+**Fix:** mark one property per value with `[Encrypted]`, or serialize the value to one string and encrypt that string. A `byte[]` can be encrypted as it is.
 ## Getting Help
 
 ### Enable Verbose Logging

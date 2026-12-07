@@ -169,8 +169,9 @@ public partial class TypedKeysItem
     public System.DateTime Day { get; set; }
 }
 
-// Issues #247 and #279: a byte[] is a Binary (B) attribute, plain and encrypted. The project has no usings for System,
-// so the generated code must name System types in full.
+// Issue #247: a byte[] is a Binary (B) attribute. The project has no usings for System, so the generated code must name
+// System types in full. (An [Encrypted] byte[] is covered by the generator and integration tests: this project does not
+// reference the KMS package, and an encrypted property would add the warning SEC001.)
 [DynamoDbTable("binary-items")]
 public partial class BinaryItem
 {
@@ -181,7 +182,4 @@ public partial class BinaryItem
     public byte[] Payload { get; set; } = System.Array.Empty<byte>();
     [DynamoDbAttribute("thumb")]
     public byte[]? Thumbnail { get; set; }
-    [Encrypted]
-    [DynamoDbAttribute("secret_bytes")]
-    public byte[]? SecretBytes { get; set; }
 }

@@ -55,6 +55,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-06]
 
+### Corrected Behavior: which properties can be `[Encrypted]`
+
+**Affected pages:** `docs/core-features/encryption-guide.md` (sections "Which Properties Can Be Encrypted", "The Text of an Encrypted Value"), `docs/diagnostics/DYNDB/DYNDB133.md`, `docs/TroubleshootingGuide.md`
+
+- `[Encrypted]` applies to a single value: a scalar, an enum, a nullable of these, or a `byte[]`. On a collection, dictionary, nested entity, `GeoLocation` or `[JsonBlob]` property the generator reports error DYNDB133. The pages did not say this, and the build failed with errors in a generated file.
+- An enum is encrypted as its member name.
+
+## [2026-12-06]
+
 ### Newly Documented: `byte[]` properties
 
 **Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "Binary Data (byte[])"), `docs/core-features/encryption-guide.md` (section "Encrypted `byte[]`"), `docs/getting-started/FirstEntity.md` (supported property types)

@@ -29,3 +29,4 @@ DYNDB129 | DynamoDb | Error | Prefix is only supported on a string key
 DYNDB131 | DynamoDb | Warning | Property is not read by the generated stream mapper
 DYNDB130 | DynamoDb | Error | Format specifier is not supported on a TimeSpan key component
 DYNDB132 | DynamoDb | Error | A key part cannot be null
+DYNDB133 | DynamoDb | Error | [Encrypted] is not supported on this property type

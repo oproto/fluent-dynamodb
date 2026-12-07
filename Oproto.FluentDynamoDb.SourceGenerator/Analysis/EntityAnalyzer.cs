@@ -1806,7 +1806,15 @@ internal class EntityAnalyzer
 
         propertyModel.IsEnum = isEnum;
 
-        if (!isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
+        // A property shape that the generated mapper cannot read or write is one clear error, not CS errors in a
+        // generated file (GitHub issue #314). The shape errors replace the unsupported-type error for the property.
+        var shapeReported = false;
+        if (propertyModel.PropertyDeclaration != null
+            && semanticModel.GetDeclaredSymbol(propertyModel.PropertyDeclaration) is IPropertySymbol shapeSymbol)
+        {
+            shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, ReportDiagnostic);
+        }
+        if (!shapeReported && !isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
         {
             ReportDiagnostic(DiagnosticDescriptors.UnsupportedPropertyType,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -3194,6 +3202,7 @@ internal class EntityAnalyzer
             "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
             "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
             "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
+            "DYNDB133" => true, // [Encrypted] on a collection, map, nested entity, GeoLocation or JSON blob: the mapper does not compile
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };
