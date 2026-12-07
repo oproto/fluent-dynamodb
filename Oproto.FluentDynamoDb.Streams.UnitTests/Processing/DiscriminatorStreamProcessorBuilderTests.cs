@@ -266,8 +266,9 @@ public class DiscriminatorStreamProcessorBuilderTests
     }
 
     // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
-    // as the generated stream mapper reads it: the first part is a prefix, the last part a suffix when the pattern does not
-    // end with a wildcard, and every other part must be contained.
+    // as the generated stream mapper reads it: the literal parts appear in the order of the pattern and do not overlap, a
+    // wildcard may be empty, the first part is a prefix unless the pattern starts with a wildcard, and the last part is a
+    // suffix unless the pattern ends with a wildcard.
     [Theory]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
@@ -277,6 +278,17 @@ public class DiscriminatorStreamProcessorBuilderTests
     [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE#2", false)]
     [InlineData("A*B*C*", "AxBxC", true)]
     [InlineData("A*B*C*", "BxC", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE##LINE#1", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#LINE#1", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#A#LINE#B#LINE#C", true)]
+    [InlineData("*#A#*#B#*", "X#A#Y#B#Z", true)]
+    [InlineData("*#A#*#B#*", "#A#B#", false)]
+    [InlineData("*#A#*#B#*", "X#B#Y#A#Z", false)]
+    [InlineData("A#*#B", "A#X#B", true)]
+    [InlineData("A#*#B", "A#B", false)]
+    [InlineData("A*A", "AA", true)]
+    [InlineData("A*A", "A", false)]
+    [InlineData("A*B*C*", "ACB", false)]
     public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)
     {
         // Arrange

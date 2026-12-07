@@ -53,6 +53,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+
+### Corrected Behavior: discriminator patterns with an inner wildcard
+
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/Discriminators.md`
+
+- `StreamConversion.md` said that with an inner wildcard (`INVOICE#*#LINE#*`) every part "must be contained" and that the order of the inner parts is not checked. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` now match such a pattern as a glob: the literal parts appear in the order of the pattern and do not overlap, a wildcard may match no text, the first part is a prefix unless the pattern starts with `*` and the last part is a suffix unless the pattern ends with `*`. `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, `INVOICE##LINE#1` does.
+- `Discriminators.md` documents the same rule, and that every discriminator comparison is ordinal.
+## [2026-12-07]
 ### Corrected Behavior: the `Oproto.FluentDynamoDb.Encryption.Kms` README
 **Affected pages:** `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
 - The KMS key is chosen by the `IKmsKeyResolver` (`DefaultKmsKeyResolver(defaultKeyId, contextKeyMap, aliasKeyMap)`, alias first, then context, then default). `AwsEncryptionSdkOptions.DefaultKeyId` and `ContextKeyMap` are not read by the encryptor; only `EnableCaching` and `Algorithm` are.

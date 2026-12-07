@@ -173,7 +173,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// - "USER#*" - prefix match (starts with "USER#")
     /// - "*#USER" - suffix match (ends with "#USER")
     /// - "*#USER#*" - contains match (contains "#USER#")
-    /// - "INVOICE#*#LINE#*" - multi-segment match (starts with "INVOICE#" and contains "#LINE#")
+    /// - "INVOICE#*#LINE#*" - multi-segment match (starts with "INVOICE#", then "#LINE#" after it; the parts do not overlap)
     /// </param>
     /// <returns>
     /// A <see cref="TypeHandlerRegistration{TEntity}"/> for configuring filters and event handlers
@@ -190,7 +190,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// - Leading wildcard (*): EndsWith matching (e.g., "*#USER" matches "ADMIN#USER", "GUEST#USER")
     /// - Both wildcards: Contains matching (e.g., "*#USER#*" matches "ADMIN#USER#123")
     /// - No wildcards: Exact matching (e.g., "USER" matches only "USER")
-    /// - A wildcard between two parts: Multi-segment matching (e.g., "INVOICE#*#LINE#*" matches "INVOICE#INV-1#LINE#2")
+    /// - A wildcard between two parts: Multi-segment matching. The parts appear in the order of the pattern and do not overlap, and a wildcard may match no text (e.g., "INVOICE#*#LINE#*" matches "INVOICE#INV-1#LINE#2" and "INVOICE##LINE#2", not "INVOICE#LINE#2")
     /// </para>
     /// <para>
     /// When multiple patterns could match a discriminator value, the first registered pattern wins.
@@ -384,7 +384,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// <returns>True if the value matches the pattern; otherwise, false.</returns>
     private bool MatchesPattern(string discriminatorValue, string pattern)
     {
-        if (string.IsNullOrEmpty(discriminatorValue) || string.IsNullOrEmpty(pattern))
+        if (discriminatorValue == null || string.IsNullOrEmpty(pattern))
         {
             return false;
         }
@@ -424,26 +424,55 @@ public sealed class DiscriminatorStreamProcessorBuilder
     }
 
     /// <summary>
-    /// Matches a pattern that has an inner wildcard, with the rules of the multi-segment condition that the source generator
-    /// writes into the stream mapper (<c>DiscriminatorCodeGenerator</c>): the first part is a prefix unless the pattern starts
-    /// with a wildcard, the last part is a suffix unless the pattern ends with a wildcard, and every other part is contained.
+    /// Matches a pattern that has an inner wildcard, with the rule of the condition that the source generator writes into the
+    /// stream mapper and the projection mapper (<c>DiscriminatorCodeGenerator</c>): a wildcard is any text, also none, and the
+    /// literal parts appear in the order of the pattern without overlapping each other. The first part is a prefix unless the
+    /// pattern starts with a wildcard, and the last part is a suffix unless the pattern ends with a wildcard. The parts in
+    /// between are searched from left to right, each from the end of the one before, and the suffix must start at or after the
+    /// end of the last part found.
     /// </summary>
     private static bool MatchesComplexPattern(string discriminatorValue, string pattern)
     {
         var parts = pattern.Split(new[] { '*' }, StringSplitOptions.RemoveEmptyEntries);
-        for (var i = 0; i < parts.Length; i++)
+        if (parts.Length == 0)
         {
-            var part = parts[i];
-            var matches = i == 0 && !pattern.StartsWith('*')
-                ? discriminatorValue.StartsWith(part, StringComparison.Ordinal)
-                : i == parts.Length - 1 && !pattern.EndsWith('*')
-                    ? discriminatorValue.EndsWith(part, StringComparison.Ordinal)
-                    : discriminatorValue.Contains(part, StringComparison.Ordinal);
-            if (!matches)
+            return true;
+        }
+
+        var cursor = 0;
+        var firstMiddle = 0;
+        var middleEnd = parts.Length;
+
+        if (!pattern.StartsWith('*'))
+        {
+            if (!discriminatorValue.StartsWith(parts[0], StringComparison.Ordinal))
             {
                 return false;
             }
+
+            cursor = parts[0].Length;
+            firstMiddle = 1;
         }
-        return true;
+
+        string? suffix = null;
+        if (!pattern.EndsWith('*') && middleEnd > firstMiddle)
+        {
+            suffix = parts[middleEnd - 1];
+            middleEnd--;
+        }
+
+        for (var i = firstMiddle; i < middleEnd; i++)
+        {
+            var position = discriminatorValue.IndexOf(parts[i], cursor, StringComparison.Ordinal);
+            if (position < 0)
+            {
+                return false;
+            }
+
+            cursor = position + parts[i].Length;
+        }
+
+        return suffix == null
+            || (discriminatorValue.EndsWith(suffix, StringComparison.Ordinal) && discriminatorValue.Length - suffix.Length >= cursor);
     }
 }
