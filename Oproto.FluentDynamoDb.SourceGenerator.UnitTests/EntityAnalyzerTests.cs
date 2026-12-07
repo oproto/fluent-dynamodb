@@ -221,8 +221,11 @@ namespace TestNamespace
         public Summary? Summary { get; set; }
     }
     
-    public class AuditEntry { }
-    public class Summary { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
+    [DynamoDbEntity]
+    public partial class Summary { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -315,7 +318,9 @@ namespace TestNamespace
         public List<AuditEntry>? AuditEntries { get; set; }
     }
     
-    public class AuditEntry { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -368,8 +373,11 @@ namespace TestNamespace
         public AuditSummary? AuditSummary { get; set; }
     }
     
-    public class AuditEntry { }
-    public class AuditSummary { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
+    [DynamoDbEntity]
+    public partial class AuditSummary { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -415,8 +423,10 @@ namespace TestNamespace
         public string SortKey { get; set; } = string.Empty;
         
         [RelatedEntity(""*"")]
-        public List<object>? AllEntities { get; set; }
+        public List<AnyEntry>? AllEntities { get; set; }
     }
+    [DynamoDbEntity]
+    public partial class AnyEntry { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);

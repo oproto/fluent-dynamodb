@@ -1616,6 +1616,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A [BlobStorage] property stores the content in an external blob store and keeps only a reference in DynamoDB. [Encrypted] encrypts the value that is stored in the DynamoDB item, and it does not encrypt the blob content. The generated mapper read the encrypted reference with BlobData<T>.Parse, which does not exist (CS0117), and wrote the text of the BlobData object. Use [BlobStorage] with [Sensitive] and let the blob provider encrypt the content (for example S3 server-side encryption), or use [Encrypted] on a property that is stored inline.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB140"));
+    /// <summary>
+    /// Error when a <c>[RelatedEntity]</c> property relates to a type that is not an entity: the generated mapper calls
+    /// <c>FromDynamoDb</c> on it (GitHub issue #282).
+    /// </summary>
+    public static readonly DiagnosticDescriptor RelatedEntityTypeNotAnEntity = new(
+        "DYNDB141",
+        "[RelatedEntity] type is not an entity",
+        "Property '{0}' is a [RelatedEntity] of type '{1}', which is not an entity; mark the type with [DynamoDbTable]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper fills a [RelatedEntity] property by calling FromDynamoDb on the related type (the EntityType, else the property type or the element type of the collection). Only a type marked [DynamoDbTable] or [DynamoDbEntity] has that method, so for any other type the generated code did not compile (CS0117). The generator reports this diagnostic on the property and does not generate code for the entity. Mark the related type with [DynamoDbTable] for the same table as the entity, or remove [RelatedEntity] from the property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB141"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

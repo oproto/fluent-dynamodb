@@ -52,6 +52,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-07]
+### Newly Documented: DYNDB141, `[RelatedEntity]` type is not an entity
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB141.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`
+- The related type of a `[RelatedEntity]` with a sort key pattern (the `EntityType`, else the property type or the element type of the collection) must be an entity. A plain class is error DYNDB141 on the property and no code is generated for the entity. Before it was `CS0117` in a generated file. A bare `[RelatedEntity]` of such a type is FDDB130.
 ## [2026-12-06]
 ### Corrected Behavior: `[BlobStorage]` together with `[Encrypted]`
 **Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "[BlobStorage] + [Encrypted]"), `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `docs/core-features/NamedBlobProviders.md`, `docs/diagnostics/DYNDB/DYNDB140.md`, `docs/TroubleshootingGuide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `[Encrypted]` and `[BlobStorage]`

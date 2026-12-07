@@ -1665,10 +1665,64 @@ internal class EntityAnalyzer
                 // (Requirement 2.5: existing entity type extraction logic unchanged)
             }
 
+            // A bare [RelatedEntity] is checked by the pattern resolution pass: a related type that is not an entity of the
+            // table is FDDB130, and the relationship is left out of the generated code
+            var hasSortKeyPatternArgument = relatedEntityAttr.ArgumentList?.Arguments.Any(arg => arg.NameEquals == null) ?? false;
+            if (hasSortKeyPatternArgument)
+            {
+                ValidateRelatedEntityTypeIsEntity(propertySymbol, member, entityTypeArg, semanticModel);
+            }
+
             relationships.Add(relationshipModel);
         }
 
         entityModel.Relationships = relationships.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>[RelatedEntity]</c> property is filled by the <c>FromDynamoDb</c> of the related type, which only a generated
+    /// entity has. The related type is the explicit <c>EntityType</c>, else the property type (the element type of a
+    /// collection). A type that is not an entity is error DYNDB141 (GitHub issue #282, review finding B1), because the
+    /// generated mapper would not compile (CS0117).
+    /// </summary>
+    private void ValidateRelatedEntityTypeIsEntity(
+        IPropertySymbol propertySymbol,
+        PropertyDeclarationSyntax propertyDecl,
+        AttributeArgumentSyntax? entityTypeArg,
+        SemanticModel semanticModel)
+    {
+        ITypeSymbol? relatedType;
+        if (entityTypeArg?.Expression is TypeOfExpressionSyntax typeOfExpr)
+        {
+            relatedType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
+        }
+        else
+        {
+            relatedType = PropertyTypeShapes.UnwrapNullable(propertySymbol.Type);
+            if (relatedType is IArrayTypeSymbol arrayType)
+            {
+                relatedType = arrayType.ElementType;
+            }
+            else if (IsCollectionType(propertySymbol.Type)
+                && relatedType is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: > 0 } collectionType)
+            {
+                relatedType = collectionType.TypeArguments[0];
+            }
+            relatedType = relatedType == null
+                ? null
+                : PropertyTypeShapes.UnwrapNullable(relatedType).WithNullableAnnotation(NullableAnnotation.None);
+        }
+
+        // An unresolved type has its own error (DYNDB015, CS0246) and a type parameter is checked where it is bound
+        if (relatedType == null || relatedType.TypeKind is TypeKind.Error or TypeKind.TypeParameter)
+            return;
+        if (PropertyTypeShapes.IsNestedEntity(relatedType))
+            return;
+
+        ReportDiagnostic(DiagnosticDescriptors.RelatedEntityTypeNotAnEntity,
+            propertyDecl.Identifier.GetLocation(),
+            propertySymbol.Name,
+            relatedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
     }
 
     /// <summary>
@@ -3233,6 +3287,7 @@ internal class EntityAnalyzer
             "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
             "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false

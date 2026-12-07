@@ -722,7 +722,7 @@ See [Projection Models](core-features/ProjectionModels.md#mapping-rules) for all
 ### DYNDB133: [Encrypted] on a Collection, Map or Nested Entity
 `[Encrypted]` encrypts one value per property. On a `List<T>`, `HashSet<T>`, array, dictionary, nested entity, `GeoLocation` or `[JsonBlob]` property the generator reports [DYNDB133](diagnostics/DYNDB/DYNDB133.md) and generates no code for the entity. Before this diagnostic existed the build failed with `CS0117` (`Parse`) or `CS1525` in a generated file.
 **Fix:** mark one property per value with `[Encrypted]`, or serialize the value to one string and encrypt that string. A `byte[]` can be encrypted as it is.
-### DYNDB134 to DYNDB140: Property and Entity Shapes
+### DYNDB134 to DYNDB141: Property and Entity Shapes
 Each of these shapes failed with errors in a generated file (`CS0117`, `CS1503`, `CS8852`, `CS0029`). The generator now reports one error that names the property or the type, and generates no code for the entity:
 | Code | Shape | Fix |
 |------|-------|-----|
@@ -733,6 +733,7 @@ Each of these shapes failed with errors in a generated file (`CS0117`, `CS1503`,
 | [DYNDB138](diagnostics/DYNDB/DYNDB138.md) | An enum with a `Format` other than `G`, `F` or `D` | Use `D`, `G` or `F`, or remove the `Format`. |
 | [DYNDB139](diagnostics/DYNDB/DYNDB139.md) | An entity that uses (`[DynamoDbMap]`, or `[RelatedEntity]` with a sort key pattern) an entity that has one of these errors | Fix the error of the used entity. |
 | [DYNDB140](diagnostics/DYNDB/DYNDB140.md) | `[BlobStorage]` and `[Encrypted]` on one property | Keep `[BlobStorage]` with `[Sensitive]` and encrypt the content in the blob provider (for example S3 server-side encryption), or use `[Encrypted]` on an inline property. |
+| [DYNDB141](diagnostics/DYNDB/DYNDB141.md) | A `[RelatedEntity]` with a sort key pattern whose type (the property type, the element of the collection or `EntityType`) is not an entity, such as a plain class | Mark the type with `[DynamoDbTable]` for the same table, or remove `[RelatedEntity]`. |
 A mapped property of an unknown type (`string[]`, `Uri`, `object`, a class that is not a `[DynamoDbEntity]`, `IReadOnlyList<T>`) is [DYNDB009](diagnostics/DYNDB/DYNDB009.md) and also stops generation for the entity.
 ## Getting Help
 
