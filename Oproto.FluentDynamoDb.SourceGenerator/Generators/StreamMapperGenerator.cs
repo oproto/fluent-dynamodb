@@ -239,7 +239,7 @@ internal static class StreamMapperGenerator
                 return new ReadPlan(property, ReadKind.Formatted);
             }
 
-            // The entity mapper writes a string, a Guid and a Ulid with a format string as their plain text
+            // A Format on a string is error DYNDB145 and generates no entity code; this arm only keeps the stream mapper total
             if (property.IsEnum)
             {
                 // "D" writes the number and "X" hexadecimal digits: no parse reverses every format, so the property is reported

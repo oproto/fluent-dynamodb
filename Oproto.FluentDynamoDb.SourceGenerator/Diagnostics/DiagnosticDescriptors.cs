@@ -1646,6 +1646,19 @@ internal static class DiagnosticDescriptors
         description: "ProjectedProperties is used only when the index has ProjectionType = Include. An All index projects every attribute and a KeysOnly index projects only the keys, so the list has no effect. Set ProjectionType = ProjectionType.Include on the index attribute, or remove ProjectedProperties.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB144"));
 
+    /// <summary>
+    /// Error when a <c>Format</c> is set on a <c>string</c> property (GitHub issue #340).
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatNotSupportedOnType = new(
+        "DYNDB145",
+        "Format is not supported on this type",
+        "Property '{0}' of type '{1}' has Format '{2}', but a {3} has no format string; remove the Format",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string is stored as it is and has no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB145"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

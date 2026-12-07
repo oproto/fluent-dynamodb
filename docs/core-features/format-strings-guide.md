@@ -292,12 +292,12 @@ DynamoDbMappingException: Failed to parse DateTime value '2024-13-45' for proper
 
 **Error:**
 ```
-FormatException: Format string 'F2' is not valid for property 'Name' of type 'String'.
+error DYNDB145: Property 'Name' of type 'string' has Format 'F2', but a string has no format string; remove the Format
 ```
 
 **Solution:**
-- Format strings only work with IFormattable types (DateTime, decimal, int, double, float)
-- Remove the Format parameter for string properties
+- A format string applies to numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums. A `string` has none ([DYNDB145](../diagnostics/DYNDB/DYNDB145.md)), and neither do `char` and `TimeSpan` ([DYNDB128](../diagnostics/DYNDB/DYNDB128.md))
+- Remove the `Format` parameter from those properties
 
 ## Migration from Unformatted Data
 

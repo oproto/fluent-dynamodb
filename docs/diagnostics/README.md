@@ -1,13 +1,13 @@
 # Diagnostics Reference
 
-This reference documents all **146** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **147** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–144, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–145, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–005, 007–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
@@ -32,6 +32,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 130–132 | Computed key parts, null key parts and the stream mapper |
 | 133–141 | Property and entity shapes the mapper cannot read, write or create |
 | 142–144 | `ProjectedProperties` of an `Include` index |
+| 145 | `Format` on a type that has no format string |
 | 1001–1004 | Extension method wrapper generation |
 
 The varying digit widths within DYNDB (3-digit, 4-digit) reflect these logical groupings rather than an inconsistency.
@@ -130,6 +131,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB142](DYNDB/DYNDB142.md) | Error | Unknown property in ProjectedProperties |
 | [DYNDB143](DYNDB/DYNDB143.md) | Warning | Conflicting ProjectedProperties on an index |
 | [DYNDB144](DYNDB/DYNDB144.md) | Warning | ProjectedProperties is ignored |
+| [DYNDB145](DYNDB/DYNDB145.md) | Error | Format is not supported on this type |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |

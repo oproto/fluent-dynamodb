@@ -40,6 +40,7 @@ DYNDB141 | DynamoDb | Error | [RelatedEntity] type is not an entity
 DYNDB142 | DynamoDb | Error | Unknown property in ProjectedProperties
 DYNDB143 | DynamoDb | Warning | Conflicting ProjectedProperties on an index
 DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored
+DYNDB145 | DynamoDb | Error | Format is not supported on this type
 
 ### Removed Rules
 

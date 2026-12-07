@@ -22,7 +22,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// Each line reads <c>{file}.{method} | {generated line}</c>. The entity name is written as <c>&lt;Entity&gt;</c>.
 /// A row whose expected text is <c>&lt;no conversion line&gt;</c> pins that the generator emits the entity but no
 /// conversion for the property (an unsupported combination that the generator skips). Combinations that the analyzer
-/// rejects (a Format on char or TimeSpan, a key Prefix on char or TimeSpan) emit no entity and have no row.
+/// rejects (a Format on char, TimeSpan or string, a key Prefix on char or TimeSpan) emit no entity and have no row.
 /// Where a nullable value type has no row of its own, the nullable form of the non-nullable row was not captured.
 /// </remarks>
 internal static class ScalarConversionGoldenCases
@@ -733,12 +733,6 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "bool?", null, "G",
             """
             Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("G", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        new(ScalarConversionForm.AttributeValue, "string", null, "X",
-            """
-            Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("X", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
@@ -3717,13 +3711,6 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | else
             StreamMapper.FromDynamoDbStream | throw new DynamoDbMappingException(
             StreamMapper.FromDynamoDbStream | $"Failed to parse the DateTime value '{goldenpropValue.S}' of property 'GoldenProp' (DynamoDB attribute: 'golden_attr') with the declared format string.");
-            """),
-        // #292: new row, pins the stream form of this type.
-        new(ScalarConversionForm.Stream, "string", null, "X",
-            """
-            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
-            StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = goldenpropValue.S;
             """),
         // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
         new(ScalarConversionForm.Stream, "bool", null, "G",

@@ -629,6 +629,18 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
+    /// Whether a type has no text format that the mapper applies and reads back: <c>string</c>. A <c>Format</c> on a
+    /// property of such a type is error DYNDB145 (<see cref="Analysis.PropertyShapeValidator"/>): the formatted write casts
+    /// the value to <c>IFormattable</c>, which a <c>string</c> is not (GitHub issue #340).
+    /// <c>char</c> and <c>TimeSpan</c> are DYNDB128 and an enum with a format that cannot be reversed is DYNDB138.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker (<see cref="PropertyMappingEmitter.GetBaseType"/>).</param>
+    internal static bool HasNoFormat(string baseType)
+    {
+        return baseType is "string" or "System.String" or "String";
+    }
+
+    /// <summary>
     /// The <c>AttributeValue</c> that stores a value of a type that has a format string but no format of its
     /// own (<c>bool</c>, <c>Guid</c>, <c>char</c>, <c>TimeSpan</c> and others): the format is ignored.
     /// </summary>
