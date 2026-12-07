@@ -632,21 +632,8 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "UseProjection attribute must reference a valid projection model type.",
+        description: "[UseProjection(typeof(T))] makes T the result type of the index query methods, which require a class that implements IReadOnlyEntity. T must exist and be a class marked with [DynamoDbProjection] (or [DynamoDbTable] or [DynamoDbEntity]), or a class that implements IReadOnlyEntity. The generator reports this diagnostic and does not generate code for the entity.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ005"));
-
-    /// <summary>
-    /// Error when multiple conflicting [UseProjection] attributes are found for the same GSI.
-    /// </summary>
-    public static readonly DiagnosticDescriptor ConflictingUseProjection = new(
-        "PROJ006",
-        "Conflicting UseProjection attributes",
-        "GSI '{0}' has multiple conflicting UseProjection attributes specifying different projection types",
-        "DynamoDb",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "A GSI can only have one projection type constraint across all entities.",
-        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ006"));
 
     /// <summary>
     /// Error when a projection property matches a source property but cannot be mapped.
@@ -1118,7 +1105,7 @@ internal static class DiagnosticDescriptors
         description: "When using type-based table references with [DynamoDbTable(typeof(T))], the referenced type must be declared as a partial class to allow the source generator to add implementation code.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB051"));
 
-    // Projection Interface Enhancement Diagnostics (FDDB060-FDDB062)
+    // Projection Interface Enhancement Diagnostics (FDDB060-FDDB061)
 
     /// <summary>
     /// Error when a projection references a source entity that doesn't exist or isn't properly configured.
@@ -1145,19 +1132,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "Projections inherit metadata (table name, partition key, sort key) from their source entity. The source entity must have valid metadata configuration for inheritance to succeed.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB061"));
-
-    /// <summary>
-    /// Error when a projection is used in an incompatible context (e.g., write operations).
-    /// </summary>
-    public static readonly DiagnosticDescriptor ProjectionInterfaceViolation = new(
-        "FDDB062",
-        "Projection interface violation",
-        "Projection '{0}' cannot be used in this context. Projections are read-only and implement IReadOnlyEntity<T>, not IDynamoDbEntity<T>. For write operations (Put, Update, Delete), use the source entity '{1}' instead.",
-        "DynamoDb",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Projections implement IReadOnlyEntity<T> which only supports read operations (Query, Get). For write operations, use the full source entity type that implements IDynamoDbEntity<T>.",
-        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB062"));
 
     // Index Configuration Conflict Diagnostics (FDDB053-FDDB055)
 
@@ -1208,11 +1182,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor IncludeProjectionWithoutProperties = new(
         "FDDB070",
         "Include projection without properties",
-        "Index '{0}' on entity '{1}' has ProjectionType = Include but no ProjectedProperties are defined. The index will project only the key attributes.",
+        "Index '{0}' on entity '{1}' has ProjectionType = Include but ProjectedProperties lists no non-key property. DynamoDB rejects an INCLUDE projection without non-key attributes when the table is created.",
         "DynamoDb",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "When using ProjectionType = Include, you should specify which non-key attributes to project. Without ProjectedProperties, only the key attributes will be included in the index projection.",
+        description: "An index with ProjectionType = Include projects the key attributes and the non-key attributes that you list. Set ProjectedProperties on the index attribute ([GsiPartitionKey], [GsiSortKey] or [LsiSortKey]) to the names of the properties to project, for example ProjectedProperties = new[] { nameof(Total) }. Key properties are projected automatically and do not count. Without a non-key property, CreateTableAsync builds an INCLUDE projection that DynamoDB rejects.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB070"));
 
     /// <summary>
@@ -1221,11 +1195,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor KeysOnlyWithUseProjection = new(
         "FDDB072",
         "KeysOnly with UseProjection",
-        "Index '{0}' on entity '{1}' has both ProjectionType = KeysOnly and [UseProjection] attribute. The [UseProjection] attribute takes precedence and the auto-generated Keys Only projection will not be used.",
+        "Index '{0}' on entity '{1}' has both ProjectionType = KeysOnly and [UseProjection] attribute. The non-generic Query() of the index returns the [UseProjection] type. The auto-generated Keys Only projection record is still generated and can be queried with Query<T>().",
         "DynamoDb",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "When both ProjectionType = KeysOnly and [UseProjection] are specified, the [UseProjection] attribute takes precedence. The auto-generated Keys Only projection record will not be generated. Consider removing one of these configurations to avoid confusion.",
+        description: "When both ProjectionType = KeysOnly and [UseProjection] are specified, the non-generic Query() methods of the typed index class return the [UseProjection] type. The Keys Only projection record ({IndexName}KeysProjection) is still generated in the table class and Query<{IndexName}KeysProjection>() still works. Remove [UseProjection] to make the Keys Only record the default result type of the index, or set another ProjectionType if the index projects more than its keys.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB072"));
 
     // Computed Key Accessor Overload Diagnostics (FDDB080-FDDB081)
@@ -1629,6 +1603,48 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The generated mapper fills a [RelatedEntity] property by calling FromDynamoDb on the related type (the EntityType, else the property type or the element type of the collection). Only a type marked [DynamoDbTable] or [DynamoDbEntity] has that method, so for any other type the generated code did not compile (CS0117). The generator reports this diagnostic on the property and does not generate code for the entity. Mark the related type with [DynamoDbTable] for the same table as the entity, or remove [RelatedEntity] from the property.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB141"));
+
+    /// <summary>
+    /// Error when a name in <c>ProjectedProperties</c> of an index attribute is not a stored property of the entity
+    /// (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectedPropertyNotFound = new(
+        "DYNDB142",
+        "Unknown property in ProjectedProperties",
+        "Index '{0}' on entity '{1}' lists '{2}' in ProjectedProperties, but '{1}' has no property with that name that is stored in DynamoDB",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "ProjectedProperties on [GsiPartitionKey], [GsiSortKey] and [LsiSortKey] lists the C# names of the entity properties that an Include index projects. Each name must be a property of the entity with a [DynamoDbAttribute]. A property that is not stored in DynamoDB (a related entity, an extracted component) cannot be projected. The generator reports this diagnostic and does not generate code for the entity. Use nameof(Property) to keep the names in step with the entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB142"));
+
+    /// <summary>
+    /// Warning when <c>[GsiPartitionKey]</c> and <c>[GsiSortKey]</c> of the same index list different
+    /// <c>ProjectedProperties</c> (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ConflictingProjectedProperties = new(
+        "DYNDB143",
+        "Conflicting ProjectedProperties on an index",
+        "Index '{0}' on entity '{1}' lists different ProjectedProperties on [GsiPartitionKey] ({2}) and [GsiSortKey] ({3}); the [GsiPartitionKey] list is used",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The projected properties belong to the index, not to one of its key attributes. When [GsiPartitionKey] and [GsiSortKey] of the same index both set ProjectedProperties, the [GsiPartitionKey] list is used and the [GsiSortKey] list is ignored, as for Name and ProjectionType. This warning is reported when the two lists name different properties (the order does not matter). Set the list on one of the two attributes, or make them equal.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB143"));
+
+    /// <summary>
+    /// Warning when <c>ProjectedProperties</c> is set on an index whose projection type is not Include
+    /// (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectedPropertiesIgnored = new(
+        "DYNDB144",
+        "ProjectedProperties is ignored",
+        "Index '{0}' on entity '{1}' sets ProjectedProperties, but its ProjectionType is {2}; the list is ignored",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "ProjectedProperties is used only when the index has ProjectionType = Include. An All index projects every attribute and a KeysOnly index projects only the keys, so the list has no effect. Set ProjectionType = ProjectionType.Include on the index attribute, or remove ProjectedProperties.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB144"));
 
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 

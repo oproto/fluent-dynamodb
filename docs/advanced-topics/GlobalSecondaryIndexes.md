@@ -168,7 +168,40 @@ public partial class Order
 |-------|-------------|----------------|
 | `All` (default) | All attributes projected | Single-entity table: a typed index class whose `Query()` returns the entity. Multi-entity table: `DynamoDbIndex` |
 | `KeysOnly` | Only key attributes | A read-only `{Index}KeysProjection` record nested in the table class (for example `StatusIndexKeysProjection`). The index property is a plain `DynamoDbIndex` |
-| `Include` | Keys plus specified attributes | Reported by [FDDB070](../diagnostics/FDDB/FDDB070.md) until the non-key attributes can be listed ([#300](https://github.com/oproto/fluent-dynamodb/issues/300)) |
+| `Include` | Keys plus the properties in `ProjectedProperties` | The same index class as `All`: listing the properties does not change it. The index metadata and `CreateTableAsync` carry the listed attributes as `NonKeyAttributes` ([FDDB070](../diagnostics/FDDB/FDDB070.md) if none is listed) |
+
+### Include Projections
+
+An index with `ProjectionType.Include` projects its keys and the non-key attributes that you list in `ProjectedProperties`. The list holds the C# names of entity properties (use `nameof`). The generator maps them to the DynamoDB attribute names and `CreateTableAsync` creates the index with them as `NonKeyAttributes`.
+
+```csharp
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    // Projects pk, status and the attributes of Total and CustomerName
+    [GsiPartitionKey("status-index",
+        ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include,
+        ProjectedProperties = new[] { nameof(Total), nameof(CustomerName) })]
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+
+    [DynamoDbAttribute("customer_name")]
+    public string CustomerName { get; set; } = string.Empty;
+}
+```
+
+- `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` all accept `ProjectedProperties`. When `[GsiPartitionKey]` and `[GsiSortKey]` of the same index both set it, the `[GsiPartitionKey]` list is used and a different `[GsiSortKey]` list is reported by [DYNDB143](../diagnostics/DYNDB/DYNDB143.md).
+- A name that is not a stored property of the entity is [DYNDB142](../diagnostics/DYNDB/DYNDB142.md).
+- A list on an index that is not `Include` is ignored and reported by [DYNDB144](../diagnostics/DYNDB/DYNDB144.md).
+- Key properties are projected automatically. They are left out of the `NonKeyAttributes`, as are repeated names.
+- In a multi-entity table, the index definition of the first entity that declares the index is the one used for table creation.
 
 **Important:** The `ProjectionType` property describes the index. It does not change which attributes a query requests: the result type of the query decides that (see [Which Attributes Are Requested](#which-attributes-are-requested)). It serves these purposes:
 1. **Documentation**: Reflects the actual DynamoDB index configuration

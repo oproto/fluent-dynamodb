@@ -140,4 +140,20 @@ public class GsiPartitionKeyAttributeTests
         attributeUsage.Should().NotBeNull();
         attributeUsage!.AllowMultiple.Should().BeTrue();
     }
+
+    [Fact]
+    public void ProjectedPropertiesIsNullByDefaultAndCanBeSet()
+    {
+        // Act
+        var unset = new GsiPartitionKeyAttribute("idx1");
+        var set = new GsiPartitionKeyAttribute("idx1")
+        {
+            ProjectionType = ProjectionType.Include,
+            ProjectedProperties = new[] { "Total", "CustomerName" }
+        };
+
+        // Assert
+        unset.ProjectedProperties.Should().BeNull();
+        set.ProjectedProperties.Should().Equal("Total", "CustomerName");
+    }
 }

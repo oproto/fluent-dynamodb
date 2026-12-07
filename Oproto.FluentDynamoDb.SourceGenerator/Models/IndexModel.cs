@@ -53,7 +53,10 @@ internal class IndexModel
     public string? SortKeyAttribute { get; set; }
 
     /// <summary>
-    /// Gets or sets the properties projected in this index.
+    /// Gets or sets the DynamoDB attribute names of the non-key properties an Include index projects. The analyzer
+    /// builds the list from <c>ProjectedProperties</c> on the index attributes (the partition key attribute wins, the
+    /// sort key attribute is the fallback) and removes key properties and repeated names. It is emitted as the
+    /// <c>ProjectedProperties</c> of the index metadata, which table creation passes as <c>NonKeyAttributes</c>.
     /// </summary>
     public string[] ProjectedProperties { get; set; } = Array.Empty<string>();
 

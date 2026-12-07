@@ -56,6 +56,33 @@ public class LsiSortKeyAttribute : Attribute
     public ProjectionType ProjectionType { get; set; } = ProjectionType.All;
 
     /// <summary>
+    /// Gets or sets the names of the entity properties that an index with
+    /// <see cref="Metadata.ProjectionType.Include"/> projects in addition to its keys.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each name is the C# name of a property of this entity that has a <c>[DynamoDbAttribute]</c>
+    /// (use <c>nameof</c>). The generator maps the names to DynamoDB attribute names and
+    /// passes them to table creation as the <c>NonKeyAttributes</c> of the index projection.
+    /// Key attributes are projected automatically and need not be listed.
+    /// </para>
+    /// <para>
+    /// The list is used only when <see cref="ProjectionType"/> is <see cref="Metadata.ProjectionType.Include"/>.
+    /// An unknown name is error DYNDB142. A list on an index that is not <c>Include</c> is warning DYNDB144.
+    /// An <c>Include</c> index with no listed non-key property is warning FDDB070.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// [LsiSortKey("created-at-index", ProjectionType = ProjectionType.Include,
+    ///     ProjectedProperties = new[] { nameof(Total) })]
+    /// [DynamoDbAttribute("createdAt")]
+    /// public DateTime CreatedAt { get; set; }
+    /// </code>
+    /// </example>
+    public string[]? ProjectedProperties { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LsiSortKeyAttribute"/> class.
     /// </summary>
     /// <param name="indexName">The name of the Local Secondary Index.</param>

@@ -93,8 +93,12 @@ internal class EntityAnalyzer
         // Validate new index attribute configurations (DYNDB120-127)
         ValidateIndexAttributes(entityModel);
 
+        // Validate and normalize ProjectedProperties of the index attributes (DYNDB142-144)
+        ResolveIndexProjectedProperties(entityModel);
         // Validate index projection configurations
         ValidateIndexProjectionConfiguration(entityModel);
+        // Validate [UseProjection] types (PROJ005)
+        ValidateUseProjectionTypes(entityModel, semanticModel);
 
         // Extract relationship information
         ExtractRelationships(typeDecl, semanticModel, entityModel);
@@ -867,6 +871,9 @@ internal class EntityAnalyzer
                                 gsiPkModel.ProjectionType = projectionType;
                             }
                             break;
+                        case "ProjectedProperties":
+                            gsiPkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
+                            break;
                     }
                 }
             }
@@ -882,6 +889,36 @@ internal class EntityAnalyzer
         }
 
         propertyModel.GsiPartitionKeys = gsiPkModels.ToArray();
+    }
+
+    /// <summary>
+    /// Reads the property names of a <c>ProjectedProperties = ...</c> attribute argument: an array creation
+    /// (<c>new[] { nameof(Total) }</c>, <c>new string[] { "Total" }</c>) or a collection expression.
+    /// Each element is a compile-time constant string. Repeated names are kept once, in source order.
+    /// </summary>
+    private static string[] ReadProjectedPropertyNames(ExpressionSyntax expression, SemanticModel semanticModel)
+    {
+        IEnumerable<ExpressionSyntax> elements = expression switch
+        {
+            ArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
+            ImplicitArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
+            CollectionExpressionSyntax collection => collection.Elements
+                .OfType<ExpressionElementSyntax>()
+                .Select(e => e.Expression),
+            _ => Enumerable.Empty<ExpressionSyntax>()
+        };
+
+        var names = new List<string>();
+        foreach (var element in elements)
+        {
+            var constant = semanticModel.GetConstantValue(element);
+            if (constant.HasValue && constant.Value is string name && !names.Contains(name))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names.ToArray();
     }
 
     private void ExtractGsiSortKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
@@ -915,6 +952,9 @@ internal class EntityAnalyzer
                             {
                                 gsiSkModel.ProjectionType = projectionType;
                             }
+                            break;
+                        case "ProjectedProperties":
+                            gsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
                             break;
                     }
                 }
@@ -957,6 +997,9 @@ internal class EntityAnalyzer
                             {
                                 lsiSkModel.ProjectionType = projectionType;
                             }
+                            break;
+                        case "ProjectedProperties":
+                            lsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
                             break;
                     }
                 }
@@ -1442,6 +1485,8 @@ internal class EntityAnalyzer
                     indexModel.GsiDiscriminator = gsiPk.Discriminator;
                 if (!string.IsNullOrEmpty(gsiPk.CustomName) && string.IsNullOrEmpty(indexModel.CustomName))
                     indexModel.CustomName = gsiPk.CustomName;
+                if (gsiPk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = gsiPk.ProjectedProperties;
             }
         }
 
@@ -1469,6 +1514,8 @@ internal class EntityAnalyzer
                     indexModel.CustomName = gsiSk.CustomName;
                 if (gsiSk.ProjectionType != ProjectionType.All && indexModel.ProjectionType == ProjectionType.All)
                     indexModel.ProjectionType = gsiSk.ProjectionType;
+                if (gsiSk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = gsiSk.ProjectedProperties;
             }
         }
 
@@ -1496,6 +1543,8 @@ internal class EntityAnalyzer
 
                 if (!string.IsNullOrEmpty(lsiSk.CustomName) && string.IsNullOrEmpty(indexModel.CustomName))
                     indexModel.CustomName = lsiSk.CustomName;
+                if (lsiSk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = lsiSk.ProjectedProperties;
             }
         }
 
@@ -3287,6 +3336,8 @@ internal class EntityAnalyzer
             "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB142" => true, // ProjectedProperties names a property the entity does not store: the index metadata would name a missing attribute
+            "PROJ005" => true, // [UseProjection] type that is missing or not a projection model: the generated Query<T> does not compile
             "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
             "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
@@ -3460,6 +3511,144 @@ internal class EntityAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Validates the <c>ProjectedProperties</c> lists of the index attributes (DYNDB142, DYNDB143, DYNDB144) and sets
+    /// <see cref="IndexModel.ProjectedProperties"/> to the final list of an Include index: the DynamoDB attribute names
+    /// of the properties of the winning attribute (the partition key attribute, else the sort key attribute), without
+    /// key properties and without repeated names.
+    /// </summary>
+    private void ResolveIndexProjectedProperties(EntityModel entityModel)
+    {
+        var attributeNames = entityModel.Properties
+            .Where(p => p.HasAttributeMapping && !p.IsExtracted && !p.IsRelatedEntity)
+            .GroupBy(p => p.PropertyName)
+            .ToDictionary(g => g.Key, g => g.First().AttributeName);
+        var storedProperties = new HashSet<string>(attributeNames.Keys);
+
+        foreach (var index in entityModel.Indexes)
+        {
+            var partitionKeyLists = new List<(PropertyModel Property, string[] Names)>();
+            var sortKeyLists = new List<(PropertyModel Property, string[] Names)>();
+            foreach (var property in entityModel.Properties)
+            {
+                foreach (var gsiPk in property.GsiPartitionKeys.Where(g => g.IndexName == index.IndexName && g.ProjectedProperties.Length > 0))
+                    partitionKeyLists.Add((property, gsiPk.ProjectedProperties));
+                foreach (var gsiSk in property.GsiSortKeys.Where(g => g.IndexName == index.IndexName && g.ProjectedProperties.Length > 0))
+                    sortKeyLists.Add((property, gsiSk.ProjectedProperties));
+                foreach (var lsiSk in property.LsiSortKeys.Where(l => l.IndexName == index.IndexName && l.ProjectedProperties.Length > 0))
+                    sortKeyLists.Add((property, lsiSk.ProjectedProperties));
+            }
+
+            if (partitionKeyLists.Count == 0 && sortKeyLists.Count == 0)
+                continue;
+
+            // DYNDB142: every name in every list must be a stored property of the entity
+            var reported = new HashSet<string>();
+            foreach (var (property, names) in partitionKeyLists.Concat(sortKeyLists))
+            {
+                foreach (var name in names)
+                {
+                    if (!storedProperties.Contains(name) && reported.Add(name))
+                    {
+                        ReportDiagnostic(
+                            DiagnosticDescriptors.ProjectedPropertyNotFound,
+                            property.PropertyDeclaration?.Identifier.GetLocation(),
+                            index.IndexName,
+                            entityModel.ClassName,
+                            name);
+                    }
+                }
+            }
+
+            // DYNDB143: the partition key attribute wins; report a sort key attribute that names other properties
+            if (index.IsGsi && partitionKeyLists.Count > 0 && sortKeyLists.Count > 0
+                && !new HashSet<string>(partitionKeyLists[0].Names).SetEquals(sortKeyLists[0].Names))
+            {
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ConflictingProjectedProperties,
+                    sortKeyLists[0].Property.PropertyDeclaration?.Identifier.GetLocation(),
+                    index.IndexName,
+                    entityModel.ClassName,
+                    string.Join(", ", partitionKeyLists[0].Names),
+                    string.Join(", ", sortKeyLists[0].Names));
+            }
+
+            // DYNDB144: the list only has a meaning for an Include index
+            if (index.ProjectionType != ProjectionType.Include)
+            {
+                var owner = (partitionKeyLists.Count > 0 ? partitionKeyLists[0] : sortKeyLists[0]).Property;
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ProjectedPropertiesIgnored,
+                    owner.PropertyDeclaration?.Identifier.GetLocation(),
+                    index.IndexName,
+                    entityModel.ClassName,
+                    index.ProjectionType);
+                index.ProjectedProperties = Array.Empty<string>();
+                continue;
+            }
+
+            // Keys are projected automatically, and DynamoDB rejects a repeated attribute name
+            var keyProperties = new HashSet<string>(
+                entityModel.Properties.Where(p => p.IsPartitionKey || p.IsSortKey).Select(p => p.PropertyName))
+            {
+                index.PartitionKeyProperty
+            };
+            if (!string.IsNullOrEmpty(index.SortKeyProperty))
+                keyProperties.Add(index.SortKeyProperty!);
+
+            index.ProjectedProperties = index.ProjectedProperties
+                .Where(name => storedProperties.Contains(name) && !keyProperties.Contains(name))
+                .Select(name => attributeNames[name])
+                .Distinct()
+                .ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Reports PROJ005 for a <c>[UseProjection]</c> on an index key property whose type does not exist or is not a
+    /// projection model. The index query methods are generated for that type with the constraint
+    /// <c>class, IReadOnlyEntity</c>, so any other type fails in the generated code.
+    /// </summary>
+    private void ValidateUseProjectionTypes(EntityModel entityModel, SemanticModel semanticModel)
+    {
+        foreach (var property in entityModel.Properties)
+        {
+            if (property.PropertyDeclaration == null || property.GsiPartitionKeys.Length == 0)
+                continue;
+
+            var useProjection = GetAttribute(property.PropertyDeclaration, semanticModel, "UseProjectionAttribute");
+            if (useProjection?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not TypeOfExpressionSyntax typeOf)
+                continue;
+
+            var projectionType = semanticModel.GetTypeInfo(typeOf.Type).Type;
+            if (projectionType == null || IsValidUseProjectionType(projectionType))
+                continue;
+
+            ReportDiagnostic(
+                DiagnosticDescriptors.UseProjectionInvalidType,
+                useProjection.GetLocation(),
+                property.GsiPartitionKeys[0].IndexName,
+                typeOf.Type.ToString());
+        }
+    }
+
+    private static bool IsValidUseProjectionType(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Error)
+            return false;
+
+        if (type.TypeKind != TypeKind.Class)
+            return false;
+
+        // Generated projections (and entities) get IReadOnlyEntity from the generator, so the attribute is what
+        // the analyzer can see; a hand-written implementation shows the interface.
+        if (type.GetAttributes().Any(a => a.AttributeClass?.Name is
+                "DynamoDbProjectionAttribute" or "DynamoDbTableAttribute" or "DynamoDbEntityAttribute"))
+            return true;
+
+        return type.AllInterfaces.Any(i => i.Name == "IReadOnlyEntity");
     }
 
     /// <summary>

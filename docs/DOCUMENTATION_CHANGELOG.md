@@ -77,6 +77,18 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - The page said the entity mapper has no read for a `Format` on an enum. It reads `D`, `G` and `F`. The stream mapper reads none of them and reports the property (DYNDB131).
 - An enum property with `Format = "D"` is stored as text, so a format-string filter compares it with `value.ToString("D")`. The `(int)` cast on the page is for a property of type `int`.
 ## [2026-12-07]
+### Removed or Renamed: PROJ006 and FDDB062
+**Affected pages:** `docs/diagnostics/PROJ/PROJ006.md`, `docs/diagnostics/FDDB/FDDB062.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md`
+- The pages for `PROJ006` (conflicting `[UseProjection]` attributes) and `FDDB062` (projection interface violation) are deleted: the generator never reported either ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)). The index now lists 146 codes, and the README sentence that said they were never reported is removed. A projection passed to `Put`, `Update` or `Delete` is the compiler error `CS1503` or `CS0311`.
+### Corrected Behavior: PROJ005 is reported, FDDB072 text
+**Affected pages:** `docs/diagnostics/PROJ/PROJ005.md`, `docs/diagnostics/FDDB/FDDB072.md`, `docs/diagnostics/README.md`
+- `PROJ005` is reported for `[UseProjection(typeof(T))]` when `T` is missing, is not a class, or is not a projection model. The page lists the three causes.
+- `FDDB072`: the message and the description said that the Keys Only record is not generated or not used. The record `{IndexName}KeysProjection` is still generated and `Query<{IndexName}KeysProjection>()` works. Only the non-generic `Query()` returns the `[UseProjection]` type.
+### Newly Documented: `ProjectedProperties` of an `Include` index, DYNDB142 to DYNDB144
+**Affected pages:** `docs/diagnostics/FDDB/FDDB070.md`, `docs/diagnostics/DYNDB/DYNDB142.md`, `DYNDB143.md`, `DYNDB144.md`, `docs/diagnostics/README.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`, `docs/reference/AttributeReference.md`, `.kiro/steering/entity-patterns.md`, `.kiro/steering/fluentdynamodb.md`
+- `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` have a `ProjectedProperties` setting (`string[]`, C# property names, use `nameof`) that lists the non-key properties of an index with `ProjectionType.Include`. `CreateTableAsync` sends their attribute names as the `NonKeyAttributes` of the index. The `[GsiPartitionKey]` list wins over the `[GsiSortKey]` list, as for `Name` and `ProjectionType`.
+- `FDDB070` can be cleared: list a non-key property. The page no longer says that no setting exists ([#300](https://github.com/oproto/fluent-dynamodb/issues/300)).
+- `DYNDB142` (unknown property, error), `DYNDB143` (different lists on the partition key and sort key attributes, warning) and `DYNDB144` (a list on an index that is not `Include`, warning) have pages.
 ### Newly Documented: DYNDB141, `[RelatedEntity]` type is not an entity
 **Affected pages:** `docs/diagnostics/DYNDB/DYNDB141.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`
 - The related type of a `[RelatedEntity]` with a sort key pattern (the `EntityType`, else the property type or the element type of the collection) must be an entity. A plain class is error DYNDB141 on the property and no code is generated for the entity. Before it was `CS0117` in a generated file. A bare `[RelatedEntity]` of such a type is FDDB130.
