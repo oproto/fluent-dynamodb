@@ -50,12 +50,17 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
+        // #247: a byte[] is one Binary (B) value, not a list.
         new(ScalarConversionForm.AttributeValue, "byte[]", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x != null ? x.ToString() : string.Empty }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
-            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<object>(goldenpropValue.L.Select(x => x.S));
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { B = new System.IO.MemoryStream(typedEntity.GoldenProp) };
+            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.B.ToArray();
+            """),
+        // #247: a byte[]? is one Binary (B) value too.
+        new(ScalarConversionForm.AttributeValue, "byte[]?", null, null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { B = new System.IO.MemoryStream(typedEntity.GoldenProp) };
+            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.B.ToArray();
             """),
         new(ScalarConversionForm.AttributeValue, "Uri", null, null,
             """
@@ -1836,15 +1841,25 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | if (!int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
+        // #279: an encrypted byte[] hands the encryptor a copy of its own bytes and takes the decrypted bytes as they are, with no text step.
         new(ScalarConversionForm.EncryptedText, "byte[]", null, null,
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString());
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = (byte[])typedEntity.GoldenProp!.Clone();
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
-            Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
-            Entity.FromDynamoDbAsync | entity.GoldenProp = byte[].Parse(GoldenPropString);
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropPlaintext;
+            """),
+        // #279: the same for a byte[]?.
+        new(ScalarConversionForm.EncryptedText, "byte[]?", null, null,
+            """
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = (byte[])typedEntity.GoldenProp!.Clone();
+            Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
+            Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
+            Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
+            Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropPlaintext;
             """),
 
         // ---- Key text: partition key with Prefix on the property (only a string key can have a Prefix, DYNDB129, #291) ----

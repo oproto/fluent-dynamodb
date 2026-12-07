@@ -65,6 +65,8 @@ public class StreamConversionSupportTests
         Scalar("Guid", GuidValue),
         Scalar("Ulid", UlidValue),
         Scalar("Color", "Color.Blue"),
+        // A byte[] is a Binary (B) value, in the entity mapper too (issue #247)
+        Scalar("byte[]", "new byte[] { 1, 2, 3, 250 }"),
         // A format string changes the stored form: a formatted text in S that the stream mapper parses with the same format.
         Scalar("DateTime", "new DateTime(2024, 12, 28)", ", Format = \"yyyy-MM-dd\"", " yyyy-MM-dd"),
         Scalar("DateTime", "new DateTime(2024, 12, 28, 14, 30, 0, DateTimeKind.Utc)", ", Format = \"yyyy-MM-dd HH:mm\", DateTimeKind = DateTimeKind.Utc", " Utc HH:mm"),
@@ -128,7 +130,7 @@ public class StreamConversionSupportTests
     }.SelectMany(g => g).ToList();
 
     /// <summary>
-    /// Shapes whose entity mapper does not compile on develop (a <c>byte[]</c> property is issue #247, a <c>Format</c> on a
+    /// Shapes whose entity mapper does not compile on develop (a <c>Format</c> on a
     /// string is the cast <c>(IFormattable)string</c>, an <c>IList&lt;T&gt;</c> or <c>ICollection&lt;T&gt;</c> property builds a
     /// <c>List&lt;object&gt;</c>). They are not part of the entity mapper parity. The test only requires that the stream
     /// mapper file itself compiles. The interface collections (<c>IReadOnlyList</c>, <c>IReadOnlyCollection</c>,
@@ -137,7 +139,6 @@ public class StreamConversionSupportTests
     /// </summary>
     private static readonly IReadOnlyList<StreamCase> StreamOnlyCases = new[]
     {
-        new StreamCase("byte[]", "byte[]", "new byte[] { 1, 2, 3, 250 }"),
         new StreamCase("string format", "string", "\"text\"", AttributeArgs: ", Format = \"X\""),
         new StreamCase("IList<string>", "IList<string>", "new List<string> { \"a\" }"),
         new StreamCase("ICollection<int>", "ICollection<int>", "new List<int> { 1 }"),

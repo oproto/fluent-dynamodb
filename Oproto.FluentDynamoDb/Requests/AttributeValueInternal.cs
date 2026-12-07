@@ -376,6 +376,8 @@ public class AttributeValueInternal
 
                 // Guid handling
                 Guid g => new AttributeValue { S = string.IsNullOrEmpty(format) ? g.ToString() : g.ToString(format) },
+                // A byte array is a Binary (B) value, not the text "System.Byte[]" (issue #247); a format does not apply to it
+                byte[] bytes when string.IsNullOrEmpty(format) => new AttributeValue { B = new MemoryStream(bytes) },
 
                 // For any other type, use ToString() with optional formatting if it implements IFormattable
                 IFormattable formattable when !string.IsNullOrEmpty(format) => new AttributeValue { S = formattable.ToString(format, CultureInfo.InvariantCulture) },

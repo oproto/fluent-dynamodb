@@ -31,7 +31,7 @@ internal static class ScalarConversionProbe
     private static readonly string[] TextTokens =
     {
         ".ToString(", "Parse", "SpecifyKind", "FromTicks", "Ticks", "ToUniversalTime", "ToLocalTime",
-        "Convert.ChangeType", "string.Format(", "Serializ", "MemoryStream", "GetBytes(", "GetString(", "ToArray(",
+        "Convert.ChangeType", "string.Format(", "Serializ", "MemoryStream", "GetBytes(", "GetString(", "ToArray(", ".Clone(", "= " + ProbeProperty + "Plaintext;",
         "UnixTimeSeconds", "AddSeconds", "TotalSeconds",
     };
 

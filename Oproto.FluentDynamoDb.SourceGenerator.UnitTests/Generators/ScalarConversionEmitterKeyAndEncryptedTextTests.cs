@@ -213,6 +213,13 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         {
             KeyTextFragments(c, propertyType, emittedBase, result);
         }
+        else if (c.Form == ScalarConversionForm.EncryptedText && ScalarConversionEmitter.IsByteArray(emittedBase))
+        {
+            // A byte[] is its own plaintext: a copy on write, the decrypted bytes as they are on read (issue #279).
+            // The writer tests an array for null whatever its annotation, so the access is always null-forgiving.
+            result.Add(ScalarConversionEmitter.EncryptedBytesWrite("typedEntity.GoldenProp", nullForgiving: true));
+            result.Add(ScalarConversionEmitter.EncryptedBytesRead("entity.GoldenProp", "GoldenPropPlaintext"));
+        }
         else if (c.Form == ScalarConversionForm.EncryptedText)
         {
             result.Add("GetBytes(" + ScalarConversionEmitter.EncryptedTextWrite(emittedBase, "typedEntity.GoldenProp", nullable) + ")");

@@ -2058,6 +2058,8 @@ public class ExpressionTranslator
             TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
+            // A byte array is a Binary (B) value, not the text "System.Byte[]" (issue #247)
+            byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             _ => new AttributeValue { S = value.ToString() ?? string.Empty }
         };
     }

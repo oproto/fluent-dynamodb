@@ -144,6 +144,10 @@ public partial class TypeExamples
     [DynamoDbAttribute("duration")]
     public TimeSpan Duration { get; set; }
 
+    // Binary data: stored as a DynamoDB Binary (B) attribute
+    [DynamoDbAttribute("thumbnail")]
+    public byte[]? Thumbnail { get; set; }
+
     // Nullable types
     [DynamoDbAttribute("updatedAt")]
     public DateTime? UpdatedAt { get; set; }

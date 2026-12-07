@@ -52,6 +52,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-06]
+
+### Newly Documented: `byte[]` properties
+
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "Binary Data (byte[])"), `docs/core-features/encryption-guide.md` (section "Encrypted `byte[]`"), `docs/getting-started/FirstEntity.md` (supported property types)
+
+- A `byte[]` property is a DynamoDB Binary (B) attribute, plain and with `[Encrypted]`. It is not a list, it cannot be a key (DYNDB013), and a `null` array is not written.
+- An `[Encrypted]` `byte[]` is encrypted as its raw bytes (no text step), and the ciphertext is stored in B like every encrypted property. It cannot be assigned in an update expression.
 ## [2026-12-06]
 ### Corrected Behavior: the keys-only record of a table whose keys are not strings
 **Affected pages:** `docs/core-features/ProjectionModels.md` (section "Keys-Only Records"), `docs/advanced-topics/GlobalSecondaryIndexes.md` (section "Keys-Only Projection"), `docs/examples/ProjectionModelsExamples.md`, `.kiro/steering/fluentdynamodb.md` (section "Automatic Index Projections")

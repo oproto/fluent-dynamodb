@@ -17,8 +17,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <remarks>
 /// Entity limitations (the entity mapper has the same defect, so the projection is not worked around):
 /// <list type="bullet">
-/// <item><c>byte[]</c> and <c>T[]</c> do not compile in the generated entity code (see
-/// <see cref="ArrayProperty_DoesNotCompileForTheEntityEither"/>).</item>
+/// <item><c>T[]</c> other than <c>byte[]</c> does not compile in the generated entity code (see
+/// <see cref="ArrayProperty_DoesNotCompileForTheEntityEither"/>). A <c>byte[]</c> is stored as Binary (issues #247, #279).</item>
 /// <item>A <c>[DynamoDbMap]</c> type in a namespace the entity does not see does not compile for the entity (see
 /// <see cref="NestedMapTypeOutsideTheEntityNamespace_DoesNotCompileForTheEntityEither"/>).</item>
 /// </list>
@@ -235,9 +235,9 @@ namespace SameNs
     [Fact]
     public void ArrayProperty_DoesNotCompileForTheEntityEither()
     {
-        // Entity limitation: the generated entity code for byte[] and T[] does not compile (it calls Count on an
+        // Entity limitation: the generated entity code for T[] does not compile (it calls Count on an
         // array). The projection reads the same shared code, so the failure is in both files.
-        foreach (var (type, value) in new[] { ("byte[]", "new byte[] { 1 }"), ("string[]", "new[] { \"a\" }"), ("int[]", "new[] { 1 }") })
+        foreach (var (type, value) in new[] { ("string[]", "new[] { \"a\" }"), ("int[]", "new[] { 1 }") })
         {
             var ns = NextNamespace("Arr");
             var source = BuildMatrixSource(ns, new[] { new MatrixProperty(type, "Arr", value, Initializer: " = default!;") });

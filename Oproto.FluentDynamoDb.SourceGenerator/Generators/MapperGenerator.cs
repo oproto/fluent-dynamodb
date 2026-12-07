@@ -683,7 +683,7 @@ internal static class MapperGenerator
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
@@ -810,7 +810,7 @@ internal static class MapperGenerator
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
@@ -2227,8 +2227,7 @@ internal static class MapperGenerator
         sb.AppendLine();
         PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", $"{indentation}                ");
         sb.AppendLine();
-        sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, $"{indentation}                ");
+        PropertyMappingEmitter.EmitEncryptedPlaintextRead(sb, property, $"{indentation}                ");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -4083,18 +4082,26 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"                if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("                {");
         }
 
         // Convert property value to bytes - use null-forgiving operator for nullable properties since we've already checked for null
-        var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
-            GetBaseType(property.PropertyType),
-            $"typedEntity.{EscapePropertyName(propertyName)}",
-            nullForgiving: property.IsNullable);
-        sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
+        if (ScalarConversionEmitter.IsByteArray(GetBaseType(property.PropertyType)))
+        {
+            // A byte array is its own plaintext: a copy of the bytes, no text step (issue #279)
+            sb.AppendLine($"                    var {propertyName}Plaintext = {ScalarConversionEmitter.EncryptedBytesWrite($"typedEntity.{EscapePropertyName(propertyName)}", property.CanBeNullOnWrite)};");
+        }
+        else
+        {
+            var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
+                GetBaseType(property.PropertyType),
+                $"typedEntity.{EscapePropertyName(propertyName)}",
+                nullForgiving: property.CanBeNullOnWrite);
+            sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
+        }
         sb.AppendLine();
 
         // Create encryption context
@@ -4134,7 +4141,7 @@ internal static class MapperGenerator
         // Store as Binary (B) AttributeValue
         sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ B = new MemoryStream({propertyName}Ciphertext) }};");
 
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine("                }");
         }

@@ -1642,8 +1642,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine();
 
         // Convert bytes back to property type
-        sb.AppendLine($"                            var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        EmitEncryptedTextRead(sb, property, "                            ");
+        EmitEncryptedPlaintextRead(sb, property, "                            ");
         
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
@@ -1779,6 +1778,26 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}}}");
     }
 
+    /// <summary>
+    /// Emits the statements that assign the decrypted bytes in <c>{propertyName}Plaintext</c> to the property of
+    /// <c>entity</c>. A <c>byte[]</c> property takes the bytes as they are (issue #279). Every other type is decoded as
+    /// UTF-8 text into <c>{propertyName}String</c> and read by <see cref="EmitEncryptedTextRead"/>.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The encrypted property.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    internal static void EmitEncryptedPlaintextRead(StringBuilder sb, PropertyModel property, string indentation)
+    {
+        var propertyName = property.PropertyName;
+        if (ScalarConversionEmitter.IsByteArray(GetBaseType(property.PropertyType)))
+        {
+            sb.AppendLine(indentation + ScalarConversionEmitter.EncryptedBytesRead(
+                $"entity.{EscapePropertyName(propertyName)}", $"{propertyName}Plaintext"));
+            return;
+        }
+        sb.AppendLine($"{indentation}var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
+        EmitEncryptedTextRead(sb, property, indentation);
+    }
     /// <summary>
     /// Emits the statements that read the decrypted text in <c>{propertyName}String</c> into the property of
     /// <c>entity</c>. A text that is not valid for the type throws a <see cref="FormatException"/> that names the property

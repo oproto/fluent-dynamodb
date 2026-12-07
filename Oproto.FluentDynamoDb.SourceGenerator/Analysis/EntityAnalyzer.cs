@@ -1856,7 +1856,7 @@ internal class EntityAnalyzer
         }
 
         // Check for collection properties used as keys
-        if (propertyModel.IsCollection && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
+        if ((propertyModel.IsCollection || propertyModel.IsByteArray) && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
         {
             ReportDiagnostic(DiagnosticDescriptors.CollectionPropertyCannotBeKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -2119,15 +2119,6 @@ internal class EntityAnalyzer
         // produce too many false positives. DynamoDB handles strings of any size natively, and item
         // size limits (400KB) are the real constraint, which is better validated at runtime.
 
-        // Warn about binary data properties
-        if (propertyModel.PropertyType == "byte[]" || propertyModel.PropertyType == "System.Byte[]")
-        {
-            ReportDiagnostic(DiagnosticDescriptors.PerformanceWarning,
-                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
-                propertyModel.PropertyName, propertyModel.PropertyType,
-                "Binary data properties may cause performance issues. Consider using native DynamoDB List (L) or Map (M) types");
-        }
-
         // Warn about complex collection types
         if (propertyModel.IsCollection && IsComplexCollectionType(propertyModel.PropertyType))
         {
@@ -2227,7 +2218,7 @@ internal class EntityAnalyzer
             "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
             "System.Guid", "System.Byte", "System.Int16", "System.UInt32", "System.UInt64",
             "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid",
-            "TimeSpan", "System.TimeSpan"
+            "TimeSpan", "System.TimeSpan", "byte[]", "System.Byte[]"
         };
 
         var baseType = typeName.TrimEnd('?');
@@ -2240,6 +2231,10 @@ internal class EntityAnalyzer
     {
         // Check if type implements IEnumerable<T> but is not string
         if (type.SpecialType == SpecialType.System_String)
+            return false;
+
+        // A byte array is a single Binary (B) value, not a list (issue #247)
+        if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte, Rank: 1 })
             return false;
 
         return type.AllInterfaces.Any(i =>
@@ -2453,7 +2448,7 @@ internal class EntityAnalyzer
         }
 
         // Validate that collection properties have appropriate attribute mappings
-        var collectionProperties = entityModel.Properties.Where(p => p.IsCollection && p.HasAttributeMapping).ToArray();
+        var collectionProperties = entityModel.Properties.Where(p => (p.IsCollection || p.IsByteArray) && p.HasAttributeMapping).ToArray();
 
         foreach (var collectionProperty in collectionProperties)
         {

@@ -10,6 +10,8 @@ The Oproto.FluentDynamoDb advanced type system extends the source generator to s
   - [Maps](#maps)
   - [Sets](#sets)
   - [Lists](#lists)
+- [Binary Data (byte[])](#binary-data-byte)
+- [DateTime and DateTimeOffset Support](#datetime-and-datetimeoffset-support)
 - [Time-To-Live (TTL) Fields](#time-to-live-ttl-fields)
 - [JSON Blob Serialization](#json-blob-serialization)
 - [External Blob Storage](#external-blob-storage)
@@ -258,6 +260,37 @@ var loaded = await table.Orders.Get("order-123").GetItemAsync();
     
 // ItemIds[0] is guaranteed to be "item-1"
 ```
+
+## Binary Data (byte[])
+
+A `byte[]` property is one DynamoDB Binary (B) attribute. It is not a list: every byte value round-trips, and a `null` array is not written. An empty array is stored as an empty Binary value and reads back empty. `[Encrypted]` works on a `byte[]` too, see [Encrypted `byte[]`](../core-features/encryption-guide.md#encrypted-byte).
+
+```csharp
+[DynamoDbTable("documents")]
+public partial class StoredDocument
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("payload")]
+    public byte[] Payload { get; set; } = Array.Empty<byte>();
+
+    [DynamoDbAttribute("thumbnail")]
+    public byte[]? Thumbnail { get; set; }
+}
+```
+
+An update expression and a condition expression use the same Binary value:
+
+```csharp skip
+var replacement = new byte[] { 0xFF, 0x00, 0x7F };
+await table.StoredDocuments.Update("doc-1")
+    .Set(x => new StoredDocumentUpdateModel { Payload = replacement })
+    .UpdateAsync();
+```
+
+A `byte[]` cannot be a partition key or sort key (DYNDB013). DynamoDB items are limited to 400 KB, so store large content with [External Blob Storage](#external-blob-storage).
 
 ## DateTime and DateTimeOffset Support
 
