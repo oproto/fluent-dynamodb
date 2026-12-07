@@ -1,15 +1,15 @@
 # Diagnostics Reference
 
-This reference documents all **145** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **146** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–141, 1001–1004 | Core DynamoDB entity validation and mapping |
-| FDDB | 001–007, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
-| PROJ | 001–008, 101–102 | Projection model validation |
+| DYNDB | 001–036, 101–115, 120–144, 1001–1004 | Core DynamoDB entity validation and mapping |
+| FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
+| PROJ | 001–005, 007–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
 
 ### Prefix Distinction: DYNDB vs FDDB
@@ -31,6 +31,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 128–129 | `char` and `TimeSpan` property configuration |
 | 130–132 | Computed key parts, null key parts and the stream mapper |
 | 133–141 | Property and entity shapes the mapper cannot read, write or create |
+| 142–144 | `ProjectedProperties` of an `Include` index |
 | 1001–1004 | Extension method wrapper generation |
 
 The varying digit widths within DYNDB (3-digit, 4-digit) reflect these logical groupings rather than an inconsistency.
@@ -126,6 +127,9 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB139](DYNDB/DYNDB139.md) | Error | Entity uses an entity that has errors |
 | [DYNDB140](DYNDB/DYNDB140.md) | Error | [BlobStorage] cannot be combined with [Encrypted] |
 | [DYNDB141](DYNDB/DYNDB141.md) | Error | [RelatedEntity] type is not an entity |
+| [DYNDB142](DYNDB/DYNDB142.md) | Error | Unknown property in ProjectedProperties |
+| [DYNDB143](DYNDB/DYNDB143.md) | Warning | Conflicting ProjectedProperties on an index |
+| [DYNDB144](DYNDB/DYNDB144.md) | Warning | ProjectedProperties is ignored |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |
@@ -152,7 +156,6 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [FDDB055](FDDB/FDDB055.md) | Error | Conflicting index type |
 | [FDDB060](FDDB/FDDB060.md) | Error | Projection source entity not found |
 | [FDDB061](FDDB/FDDB061.md) | Error | Projection metadata inheritance failure |
-| [FDDB062](FDDB/FDDB062.md) | Error | Projection interface violation |
 | [FDDB070](FDDB/FDDB070.md) | Warning | Include projection without properties |
 | [FDDB072](FDDB/FDDB072.md) | Warning | KeysOnly with UseProjection |
 | [FDDB080](FDDB/FDDB080.md) | Error | Unresolvable source property in computed key |
@@ -196,7 +199,6 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [PROJ003](PROJ/PROJ003.md) | Error | Invalid projection source entity |
 | [PROJ004](PROJ/PROJ004.md) | Error | Projection must be partial |
 | [PROJ005](PROJ/PROJ005.md) | Error | UseProjection references invalid type |
-| [PROJ006](PROJ/PROJ006.md) | Error | Conflicting UseProjection attributes |
 | [PROJ007](PROJ/PROJ007.md) | Error | Projection property cannot be mapped |
 | [PROJ008](PROJ/PROJ008.md) | Warning | Attribute on projection property is ignored |
 | [PROJ101](PROJ/PROJ101.md) | Warning | Projection includes all properties |

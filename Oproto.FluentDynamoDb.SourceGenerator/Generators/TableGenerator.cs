@@ -6170,15 +6170,8 @@ internal static class TableGenerator
             }
         }
         
-        // Check if the index has projected properties (indicates a projection is defined)
-        if (index.ProjectedProperties.Length > 0)
-        {
-            // If projected properties are explicitly defined, we consider this as having a projection
-            // However, we don't have the projection type name here, so we return a marker
-            // This will be used to determine whether to generate a typed index class
-            return "HasProjection";
-        }
-        
+        // ProjectedProperties (the non-key attributes of an Include index) describe the index in DynamoDB. They do
+        // not choose a result type, so they must not change the generated API of the index.
         return null;
     }
 

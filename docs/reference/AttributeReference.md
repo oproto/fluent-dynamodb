@@ -573,6 +573,7 @@ Defines properties that serve as the partition key for Global Secondary Indexes,
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type for the index |
+| `ProjectedProperties` | `string[]?` | `null` | C# names of the non-key properties that an `Include` index projects (use `nameof`). Takes precedence over the same setting on `[GsiSortKey]`. See [Include Projections](../advanced-topics/GlobalSecondaryIndexes.md#include-projections) |
 | `DiscriminatorProperty` | `string?` | `null` | GSI-specific discriminator property (overrides table-level discriminator) |
 | `DiscriminatorValue` | `string?` | `null` | GSI-specific discriminator exact value |
 | `DiscriminatorPattern` | `string?` | `null` | GSI-specific discriminator pattern with wildcard support |
@@ -700,7 +701,7 @@ Marks a property as the sort key for a Global Secondary Index (GSI).
 
 ### Purpose
 
-Defines properties that serve as the sort key for Global Secondary Indexes. The key role is encoded directly in the attribute name. When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name` or `ProjectionType` for the same index, the `[GsiPartitionKey]` values take precedence.
+Defines properties that serve as the sort key for Global Secondary Indexes. The key role is encoded directly in the attribute name. When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name`, `ProjectionType` or `ProjectedProperties` for the same index, the `[GsiPartitionKey]` values take precedence.
 
 ### Parameters
 
@@ -714,6 +715,7 @@ Defines properties that serve as the sort key for Global Secondary Indexes. The 
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor (fallback if `[GsiPartitionKey]` doesn't specify) |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type (fallback if `[GsiPartitionKey]` doesn't specify) |
+| `ProjectedProperties` | `string[]?` | `null` | Projected non-key properties of an `Include` index (fallback if `[GsiPartitionKey]` doesn't specify). A different list than the `[GsiPartitionKey]` one is [DYNDB143](../diagnostics/DYNDB/DYNDB143.md) |
 
 ### Example
 
@@ -771,6 +773,7 @@ Identifies the property that serves as the sort key for a Local Secondary Index.
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type for the index |
+| `ProjectedProperties` | `string[]?` | `null` | C# names of the non-key properties that an `Include` index projects (use `nameof`) |
 
 ### Example
 

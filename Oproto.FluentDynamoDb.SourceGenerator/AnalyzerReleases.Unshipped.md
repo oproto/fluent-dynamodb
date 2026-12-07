@@ -17,7 +17,6 @@ FDDB054 | DynamoDb | Error | Conflicting index sort key across entities
 FDDB055 | DynamoDb | Error | Conflicting index type (GSI vs LSI) across entities
 FDDB060 | DynamoDb | Error | Projection source entity not found
 FDDB061 | DynamoDb | Error | Projection metadata inheritance failure
-FDDB062 | DynamoDb | Error | Projection interface violation
 FDDB070 | DynamoDb | Warning | Include projection without properties
 FDDB072 | DynamoDb | Warning | KeysOnly with UseProjection
 DYNDB113 | DynamoDb | Warning | Deprecated [Queryable] attribute usage
@@ -38,3 +37,12 @@ DYNDB138 | DynamoDb | Error | Format is not supported on this enum
 DYNDB139 | DynamoDb | Error | Entity uses an entity that has errors
 DYNDB140 | DynamoDb | Error | [BlobStorage] cannot be combined with [Encrypted]
 DYNDB141 | DynamoDb | Error | [RelatedEntity] type is not an entity
+DYNDB142 | DynamoDb | Error | Unknown property in ProjectedProperties
+DYNDB143 | DynamoDb | Warning | Conflicting ProjectedProperties on an index
+DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored
+
+### Removed Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+PROJ006 | DynamoDb | Error | Conflicting UseProjection attributes (never reported)

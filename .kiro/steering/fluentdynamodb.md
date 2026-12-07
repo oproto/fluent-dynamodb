@@ -740,6 +740,9 @@ public partial class Order
     [GsiPartitionKey("customer-index")] [UseProjection(typeof(OrderSummary))] [DynamoDbAttribute("customerId")] public string CustomerId { get; set; } = string.Empty;
     // KeysOnly: generated record OrdersTable.StateIndexKeysProjection, queried with Query<T>()
     [GsiPartitionKey("state-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)] [DynamoDbAttribute("state")] public string State { get; set; } = string.Empty;
+    // Include: ProjectedProperties lists the non-key properties (nameof); CreateTableAsync sends their attribute names as NonKeyAttributes
+    [GsiPartitionKey("kind-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include, ProjectedProperties = new[] { nameof(Total) })] [DynamoDbAttribute("kind")] public string Kind { get; set; } = string.Empty;
+    [DynamoDbAttribute("total")] public decimal Total { get; set; }
 }
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary { public string Pk { get; set; } = string.Empty; public string CustomerId { get; set; } = string.Empty; }
@@ -748,6 +751,8 @@ List<Order> orders = await table.StatusIndex.Query(x => x.Status == "pending").T
 List<OrderSummary> summaries = await table.CustomerIndex.Query(x => x.CustomerId == "c1").ToListAsync();
 var keys = await table.StateIndex.Query<OrdersTable.StateIndexKeysProjection>(x => x.State == "open").ToListAsync();
 ```
+`ProjectedProperties` (on `[GsiPartitionKey]`, `[GsiSortKey]` or `[LsiSortKey]`) is used only with `ProjectionType.Include`. The `[GsiPartitionKey]` list wins over a `[GsiSortKey]` list (DYNDB143 if they differ). An unknown name is DYNDB142, a list on a non-Include index is DYNDB144, and an Include index with no non-key property is FDDB070. Key properties and repeated names are dropped.
+
 A keys-only record holds the keys of the index and the table with the type of each key property. Its instance `GetPartitionKey()` and `GetSortKey()` return the key text of the table keys (a `string` key as it is, another type as the invariant text that `Keys.Pk` builds); pass the typed property, such as `record.Day`, to a typed `Get`.
 
 ## Multi-Entity Index Consolidation
@@ -1222,11 +1227,12 @@ The generator checks each projection against its source entity at build time:
 | PROJ001 | Error | Property has no counterpart on the source (names are case-sensitive) |
 | PROJ002 | Error | Type differs from the source property (nullability may differ) |
 | PROJ004 | Error | Class is not `partial` |
+| PROJ005 | Error | `[UseProjection(typeof(T))]` on an index key property where `T` is missing, is not a class, or is not a projection model (`[DynamoDbProjection]`, `[DynamoDbTable]`, `[DynamoDbEntity]` or `IReadOnlyEntity`) |
 | PROJ007 | Error | Property cannot be mapped: record projection, `init` or get-only setter, a related-entity or non-stored (no `[DynamoDbAttribute]`) source property, or an `[Extracted]` property projected without its source key property (an `[Extracted]` property is valid when that key property is also projected) |
 | PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
 | PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
 
-Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311), with no generator diagnostic. FDDB062 is defined but never reported ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311).
 
 ```csharp skip
 await table.Put(orderSummary).PutAsync();  // ❌ CS1503: cannot convert OrderSummary to Order
