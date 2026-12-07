@@ -153,6 +153,25 @@ public partial class Race
 }
 ```
 
+Enums (also nullable, in `List<enum>`, `Dictionary<string, enum>` values, `[DynamoDbMap]` types, keys and `[Encrypted]`): stored as an `S` with the member name; an `[Encrypted]` enum is a `B` with the encrypted name. `Format = "D"` stores the number as text in an `S` (not an `N`), `G` and `F` store the name (`F`: flag names). Any other `Format` on an enum or nullable enum property that is not `[Encrypted]` is DYNDB138, `HashSet<enum>` is DYNDB106. `Format` is not applied to list elements, map values or an `[Encrypted]` enum (always the name). The reader takes name or number text for any `Format` (names are case-sensitive, an unknown name throws `DynamoDbMappingException`) and does not read an `N` attribute.
+```csharp
+public enum OrderStatus { Pending, Shipped, Delivered }
+[DynamoDbTable("OrderStates")]
+public partial class OrderState
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    [DynamoDbAttribute("status")]
+    public OrderStatus Status { get; set; }                         // { "S": "Shipped" }
+    [DynamoDbAttribute("status_code", Format = "D")]
+    public OrderStatus StatusCode { get; set; }                     // { "S": "1" }
+    [DynamoDbAttribute("previous_status")]
+    public OrderStatus? PreviousStatus { get; set; }                // not written while null
+    [DynamoDbAttribute("history")]
+    public List<OrderStatus> History { get; set; } = new();         // L of S names
+}
+```
 ## Projection Definition
 
 A projection is a read-only `partial class` with `[DynamoDbProjection(typeof(Source))]`. Each property has the C# name and type of a source property (nullability may differ). The generator adds `IProjectionModel<T>` and `IReadOnlyEntity`, the mapper and `ProjectedAttributeNames`. A query that returns a projection requests only those names, aliased, so reserved words work.

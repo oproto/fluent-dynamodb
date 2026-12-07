@@ -279,9 +279,59 @@ public partial class Product
 
 **Best Practice:** Use short, generic attribute names (like `pk`, `sk`) for single-table design, or descriptive names (like `userId`, `email`) for dedicated tables.
 
-### Enum Format
+### Enum Properties
 
-An enum is stored as its member name. With `Format` it is stored as the formatted text and read back with `Enum.Parse`:
+An enum property needs only `[DynamoDbAttribute]`. By default it is stored as the name of the member in an `S` attribute. `Format` changes the text, and the same property types work as a nullable, in a list, as a map value, in a nested map, as a key and with `[Encrypted]`:
+
+```csharp
+public enum OrderStatus { Pending, Processing, Shipped, Delivered, Cancelled }
+
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    // Default: the member name, { "S": "Shipped" }
+    [DynamoDbAttribute("status")]
+    public OrderStatus Status { get; set; }
+
+    // Format = "D": the number as text, { "S": "2" }
+    [DynamoDbAttribute("status_code", Format = "D")]
+    public OrderStatus StatusCode { get; set; }
+
+    // Nullable: null is not written, and a missing attribute reads as null
+    [DynamoDbAttribute("previous_status")]
+    public OrderStatus? PreviousStatus { get; set; }
+
+    // A list of enums: a list (L) of names
+    [DynamoDbAttribute("history")]
+    public List<OrderStatus> History { get; set; } = new();
+
+    // A map with enum values: a map (M) of names
+    [DynamoDbAttribute("status_by_region")]
+    public Dictionary<string, OrderStatus> StatusByRegion { get; set; } = new();
+}
+```
+
+| Property type | Stored |
+|---------------|--------|
+| `OrderStatus` | `S`, the member name (`Shipped`). A value that has no member is stored as its number text (`77`). |
+| `OrderStatus` with `Format` | `S`, the formatted text, see [Enum Format](#enum-format). The number of `Format = "D"` is text in an `S` attribute, not a number in an `N` attribute. |
+| `OrderStatus?` | The same as above. `null` is not written. |
+| `List<OrderStatus>` | `L` of `S` names. `Format` is not applied. |
+| `Dictionary<string, OrderStatus>` | `M` of `S` names. `Format` is not applied. |
+| `OrderStatus` in a `[DynamoDbMap]` type | The same as a property of the table entity. |
+| `OrderStatus` with `[Encrypted]` | `B`, the ciphertext of the member name. `Format` is not applied. See [Encrypted Enums](#encrypted-enums). |
+| `OrderStatus` as a partition key, sort key or index key | `S`, the member name, or the formatted text with `Format`. See [Non-String Key Types](#non-string-key-types). |
+| `HashSet<OrderStatus>` | Not supported: the build error [DYNDB106](../diagnostics/DYNDB/DYNDB106.md). Use a `List<OrderStatus>`. |
+
+An update expression writes the same text as `Put`: `Set(x => new OrderUpdateModel { Status = OrderStatus.Delivered, StatusCode = OrderStatus.Delivered })` stores `status = "Delivered"` and `status_code = "3"`.
+
+#### Enum Format
+
+`Format` stores the enum as the formatted text and reads it back with `Enum.Parse`:
 
 | Format | Stored text for `Status.Active` (value 2) | Read back |
 |--------|--------------------------------------------|-----------|
@@ -308,6 +358,45 @@ public partial class Account
 ```
 
 Any other format (`X`, `N`, `0000`) cannot be reversed, and a hexadecimal text that has only digits would read as a different value, so it is the build error [DYNDB138](../diagnostics/DYNDB/DYNDB138.md). `Format` on a `List<enum>` is not applied: the elements are stored as names.
+
+A `[Flags]` enum is stored as the names that `ToString()` gives, for example `Read, Write`, and `Format = "F"` stores the same text. A flags value that has no name stores its number (`8`).
+
+#### Reading Enum Attributes
+
+- The reader accepts the name and the number text for every enum property, whatever its `Format`: `Enum.Parse` reads `Shipped` and `2`. A property whose `Format` you add or remove still reads the items written before the change, and new writes use the new text.
+- A name is case-sensitive. A text that is not a member name (`shipped`, `Unknown`) throws a `DynamoDbMappingException` whose inner exception is an `ArgumentException`. An `[Encrypted]` enum reads the decrypted name with `Enum.TryParse` and throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that does not quote the text (see [Encrypted Enums](#encrypted-enums)).
+- A number text is read as that number even when no member has it: `99` reads as `(OrderStatus)99`.
+- An attribute of type `N` is not read. It throws a `DynamoDbMappingException` whose inner exception is an `ArgumentNullException`, because the reader takes the text from the `S` member of the attribute. The AWS SDK for .NET object persistence model stores an enum as a number in an `N` attribute ([AWS Developer Blog](https://aws.amazon.com/blogs/developer/dynamodb-datamodel-enum-support/)), so attributes that it wrote need a one-time rewrite to `S` before an entity of this library reads them.
+- A non-nullable enum property keeps its default value (`(OrderStatus)0`, which is a member only when one has the value 0) when the item has no such attribute. A nullable property is `null` when the attribute is missing or `NULL`.
+
+#### Choosing the Stored Text
+
+- **The name (default)** is readable in the console and in other tools, and survives adding and reordering members. Renaming or removing a member breaks reading the old items that hold it, because a name that is not a member throws.
+- **`Format = "D"`** survives renaming a member. Renumbering a member, or changing the value of one, makes old items read as another member without an error, because every number reads.
+
+#### Encrypted Enums
+
+An `[Encrypted]` enum is encrypted as its member name and stored in a binary (`B`) attribute. A `Format` on it is not applied (`Format = "D"` still encrypts the name), and a `null` of a nullable enum is not written. A decrypted text that is not a member name (a renamed or removed member) throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the type but not the text. A lambda that compares an encrypted enum throws `UnsupportedExpressionException`, as for every encrypted property: see [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
+
+```csharp
+public enum Clearance { Public, Internal, Restricted }
+
+[DynamoDbTable("documents")]
+public partial class Document
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string DocumentId { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("clearance")]
+    public Clearance Clearance { get; set; }
+
+    [Encrypted]
+    [DynamoDbAttribute("previous_clearance")]
+    public Clearance? PreviousClearance { get; set; }
+}
+```
 
 ## Key Definitions
 
@@ -398,7 +487,7 @@ await table.SensorReadings.Delete(42, dateTime).DeleteAsync();
 | `TimeOnly` | S (string) | `.ToString("O", CultureInfo.InvariantCulture)` |
 | `char` | S (string) | The character, one UTF-16 code unit |
 | `TimeSpan` | N (number) | `Ticks`, invariant decimal digits (see [`char` and `TimeSpan` Properties](#char-and-timespan-properties)) |
-| Enum types | S (string) | `.ToString()` (name) or `.ToString("D")` (numeric) |
+| Enum types | S (string) | `.ToString()` (name) or `.ToString("D")` (the number as text, still an `S` key) |
 | `bool` | BOOL | Direct value |
 
 A number property is stored in `N` with `.` as the decimal separator and no group separator, whatever the current culture of the machine, and it is read back with the invariant culture. A stored text such as `3,5` is rejected with a `FormatException` and is never read as 35. The text of a number inside a key string (a prefixed key or a computed key) is the same invariant text, see [Key Text of a Computed Key Component](#key-text-of-a-computed-key-component).
@@ -421,6 +510,8 @@ public DateTime EventDate { get; set; }
 [DynamoDbAttribute("sk", DateTimeKind = DateTimeKind.Utc)]
 public DateTime CreatedAt { get; set; }
 ```
+
+An enum key is an `S` attribute. With `Format = "D"` it holds the number as text, and `S` keys sort as text, so `10` sorts before `2`. The generated typed `Get`, `Update` and `Delete` overloads take the enum values (`table.Tickets.GetAsync(Priority.High, Severity.Low)` for a partition key of type `Priority` and a sort key of type `Severity`), and apply the `Format` of the key property. Read [Enum Properties](#enum-properties) for how an enum attribute is read.
 
 **A key part cannot be null.** A partition or sort key of a nullable value type (`int?`, `Guid?`, `DateTime?` and the others above) is a build error, see [Nullable Parts of a Key](#nullable-parts-of-a-key).
 

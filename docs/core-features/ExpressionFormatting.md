@@ -357,6 +357,7 @@ await table.Orders.Query()
     .ToListAsync();
 // Result: the number 2
 ```
+The `(int)` cast is for a property of type `int`, which is stored in an `N` attribute. An enum property with `Format = "D"` stores the number as text in an `S` attribute, so pass the text: `OrderStatus.Shipped.ToString("D")`. An enum property without a `Format` stores the name, which is what the enum argument above sends.
 
 ## Boolean Values
 

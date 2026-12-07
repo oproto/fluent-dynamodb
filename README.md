@@ -37,6 +37,7 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 - Format string and manual expression styles
 - Automatic key prefix handling (`KeyInputMode.Auto`)
 - Typed computed key convenience overloads
+- Enum properties stored as the member name, or as the number text with `Format = "D"`, also nullable, in lists and maps, as keys and encrypted ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
 - Batch operations and transactional helpers
 - Query/scan with pagination, projections, and consistent read
 - Dynamic fields with typed map accessors and prefix-based operations

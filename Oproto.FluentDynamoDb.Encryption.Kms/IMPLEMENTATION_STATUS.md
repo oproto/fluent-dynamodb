@@ -61,10 +61,10 @@ The encryption code itself produces **zero trim analyzer warnings**. However, th
 
 | Package | Version | AOT Concern |
 |---------|---------|-------------|
-| `DafnyRuntime` | 4.2.0 | Generated from Dafny specifications; may use reflection internally |
-| `BouncyCastle.Cryptography` | 2.2.1 | Known to have some AOT limitations in certain cryptographic operations |
-| `AWS.Cryptography.MaterialProviders` | 1.0.0 | Depends on DafnyRuntime |
-| `AWS.Cryptography.Internal.*` | 1.0.0+ | Internal AWS packages with Dafny-generated code |
+| `DafnyRuntime` | 4.9.0 | Generated from Dafny specifications; may use reflection internally |
+| `BouncyCastle.Cryptography` | 2.6.2 | Known to have some AOT limitations in certain cryptographic operations |
+| `AWS.Cryptography.MaterialProviders` | 2.0.0 | Depends on DafnyRuntime |
+| `AWS.Cryptography.Internal.*` | 2.0.0 | Internal AWS packages with Dafny-generated code |
 
 #### What This Means
 

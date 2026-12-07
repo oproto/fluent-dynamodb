@@ -283,12 +283,13 @@ Before this change the text was `ToString()` of the value in the current culture
 | `string`, `bool`, `Guid`, `char`, `TimeSpan` | Same, reads | Same, reads |
 | `int`, `long`, `short`, `byte`, `sbyte`, `ushort`, `uint`, `ulong` | Same, reads | Same, reads, except a negative value written under a culture whose negative sign is not `-` (sv-SE writes U+2212): **fails** |
 | `decimal`, `double`, `float` | Same, reads | `3,5` instead of `3.5`: **fails** |
-| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by a **Put** | `12/28/2024 2:30:45 PM` is not `"O"`: **fails in every culture** | **Fails** |
+| `DateTime`, `DateTimeOffset`, `TimeOnly` written by a **Put** | `12/28/2024 2:30:45 PM` is not `"O"`: **fails in every culture** | **Fails** |
+| `DateOnly` written by a **Put** | `12/28/1990` is not `"O"`: **fails** | `28.12.1990` is not `"O"`: **fails**, unless the short date of the culture is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA): `1990-12-28` is the `"O"` text and **reads** |
 | `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by an **update expression** | Same, reads (an update already wrote the `"O"` text) | Same, reads |
 
-An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` that an older version wrote with a Put is the biggest impact, because it fails whatever the culture of the writer. The old `TimeOnly` text of a Put was `HH:mm`, so its seconds were never stored.
+An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` that an older version wrote with a Put is the biggest impact. A `DateTime`, `DateTimeOffset` or `TimeOnly` fails whatever the culture of the writer, because the short text of no culture is the `"O"` text. A `DateOnly` fails too, except one written under a culture whose short date is `yyyy-MM-dd`: the list of those cultures depends on the ICU data of the machine that wrote the item. The old `TimeOnly` text of a Put was `HH:mm`, so its seconds were never stored.
 
-To migrate such an item, read it with the older version of the library under the culture that wrote it and write it again with this version. A one-time job that works on the stored attribute is also possible: read the binary attribute, decrypt it with your `IFieldEncryptor`, parse the old text with the culture that wrote it, encrypt the invariant text from the table above, and write the attribute back. A number that is stored unencrypted in an `N` attribute is not affected, because DynamoDB accepts only the invariant form there.
+To migrate such an item, read it with the older version of the library under the culture that wrote it and write it again with this version. A one-time job that works on the stored attribute is also possible: read the binary attribute, decrypt it with your `IFieldEncryptor`, parse the old text with the culture that wrote it, encrypt the invariant text from the table above, and write the attribute back. Skip a value that already reads, such as a `DateOnly` that holds `1990-12-28`. A number that is stored unencrypted in an `N` attribute is not affected, because DynamoDB accepts only the invariant form there.
 
 ## Encrypted Properties in Projections
 

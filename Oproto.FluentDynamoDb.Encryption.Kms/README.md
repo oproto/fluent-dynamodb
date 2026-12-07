@@ -33,13 +33,12 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 ```
 
 **Prerequisites:**
-- Oproto.FluentDynamoDb (core library)
-- Oproto.FluentDynamoDb.Attributes
+- Oproto.FluentDynamoDb (core library). It contains the source generator and the `[Encrypted]` and `[Sensitive]` attributes
 - AWS account with KMS access
 - IAM permissions for `kms:GenerateDataKey` and `kms:Decrypt`
 
 **Package Dependencies:**
-This package uses `AWS.Cryptography.EncryptionSDK` (v4.x) - the current AWS Encryption SDK for .NET. This package provides:
+This package uses `AWS.Cryptography.EncryptionSDK` (v5.x), the AWS Encryption SDK for .NET. It provides:
 - Standardized encryption message format compatible with AWS Encryption SDK implementations in other languages
 - Key commitment to prevent key substitution attacks
 - A choice of two committing algorithm suites (`AwsEncryptionSdkOptions.Algorithm`)
@@ -51,20 +50,24 @@ This package uses `AWS.Cryptography.EncryptionSDK` (v4.x) - the current AWS Encr
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
 
-[DynamoDbEntity]
-public partial class CustomerData
+[DynamoDbTable("customers")]
+public partial class Customer
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string CustomerId { get; set; } = string.Empty;
-    
+
+    [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
-    
+
     [Encrypted]  // Encrypted at rest
     [Sensitive]  // Also redacted from logs
+    [DynamoDbAttribute("ssn")]
     public string SocialSecurityNumber { get; set; } = string.Empty;
-    
+
     [Encrypted]
     [Sensitive]
+    [DynamoDbAttribute("card_number")]
     public string CreditCardNumber { get; set; } = string.Empty;
 }
 ```
@@ -72,55 +75,44 @@ public partial class CustomerData
 ### 2. Configure Encryption
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 
 // Load KMS key ARN from secure configuration
 var keyResolver = new DefaultKmsKeyResolver(
     defaultKeyId: configuration["Kms:DefaultKeyArn"]);
 
-var options = new AwsEncryptionSdkOptions
-{
-    DefaultKeyId = configuration["Kms:DefaultKeyArn"],
-    EnableCaching = true
-};
+var encryptor = new AwsEncryptionSdkFieldEncryptor(
+    keyResolver,
+    new AwsEncryptionSdkOptions { EnableCaching = true });
 
-var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver, options);
+var tableOptions = new FluentDynamoDbOptions().WithEncryption(encryptor);
 ```
 
 ### 3. Use with Table
 
 ```csharp
-var table = new CustomerDataTable(dynamoClient, "customers", encryptor);
+var table = new CustomersTable(dynamoClient, "customers", tableOptions);
 
 // Encryption happens automatically
-await table.PutItem(customerData).ExecuteAsync();
+await table.Customers.PutAsync(customer);
 
 // Decryption happens automatically
-var result = await table.GetItem("customer-123").ExecuteAsync();
+var result = await table.Customers.GetAsync("customer-123");
 ```
 
 ## Configuration
 
 ### AwsEncryptionSdkOptions
 
-Complete configuration options:
+The options that `AwsEncryptionSdkFieldEncryptor` reads:
 
 ```csharp
 var options = new AwsEncryptionSdkOptions
 {
-    // Required: Default KMS key ARN
-    DefaultKeyId = "arn:aws:kms:us-east-1:123456789012:key/abc-123",
-    
-    // Optional: Context-specific keys for multi-tenancy
-    ContextKeyMap = new Dictionary<string, string>
-    {
-        ["tenant-a"] = "arn:aws:kms:us-east-1:123456789012:key/tenant-a",
-        ["tenant-b"] = "arn:aws:kms:us-east-1:123456789012:key/tenant-b"
-    },
-    
-    // Enable keyring caching (recommended)
+    // Enable keyring caching (default: true)
     EnableCaching = true,
-    
+
     // Algorithm suite used to encrypt (default shown). The only other accepted value is
     // "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY"; anything else throws ArgumentException.
     Algorithm = "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384"
@@ -134,17 +126,42 @@ Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `E
 
 The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted.
 
-### Per-Field Configuration
+`AwsEncryptionSdkOptions` also has `DefaultKeyId` and `ContextKeyMap` properties. The encryptor does not read them. The KMS key of every operation comes from the `IKmsKeyResolver` that you pass to the constructor.
 
-Override cache TTL per field:
+### Key Selection
+
+`DefaultKmsKeyResolver` picks the key in this order: the alias map entry for the `KeyAlias` of the property, then the context map entry for `DynamoDbOperationContext.EncryptionContextId`, then the default key:
 
 ```csharp
-[Encrypted(CacheTtlSeconds = 600)]  // 10 minutes for this field
-public string HighFrequencyField { get; set; } = string.Empty;
-
-[Encrypted(CacheTtlSeconds = 60)]  // 1 minute for this field
-public string LowFrequencyField { get; set; } = string.Empty;
+var keyResolver = new DefaultKmsKeyResolver(
+    defaultKeyId: "arn:aws:kms:us-east-1:123456789012:key/abc-123",
+    contextKeyMap: new Dictionary<string, string>
+    {
+        ["tenant-a"] = "arn:aws:kms:us-east-1:123456789012:key/tenant-a",
+        ["tenant-b"] = "arn:aws:kms:us-east-1:123456789012:key/tenant-b"
+    },
+    aliasKeyMap: new Dictionary<string, string>
+    {
+        ["pii"] = "arn:aws:kms:us-east-1:123456789012:key/pii",
+        ["financial"] = "arn:aws:kms:us-east-1:123456789012:key/financial"
+    });
 ```
+
+### Per-Property Keys
+
+`[Encrypted(KeyAlias = "...")]` passes the alias to the key resolver when the generated mapper writes the property with `Put` and when it reads the property. An update expression (`Update().Set(...)`) encrypts the value without the alias, so the resolver picks the key from the context id or the default key and a later read, which resolves the alias key, can fail. Write a property that has a `KeyAlias` with `Put`. Use a string literal:
+
+```csharp
+[Encrypted(KeyAlias = "pii")]
+[DynamoDbAttribute("email")]
+public string Email { get; set; } = string.Empty;
+
+[Encrypted(KeyAlias = "financial")]
+[DynamoDbAttribute("card_number")]
+public string CardNumber { get; set; } = string.Empty;
+```
+
+`[Encrypted]` also has a `CacheTtlSeconds` property, and `FieldEncryptionContext` carries it to the encryptor. `AwsEncryptionSdkFieldEncryptor` does not read it, because the AWS Encryption SDK for .NET has no data key cache (see [Keyring Caching](#keyring-caching)).
 
 ## Multi-Tenant Encryption
 
@@ -153,6 +170,8 @@ public string LowFrequencyField { get; set; } = string.Empty;
 Set the encryption context of the calling async flow. It reaches the encryptor as `FieldEncryptionContext.ContextId` on writes and on reads.
 
 ```csharp
+using Oproto.FluentDynamoDb.Context;
+
 DynamoDbOperationContext.EncryptionContextId = "tenant-123";
 
 await customerTable.Customers.PutAsync(customerData);
@@ -168,8 +187,8 @@ Use ambient context for middleware scenarios:
 DynamoDbOperationContext.EncryptionContextId = httpContext.GetTenantId();
 
 // All operations in this async flow use the context
-await customerTable.Customers.Put(data).PutAsync();
-await customerTable.Customers.Get("key").GetItemAsync();
+await customerTable.Customers.PutAsync(data);
+await customerTable.Customers.GetAsync("key");
 
 // Context automatically cleared when request completes
 ```
@@ -182,27 +201,30 @@ await customerTable.Customers.Get("key").GetItemAsync();
 
 ### Custom Key Resolver
 
-Implement `IKmsKeyResolver` for dynamic key resolution:
+Implement `IKmsKeyResolver` for dynamic key resolution. The encryptor calls `ResolveKeyIdAsync` with the ambient context id and the `KeyAlias` of the property (both can be `null`):
 
 ```csharp
 public class DatabaseKmsKeyResolver : IKmsKeyResolver
 {
     private readonly IKeyRepository _keyRepo;
     private readonly string _defaultKey;
-    
+
     public DatabaseKmsKeyResolver(IKeyRepository keyRepo, string defaultKey)
     {
         _keyRepo = keyRepo;
         _defaultKey = defaultKey;
     }
-    
-    public string ResolveKeyId(string? contextId)
+
+    public async Task<string> ResolveKeyIdAsync(
+        string? contextId,
+        string? keyAlias = null,
+        CancellationToken cancellationToken = default)
     {
         if (contextId == null)
             return _defaultKey;
-            
+
         // Load from database, cache, external service, etc.
-        var keyArn = _keyRepo.GetKmsKeyForTenant(contextId);
+        var keyArn = await _keyRepo.GetKmsKeyForTenantAsync(contextId, cancellationToken);
         return keyArn ?? _defaultKey;
     }
 }
@@ -214,7 +236,7 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver, options);
 
 ## AWS Encryption SDK Integration
 
-This package uses `AWS.Cryptography.EncryptionSDK` v4.x, the current AWS Encryption SDK for .NET.
+This package uses `AWS.Cryptography.EncryptionSDK` v5.x, the AWS Encryption SDK for .NET.
 
 ### Message Format
 
@@ -227,21 +249,21 @@ The AWS Encryption SDK provides:
 
 ### Encryption Context
 
-Each encrypted field includes encryption context for auditability:
+Each encrypted field includes encryption context for auditability. The encryptor builds it from the name of the property and the context id:
 
-```csharp
+```text
 {
-    "field": "SensitiveData",
-    "context": "tenant-123",  // Your context ID
-    "entity": "CustomerData"
+    "field": "SocialSecurityNumber",  // The property name
+    "context": "tenant-123"           // DynamoDbOperationContext.EncryptionContextId, only when it is set
 }
 ```
 
 This context:
+
 - Appears in CloudTrail logs for audit trails
 - Provides additional security (AAD)
 - Prevents ciphertext substitution attacks
-- Is validated during decryption
+- Is validated during decryption: a ciphertext whose `field` differs from the one of the read is rejected, and when the read has a context id, a ciphertext whose `context` differs is rejected. A read without a context id does not check `context`
 
 ### Keyring Caching
 
@@ -264,7 +286,7 @@ var options = new AwsEncryptionSdkOptions
 
 **Cost Context:** KMS API calls cost approximately $0.03 per 10,000 requests. For most applications, this overhead is acceptable.
 
-## External Blob Storage
+## Blob Storage
 
 `[Encrypted]` together with `[BlobStorage]` on one property is not supported. The source generator reports the error DYNDB140. `[Encrypted]` encrypts the value in the DynamoDB item, not the blob content; let the blob provider encrypt the content (for example S3 server-side encryption).
 
@@ -272,36 +294,48 @@ var options = new AwsEncryptionSdkOptions
 
 ### FieldEncryptionException
 
-All encryption errors throw `FieldEncryptionException`:
+The encryptor throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. (The core library has another class with the same name in `Oproto.FluentDynamoDb.Mapping`, so qualify the name when both namespaces are imported.) The entity mapper wraps the exception: on a write it is the `InnerException` of a `DynamoDbMappingException`.
 
 ```csharp
+using Oproto.FluentDynamoDb.Mapping;
+
 try
 {
     DynamoDbOperationContext.EncryptionContextId = "tenant-123";
-    await table.Customers.Put(data).PutAsync();
+    await table.Customers.PutAsync(customer);
 }
-catch (FieldEncryptionException ex)
+catch (DynamoDbMappingException ex)
+    when (ex.InnerException is Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException fe)
 {
-    Console.WriteLine($"Field: {ex.FieldName}");
-    Console.WriteLine($"Context: {ex.ContextId}");
-    Console.WriteLine($"Key: {ex.KeyId}");
-    Console.WriteLine($"Error: {ex.Message}");
-    Console.WriteLine($"Inner: {ex.InnerException?.Message}");
+    Console.WriteLine($"Field: {fe.FieldName}");
+    Console.WriteLine($"Context: {fe.ContextId}");
+    Console.WriteLine($"Key: {fe.KeyId}");
+    Console.WriteLine($"Alias: {fe.KeyAlias}");
+    Console.WriteLine($"Error: {fe.Message}");
+    Console.WriteLine($"Inner: {fe.InnerException?.Message}");
 }
 ```
+
+On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](../docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in an `IFieldEncryptor` wrapper that catches the exception of `DecryptAsync`. An `IKmsKeyResolver` runs before the decrypt call and sees only its own failures.
 
 ### Common Errors
 
+The messages below are the ones that `AwsEncryptionSdkFieldEncryptor` creates.
+
 #### KMS Access Denied
 
-**Error:**
+**Error (decryption):**
+
 ```
-FieldEncryptionException: Failed to encrypt field 'SensitiveData' - KMS access denied
+FieldEncryptionException: KMS access denied for key 'arn:aws:kms:...'. Verify IAM permissions for kms:Decrypt.
 ```
+
+An encryption failure has the message `Failed to encrypt field '{field}': {message of the AWS exception}`.
 
 **Solution:** Check IAM permissions for `kms:GenerateDataKey` and `kms:Decrypt`
 
 **Required IAM Policy:**
+
 ```json
 {
   "Version": "2012-10-17",
@@ -318,25 +352,37 @@ FieldEncryptionException: Failed to encrypt field 'SensitiveData' - KMS access d
 }
 ```
 
-#### Data Key Generation Failed
+#### Key Not Found or Disabled
 
-**Error:**
+**Error (decryption):**
+
 ```
-FieldEncryptionException: Failed to generate data key for field 'SensitiveData'
+FieldEncryptionException: KMS key 'arn:aws:kms:...' not found or disabled. Verify the key ARN is correct and the key is enabled.
 ```
 
 **Solution:** Verify KMS key exists and is enabled
 
+#### Key Resolver Returned No Key
+
+**Error:**
+
+```
+FieldEncryptionException: Key resolver returned null or empty key ARN for field 'SocialSecurityNumber' (contextId: 'tenant-123', keyAlias: '').
+```
+
+**Solution:** Make `IKmsKeyResolver.ResolveKeyIdAsync` return a key for every context id and alias that your application uses
+
 #### Decryption Failed
 
 **Error:**
+
 ```
-FieldEncryptionException: Failed to decrypt field 'SensitiveData' - data corruption or wrong key
+FieldEncryptionException: Failed to decrypt field 'SocialSecurityNumber': The ciphertext may have been encrypted with a different key or is corrupted.
 ```
 
 **Solutions:**
 - Verify correct KMS key is being used
-- Check encryption context matches
+- Check encryption context matches. A context mismatch has the message `Encryption context validation failed for field '{field}': Expected context '{expected}', found '{actual}'.`
 - Verify data is not corrupted
 
 ## Performance Considerations
@@ -344,23 +390,27 @@ FieldEncryptionException: Failed to decrypt field 'SensitiveData' - data corrupt
 ### KMS API Costs
 
 KMS API calls have costs:
+
 - `GenerateDataKey`: ~$0.03 per 10,000 requests
 - `Decrypt`: ~$0.03 per 10,000 requests
 
-**Recommendation:** Enable caching to minimize costs.
+Every encryption calls KMS to generate a data key, and every decryption calls KMS to decrypt one (see [Keyring Caching](#keyring-caching)). `EnableCaching` does not reduce the number of KMS calls.
+
+**Recommendation:** Only encrypt the properties that need it. Each encrypted property of an item is one KMS call.
 
 ### Latency
 
 Encryption adds latency:
-- First encryption (no cache): ~50-100ms (KMS API call)
-- Cached encryption: ~1-5ms (local encryption only)
+
+- Encryption: ~50-100ms (KMS API call)
 - Decryption: Similar to encryption
 
-**Recommendation:** Use caching and tune cache TTL based on your requirements.
+**Recommendation:** Keep encrypted properties out of list views and projections that do not need them.
 
 ### Throughput
 
 Encryption is CPU-bound:
+
 - AES-256-GCM: ~1-5 microseconds per KB
 - Minimal impact on throughput for typical field sizes
 
@@ -426,7 +476,7 @@ For detailed AOT compatibility information, see [IMPLEMENTATION_STATUS.md](./IMP
 If you use `[Encrypted]` without this package, the source generator emits a warning:
 
 ```
-Warning FDDB4001: Property 'SensitiveData' has [Encrypted] attribute but Oproto.FluentDynamoDb.Encryption.Kms package is not referenced
+Warning SEC001: Property 'SocialSecurityNumber' on entity 'Customer' is marked with [Encrypted] but the Oproto.FluentDynamoDb.Encryption.Kms package is not referenced. Add the package reference to enable field-level encryption.
 ```
 
 **Solution:** Add the package reference:
@@ -440,7 +490,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** Data stored as plaintext
 
 **Solutions:**
-1. Verify `IFieldEncryptor` is passed to table constructor
+1. Verify the `IFieldEncryptor` is set on the options (`new FluentDynamoDbOptions().WithEncryption(encryptor)`) and that the options are passed to the table constructor. Without an encryptor, a Put throws a `DynamoDbMappingException` whose inner exception is an `InvalidOperationException`, and an update expression throws the `InvalidOperationException` directly
 2. Check `[Encrypted]` attribute is applied
 3. Rebuild project to regenerate source code
 4. Verify KMS key ARN is valid
@@ -460,7 +510,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** High latency or KMS costs
 
 **Solutions:**
-1. Enable caching: `EnableCaching = true`
+1. Keep `EnableCaching = true` (the default). It avoids creating a keyring for every call, it does not reduce KMS calls
 2. Reduce encrypted field count
 3. Monitor KMS API calls in CloudWatch
 
@@ -470,24 +520,26 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 
 ```csharp
 // Entity definition
-[DynamoDbEntity]
+[DynamoDbTable("users")]
 public partial class User
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [Encrypted]
     [Sensitive]
+    [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
 }
 
 // Setup
 var keyResolver = new DefaultKmsKeyResolver(kmsKeyArn);
 var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
-var table = new UserTable(dynamoClient, "users", encryptor);
+var table = new UsersTable(dynamoClient, "users", new FluentDynamoDbOptions().WithEncryption(encryptor));
 
 // Usage
-await table.PutItem(user).ExecuteAsync();
+await table.Users.PutAsync(user);
 ```
 
 ### Multi-Tenant Encryption
@@ -503,28 +555,36 @@ var keyResolver = new DefaultKmsKeyResolver(
     });
 
 var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
-var table = new CustomerTable(dynamoClient, "customers", encryptor);
+var table = new CustomersTable(dynamoClient, "customers", new FluentDynamoDbOptions().WithEncryption(encryptor));
 
 // Usage with context
 DynamoDbOperationContext.EncryptionContextId = "tenant-a";
-await table.Customers.Put(customer).PutAsync();
+await table.Customers.PutAsync(customer);
 ```
 
 ### Custom Key Resolver
 
 ```csharp
+using Microsoft.Extensions.Configuration;
+
 // Custom resolver
 public class DynamicKeyResolver : IKmsKeyResolver
 {
     private readonly IConfiguration _config;
-    
-    public string ResolveKeyId(string? contextId)
+
+    public DynamicKeyResolver(IConfiguration config) => _config = config;
+
+    public Task<string> ResolveKeyIdAsync(
+        string? contextId,
+        string? keyAlias = null,
+        CancellationToken cancellationToken = default)
     {
         if (contextId == null)
-            return _config["Kms:DefaultKey"];
-            
-        return _config[$"Kms:Tenant:{contextId}:Key"] 
-            ?? _config["Kms:DefaultKey"];
+            return Task.FromResult(_config["Kms:DefaultKey"]!);
+
+        return Task.FromResult(
+            _config[$"Kms:Tenant:{contextId}:Key"]
+            ?? _config["Kms:DefaultKey"]!);
     }
 }
 
@@ -536,6 +596,7 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
 ## See Also
 
 - **[Field-Level Security Guide](../docs/advanced-topics/FieldLevelSecurity.md)** - Complete security guide
+- **[Encryption Guide](../docs/core-features/encryption-guide.md)** - How encrypted values are stored, read and migrated
 - **[Attribute Reference](../docs/reference/AttributeReference.md)** - Attribute documentation
 - **[Advanced Types](../docs/advanced-topics/AdvancedTypes.md)** - Blob storage integration
 - **[Error Handling](../docs/reference/ErrorHandling.md)** - Exception handling

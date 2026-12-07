@@ -175,11 +175,11 @@ Version 1.1.1 encrypted the text of a value in the current culture of the writin
 
 **Who is affected.**
 
-- Every encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that a `Put` wrote, under any culture. The old text, such as `12/28/2024 2:30:45 PM`, is not the `"O"` text.
+- Every encrypted `DateTime`, `DateTimeOffset` and `TimeOnly` that a `Put` wrote, under any culture, and every encrypted `DateOnly` except the one described below. The old text, such as `12/28/2024 2:30:45 PM`, is not the `"O"` text.
 - Encrypted `decimal`, `double` and `float` written under a culture with a decimal comma (de-DE, fr-FR and others). The old text is `65000,5`.
 - Encrypted negative integers written under a culture with a non-ASCII minus sign (sv-SE writes U+2212).
 
-A few old texts are the new text and read as before. A `DateOnly` written under sv-SE is `1990-12-28`, which is the `"O"` form. The job skips such a value.
+A few old texts are the new text and read as before. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) is `1990-12-28`, which is the `"O"` form. The job skips such a value.
 
 Details of the old text:
 

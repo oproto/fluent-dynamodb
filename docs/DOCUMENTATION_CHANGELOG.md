@@ -53,6 +53,30 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Corrected Behavior: the `Oproto.FluentDynamoDb.Encryption.Kms` README
+**Affected pages:** `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
+- The KMS key is chosen by the `IKmsKeyResolver` (`DefaultKmsKeyResolver(defaultKeyId, contextKeyMap, aliasKeyMap)`, alias first, then context, then default). `AwsEncryptionSdkOptions.DefaultKeyId` and `ContextKeyMap` are not read by the encryptor; only `EnableCaching` and `Algorithm` are.
+- `IKmsKeyResolver` is `Task<string> ResolveKeyIdAsync(string? contextId, string? keyAlias = null, CancellationToken cancellationToken = default)`. The README showed `string ResolveKeyId(string? contextId)`.
+- `[Encrypted(KeyAlias = "...")]` is the per-property key setting. `[Encrypted(CacheTtlSeconds = ...)]` is passed to the encryptor in `FieldEncryptionContext` and `AwsEncryptionSdkFieldEncryptor` ignores it, because the AWS Encryption SDK for .NET has no data key cache. `EnableCaching` caches keyring objects only and does not reduce KMS calls.
+- The package uses `AWS.Cryptography.EncryptionSDK` v5.x, not v4.x, and needs no `Oproto.FluentDynamoDb.Attributes` package.
+- Encryption context: `field` is the property name and `context` is the ambient context id when it is set. There is no `entity` key.
+- Errors: `FieldEncryptionException` (`Oproto.FluentDynamoDb.Encryption.Kms`) is the inner exception of the `DynamoDbMappingException` of a write. A read keeps no encryptor exception. The warning for `[Encrypted]` without the package is `SEC001`.
+- Usage: a table entity is `[DynamoDbTable]`, the encryptor is set with `FluentDynamoDbOptions.WithEncryption(...)` and passed to the table constructor, and operations are `table.Customers.PutAsync(...)` and `GetAsync(...)`.
+## [2026-12-07]
+### Corrected Behavior: an old encrypted `DateOnly` from an ISO short-date culture reads
+**Affected pages:** `docs/core-features/encryption-guide.md` ("Items Written by an Older Version"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md`, `CHANGELOG.md`
+- The pages said that every encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that a Put of 1.1.1 wrote fails to read under any culture. That is true for `DateTime`, `DateTimeOffset` and `TimeOnly`. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) holds `1990-12-28`, which is the `"O"` text, and reads. A migration job skips such a value.
+## [2026-12-07]
+### Newly Documented: enum properties
+**Affected pages:** `docs/core-features/EntityDefinition.md` (section "Enum Properties"), `docs/CodeExamples.md`, `.kiro/steering/fluentdynamodb.md`, `README.md`
+- An enum is stored in an `S` attribute: the member name by default. `Format = "D"` stores the number as text in an `S` attribute, not as a number in an `N` attribute. `G` is the name and `F` the name or the flag names. Any other format on an enum or nullable enum property that is not `[Encrypted]` is DYNDB138.
+- The same rule covers a nullable enum (`null` is not written), `List<enum>` and `Dictionary<string, enum>` (names, `Format` not applied), enums in a `[DynamoDbMap]` type, enum keys, and an `[Encrypted]` enum (its name is encrypted, `Format` not applied). `HashSet<enum>` is DYNDB106.
+- Reading: the name and the number text are both accepted for every enum property, names are case-sensitive, an unknown name throws `DynamoDbMappingException`, an `N` attribute is not read.
+### Corrected Behavior: the entity mapper reads an enum `Format`
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/core-features/ExpressionFormatting.md`
+- The page said the entity mapper has no read for a `Format` on an enum. It reads `D`, `G` and `F`. The stream mapper reads none of them and reports the property (DYNDB131).
+- An enum property with `Format = "D"` is stored as text, so a format-string filter compares it with `value.ToString("D")`. The `(int)` cast on the page is for a property of type `int`.
+## [2026-12-07]
 ### Removed or Renamed: PROJ006 and FDDB062
 **Affected pages:** `docs/diagnostics/PROJ/PROJ006.md`, `docs/diagnostics/FDDB/FDDB062.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md`
 - The pages for `PROJ006` (conflicting `[UseProjection]` attributes) and `FDDB062` (projection interface violation) are deleted: the generator never reported either ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)). The index now lists 146 codes, and the README sentence that said they were never reported is removed. A projection passed to `Put`, `Update` or `Delete` is the compiler error `CS1503` or `CS0311`.
