@@ -1847,340 +1847,20 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDbAsync | entity.GoldenProp = byte[].Parse(GoldenPropString);
             """),
 
-        // ---- Key text: partition key with Prefix on the property ----
+        // ---- Key text: partition key with Prefix on the property (only a string key can have a Prefix, DYNDB129, #291) ----
         new(ScalarConversionForm.KeyTextPartitionPrefixed, "string", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp, "G", "#", resolvedMode) };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
             """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "int", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "long", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "short", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "byte", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "sbyte", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "ushort", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "uint", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "ulong", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "float", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "double", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "decimal", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "bool", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { BOOL = typedEntity.GoldenProp };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.BOOL ?? false;
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        // #304: the key text of a DateTime is yyyy-MM-ddTHH:mm:ss.fffZ in the invariant culture (the calendar and time separator of the current culture play no part), the clock time without a conversion, read with ParseExact in the invariant culture and no fallback to old text.
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "DateTime", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
-        // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "DateTimeOffset", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "DateOnly", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateOnly.ParseExact(goldenpropValue.S, "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "TimeOnly", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(goldenpropValue.S, "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "Guid", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Guid.Parse(goldenpropValue.S);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "Ulid", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Ulid.Parse(goldenpropValue.S);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        new(ScalarConversionForm.KeyTextPartitionPrefixed, "Color", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(goldenpropValue.S);
-            Entity.Pk | var keyValue = "G#" + goldenProp.ToString();
-            """),
 
-        // ---- Key text: sort key with Prefix on the property ----
+        // ---- Key text: sort key with Prefix on the property (only a string key can have a Prefix, DYNDB129, #291) ----
         new(ScalarConversionForm.KeyTextSortPrefixed, "string", null, null,
             """
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp };
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp, "G", "#", resolvedMode) };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "int", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "long", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "short", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "byte", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "sbyte", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "ushort", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "uint", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "ulong", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "float", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "double", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "decimal", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { N = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(goldenpropValue.N, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        new(ScalarConversionForm.KeyTextSortPrefixed, "bool", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { BOOL = typedEntity.GoldenProp };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.BOOL ?? false;
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        // #304: the key text of a DateTime is yyyy-MM-ddTHH:mm:ss.fffZ in the invariant culture (the calendar and time separator of the current culture play no part), the clock time without a conversion, read with ParseExact in the invariant culture and no fallback to old text.
-        new(ScalarConversionForm.KeyTextSortPrefixed, "DateTime", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #305: a DateTimeOffset is read with DateTimeOffset.Parse(text, InvariantCulture), so the current culture and its calendar play no part (the stored text is the invariant "O" text).
-        // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
-        new(ScalarConversionForm.KeyTextSortPrefixed, "DateTimeOffset", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "DateOnly", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = DateOnly.ParseExact(goldenpropValue.S, "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextSortPrefixed, "TimeOnly", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(goldenpropValue.S, "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            """),
-        new(ScalarConversionForm.KeyTextSortPrefixed, "Guid", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Guid.Parse(goldenpropValue.S);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        new(ScalarConversionForm.KeyTextSortPrefixed, "Ulid", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Ulid.Parse(goldenpropValue.S);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
-            """),
-        new(ScalarConversionForm.KeyTextSortPrefixed, "Color", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.KeyPrefixHelper.ApplyKeyPrefix(typedEntity.GoldenProp.ToString(), "G", "#", resolvedMode) };
-            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(goldenpropValue.S);
-            Entity.Sk | var keyValue = "G#" + goldenProp.ToString();
             """),
 
         // ---- Key text: computed partition key, Separator ----
@@ -2193,23 +1873,11 @@ internal static class ScalarConversionGoldenCases
             Entity.static | return (GoldenProp: int.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "int?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: int.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "long", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = long.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: long.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "long?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: long.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2220,22 +1888,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: short.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "short?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: short.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "byte", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: byte.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "byte?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: byte.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2246,22 +1904,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: sbyte.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "sbyte?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: sbyte.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "ushort", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: ushort.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "ushort?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: ushort.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2272,22 +1920,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: uint.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "uint?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: uint.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "ulong", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: ulong.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "ulong?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: ulong.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2299,23 +1937,11 @@ internal static class ScalarConversionGoldenCases
             Entity.static | return (GoldenProp: float.Parse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "float?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(pkParts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: float.Parse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "double", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = double.Parse(pkParts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: double.Parse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "double?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(pkParts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: double.Parse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2326,22 +1952,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: decimal.Parse(parts[0], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "decimal?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(pkParts[0], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: decimal.Parse(parts[0], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "bool", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString() + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = bool.Parse(pkParts[0]);
             Entity.Pk | var keyValue = goldenProp.ToString() + "#" + marker;
-            Entity.static | return (GoldenProp: bool.Parse(parts[0]), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "bool?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = bool.Parse(pkParts[0]);
             Entity.static | return (GoldenProp: bool.Parse(parts[0]), Marker: parts[1]);
             """),
         // #304: the key text of a DateTime is yyyy-MM-ddTHH:mm:ss.fffZ in the invariant culture (the calendar and time separator of the current culture play no part), the clock time without a conversion, read with ParseExact in the invariant culture and no fallback to old text.
@@ -2352,24 +1967,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: DateTime.ParseExact(parts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal), Marker: parts[1]);
             """),
-        // #304: the key text of a DateTime is yyyy-MM-ddTHH:mm:ss.fffZ in the invariant culture (the calendar and time separator of the current culture play no part), the clock time without a conversion, read with ParseExact in the invariant culture and no fallback to old text.
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "DateTime?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = DateTime.ParseExact(pkParts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
-            Entity.static | return (GoldenProp: DateTime.ParseExact(parts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal), Marker: parts[1]);
-            """),
         // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
         new(ScalarConversionForm.KeyTextPartitionSeparator, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.ParseExact(pkParts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
             Entity.Pk | var keyValue = goldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: DateTimeOffset.ParseExact(parts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal), Marker: parts[1]);
-            """),
-        // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "DateTimeOffset?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.ParseExact(pkParts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
             Entity.static | return (GoldenProp: DateTimeOffset.ParseExact(parts[0], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal), Marker: parts[1]);
             """),
         // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
@@ -2380,24 +1983,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: DateOnly.ParseExact(parts[0], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
-        // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "DateOnly?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = DateOnly.ParseExact(pkParts[0], "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.static | return (GoldenProp: DateOnly.ParseExact(parts[0], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
         // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
         new(ScalarConversionForm.KeyTextPartitionSeparator, "TimeOnly", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(pkParts[0], "O", System.Globalization.CultureInfo.InvariantCulture);
             Entity.Pk | var keyValue = goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: TimeOnly.ParseExact(parts[0], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
-            """),
-        // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "TimeOnly?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(pkParts[0], "O", System.Globalization.CultureInfo.InvariantCulture);
             Entity.static | return (GoldenProp: TimeOnly.ParseExact(parts[0], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[1]);
             """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "TimeSpan", null, null,
@@ -2407,23 +1998,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
             Entity.static | return (GoldenProp: TimeSpan.FromTicks(long.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture)), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "TimeSpan?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + typedEntity.Marker;
-            Entity.FromDynamoDb | entity.GoldenProp = TimeSpan.FromTicks(long.Parse(pkParts[0], System.Globalization.CultureInfo.InvariantCulture));
-            Entity.Pk | var keyValue = goldenProp?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "#" + marker;
-            Entity.static | return (GoldenProp: TimeSpan.FromTicks(long.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture)), Marker: parts[1]);
-            """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "char", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString() + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = char.Parse(pkParts[0]);
             Entity.Pk | var keyValue = goldenProp.ToString() + "#" + marker;
-            Entity.static | return (GoldenProp: char.Parse(parts[0]), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "char?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = char.Parse(pkParts[0]);
             Entity.static | return (GoldenProp: char.Parse(parts[0]), Marker: parts[1]);
             """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "Guid", null, null,
@@ -2433,11 +2012,6 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString() + "#" + marker;
             Entity.static | return (GoldenProp: Guid.Parse(parts[0]), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "Guid?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = Guid.Parse(pkParts[0]);
-            Entity.static | return (GoldenProp: Guid.Parse(parts[0]), Marker: parts[1]);
-            """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "Ulid", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString() + "#" + typedEntity.Marker;
@@ -2445,21 +2019,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Pk | var keyValue = goldenProp.ToString() + "#" + marker;
             Entity.static | return (GoldenProp: Ulid.Parse(parts[0]), Marker: parts[1]);
             """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "Ulid?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = Ulid.Parse(pkParts[0]);
-            Entity.static | return (GoldenProp: Ulid.Parse(parts[0]), Marker: parts[1]);
-            """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "Color", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Pk = typedEntity.GoldenProp.ToString() + "#" + typedEntity.Marker;
             Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(pkParts[0]);
             Entity.Pk | var keyValue = goldenProp.ToString() + "#" + marker;
-            Entity.static | return (GoldenProp: Enum.Parse<Gold.Color>(parts[0]), Marker: parts[1]);
-            """),
-        new(ScalarConversionForm.KeyTextPartitionSeparator, "Color?", null, null,
-            """
-            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(pkParts[0]);
             Entity.static | return (GoldenProp: Enum.Parse<Gold.Color>(parts[0]), Marker: parts[1]);
             """),
         new(ScalarConversionForm.KeyTextPartitionSeparator, "string", null, null,
@@ -2901,27 +2465,11 @@ internal static class ScalarConversionGoldenCases
             Entity.static | return (GoldenProp: int.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortFormat, "int?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = int.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: int.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextSortFormat, "long", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = long.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: long.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortFormat, "long?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = long.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: long.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2932,26 +2480,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: short.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "short?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = short.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: short.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextSortFormat, "byte", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: byte.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "byte?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = byte.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: byte.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2962,26 +2496,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: sbyte.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "sbyte?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = sbyte.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: sbyte.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextSortFormat, "ushort", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: ushort.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "ushort?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = ushort.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: ushort.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -2992,26 +2512,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: uint.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "uint?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = uint.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: uint.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextSortFormat, "ulong", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: ulong.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "ulong?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = ulong.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: ulong.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -3023,27 +2529,11 @@ internal static class ScalarConversionGoldenCases
             Entity.static | return (GoldenProp: float.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortFormat, "float?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = float.Parse(skParts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: float.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
         new(ScalarConversionForm.KeyTextSortFormat, "double", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = double.Parse(skParts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: double.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortFormat, "double?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = double.Parse(skParts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: double.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
@@ -3054,26 +2544,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: decimal.Parse(parts[1], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
-        // #295, #304: the key text of a number is ToString(InvariantCulture), read with the invariant culture and the NumberStyles of #277 (no thousands separator, so "1234,5" fails and never reads as 12345).
-        new(ScalarConversionForm.KeyTextSortFormat, "decimal?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = decimal.Parse(skParts[1], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: decimal.Parse(parts[1], System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
         new(ScalarConversionForm.KeyTextSortFormat, "bool", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = bool.Parse(skParts[1]);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
-            Entity.static | return (GoldenProp: bool.Parse(parts[1]), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "bool?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = bool.Parse(skParts[1]);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: bool.Parse(parts[1]), Marker: parts[3]);
             """),
         // Issue #326: the mapper writes a DateTime without a format specifier as the key text of Keys.Sk
@@ -3086,28 +2561,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: DateTime.ParseExact(parts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal), Marker: parts[3]);
             """),
-        // #304: the key text of a DateTime is yyyy-MM-ddTHH:mm:ss.fffZ in the invariant culture (the calendar and time separator of the current culture play no part), the clock time without a conversion, read with ParseExact in the invariant culture and no fallback to old text.
-        new(ScalarConversionForm.KeyTextSortFormat, "DateTime?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = DateTime.ParseExact(skParts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: DateTime.ParseExact(parts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal), Marker: parts[3]);
-            """),
         // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
         new(ScalarConversionForm.KeyTextSortFormat, "DateTimeOffset", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.ParseExact(skParts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: DateTimeOffset.ParseExact(parts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal), Marker: parts[3]);
-            """),
-        // #304: the key text of a DateTimeOffset is the UTC instant (ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", InvariantCulture)), read with ParseExact as offset +00:00.
-        new(ScalarConversionForm.KeyTextSortFormat, "DateTimeOffset?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.ParseExact(skParts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: DateTimeOffset.ParseExact(parts[1], "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal), Marker: parts[3]);
             """),
         // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
@@ -3118,28 +2577,12 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: DateOnly.ParseExact(parts[1], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
-        // #295: the key text of a DateOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextSortFormat, "DateOnly?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = DateOnly.ParseExact(skParts[1], "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: DateOnly.ParseExact(parts[1], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
         // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
         new(ScalarConversionForm.KeyTextSortFormat, "TimeOnly", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(skParts[1], "O", System.Globalization.CultureInfo.InvariantCulture);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: TimeOnly.ParseExact(parts[1], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
-            """),
-        // #295: the key text of a TimeOnly is its "O" form in the invariant culture, read with ParseExact (the extraction of the Keys class has the arm now, it used to throw).
-        new(ScalarConversionForm.KeyTextSortFormat, "TimeOnly?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = TimeOnly.ParseExact(skParts[1], "O", System.Globalization.CultureInfo.InvariantCulture);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: TimeOnly.ParseExact(parts[1], "O", System.Globalization.CultureInfo.InvariantCulture), Marker: parts[3]);
             """),
         new(ScalarConversionForm.KeyTextSortFormat, "TimeSpan", null, null,
@@ -3149,25 +2592,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
             Entity.static | return (GoldenProp: TimeSpan.FromTicks(long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture)), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "TimeSpan?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = TimeSpan.FromTicks(long.Parse(skParts[1], System.Globalization.CultureInfo.InvariantCulture));
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), marker);
-            Entity.static | return (GoldenProp: TimeSpan.FromTicks(long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture)), Marker: parts[3]);
-            """),
         new(ScalarConversionForm.KeyTextSortFormat, "char", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = char.Parse(skParts[1]);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
-            Entity.static | return (GoldenProp: char.Parse(parts[1]), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "char?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = char.Parse(skParts[1]);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: char.Parse(parts[1]), Marker: parts[3]);
             """),
         new(ScalarConversionForm.KeyTextSortFormat, "Guid", null, null,
@@ -3177,13 +2606,6 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
             Entity.static | return (GoldenProp: Guid.Parse(parts[1]), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "Guid?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = Guid.Parse(skParts[1]);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: Guid.Parse(parts[1]), Marker: parts[3]);
-            """),
         new(ScalarConversionForm.KeyTextSortFormat, "Ulid", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
@@ -3191,25 +2613,11 @@ internal static class ScalarConversionGoldenCases
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
             Entity.static | return (GoldenProp: Ulid.Parse(parts[1]), Marker: parts[3]);
             """),
-        new(ScalarConversionForm.KeyTextSortFormat, "Ulid?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = Ulid.Parse(skParts[1]);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
-            Entity.static | return (GoldenProp: Ulid.Parse(parts[1]), Marker: parts[3]);
-            """),
         new(ScalarConversionForm.KeyTextSortFormat, "Color", null, null,
             """
             Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
             Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(skParts[1]);
             Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp.ToString(), marker);
-            Entity.static | return (GoldenProp: Enum.Parse<Gold.Color>(parts[1]), Marker: parts[3]);
-            """),
-        new(ScalarConversionForm.KeyTextSortFormat, "Color?", null, null,
-            """
-            Entity.ToDynamoDb | typedEntity.Sk = string.Format("G#{0}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
-            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(skParts[1]);
-            Entity.Sk | var keyValue = string.Format("G#{0}#M#{1}", goldenProp, marker);
             Entity.static | return (GoldenProp: Enum.Parse<Gold.Color>(parts[1]), Marker: parts[3]);
             """),
         new(ScalarConversionForm.KeyTextSortFormat, "string", null, null,
@@ -4362,31 +3770,31 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "short", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? short.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "byte", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? byte.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "sbyte", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? sbyte.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "ushort", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? ushort.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "uint", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? uint.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "ulong", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? ulong.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "float", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? float.Parse(goldenpropAttr.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.KeysOnlyRecord, "double", null, null,
@@ -4400,23 +3808,23 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "bool", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.BOOL : false,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.BOOL ?? false : false,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateTime", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateTime.SpecifyKind(DateTime.Parse(goldenpropAttr.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateTimeOffset", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateTimeOffset.Parse(goldenpropAttr.S, System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "DateOnly", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? DateOnly.ParseExact(goldenpropAttr.S, "O", System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "TimeOnly", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? TimeOnly.ParseExact(goldenpropAttr.S, "O", System.Globalization.CultureInfo.InvariantCulture) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "TimeSpan", null, null,
             """
@@ -4428,15 +3836,15 @@ internal static class ScalarConversionGoldenCases
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Guid", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Guid.Parse(goldenpropAttr.S) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Ulid", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Ulid.Parse(goldenpropAttr.S) : default!,
             """),
         new(ScalarConversionForm.KeysOnlyRecord, "Color", null, null,
             """
-            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? goldenpropAttr.S ?? string.Empty : default!,
+            Table.FromDynamoDb | GoldenProp = attributes.TryGetValue("golden_attr", out var goldenpropAttr) ? Enum.Parse<Gold.Color>(goldenpropAttr.S) : default!,
             """),
 
         // ---- Table class: SetKey for a non-string, unprefixed key ----

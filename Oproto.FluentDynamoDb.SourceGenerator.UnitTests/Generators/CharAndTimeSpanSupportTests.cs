@@ -359,20 +359,6 @@ namespace {NextNamespace("Cpfx")}
     }
 
     [Fact]
-    public void PrefixDiagnostic_MessageSatisfiesRs1032()
-    {
-        var descriptor = Oproto.FluentDynamoDb.SourceGenerator.Diagnostics.DiagnosticDescriptors.PrefixNotSupportedForCharOrTimeSpanKey;
-        var message = descriptor.MessageFormat.ToString();
-
-        message.Should().NotContain("\n").And.NotContain("\r");
-        message.Should().Be(message.Trim());
-        message.Should().NotEndWith(".");
-        message.Should().NotContain(". ");
-        descriptor.Id.Should().Be("DYNDB129");
-        descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
-    }
-
-    [Fact]
     public void FormatDiagnostic_MessageSatisfiesRs1032()
     {
         // RS1032: a message is a single sentence without a trailing period (or several sentences with one),

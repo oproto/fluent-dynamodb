@@ -597,7 +597,7 @@ foreach (var key in keys)
 }
 ```
 
-See [Keys-Only Records](../core-features/ProjectionModels.md#keys-only-records) for the restriction on tables whose own keys are not strings.
+See [Keys-Only Records](../core-features/ProjectionModels.md#keys-only-records) for the key types and the key text of the table keys.
 
 ## Manual Configuration
 

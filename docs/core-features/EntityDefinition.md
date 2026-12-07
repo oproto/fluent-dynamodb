@@ -489,15 +489,47 @@ public DateTime EventDate { get; set; }
 public DateTime CreatedAt { get; set; }
 ```
 
-**Nullable key types** are also supported — the generated code uses `.Value` before serialization:
+**A key part cannot be null.** A partition or sort key of a nullable value type (`int?`, `Guid?`, `DateTime?` and the others above) is a build error, see [Nullable Parts of a Key](#nullable-parts-of-a-key).
 
-```csharp
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-public int? Score { get; set; }
+> **Note:** A `Prefix` is only valid on a `string` key. A `Prefix` on a non-string key property (`int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` and the others above) is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). To put a prefix on a typed value, use a `[Computed]` string key with the prefix in the format (`[Computed("CUSTOMER#{CustomerId}")]`); a computed key takes `string` parameters in `.WithKey()` and the typed components in `Keys.Pk(...)`.
+
+### Nullable Parts of a Key
+
+A key is built from its parts, and an item cannot be addressed by a part that is missing. The generated `Keys` builders and the typed `Get`, `Update` and `Delete` overloads take every part as a parameter, so these shapes are a build error ([DYNDB132](../diagnostics/DYNDB/DYNDB132.md)) that names the property:
+
+- a partition key or sort key of a nullable value type (`int?`, `long?`, `decimal?`, `bool?`, `Guid?`, `DateTime?`, `DateTimeOffset?`, `DateOnly?`, `TimeOnly?`, `char?`, `TimeSpan?`, an enum that can be null)
+- a nullable value type component of a computed key, in a partition key, a sort key or an index key
+- a `string?` component of a computed partition key or sort key
+
+```csharp skip
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int? CustomerId { get; set; }   // DYNDB132: a key part cannot be null
+}
 ```
 
-> **Note:** When a non-string key has a `Prefix` configured or is `[Computed]`, the parameter type remains `string` and uses `.WithKey()` as before — the caller supplies the fully-formed prefixed string value.
+Declare the part with the non-nullable type. When the item can have no value for the part, store a default value such as `0` or `Guid.Empty`, or leave the part out of the key:
+
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int CustomerId { get; set; }
+}
+```
+
+These nullable forms compile and are not reported: a `string?` partition key or sort key (with or without a `Prefix`), a `string?` component of a computed index key (`[GsiPartitionKey]`, `[GsiSortKey]`, `[LsiSortKey]`), and a nullable value type as a bare index key. The `Keys` builders still throw `ArgumentNullException` for a `null` string part at run time. A nullable property that is not part of any key is not affected.
 
 ### `char` and `TimeSpan` Properties
 
@@ -640,7 +672,7 @@ await table.Races.Update(raceId, TimeSpan.FromMinutes(30))
 #### Keys
 
 - **A bare key property** of type `TimeSpan` (key type `N`) or `char` (key type `S`) works for the table and for index keys. The generated accessors take the native type: `table.Races.Get(raceId, TimeSpan.FromMinutes(30))`. A `TimeSpan` key sorts in time order.
-- **A `Prefix` on a `char` or `TimeSpan` key property** is a build error, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). The prefixed string could not be read back as a `char` or as a number.
+- **A `Prefix` on a `char` or `TimeSpan` key property** is a build error, as on every non-string key, see [DYNDB129](../diagnostics/DYNDB/DYNDB129.md).
 - **A computed key** (`[Computed]` with a separator or a format) can use `char` and `TimeSpan` components. The generated `Keys.Pk(...)`, `Keys.Sk(...)`, `Keys.Extract*Components(...)` and the entity mapper all use the same text: a `char` component is the character and a `TimeSpan` component is its tick count in invariant decimal digits.
 
 ```csharp
@@ -672,7 +704,7 @@ Limits of computed keys with these types:
 - A key built from ticks is a string, so it sorts as text. `"9"` sorts after `"10"`, and negative values do not sort in time order. When the order matters, use a bare `TimeSpan` key property, which is stored as a number.
 - A `char` component that equals the separator breaks the split of the key, as a string component that contains the separator does.
 - A format specifier on a `TimeSpan` component (`{Offset:c}`) is a build error ([DYNDB130](../diagnostics/DYNDB/DYNDB130.md)), because `Keys.Extract*Components` reads ticks. Leave out the specifier.
-- `char?` and `TimeSpan?` cannot be components of a computed key. The generated `Keys` builder does not compile for a nullable component of any type.
+- `char?` and `TimeSpan?` cannot be components of a computed key. A nullable component is a build error ([DYNDB132](../diagnostics/DYNDB/DYNDB132.md)), see [Nullable Parts of a Key](#nullable-parts-of-a-key).
 
 ### Key Prefixes
 
@@ -733,6 +765,22 @@ var user = await table.Get<User>()
     .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
     .WithKey(User.Fields.ProfileType, User.Keys.Sk("MAIN"))
     .GetItemAsync();
+```
+
+A `Prefix` is only valid on a `string` key property. On any other type (`int`, `Guid`, `DateTime`, an enum, `bool` and so on) it is the build error [DYNDB129](../diagnostics/DYNDB/DYNDB129.md), because the prefixed string cannot be read back into the typed property. Use a `[Computed]` string key with the prefix in the format instead:
+
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CUSTOMER#{CustomerId}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public int CustomerId { get; set; }
+}
 ```
 
 ### Custom Separators
@@ -926,7 +974,7 @@ A component of a computed key (`Separator` or `Format`, with or without a prefix
 
 **A key written by an older version.** The text of a `DateTime` under `th-TH`, `ar-SA`, `fa-IR` and `fi-FI`, of a `DateTimeOffset`, `DateOnly`, `TimeOnly`, and of a `decimal`, `double` or `float` under a culture with a decimal comma, was written in the culture of the process and has changed. The reader does not accept the old text and never reads it as another value: `Keys.Extract*Components` throws a `FormatException`, and a `Get` or `Query` that maps the item throws a `DynamoDbMappingException` with the `FormatException` inside. See the **BREAKING** entry in `CHANGELOG.md` for which keys changed and how to re-key them.
 
-The text of a prefixed key (`[PartitionKey(Prefix = "P")]` on a `DateOnly`, a number or another non-string type) is the same canonical text after the prefix (`P#2024-12-25`). Reading such a key property back is a separate problem ([#291](https://github.com/oproto/fluent-dynamodb/issues/291)).
+A `Prefix` on a typed key (`[PartitionKey(Prefix = "P")]` on a `DateOnly`, a number or another non-string type) is a build error ([DYNDB129](../diagnostics/DYNDB/DYNDB129.md)). To get a prefixed text such as `P#2024-12-25`, use a `[Computed]` key with the prefix in the format (`[Computed("P#{Day}")]`): the component is written as the canonical text above.
 
 ### Default Separator (No Format)
 

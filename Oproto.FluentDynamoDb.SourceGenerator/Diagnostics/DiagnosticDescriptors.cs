@@ -1456,16 +1456,16 @@ internal static class DiagnosticDescriptors
         description: "A char property is stored as a one-character string and a TimeSpan property is stored as a number of ticks, so neither has a configurable text format. Remove the Format setting from the [DynamoDbAttribute].",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB128"));
     /// <summary>
-    /// Error when a <c>char</c> or <c>TimeSpan</c> partition or sort key property has a Prefix.
+    /// Error when a partition or sort key property that is not a <c>string</c> has a Prefix.
     /// </summary>
-    public static readonly DiagnosticDescriptor PrefixNotSupportedForCharOrTimeSpanKey = new(
+    public static readonly DiagnosticDescriptor PrefixNotSupportedForNonStringKey = new(
         "DYNDB129",
-        "Prefix is not supported on a char or TimeSpan key",
-        "Key property '{0}' of type '{1}' cannot have a Prefix",
+        "Prefix is only supported on a string key",
+        "Key property '{0}' of type '{1}' cannot have a Prefix because only a string key can",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a char or TimeSpan property back from a single character or from a tick count, so the item could not be read. A TimeSpan key is also stored as a number (N) so that it sorts in time order. Remove the Prefix, or use a string key property with a [Computed] format that contains the value.",
+        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a typed key property (int, Guid, DateTime, bool, enum, char, TimeSpan and every other non-string type) back from its typed attribute form, so the item could not be read, and CreateTableAsync declares a numeric key as N. Remove the Prefix, or use a string key property with a [Computed] format that contains the prefix and the value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB129"));
 
     /// <summary>
@@ -1493,6 +1493,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A TimeSpan component of a computed key is written as its tick count. A format specifier such as c, g or G writes another text (for example 01:30:00.1234567), which Extract*Components and an [Extracted] property cannot read, because they read a tick count. Remove the specifier from the placeholder of the TimeSpan component.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB130"));
+    /// <summary>
+    /// Error when a key part is nullable in a place where the generated key code does not compile: a nullable
+    /// value type or a <c>string?</c> component of a computed partition or sort key, a nullable value type
+    /// component of a computed index key, or a nullable value type partition or sort key.
+    /// </summary>
+    public static readonly DiagnosticDescriptor KeyPartCannotBeNull = new(
+        "DYNDB132",
+        "A key part cannot be null",
+        "Key part '{0}' of type '{1}' in the key '{2}' cannot be null",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A key is built from its parts, and a missing part cannot be addressed, so a key part must have a value. The generated key builders and the typed Get, Update and Delete overloads take the part as a parameter, and a nullable value type (int?, DateTime?, Guid?, an enum?) or a string? parameter in these places generates code that does not compile. Declare the property with a non-nullable type, and give the entity a default value for the part where the item can have none.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB132"));
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

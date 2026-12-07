@@ -97,8 +97,7 @@ public partial class VaultSecret
     public string? Secret { get; set; }
 }
 
-// Issue #285: char and TimeSpan in every shape and a keys-only index with a TimeSpan sort key. The base table keys
-// are strings: a keys-only record does not compile for a non-string base table key (#293).
+// Issue #285: char and TimeSpan in every shape and a keys-only index with a TimeSpan sort key.
 // The project has no usings for System, so the generated code must name System types in full.
 [DynamoDbTable("timing")]
 public partial class TimingItem
@@ -152,4 +151,20 @@ public partial class TimingView
 
     [DynamoDbAttribute("cList")]
     public System.Collections.Generic.List<char> CList { get; set; } = new System.Collections.Generic.List<char>();
+}
+
+// Issue #293: a keys-only record of a table whose own keys are not strings. The record returns the canonical key text
+// of the Guid and the DateTimeOffset from GetPartitionKey() and GetSortKey().
+[DynamoDbTable("typed-keys")]
+public partial class TypedKeysItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public System.Guid Pk { get; set; }
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public System.DateTimeOffset Sk { get; set; }
+    [GsiPartitionKey("by-day", ProjectionType = ProjectionType.KeysOnly)]
+    [DynamoDbAttribute("reading_day")]
+    public System.DateTime Day { get; set; }
 }

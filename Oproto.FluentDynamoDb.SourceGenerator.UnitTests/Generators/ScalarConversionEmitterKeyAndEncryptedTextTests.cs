@@ -166,14 +166,37 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     }
 
     [Fact]
-    public void KeysOnlyAttributeValueRead_ReadsTheArmOfTheTypeOrTheText()
+    public void KeysOnlyAttributeValueRead_ReadsAStringAsTextAndEveryOtherTypeLikeTheEntityMapper()
     {
-        // A type without an arm is read as its text, like a string.
-        var text = ScalarConversionEmitter.KeysOnlyAttributeValueRead("string", "goldenpropAttr");
-        ScalarConversionEmitter.KeysOnlyAttributeValueRead("System.Guid", "goldenpropAttr").Should().Be(text);
-        ScalarConversionEmitter.KeysOnlyAttributeValueRead("float", "goldenpropAttr").Should().Be(text);
-        ScalarConversionEmitter.KeysOnlyAttributeValueRead("int", "goldenpropAttr").Should().NotBe(text);
-        ScalarConversionEmitter.KeysOnlyAttributeValueRead("bool", "goldenpropAttr").Should().NotBe(text);
+        // Issue #319: only a string is read as the text of its S. Every other type is read with the attribute value
+        // form of the entity mapper, and none falls to the text of the S (which does not compile for a Guid, a
+        // DateTime or an enum).
+        var text = ScalarConversionEmitter.KeysOnlyAttributeValueRead("string", false, false, null, "goldenpropAttr");
+        text.Should().Be("goldenpropAttr.S ?? string.Empty");
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("System.String", false, false, null, "goldenpropAttr").Should().Be(text);
+        foreach (var type in new[]
+                 {
+                     "Guid", "Ulid", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly", "TimeSpan", "char", "bool",
+                     "int", "long", "short", "byte", "sbyte", "ushort", "uint", "ulong", "float", "double", "decimal"
+                 })
+        {
+            var read = ScalarConversionEmitter.KeysOnlyAttributeValueRead(type, false, false, null, "goldenpropAttr");
+            read.Should().Be(ScalarConversionEmitter.AttributeValueRead(type, false, false, null, "goldenpropAttr"), type);
+            read.Should().NotBe(text, type);
+        }
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("Gold.Color?", true, true, null, "goldenpropAttr")
+            .Should().Be(ScalarConversionEmitter.EnumAttributeValueRead("Gold.Color", "goldenpropAttr"));
+    }
+
+    [Fact]
+    public void KeysOnlyAttributeValueRead_AppliesTheDeclaredKindAndTheNullabilityOfTheProperty()
+    {
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("DateTime", false, false, DateTimeKind.Utc, "a")
+            .Should().Be(ScalarConversionEmitter.DateTimeAttributeValueRead("a", DateTimeKind.Utc))
+            .And.NotBe(ScalarConversionEmitter.KeysOnlyAttributeValueRead("DateTime", false, false, null, "a"));
+        // A bool that is not nullable is false when the attribute has no BOOL: the record property is a bool.
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("bool", false, false, null, "a").Should().Be("a.BOOL ?? false");
+        ScalarConversionEmitter.KeysOnlyAttributeValueRead("bool?", false, true, null, "a").Should().Be("a.BOOL");
     }
 
     // ---- The fragments of a row ------------------------------------------------------------------------------
@@ -202,7 +225,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         }
         else
         {
-            result.Add("? " + ScalarConversionEmitter.KeysOnlyAttributeValueRead(emittedBase, "goldenpropAttr") + " :");
+            result.Add("? " + ScalarConversionEmitter.KeysOnlyAttributeValueRead(propertyType, baseType == EnumTypeName, nullable, Kind(c.Kind), "goldenpropAttr") + " :");
         }
 
         return result;

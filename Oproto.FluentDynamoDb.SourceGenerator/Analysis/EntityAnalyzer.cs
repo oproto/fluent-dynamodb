@@ -591,6 +591,7 @@ internal class EntityAnalyzer
             PropertyType = propertySymbol.Type.ToDisplayString(),
             PropertyDeclaration = propertyDecl,
             IsNullable = propertySymbol.Type.CanBeReferencedByName && propertySymbol.NullableAnnotation == NullableAnnotation.Annotated,
+            IsNullableValueType = propertySymbol.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T },
             IsCollection = IsCollectionType(propertySymbol.Type)
         };
 
@@ -1822,12 +1823,13 @@ internal class EntityAnalyzer
         }
 
         // A prefixed key is written as the string "prefix#value", which the mapper cannot read back into a
-        // char (one character) or a TimeSpan (a tick count in an N attribute)
+        // typed property (int.Parse(pk.N), bool reads BOOL, a char is one character, a TimeSpan is a tick count),
+        // and CreateTableAsync declares the key as N for a numeric type. Only a string key can have a Prefix.
         if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey)
             && !string.IsNullOrEmpty(propertyModel.KeyFormat?.Prefix)
-            && IsCharOrTimeSpanType(propertyModel.PropertyType))
+            && !IsStringType(propertyModel.PropertyType))
         {
-            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForCharOrTimeSpanKey,
+            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForNonStringKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
                 propertyModel.PropertyName, propertyModel.PropertyType);
         }
@@ -2311,6 +2313,14 @@ internal class EntityAnalyzer
     }
 
     /// <summary>
+    /// Determines whether a property type is <c>string</c> (a nullable annotation is ignored).
+    /// </summary>
+    private static bool IsStringType(string typeName)
+    {
+        return typeName.TrimEnd('?') is "string" or "System.String" or "String";
+    }
+
+    /// <summary>
     /// Determines whether a property type is <c>char</c> or <c>TimeSpan</c>, or the nullable form of either.
     /// </summary>
     private static bool IsCharOrTimeSpanType(string typeName)
@@ -2619,6 +2629,45 @@ internal class EntityAnalyzer
 
         // Check for circular dependencies between computed properties
         ValidateComputedKeyCircularDependencies(computedProperties, entityModel);
+        ValidateKeyPartsAreNotNullable(entityModel);
+    }
+    /// <summary>
+    /// DYNDB132: a key part cannot be null. The generated key builders and the typed <c>Get</c>, <c>Update</c> and
+    /// <c>Delete</c> overloads take each part as a parameter, and these shapes generate code that does not compile:
+    /// a nullable value type component of a computed key (partition, sort or index key), a <c>string?</c> component
+    /// of a computed partition or sort key, and a nullable value type partition or sort key. A <c>string?</c>
+    /// component of a computed index key, a <c>string?</c> partition or sort key and a nullable value type index key
+    /// compile and are not reported. A nullable value type key with a Prefix is DYNDB129 and is not reported twice.
+    /// </summary>
+    private void ValidateKeyPartsAreNotNullable(EntityModel entityModel)
+    {
+        foreach (var key in entityModel.Properties)
+        {
+            var isPartitionOrSortKey = key.IsPartitionKey || key.IsSortKey;
+            if (key.IsComputed)
+            {
+                if (!isPartitionOrSortKey && !key.IsPartOfGsi && !key.IsPartOfLsi)
+                    continue;
+                foreach (var sourceName in key.ComputedKey!.SourceProperties.Distinct())
+                {
+                    var part = entityModel.Properties.FirstOrDefault(p => p.PropertyName == sourceName);
+                    if (part == null)
+                        continue;
+                    if (part.IsNullableValueType || (isPartitionOrSortKey && part.IsNullable && IsStringType(part.PropertyType)))
+                    {
+                        ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                            part.PropertyDeclaration?.Identifier.GetLocation(),
+                            part.PropertyName, part.PropertyType, key.PropertyName);
+                    }
+                }
+            }
+            else if (isPartitionOrSortKey && key.IsNullableValueType && string.IsNullOrEmpty(key.KeyFormat?.Prefix))
+            {
+                ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                    key.PropertyDeclaration?.Identifier.GetLocation(),
+                    key.PropertyName, key.PropertyType, key.PropertyName);
+            }
+        }
     }
 
     private void ValidateComputedProperty(PropertyModel computedProperty, HashSet<string> propertyNames, EntityModel entityModel)
@@ -3148,7 +3197,8 @@ internal class EntityAnalyzer
             "FDDB122" => true, // Extracted from constant key conflict
             "FDDB123" => true, // Empty constant key value
             "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
-            "DYNDB129" => true, // Prefix on a char/TimeSpan key: the stored key string cannot be read back
+            "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
+            "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

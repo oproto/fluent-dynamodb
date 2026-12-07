@@ -5,7 +5,7 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 //   A: partition key Separator form (sep), sort key Format without a specifier (fmt)
 //   B: partition key Format with a specifier on another placeholder (fmtmix), sort key Format with a specifier on the component
 //      (fmtspec, numbers) or a second fmtmix (other types)
-//   C: a prefixed typed partition key (text level only: a prefixed typed key cannot be read back, issue #291)
+//   (a prefixed typed key, family C, was removed: a Prefix on a non-string key is error DYNDB129, issue #291)
 
 public partial class KeyTextCanonDateTimeATable;
 [DynamoDbTable(typeof(KeyTextCanonDateTimeATable))]
@@ -33,12 +33,6 @@ public partial class KeyTextCanonDateTimeBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonDateTimeCTable;
-[DynamoDbTable(typeof(KeyTextCanonDateTimeCTable))]
-public partial class KeyTextCanonDateTimeCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public DateTime Val { get; set; }
-}
 
 public partial class KeyTextCanonDateTimeOffsetATable;
 [DynamoDbTable(typeof(KeyTextCanonDateTimeOffsetATable))]
@@ -66,12 +60,6 @@ public partial class KeyTextCanonDateTimeOffsetBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonDateTimeOffsetCTable;
-[DynamoDbTable(typeof(KeyTextCanonDateTimeOffsetCTable))]
-public partial class KeyTextCanonDateTimeOffsetCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public DateTimeOffset Val { get; set; }
-}
 
 public partial class KeyTextCanonDateOnlyATable;
 [DynamoDbTable(typeof(KeyTextCanonDateOnlyATable))]
@@ -99,12 +87,6 @@ public partial class KeyTextCanonDateOnlyBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonDateOnlyCTable;
-[DynamoDbTable(typeof(KeyTextCanonDateOnlyCTable))]
-public partial class KeyTextCanonDateOnlyCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public DateOnly Val { get; set; }
-}
 
 public partial class KeyTextCanonTimeOnlyATable;
 [DynamoDbTable(typeof(KeyTextCanonTimeOnlyATable))]
@@ -132,12 +114,6 @@ public partial class KeyTextCanonTimeOnlyBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonTimeOnlyCTable;
-[DynamoDbTable(typeof(KeyTextCanonTimeOnlyCTable))]
-public partial class KeyTextCanonTimeOnlyCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public TimeOnly Val { get; set; }
-}
 
 public partial class KeyTextCanonDecimalATable;
 [DynamoDbTable(typeof(KeyTextCanonDecimalATable))]
@@ -165,12 +141,6 @@ public partial class KeyTextCanonDecimalBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonDecimalCTable;
-[DynamoDbTable(typeof(KeyTextCanonDecimalCTable))]
-public partial class KeyTextCanonDecimalCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public decimal Val { get; set; }
-}
 
 public partial class KeyTextCanonDoubleATable;
 [DynamoDbTable(typeof(KeyTextCanonDoubleATable))]
@@ -198,12 +168,6 @@ public partial class KeyTextCanonDoubleBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonDoubleCTable;
-[DynamoDbTable(typeof(KeyTextCanonDoubleCTable))]
-public partial class KeyTextCanonDoubleCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public double Val { get; set; }
-}
 
 public partial class KeyTextCanonFloatATable;
 [DynamoDbTable(typeof(KeyTextCanonFloatATable))]
@@ -231,12 +195,6 @@ public partial class KeyTextCanonFloatBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonFloatCTable;
-[DynamoDbTable(typeof(KeyTextCanonFloatCTable))]
-public partial class KeyTextCanonFloatCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public float Val { get; set; }
-}
 
 public partial class KeyTextCanonIntATable;
 [DynamoDbTable(typeof(KeyTextCanonIntATable))]
@@ -264,12 +222,6 @@ public partial class KeyTextCanonIntBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonIntCTable;
-[DynamoDbTable(typeof(KeyTextCanonIntCTable))]
-public partial class KeyTextCanonIntCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public int Val { get; set; }
-}
 
 public partial class KeyTextCanonLongATable;
 [DynamoDbTable(typeof(KeyTextCanonLongATable))]
@@ -297,10 +249,4 @@ public partial class KeyTextCanonLongBItem
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-public partial class KeyTextCanonLongCTable;
-[DynamoDbTable(typeof(KeyTextCanonLongCTable))]
-public partial class KeyTextCanonLongCItem
-{
-    [PartitionKey(Prefix = "P")] [DynamoDbAttribute("pk")] public long Val { get; set; }
-}
 

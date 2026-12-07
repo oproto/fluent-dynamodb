@@ -25,6 +25,7 @@ DYNDB115 | DynamoDb | Error | [BlobStorage] requires BlobData<T> property type
 PROJ007 | DynamoDb | Error | Projection property cannot be mapped
 PROJ008 | DynamoDb | Warning | Attribute on projection property is ignored
 DYNDB128 | DynamoDb | Error | Format is not supported for char and TimeSpan
-DYNDB129 | DynamoDb | Error | Prefix is not supported on a char or TimeSpan key
+DYNDB129 | DynamoDb | Error | Prefix is only supported on a string key
 DYNDB131 | DynamoDb | Warning | Property is not read by the generated stream mapper
 DYNDB130 | DynamoDb | Error | Format specifier is not supported on a TimeSpan key component
+DYNDB132 | DynamoDb | Error | A key part cannot be null

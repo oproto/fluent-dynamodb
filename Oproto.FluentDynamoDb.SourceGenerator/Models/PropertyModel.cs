@@ -43,6 +43,13 @@ internal class PropertyModel
     public bool IsNullable { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether this property's type is a nullable value type
+    /// (<c>Nullable&lt;T&gt;</c>, such as <c>int?</c>, <c>DateTime?</c> or an enum that can be null).
+    /// Set from Roslyn semantic analysis, so a nullable reference type (<c>string?</c>) is not included.
+    /// </summary>
+    public bool IsNullableValueType { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether this property's type is an enum.
     /// Set from Roslyn semantic analysis (<c>ITypeSymbol.TypeKind == TypeKind.Enum</c>) during entity analysis,
     /// providing reliable enum detection without name-based heuristics.

@@ -1,0 +1,53 @@
+        public static partial class Keys
+        {
+
+            /// <summary>
+            /// Key builder methods for by-g Global Secondary Index.
+            /// Provides strongly-typed methods to construct GSI partition keys and sort keys
+            /// with proper formatting and validation specific to this index.
+            /// </summary>
+            /// <remarks>
+            /// This nested class provides key builders specifically for the by-g GSI.
+            /// Use these methods when querying or filtering on this Global Secondary Index.
+            /// The key format may differ from the main table keys based on your GSI configuration.
+            /// </remarks>
+            /// <example>
+            /// <code>
+            /// // Build GSI partition key
+            /// var gsiPk = Keyed.Keys.by_g.Pk(value);
+            ///
+            /// // Use in a GSI query
+            /// var results = await table.by-g.Query()
+            ///     .Where("gsi_pk = {0}", Keyed.Keys.by_g.Pk(value))
+            ///     .ToListAsync();
+            /// </code>
+            /// </example>
+            public static partial class by_g
+            {
+            }
+
+            /// <summary>
+            /// Key builder methods for by-n Global Secondary Index.
+            /// Provides strongly-typed methods to construct GSI partition keys and sort keys
+            /// with proper formatting and validation specific to this index.
+            /// </summary>
+            /// <remarks>
+            /// This nested class provides key builders specifically for the by-n GSI.
+            /// Use these methods when querying or filtering on this Global Secondary Index.
+            /// The key format may differ from the main table keys based on your GSI configuration.
+            /// </remarks>
+            /// <example>
+            /// <code>
+            /// // Build GSI partition key
+            /// var gsiPk = Keyed.Keys.by_n.Pk(value);
+            ///
+            /// // Use in a GSI query
+            /// var results = await table.by-n.Query()
+            ///     .Where("gsi_pk = {0}", Keyed.Keys.by_n.Pk(value))
+            ///     .ToListAsync();
+            /// </code>
+            /// </example>
+            public static partial class by_n
+            {
+            }
+        }

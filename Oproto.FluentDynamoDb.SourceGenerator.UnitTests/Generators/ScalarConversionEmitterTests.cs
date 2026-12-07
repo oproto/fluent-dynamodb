@@ -27,15 +27,11 @@ public class ScalarConversionEmitterTests
     {
         ScalarConversionForm.AttributeValue,
         ScalarConversionForm.KeyTextGsi,
-        ScalarConversionForm.KeyTextPartitionPrefixed,
-        ScalarConversionForm.KeyTextSortPrefixed,
     };
 
     // The key text forms that have an [Extracted] DateTime property: the key builder and the extraction.
     private static readonly ScalarConversionForm[] KeyTextForms =
     {
-        ScalarConversionForm.KeyTextPartitionPrefixed,
-        ScalarConversionForm.KeyTextSortPrefixed,
         ScalarConversionForm.KeyTextPartitionSeparator,
         ScalarConversionForm.KeyTextSortSeparator,
         ScalarConversionForm.KeyTextPartitionFormat,
