@@ -37,7 +37,9 @@ internal static class PropertyShapeValidator
         {
             return true;
         }
-        if (IsHandledElsewhere(property, symbol))
+        // The mapper picks the encrypted conversion before the format, map and list conversions, so the rules below do
+        // not apply to an [Encrypted] property that DYNDB133 accepted (a Format on it is not applied).
+        if (property.Security?.IsEncrypted == true || IsHandledElsewhere(property, symbol))
         {
             return reported;
         }

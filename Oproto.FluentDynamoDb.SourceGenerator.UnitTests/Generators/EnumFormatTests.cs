@@ -107,6 +107,35 @@ namespace {ns}.Entities
 
     [Theory]
     [InlineData("X")]
+    [InlineData("G")]
+    public void EncryptedEnumWithAFormat_IsNotDyndb138_AndIsStillEncryptedAsItsName(string format)
+    {
+        // The mapper picks the encrypted conversion before the format, so a Format on an [Encrypted] enum is not applied
+        // (encryption-guide.md). It compiled and round-tripped before #248, so it must not become an error.
+        var ns = NextNamespace("EnumFmtEnc");
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {ns}.Entities
+{{
+    public enum Color {{ Red = 1, Green = 2, Blue = 3 }}
+    [DynamoDbTable(""secrets"")]
+    public partial class Secret
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [Encrypted] [DynamoDbAttribute(""color"", Format = ""{format}"")] public Color Shade {{ get; set; }}
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        diagnostics.Should().NotContain(d => d.Id == "DYNDB138");
+        var mapper = string.Join("\n", generated);
+        mapper.Should().Contain("Enum.TryParse").And.Contain("Shade.ToString()");
+    }
+
+    [Theory]
+    [InlineData("X")]
     [InlineData("N")]
     [InlineData("0000")]
     public void OtherFormats_AreDyndb138(string format)
