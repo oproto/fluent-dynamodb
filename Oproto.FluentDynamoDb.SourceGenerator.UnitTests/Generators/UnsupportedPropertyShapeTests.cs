@@ -359,13 +359,13 @@ namespace {NextNamespace("Shp248Json")}
     }
 
     [Fact]
-    public void UnmappedPropertyOfAnUnknownType_KeepsItsDyndb009ReportButStillGenerates()
+    public void UnmappedPropertyOfAnUnknownType_IsNotValidated_AndGenerates()
     {
-        // DYNDB009 for a property the mapper never touches is a known false positive (an unmapped property should be ignored).
-        // It does not stop generation: the entity compiled before this change and still does.
+        // An unmapped property is never read or written by the generated mapper, so its type is not checked (issue #361).
+        // Before, DYNDB009 (an error) was reported for it although the entity compiled and worked.
         var (generated, diagnostics) = Generate(Source(NextNamespace("Shp248U"), "        public Plain? Cache { get; set; }"));
-
-        Errors(diagnostics).Should().OnlyContain(e => e.Id == "DYNDB009");
+        Errors(diagnostics).Select(e => e.ToString()).Should().BeEmpty();
+        diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
         generated.Should().Contain(g => g.Contains("partial class Holder"));
     }
 }
