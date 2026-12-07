@@ -276,6 +276,74 @@ public class EncryptedPropertyEntryPointTests
             .FilterExpression.Should().Be("attribute_exists(#attr1)");
     }
 
+    // ---------------------------------------------------------------- #318: existence and null checks stop at the encrypted member
+    [Fact]
+    public void Existence_BelowAnEncryptedProperty_IsRejected()
+    {
+        FilterRejected(x => x.Ssn!.Length.AttributeNotExists());
+        FilterRejected(x => x.Ssn!.Length.AttributeExists());
+        FilterRejected(x => !x.Ssn!.Length.AttributeNotExists());
+        FilterRejected(x => x.Age > 1 && x.Ssn!.Length.AttributeNotExists());
+        FilterRejected(x => x.Pin!.Value.AttributeNotExists(), "Pin");
+        FilterRejected(x => x.Pin!.Value.AttributeExists(), "Pin");
+        FilterRejected(x => x.Profile!.TaxId!.Length.AttributeNotExists(), "Profile.TaxId");
+        FilterRejected(x => x.Profile!.TaxId!.Length.AttributeExists(), "Profile.TaxId");
+        ProjectionFilterRejected(x => x.Ssn!.Length.AttributeNotExists());
+        ProjectionFilterRejected(x => x.Ssn!.Length.AttributeExists());
+        ProjectionFilterRejected(x => !x.Ssn!.Length.AttributeNotExists());
+    }
+
+    [Fact]
+    public void Existence_BelowAnEncryptedProperty_NamesTheEncryptedPropertyAndSaysWhereTheChecksApply()
+    {
+        var error = Record.Exception(() => FilterAccepted(x => x.Ssn!.Length.AttributeNotExists()));
+        error.Should().BeOfType<UnsupportedExpressionException>();
+        error!.Message.Should().Contain("'Ssn'").And.NotContain("Ssn.Length");
+        error.Message.Should().Contain("[Encrypted]");
+        error.Message.Should().Contain("the encrypted property itself");
+        error.Message.Should().Contain("not on a member or element of it");
+    }
+
+    [Fact]
+    public void NullComparison_BelowAnEncryptedProperty_IsRejected()
+    {
+        FilterRejected(x => x.Ssn!.Length == null);
+        FilterRejected(x => null == x.Ssn!.Length);
+        FilterRejected(x => x.Ssn!.Length != null);
+        FilterRejected(x => x.Pin!.Value == null, "Pin");
+        FilterRejected(x => x.Profile!.TaxId!.Length != null, "Profile.TaxId");
+        ProjectionFilterRejected(x => x.Ssn!.Length == null);
+        ProjectionFilterRejected(x => null != x.Ssn!.Length);
+    }
+
+    [Fact]
+    public void ExistenceAndNull_AtTheEncryptedMember_StayAllowed()
+    {
+        FilterAccepted(x => x.Ssn.AttributeExists()).FilterExpression.Should().Be("attribute_exists(#attr1)");
+        FilterAccepted(x => x.Ssn.AttributeNotExists()).FilterExpression.Should().Be("attribute_not_exists(#attr1)");
+        FilterAccepted(x => x.Pin.AttributeNotExists()).FilterExpression.Should().Be("attribute_not_exists(#attr1)");
+        FilterAccepted(x => x.Vip.AttributeExists()).FilterExpression.Should().Be("attribute_exists(#attr1)");
+        FilterAccepted(x => x.Profile!.TaxId.AttributeExists()).FilterExpression.Should().Be("attribute_exists(#attr1.#attr2)");
+        FilterAccepted(x => x.Profile!.TaxId.AttributeNotExists()).FilterExpression.Should().Be("attribute_not_exists(#attr1.#attr2)");
+        FilterAccepted(x => x.Ssn == null).FilterExpression.Should().Be("#attr1 = :p1");
+        FilterAccepted(x => x.Ssn != null).FilterExpression.Should().Be("#attr1 <> :p1");
+        FilterAccepted(x => null != x.Pin).FilterExpression.Should().Be(":p1 <> #attr1");
+        FilterAccepted(x => x.Profile!.TaxId == null).FilterExpression.Should().Be("#attr1.#attr2 = :p1");
+        FilterAccepted(x => x.Profile!.TaxId != null).FilterExpression.Should().Be("#attr1.#attr2 <> :p1");
+        Table().Query<EeSummary>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn.AttributeNotExists()).ToQueryRequest()
+            .FilterExpression.Should().Be("attribute_not_exists(#attr1)");
+    }
+
+    [Fact]
+    public void ExistenceBelowAPlainProperty_IsUnchanged()
+    {
+        FilterAccepted(x => x.Profile!.City.AttributeExists()).FilterExpression.Should().Be("attribute_exists(#attr1.#attr2)");
+        // EeProfile.Ssn shares its name with the encrypted EeEntity.Ssn but is a plain member of the map
+        FilterAccepted(x => x.Profile!.Ssn.AttributeNotExists()).FilterExpression.Should().Be("attribute_not_exists(#attr1.#attr2)");
+        FilterAccepted(x => x.SsnLookup.AttributeNotExists()).FilterExpression.Should().Be("attribute_not_exists(#attr1)");
+        FilterAccepted(x => x.Profile!.City == null).FilterExpression.Should().Be("#attr1.#attr2 = :p1");
+    }
+
     // ---------------------------------------------------------------- hand-built metadata: lists, geo
 
     private class HandBuilt
@@ -330,6 +398,30 @@ public class EncryptedPropertyEntryPointTests
     }
 
     [Fact]
+    public void Existence_BelowAnEncryptedMember_IsRejectedOnHandBuiltMetadata()
+    {
+        ShouldBeRejected(() => Translate(x => x.Where.SpatialIndex.AttributeNotExists()), "Where");
+        ShouldBeRejected(() => Translate(x => x.Where.SpatialIndex.AttributeExists()), "Where");
+        // An element of a list is not a property path for AttributeExists(), the call is rejected on its own
+        Record.Exception(() => Translate(x => x.Tags[0].AttributeExists())).Should().BeOfType<UnsupportedExpressionException>();
+        Record.Exception(() => Translate(x => x.Tags[0].AttributeNotExists())).Should().BeOfType<UnsupportedExpressionException>();
+        Translate(x => x.PlainWhere.SpatialIndex.AttributeNotExists()).Should().StartWith("attribute_not_exists(#attr0");
+        Translate(x => x.Tags.AttributeNotExists()).Should().Be("attribute_not_exists(#attr0)");
+        Translate(x => x.Where.AttributeNotExists()).Should().Be("attribute_not_exists(#attr0)");
+    }
+
+    [Fact]
+    public void NullComparison_BelowAnEncryptedMember_IsRejectedOnHandBuiltMetadata()
+    {
+        ShouldBeRejected(() => Translate(x => x.Where.SpatialIndex == null), "Where");
+        ShouldBeRejected(() => Translate(x => null != x.Where.SpatialIndex), "Where");
+        ShouldBeRejected(() => Translate(x => x.Tags[0] == null), "Tags");
+        ShouldBeRejected(() => Translate(x => null != x.Tags[0]), "Tags");
+        Translate(x => x.PlainWhere.SpatialIndex == null).Should().Be("#attr0 = :p0");
+        Translate(x => x.Tags == null).Should().Be("#attr0 = :p0");
+    }
+
+    [Fact]
     public void Geo_ValueAndPropertyComparisons_AreRejectedAndNullIsAllowed()
     {
         ShouldBeRejected(() => Translate(x => x.Where.SpatialIndex == "abc"), "Where");
@@ -338,7 +430,7 @@ public class EncryptedPropertyEntryPointTests
         ShouldBeRejected(() => Translate(x => x.Name == x.Where.SpatialIndex), "Where");
 
         Translate(x => x.PlainWhere.SpatialIndex == "abc").Should().Be("#attr0 = :p0");
-        Translate(x => x.Where.SpatialIndex == null).Should().Be("#attr0 = :p0");
+        ShouldBeRejected(() => Translate(x => x.Where.SpatialIndex == null), "Where");
         Translate(x => x.Where.AttributeExists()).Should().Be("attribute_exists(#attr0)");
     }
 

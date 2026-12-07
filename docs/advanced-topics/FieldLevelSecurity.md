@@ -289,7 +289,7 @@ var found = await table.Customers.Query(x => x.CustomerId == customerId).ToListA
 
 ### Encrypted Properties in Expressions
 
-An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built:
+An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`, on the property itself. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built:
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -318,7 +318,7 @@ catch (UnsupportedExpressionException ex)
 }
 ```
 
-- `AttributeExists()` and `AttributeNotExists()` send no value and keep working. A comparison with `null` is not rejected either.
+- `AttributeExists()` and `AttributeNotExists()` send no value and keep working on the encrypted property itself (`x.Ssn`, `x.Profile.TaxId`). A comparison with `null` is not rejected either. A member or element of the property (`x.Ssn.Length.AttributeNotExists()`) is rejected: the attribute is stored as one block of ciphertext, so the check would give the same answer for every item.
 - The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()` (also with a `null` argument), to another property on the other side (`x.Ssn == x.Name`), and to a member or element of the property, on entities, projections, KeysOnly records and nested map members.
 - In an update expression, a collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single string value is encrypted. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON.
 - Format strings and `WithValue()` are not checked, because a placeholder does not say which attribute it is compared with. Do not pass the plaintext of an encrypted attribute there.
