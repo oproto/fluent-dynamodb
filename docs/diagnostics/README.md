@@ -7,7 +7,7 @@ This reference documents all **144** diagnostic codes defined by the Oproto.Flue
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–138, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–140, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
