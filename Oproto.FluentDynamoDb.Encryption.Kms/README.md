@@ -149,7 +149,7 @@ var keyResolver = new DefaultKmsKeyResolver(
 
 ### Per-Property Keys
 
-`[Encrypted(KeyAlias = "...")]` passes the alias to the key resolver on every write and read of that property. Use a string literal:
+`[Encrypted(KeyAlias = "...")]` passes the alias to the key resolver when the generated mapper writes the property with `Put` and when it reads the property. An update expression (`Update().Set(...)`) encrypts the value without the alias, so the resolver picks the key from the context id or the default key and a later read, which resolves the alias key, can fail. Write a property that has a `KeyAlias` with `Put`. Use a string literal:
 
 ```csharp
 [Encrypted(KeyAlias = "pii")]
@@ -316,7 +316,7 @@ catch (DynamoDbMappingException ex)
 }
 ```
 
-On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](../docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in your `IKmsKeyResolver` or in a wrapper around the encryptor.
+On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](../docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in an `IFieldEncryptor` wrapper that catches the exception of `DecryptAsync`. An `IKmsKeyResolver` runs before the decrypt call and sees only its own failures.
 
 ### Common Errors
 

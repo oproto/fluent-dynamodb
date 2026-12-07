@@ -364,10 +364,10 @@ A `[Flags]` enum is stored as the names that `ToString()` gives, for example `Re
 #### Reading Enum Attributes
 
 - The reader accepts the name and the number text for every enum property, whatever its `Format`: `Enum.Parse` reads `Shipped` and `2`. A property whose `Format` you add or remove still reads the items written before the change, and new writes use the new text.
-- A name is case-sensitive. A text that is not a member name (`shipped`, `Unknown`) throws a `DynamoDbMappingException` whose inner exception is an `ArgumentException`.
+- A name is case-sensitive. A text that is not a member name (`shipped`, `Unknown`) throws a `DynamoDbMappingException` whose inner exception is an `ArgumentException`. An `[Encrypted]` enum reads the decrypted name with `Enum.TryParse` and throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that does not quote the text (see [Encrypted Enums](#encrypted-enums)).
 - A number text is read as that number even when no member has it: `99` reads as `(OrderStatus)99`.
 - An attribute of type `N` is not read. It throws a `DynamoDbMappingException` whose inner exception is an `ArgumentNullException`, because the reader takes the text from the `S` member of the attribute. The AWS SDK for .NET object persistence model stores an enum as a number in an `N` attribute ([AWS Developer Blog](https://aws.amazon.com/blogs/developer/dynamodb-datamodel-enum-support/)), so attributes that it wrote need a one-time rewrite to `S` before an entity of this library reads them.
-- A non-nullable enum property keeps its default value (the member with value 0) when the item has no such attribute. A nullable property is `null` when the attribute is missing or `NULL`.
+- A non-nullable enum property keeps its default value (`(OrderStatus)0`, which is a member only when one has the value 0) when the item has no such attribute. A nullable property is `null` when the attribute is missing or `NULL`.
 
 #### Choosing the Stored Text
 
@@ -376,7 +376,7 @@ A `[Flags]` enum is stored as the names that `ToString()` gives, for example `Re
 
 #### Encrypted Enums
 
-An `[Encrypted]` enum is encrypted as its member name and stored in a binary (`B`) attribute. A `Format` on it is not applied (`Format = "D"` still encrypts the name), and a `null` of a nullable enum is not written. A lambda that compares an encrypted enum throws `UnsupportedExpressionException`, as for every encrypted property: see [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
+An `[Encrypted]` enum is encrypted as its member name and stored in a binary (`B`) attribute. A `Format` on it is not applied (`Format = "D"` still encrypts the name), and a `null` of a nullable enum is not written. A decrypted text that is not a member name (a renamed or removed member) throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the type but not the text. A lambda that compares an encrypted enum throws `UnsupportedExpressionException`, as for every encrypted property: see [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
 
 ```csharp
 public enum Clearance { Public, Internal, Restricted }
