@@ -490,7 +490,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 **Problem:** Data stored as plaintext
 
 **Solutions:**
-1. Verify the `IFieldEncryptor` is set on the options (`new FluentDynamoDbOptions().WithEncryption(encryptor)`) and that the options are passed to the table constructor. Without an encryptor, a write of an `[Encrypted]` property throws `InvalidOperationException`
+1. Verify the `IFieldEncryptor` is set on the options (`new FluentDynamoDbOptions().WithEncryption(encryptor)`) and that the options are passed to the table constructor. Without an encryptor, a Put throws a `DynamoDbMappingException` whose inner exception is an `InvalidOperationException`, and an update expression throws the `InvalidOperationException` directly
 2. Check `[Encrypted]` attribute is applied
 3. Rebuild project to regenerate source code
 4. Verify KMS key ARN is valid
