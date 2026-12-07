@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-06]
+### Corrected Behavior: single-valued `[RelatedEntity]`
+**Affected pages:** `docs/advanced-topics/CompositeEntities.md` (sections "Single Related Entity", "Single vs Collection Relationships"), `Oproto.FluentDynamoDb/Attributes/RelatedEntityAttribute.cs` (XML documentation)
+- A `[RelatedEntity]` property of an entity type (`Shipping? Ship`), not a list, is filled from the first item that matches the pattern and is `null` when none matches. The generator rejected the shape with DYNDB009 before, although the pages showed it; it is allowed now. The related type is an entity of the same table.
+- The page said that a warning is logged when several items match. None is logged: the first item in the query result is used.
+- An exact pattern (`"SUMMARY"`) matches the sort key `SUMMARY` and sort keys that start with `SUMMARY#`.
 
 ## [2026-12-06]
 

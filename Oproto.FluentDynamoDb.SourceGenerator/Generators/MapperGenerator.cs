@@ -2545,8 +2545,20 @@ internal static class MapperGenerator
         }
         else
         {
-            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = new {propertyType}();");
-            sb.AppendLine("                            break;");
+            // Same as the synchronous mapper: read the matching item with the inferred type (it used to assign an empty
+            // instance, which dropped the item silently; GitHub issue #282)
+            sb.AppendLine($"                            // Map related entity using inferred type: {propertyType}");
+            sb.AppendLine("                            try");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = await {propertyType}.FromDynamoDbAsync<{propertyType}>(item, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
+            sb.AppendLine("                            }");
+            sb.AppendLine("                            catch (Exception ex)");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
+            sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
+            sb.AppendLine($"                                    \"{propertyType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine("                            }");
+            sb.AppendLine("                            break; // Found the related entity");
         }
 
         sb.AppendLine("                        }");

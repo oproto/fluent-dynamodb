@@ -248,38 +248,33 @@
       "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|45dab46fe174",
-      "line": 291,
-      "detail": "DYNDB034: Computed property 'TransactionId' cannot reference itself as a source property"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|5d9d08a8ccf7",
-      "line": 541,
+      "line": 557,
       "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|60e58f06a0e9",
-      "line": 844,
+      "line": 860,
       "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|9fecc6c8b578",
-      "line": 498,
+      "line": 514,
       "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|b74911093c92",
-      "line": 385,
+      "line": 399,
       "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|e0a2ad4acfd4",
-      "line": 1004,
+      "line": 1020,
       "detail": "CS0103: The name 'CustomerFields' does not exist in the current context"
     },
     {
       "key": "docs/advanced-topics/CompositeEntities.md|e6d40dabbb65",
-      "line": 944,
+      "line": 960,
       "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
     },
     {

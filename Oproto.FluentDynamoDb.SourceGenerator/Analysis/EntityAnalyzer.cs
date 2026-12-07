@@ -1821,7 +1821,10 @@ internal class EntityAnalyzer
         {
             shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, entityModel.ClassName, ReportDiagnostic);
         }
-        if (!shapeReported && !isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
+        // A [RelatedEntity] property holds one related entity or a collection of them. The mapper fills it from the
+        // items that match its sort key pattern, not from an attribute, so its type needs no scalar conversion (#282).
+        if (!shapeReported && !propertyModel.IsRelatedEntity && !isComplexType && !isEnum
+            && !IsSupportedPropertyType(propertyModel.PropertyType))
         {
             // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An unmapped
             // property is never touched by the mapper, so its report does not stop generation (as before).
@@ -1829,7 +1832,7 @@ internal class EntityAnalyzer
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation() ?? Location.None,
                 propertyModel.PropertyName, propertyModel.PropertyType);
             _diagnostics.Add(unsupported);
-            if (propertyModel.HasAttributeMapping && !propertyModel.IsRelatedEntity)
+            if (propertyModel.HasAttributeMapping)
             {
                 _blockingDiagnostics.Add(unsupported);
             }

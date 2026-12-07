@@ -3,8 +3,8 @@
 // OrdersTable (Order with Items, OrderItem, OrderLine, Payment), CustomersTable (Address) and
 // TransactionsTable (Transaction with LedgerEntries and AuditTrail, LedgerEntry, AuditEntry).
 // Children share the parent's partition key and extend its sort key. Entities follow
-// .kiro/steering/entity-patterns.md. Single-valued [RelatedEntity] properties are not included: the generator
-// reports DYNDB009 for them.
+// .kiro/steering/entity-patterns.md. Single-valued [RelatedEntity] properties are not included: the page's
+// fragments for them name child types that this fixture does not declare.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.
 // Never add members, methods or attributes just to make a nonexistent LIBRARY API compile.

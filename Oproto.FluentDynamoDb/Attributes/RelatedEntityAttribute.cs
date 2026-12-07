@@ -6,6 +6,11 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// Marks a property as a related entity that should be automatically populated
 /// based on sort key patterns when querying.
 /// </summary>
+/// <remarks>
+/// The property is either a collection of an entity type (<c>List&lt;T&gt;</c>, filled from every matching item) or a
+/// single entity type (<c>T</c> or <c>T?</c>, filled from the first matching item and left <c>null</c>, or at its
+/// initializer, when no item matches). The related type is an entity of the same table.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Property)]
 public class RelatedEntityAttribute : Attribute
 {

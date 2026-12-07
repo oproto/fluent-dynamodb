@@ -78,7 +78,7 @@ namespace TestNamespace
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word "status"
         // RelatedEntity properties should NOT emit DYNDB023 performance warnings
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB023"); // RelatedEntity suppresses performance warnings
-        result.Diagnostics.Should().Contain(d => d.Id == "DYNDB009"); // Unsupported type for Summary
+        result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009"); // A single-valued related entity is allowed (#282)
         result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
 
         // Verify entity implementation
@@ -234,7 +234,7 @@ namespace TestNamespace
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word usage
         // RelatedEntity properties should NOT emit DYNDB023 performance warnings
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB023"); // RelatedEntity suppresses performance warnings
-        result.Diagnostics.Should().Contain(d => d.Id == "DYNDB009"); // Unsupported property type
+        result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009"); // A single-valued related entity is allowed (#282)
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB016"); // Should NOT have this since entity has sort key
         result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
 

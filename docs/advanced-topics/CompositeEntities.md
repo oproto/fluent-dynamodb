@@ -279,44 +279,58 @@ public partial class Invoice
 
 ### Single Related Entity
 
-Use `[RelatedEntity]` for one-to-one relationships:
+Use `[RelatedEntity]` on a property of an entity type, not a list, for a one-to-one relationship. The related type is an entity of the same table:
 
 ```csharp
-[DynamoDbTable("transactions")]
+[DynamoDbTable("transactions", IsDefault = true)]
 public partial class Transaction
 {
-    [PartitionKey]
-    [Computed(nameof(TransactionId), Format = "TXN#{0}")]
+    [PartitionKey(Prefix = "TXN")]
     [DynamoDbAttribute("pk")]
     public string TransactionId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; set; } = "SUMMARY";
-    
+    public string SortKey { get; set; } = "TXN";
+
     [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
-    
+
     [DynamoDbAttribute("description")]
     public string Description { get; set; } = string.Empty;
-    
-    // Automatically populated from item with SK = "SUMMARY"
-    [RelatedEntity("summary")]
+
+    // Populated from the item with SK = "SUMMARY"
+    [RelatedEntity("SUMMARY")]
     public TransactionSummary? Summary { get; set; }
 }
 
-public class TransactionSummary
+[DynamoDbTable("transactions")]
+public partial class TransactionSummary
 {
+    [PartitionKey(Prefix = "TXN")]
+    [DynamoDbAttribute("pk")]
+    public string TransactionId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string SortKey { get; set; } = "SUMMARY";
+
+    [DynamoDbAttribute("total_amount")]
     public decimal TotalAmount { get; set; }
+
+    [DynamoDbAttribute("item_count")]
     public int ItemCount { get; set; }
+
+    [DynamoDbAttribute("last_updated")]
     public DateTime LastUpdated { get; set; }
 }
 ```
 
 **How It Works:**
+
 1. Query returns multiple items with the same partition key
 2. Source generator identifies items matching the sort key pattern
-3. Related entity is automatically populated from matching items
+3. The property is set from the first matching item, and stays `null` when no item matches (a property with an initializer keeps it)
 
 ### Collection Related Entities
 
@@ -388,6 +402,8 @@ public TransactionSummary? Summary { get; set; }
 [RelatedEntity("PROFILE")]
 public UserProfile? Profile { get; set; }
 ```
+
+An exact pattern also matches a sort key that starts with the pattern and `#` (`summary#2024`).
 
 ### Wildcard Patterns
 
@@ -547,7 +563,7 @@ public UserProfile? Profile { get; set; }
 **Behavior:**
 - If no matching item found: Property is `null`
 - If one matching item found: Property is populated
-- If multiple matching items found: First item is used (warning logged)
+- If multiple matching items found: The first item in the query result is used
 
 ### Collection Related Entities (One-to-Many)
 
