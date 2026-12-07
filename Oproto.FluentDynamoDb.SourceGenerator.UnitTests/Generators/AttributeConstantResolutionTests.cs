@@ -279,7 +279,8 @@ namespace TestNamespace
             .ToArray();
         var tableSource = string.Join("\n", driverResult.GetRunResult().GeneratedTrees
             .Where(t => t.FilePath.Contains("Table"))
-            .Select(t => t.GetText().ToString()));
+            .Select(t => System.Text.RegularExpressions.Regex.Replace(
+                t.GetText().ToString(), @"^// Generated: .*$", "// Generated:", System.Text.RegularExpressions.RegexOptions.Multiline)));
         return (diagnostics, compilationErrors, tableSource);
     }
 }
