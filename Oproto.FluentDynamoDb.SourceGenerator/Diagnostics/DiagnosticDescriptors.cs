@@ -1519,7 +1519,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "[Encrypted] encrypts one value per property: the text of the value, or the raw bytes of a byte[]. A collection, a map, a nested entity, a GeoLocation or a JSON blob has no single text, so the generated mapper could not read it back (CS0117, CS1525) or stored the encryption of the type name. Mark one property per value with [Encrypted], or serialize the value to one string (for example JSON) and encrypt that string.",
+        description: "[Encrypted] encrypts one value per property: the text of the value, or the raw bytes of a byte[]. A collection, a map, a nested entity, a GeoLocation or a JSON blob has no single text, so the generated reader did not compile (CS0117, CS1525). The generated writer would have used ToString(), but the entity could not compile, so nothing was stored. Mark one property per value with [Encrypted], or serialize the value to one string (for example JSON) and encrypt that string.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB133"));
 
     /// <summary>

@@ -15,7 +15,7 @@
 
 ## Description
 
-`[Encrypted]` encrypts one value per property: the text of the value (see [The Text of an Encrypted Value](../../core-features/encryption-guide.md#the-text-of-an-encrypted-value)) or, for a `byte[]`, its raw bytes. A collection, a map, a nested entity, a `GeoLocation` and a JSON blob have no single text. The generated mapper could not read them back (`CS0117` for `Parse`, `CS1525`), or a write stored the encryption of the type name, so the elements were lost. The generator now reports this diagnostic on the property and does not generate code for the entity.
+`[Encrypted]` encrypts one value per property: the text of the value (see [The Text of an Encrypted Value](../../core-features/encryption-guide.md#the-text-of-an-encrypted-value)) or, for a `byte[]`, its raw bytes. A collection, a map, a nested entity, a `GeoLocation` and a JSON blob have no single text. The generated reader for these entities did not compile (`CS0117` for `Parse`, `CS1525`), so no application that had such a property could run, and no data was stored or lost. The generated writer would have used `ToString()` (the type name for a collection), but the entity could not compile. The generator now reports this diagnostic on the property and does not generate code for the entity.
 
 The diagnostic is reported for an `[Encrypted]` property that is:
 
