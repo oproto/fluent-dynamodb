@@ -394,11 +394,11 @@ Sort key patterns define how related entities are identified and grouped.
 Match a specific sort key value:
 
 ```csharp
-// Matches only items with SK = "summary"
+// Matches SK = "summary" and sort keys that start with "summary#"
 [RelatedEntity("summary")]
 public TransactionSummary? Summary { get; set; }
 
-// Matches only items with SK = "PROFILE"
+// Matches SK = "PROFILE" and sort keys that start with "PROFILE#"
 [RelatedEntity("PROFILE")]
 public UserProfile? Profile { get; set; }
 ```
