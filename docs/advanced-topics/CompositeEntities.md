@@ -393,7 +393,7 @@ Sort key patterns define how related entities are identified and grouped.
 
 Match a specific sort key value:
 
-```csharp
+```csharp fixture=composite-entities
 // Matches SK = "summary" and sort keys that start with "summary#"
 [RelatedEntity("summary")]
 public TransactionSummary? Summary { get; set; }

@@ -168,3 +168,27 @@ public partial class AuditEntry
     [DynamoDbAttribute("changes")]
     public Dictionary<string, string> Changes { get; set; } = new();
 }
+
+[DynamoDbTable("transaction-summaries")]
+public partial class TransactionSummary
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = "summary";
+}
+
+[DynamoDbTable("user-profiles")]
+public partial class UserProfile
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = "PROFILE";
+}

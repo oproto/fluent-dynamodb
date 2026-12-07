@@ -263,11 +263,6 @@
       "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
     },
     {
-      "key": "docs/advanced-topics/CompositeEntities.md|c192fe0d5406",
-      "line": 399,
-      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/advanced-topics/CompositeEntities.md|e0a2ad4acfd4",
       "line": 1020,
       "detail": "CS0103: The name 'CustomerFields' does not exist in the current context"
