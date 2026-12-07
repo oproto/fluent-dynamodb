@@ -52,7 +52,7 @@ internal static class TableCreationGenerator
         sb.AppendLine($"        return await creator.CreateAsync(");
         sb.AppendLine($"            client,");
         sb.AppendLine($"            tableName,");
-        sb.AppendLine($"            {entity.ClassName}.GetEntityMetadata(),");
+        sb.AppendLine($"            {TableGenerator.EntityTypeReference(entity)}.GetEntityMetadata(),");
         sb.AppendLine($"            options ?? new Oproto.FluentDynamoDb.Provisioning.TableCreationOptions(),");
         sb.AppendLine($"            cancellationToken).ConfigureAwait(false);");
         sb.AppendLine("    }");
@@ -114,7 +114,7 @@ internal static class TableCreationGenerator
         sb.AppendLine("    {");
 
         // Generate code to get metadata from default entity as base
-        sb.AppendLine($"        var metadata = {defaultEntity.ClassName}.GetEntityMetadata();");
+        sb.AppendLine($"        var metadata = {TableGenerator.EntityTypeReference(defaultEntity)}.GetEntityMetadata();");
         sb.AppendLine();
 
         // Generate code to aggregate indexes from all entities
@@ -126,7 +126,7 @@ internal static class TableCreationGenerator
         {
             sb.AppendLine();
             sb.AppendLine($"        // Add indexes from {entity.ClassName}");
-            sb.AppendLine($"        var {ToCamelCase(entity.ClassName)}Indexes = {entity.ClassName}.GetEntityMetadata().Indexes;");
+            sb.AppendLine($"        var {ToCamelCase(entity.ClassName)}Indexes = {TableGenerator.EntityTypeReference(entity)}.GetEntityMetadata().Indexes;");
             sb.AppendLine($"        for (var i = 0; i < {ToCamelCase(entity.ClassName)}Indexes.Length; i++)");
             sb.AppendLine("        {");
             sb.AppendLine($"            var idx = {ToCamelCase(entity.ClassName)}Indexes[i];");

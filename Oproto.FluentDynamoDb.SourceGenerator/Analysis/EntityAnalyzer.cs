@@ -1623,6 +1623,9 @@ internal class EntityAnalyzer
                 
                 // Set ResolvedEntityType from explicit EntityType regardless of bare vs explicit form
                 var entityTypeInfo = semanticModel.GetTypeInfo(typeOfExpr.Type);
+                // Validate the resolved symbol, not the spelling of the syntax: @do and invoiceLine are valid types
+                relationshipModel.EntityTypeUnresolved =
+                    entityTypeInfo.Type is not INamedTypeSymbol { TypeKind: not TypeKind.Error };
                 if (entityTypeInfo.Type != null)
                 {
                     relationshipModel.ResolvedEntityType = entityTypeInfo.Type.ToDisplayString();
@@ -2578,15 +2581,11 @@ internal class EntityAnalyzer
         }
 
         // Validate entity type if specified
-        if (!string.IsNullOrWhiteSpace(relationship.EntityType))
+        if (!string.IsNullOrWhiteSpace(relationship.EntityType) && relationship.EntityTypeUnresolved)
         {
-            // Basic validation - in a real implementation, we'd check if the type exists
-            if (!IsValidEntityType(relationship.EntityType))
-            {
-                ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
-                    entityModel.ClassDeclaration?.Identifier.GetLocation(),
-                    relationship.PropertyName, relationship.EntityType);
-            }
+            ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
+                entityModel.ClassDeclaration?.Identifier.GetLocation(),
+                relationship.PropertyName, relationship.EntityType);
         }
     }
 
@@ -2636,14 +2635,6 @@ internal class EntityAnalyzer
         var prefix2 = pattern2.Replace("*", "");
 
         return prefix1.StartsWith(prefix2) || prefix2.StartsWith(prefix1);
-    }
-
-    private bool IsValidEntityType(string entityType)
-    {
-        // Basic validation - check if it looks like a valid type name
-        return !string.IsNullOrWhiteSpace(entityType) &&
-               !entityType.Contains(" ") &&
-               char.IsUpper(entityType[0]);
     }
 
     private void ValidateComputedAndExtractedKeys(EntityModel entityModel)

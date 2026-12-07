@@ -613,19 +613,14 @@
       "detail": "FDDB001: Table 'Invoices' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
-      "key": "docs/diagnostics/DYNDB/DYNDB015.md|f73ee8550b3d",
-      "line": 34,
-      "detail": "CS0246: The type or namespace name 'LineItem' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
       "key": "docs/diagnostics/DYNDB/DYNDB017.md|743987639b42",
-      "line": 37,
-      "detail": "CS0246: The type or namespace name 'InvoiceNote' could not be found (are you missing a using directive or an assembly reference?)"
+      "line": 24,
+      "detail": "DYNDB015: Related entity property 'Notes' references unknown type 'InvoiceNote'"
     },
     {
       "key": "docs/diagnostics/DYNDB/DYNDB017.md|c862fbcf63e9",
-      "line": 61,
-      "detail": "CS0246: The type or namespace name 'InvoiceNote' could not be found (are you missing a using directive or an assembly reference?)"
+      "line": 48,
+      "detail": "DYNDB015: Related entity property 'Notes' references unknown type 'InvoiceNote'"
     },
     {
       "key": "docs/diagnostics/DYNDB/DYNDB018.md|88d0b534f51c",
