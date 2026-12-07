@@ -38,3 +38,6 @@ DYNDB138 | DynamoDb | Error | Format is not supported on this enum
 DYNDB139 | DynamoDb | Error | Entity uses an entity that has errors
 DYNDB140 | DynamoDb | Error | [BlobStorage] cannot be combined with [Encrypted]
 DYNDB141 | DynamoDb | Error | [RelatedEntity] type is not an entity
+DYNDB142 | DynamoDb | Error | Unknown property in ProjectedProperties
+DYNDB143 | DynamoDb | Warning | Conflicting ProjectedProperties on an index
+DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored

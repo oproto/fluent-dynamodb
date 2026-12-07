@@ -8,11 +8,6 @@
       "detail": "CS7014: Attributes are not valid in this context."
     },
     {
-      "key": ".kiro/steering/entity-patterns.md|4f090907f528",
-      "line": 293,
-      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
-    },
-    {
       "key": ".kiro/steering/entity-patterns.md|6e384fb669db",
       "line": 32,
       "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
@@ -44,12 +39,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1367,
+      "line": 1372,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1313,
+      "line": 1318,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -59,12 +54,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|1f0cdb184b3f",
-      "line": 889,
+      "line": 894,
       "detail": "CS0103: The name 'oldUserId' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|21224da544a3",
-      "line": 901,
+      "line": 906,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
     },
     {
@@ -74,22 +69,22 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1347,
+      "line": 1352,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
-      "line": 1102,
+      "line": 1107,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
-      "line": 924,
+      "line": 929,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1252,
+      "line": 1257,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
@@ -99,12 +94,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|6b796dc57521",
-      "line": 916,
+      "line": 921,
       "detail": "CS0103: The name 'name' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1324,
+      "line": 1329,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -129,12 +124,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|8fe2f5cbc1c1",
-      "line": 970,
+      "line": 975,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1196,
+      "line": 1201,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -149,12 +144,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1391,
+      "line": 1396,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
-      "line": 1086,
+      "line": 1091,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
@@ -164,7 +159,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1410,
+      "line": 1415,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -1084,17 +1079,17 @@
     },
     {
       "key": "docs/reference/AttributeReference.md|06a8fa5afc8f",
-      "line": 1248,
+      "line": 1251,
       "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/reference/AttributeReference.md|84f4c00a5276",
-      "line": 1618,
+      "line": 1621,
       "detail": "CS0616: 'Queryable' is not an attribute class"
     },
     {
       "key": "docs/reference/AttributeReference.md|98b0574aa1cb",
-      "line": 1264,
+      "line": 1267,
       "detail": "FDDB001: Table 'orders' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
     },
     {
