@@ -368,10 +368,11 @@ internal class EntityAnalyzer
                         config.Generate = bool.Parse(generateLiteral.Token.ValueText);
                         break;
 
-                    case "Modifier" when arg.Expression is MemberAccessExpressionSyntax modifierExpr:
-                        // Extract the enum value (e.g., AccessModifier.Internal -> "Internal")
-                        var modifierName = modifierExpr.Name.Identifier.ValueText;
-                        if (Enum.TryParse<AccessModifier>(modifierName, out var modifier))
+                    case "Modifier":
+                        // Resolve the constant value semantically so that static imports
+                        // (Modifier = Private), named constants and casts are handled like
+                        // AccessModifier.Private.
+                        if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                         {
                             config.Modifier = modifier;
                         }
@@ -402,7 +403,7 @@ internal class EntityAnalyzer
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
                         case "Operations":
-                            config.Operations = ExtractOperationsFlags(arg.Expression);
+                            config.Operations = ExtractOperationsFlags(arg.Expression, semanticModel);
                             break;
 
                         case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
@@ -513,8 +514,18 @@ internal class EntityAnalyzer
         }
     }
 
-    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression)
+    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression, SemanticModel semanticModel)
     {
+        // Resolve the constant value semantically so that static imports (Operations = Scan | Query),
+        // named constants, casts and parentheses are handled like TableOperation.Scan | TableOperation.Query.
+        // A value of 0 is a valid constant and means no operation.
+        var constant = semanticModel.GetConstantValue(expression);
+        if (constant.HasValue && constant.Value is int value)
+        {
+            return (TableOperation)value & TableOperation.All;
+        }
+
+        // Fall back to the syntax when the semantic model cannot bind the expression
         // Handle single enum value: DynamoDbOperation.Get
         if (expression is MemberAccessExpressionSyntax memberAccess)
         {
@@ -528,9 +539,15 @@ internal class EntityAnalyzer
         // Handle bitwise OR: DynamoDbOperation.Get | DynamoDbOperation.Query
         if (expression is BinaryExpressionSyntax binaryExpr && binaryExpr.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.BitwiseOrExpression))
         {
-            var left = ExtractOperationsFlags(binaryExpr.Left);
-            var right = ExtractOperationsFlags(binaryExpr.Right);
+            var left = ExtractOperationsFlags(binaryExpr.Left, semanticModel);
+            var right = ExtractOperationsFlags(binaryExpr.Right, semanticModel);
             return left | right;
+        }
+
+        // Handle parentheses: (DynamoDbOperation.Get)
+        if (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            return ExtractOperationsFlags(parenthesized.Expression, semanticModel);
         }
 
         // Default to All if we can't parse
