@@ -837,7 +837,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         var prefix1 = pattern1.Replace("*", "");
         var prefix2 = pattern2.Replace("*", "");
 
-        return prefix1.StartsWith(prefix2) || prefix2.StartsWith(prefix1);
+        return prefix1.StartsWith(prefix2, StringComparison.Ordinal) || prefix2.StartsWith(prefix1, StringComparison.Ordinal);
     }
 
 }

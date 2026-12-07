@@ -53,13 +53,13 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 10) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
                     .Label($"Pattern: \"{pattern}\", prefix length 9, offset 10. " +
                            $"hasIndexOfCheck={hasIndexOfCheck}, hasLengthConstraint={hasLengthConstraint}. " +
-                           $"Expected: IndexOf(\"#\", 10) >= 0 without < Length - 1. " +
+                           $"Expected: IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) >= 0 without < Length - 1. " +
                            $"Output:\n{output}");
             });
     }
@@ -82,7 +82,7 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 7) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
@@ -110,7 +110,7 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\":\", 4) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\":\", 4, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
@@ -138,7 +138,7 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\"_\", 3) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\"_\", 3, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
@@ -172,13 +172,13 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
                 var output = sb.ToString();
 
-                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 10) < 0");
+                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) < 0");
                 var hasLengthConstraint = output.Contains(">= discriminatorValue.S.Length - 1");
 
                 return (hasNegatedIndexOf && !hasLengthConstraint)
                     .Label($"Pattern: \"{pattern}\" negated mode, prefix length 9, offset 10. " +
                            $"hasNegatedIndexOf={hasNegatedIndexOf}, hasLengthConstraint={hasLengthConstraint}. " +
-                           $"Expected: IndexOf(\"#\", 10) < 0 without >= Length - 1. " +
+                           $"Expected: IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) < 0 without >= Length - 1. " +
                            $"Output:\n{output}");
             });
     }
@@ -201,7 +201,7 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
                 var output = sb.ToString();
 
-                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 7) < 0");
+                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) < 0");
                 var hasLengthConstraint = output.Contains(">= discriminatorValue.S.Length - 1");
 
                 return (hasNegatedIndexOf && !hasLengthConstraint)
@@ -233,13 +233,13 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexExclusionCheck(sb, pattern);
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 10) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
                     .Label($"Pattern: \"{pattern}\" exclusion check, prefix length 9, offset 10. " +
                            $"hasIndexOfCheck={hasIndexOfCheck}, hasLengthConstraint={hasLengthConstraint}. " +
-                           $"Expected: IndexOf(\"#\", 10) >= 0 without < Length - 1. " +
+                           $"Expected: IndexOf(\"#\", 10, global::System.StringComparison.Ordinal) >= 0 without < Length - 1. " +
                            $"Output:\n{output}");
             });
     }
@@ -262,7 +262,7 @@ public class TrailingBareSeparatorBugConditionTests
                 InvokeGenerateComplexExclusionCheck(sb, pattern);
                 var output = sb.ToString();
 
-                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 7) >= 0");
+                var hasIndexOfCheck = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasIndexOfCheck && !hasLengthConstraint)
@@ -304,7 +304,7 @@ public class TrailingBareSeparatorBugConditionTests
                 // The non-trailing segment "#VERSION#" should use Contains (not bare separator)
                 var hasContainsVersion = output.Contains("Contains(\"#VERSION#\")");
                 // The trailing "#" should have IndexOf >= 0 without < Length - 1
-                var hasTrailingIndexOf = output.Contains("IndexOf(\"#\", 6) >= 0");
+                var hasTrailingIndexOf = output.Contains("IndexOf(\"#\", 6, global::System.StringComparison.Ordinal) >= 0");
                 var hasLengthConstraint = output.Contains("< discriminatorValue.S.Length - 1");
 
                 return (hasContainsVersion && hasTrailingIndexOf && !hasLengthConstraint)
@@ -312,7 +312,7 @@ public class TrailingBareSeparatorBugConditionTests
                            $"hasContainsVersion={hasContainsVersion}, " +
                            $"hasTrailingIndexOf={hasTrailingIndexOf}, " +
                            $"hasLengthConstraint={hasLengthConstraint}. " +
-                           $"Expected: Contains(\"#VERSION#\") and IndexOf(\"#\", 6) >= 0 without < Length - 1. " +
+                           $"Expected: Contains(\"#VERSION#\") and IndexOf(\"#\", 6, global::System.StringComparison.Ordinal) >= 0 without < Length - 1. " +
                            $"Output:\n{output}");
             });
     }

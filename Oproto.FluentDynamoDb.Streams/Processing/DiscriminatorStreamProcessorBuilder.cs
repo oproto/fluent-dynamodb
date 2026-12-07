@@ -395,26 +395,26 @@ public sealed class DiscriminatorStreamProcessorBuilder
             return MatchesComplexPattern(discriminatorValue, pattern);
         }
         // Check for wildcard patterns
-        var hasLeadingWildcard = pattern.StartsWith("*");
-        var hasTrailingWildcard = pattern.EndsWith("*");
+        var hasLeadingWildcard = pattern.StartsWith('*');
+        var hasTrailingWildcard = pattern.EndsWith('*');
 
         if (hasLeadingWildcard && hasTrailingWildcard)
         {
             // Contains match: *#USER#*
             var searchTerm = pattern.Trim('*');
-            return discriminatorValue.Contains(searchTerm);
+            return discriminatorValue.Contains(searchTerm, StringComparison.Ordinal);
         }
         else if (hasTrailingWildcard)
         {
             // Prefix match: USER#*
             var prefix = pattern.TrimEnd('*');
-            return discriminatorValue.StartsWith(prefix);
+            return discriminatorValue.StartsWith(prefix, StringComparison.Ordinal);
         }
         else if (hasLeadingWildcard)
         {
             // Suffix match: *#USER
             var suffix = pattern.TrimStart('*');
-            return discriminatorValue.EndsWith(suffix);
+            return discriminatorValue.EndsWith(suffix, StringComparison.Ordinal);
         }
         else
         {
@@ -434,11 +434,11 @@ public sealed class DiscriminatorStreamProcessorBuilder
         for (var i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
-            var matches = i == 0 && !pattern.StartsWith("*")
-                ? discriminatorValue.StartsWith(part)
-                : i == parts.Length - 1 && !pattern.EndsWith("*")
-                    ? discriminatorValue.EndsWith(part)
-                    : discriminatorValue.Contains(part);
+            var matches = i == 0 && !pattern.StartsWith('*')
+                ? discriminatorValue.StartsWith(part, StringComparison.Ordinal)
+                : i == parts.Length - 1 && !pattern.EndsWith('*')
+                    ? discriminatorValue.EndsWith(part, StringComparison.Ordinal)
+                    : discriminatorValue.Contains(part, StringComparison.Ordinal);
             if (!matches)
             {
                 return false;

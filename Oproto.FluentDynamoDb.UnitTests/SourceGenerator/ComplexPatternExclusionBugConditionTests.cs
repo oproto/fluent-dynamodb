@@ -283,7 +283,7 @@ public class ComplexPatternExclusionBugConditionTests
 
         // Assert — the generated code should contain StartsWith("CAP#") for the positive check
         generatedSource.Should().Contain(
-            "StartsWith(\"CAP#\")",
+            "StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)",
             "Generated code should check StartsWith(\"CAP#\") as the primary discriminator");
 
         // Assert — the generated code should NOT contain Contains("#") as a non-discriminating clause

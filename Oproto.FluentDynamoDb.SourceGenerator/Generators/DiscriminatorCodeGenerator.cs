@@ -9,6 +9,12 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 internal static class DiscriminatorCodeGenerator
 {
     /// <summary>
+    /// The comparison of every discriminator check. The discriminator is stored key text, so it is compared by its characters:
+    /// a culture-sensitive comparison skips ignorable characters and reads combining sequences and some letter pairs as one letter.
+    /// </summary>
+    private const string Ordinal = "global::System.StringComparison.Ordinal";
+
+    /// <summary>
     /// Generates discriminator validation code for FromDynamoDb methods.
     /// </summary>
     /// <param name="discriminator">The discriminator configuration.</param>
@@ -60,10 +66,10 @@ internal static class DiscriminatorCodeGenerator
                 $"actualDiscriminator == \"{EscapeString(discriminator.ExactValue ?? discriminator.Pattern)}\"",
             
             DiscriminatorStrategy.StartsWith =>
-                $"actualDiscriminator != null && actualDiscriminator.StartsWith(\"{EscapeString(GetPatternText(discriminator))}\")",
+                $"actualDiscriminator != null && actualDiscriminator.StartsWith(\"{EscapeString(GetPatternText(discriminator))}\", {Ordinal})",
             
             DiscriminatorStrategy.EndsWith =>
-                $"actualDiscriminator != null && actualDiscriminator.EndsWith(\"{EscapeString(GetPatternText(discriminator))}\")",
+                $"actualDiscriminator != null && actualDiscriminator.EndsWith(\"{EscapeString(GetPatternText(discriminator))}\", {Ordinal})",
             
             DiscriminatorStrategy.Contains =>
                 $"actualDiscriminator != null && actualDiscriminator.Contains(\"{EscapeString(GetPatternText(discriminator))}\")",
@@ -94,13 +100,13 @@ internal static class DiscriminatorCodeGenerator
         var conditions = new List<string>();
         for (int i = 0; i < parts.Length; i++)
         {
-            if (i == 0 && !pattern.StartsWith("*"))
+            if (i == 0 && !pattern.StartsWith("*", StringComparison.Ordinal))
             {
-                conditions.Add($"actualDiscriminator.StartsWith(\"{EscapeString(parts[i])}\")");
+                conditions.Add($"actualDiscriminator.StartsWith(\"{EscapeString(parts[i])}\", {Ordinal})");
             }
-            else if (i == parts.Length - 1 && !pattern.EndsWith("*"))
+            else if (i == parts.Length - 1 && !pattern.EndsWith("*", StringComparison.Ordinal))
             {
-                conditions.Add($"actualDiscriminator.EndsWith(\"{EscapeString(parts[i])}\")");
+                conditions.Add($"actualDiscriminator.EndsWith(\"{EscapeString(parts[i])}\", {Ordinal})");
             }
             else
             {
