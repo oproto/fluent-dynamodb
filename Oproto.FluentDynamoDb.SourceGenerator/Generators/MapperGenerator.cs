@@ -856,6 +856,10 @@ internal static class MapperGenerator
         // Generate suggested key based on entity keys
         var partitionKeyProperty = entity.Properties.FirstOrDefault(p => p.IsPartitionKey);
         var sortKeyProperty = entity.Properties.FirstOrDefault(p => p.IsSortKey);
+        // The suggested key holds the values of the partition key and of the sort key (when there is a partition key), so a
+        // sensitive key hides it as a sensitive blob does (issue #349)
+        var hidesBlobKey = HidesValue(property)
+            || (partitionKeyProperty != null && (HidesValue(partitionKeyProperty) || (sortKeyProperty != null && HidesValue(sortKeyProperty))));
 
         sb.AppendLine($"            // BlobStorage property {propertyName} with BlobData<{innerType}> wrapper");
         if (isEncrypted)
@@ -972,11 +976,19 @@ internal static class MapperGenerator
             }
             sb.AppendLine("                            };");
             sb.AppendLine();
-            sb.AppendLine($"                            var encryptedBytes = await fieldEncryptor.EncryptAsync(");
-            sb.AppendLine("                                bytes,");
-            sb.AppendLine($"                                \"{propertyName}\",");
-            sb.AppendLine("                                encryptionContext,");
-            sb.AppendLine("                                cancellationToken).ConfigureAwait(false);");
+            sb.AppendLine("                            byte[] encryptedBytes;");
+            sb.AppendLine("                            try");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                encryptedBytes = await fieldEncryptor.EncryptAsync(");
+            sb.AppendLine("                                    bytes,");
+            sb.AppendLine($"                                    \"{propertyName}\",");
+            sb.AppendLine("                                    encryptionContext,");
+            sb.AppendLine("                                    cancellationToken).ConfigureAwait(false);");
+            sb.AppendLine("                            }");
+            sb.AppendLine("                            catch (Exception encryptionFailure)");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                throw DynamoDbMappingException.EncryptionFailed(\"{propertyName}\", encryptionFailure);");
+            sb.AppendLine("                            }");
             sb.AppendLine();
             sb.AppendLine("                            // Step 3: Store encrypted data in blob storage");
             sb.AppendLine("                            using var stream = new MemoryStream(encryptedBytes);");
@@ -993,11 +1005,26 @@ internal static class MapperGenerator
         sb.AppendLine("                    }");
         sb.AppendLine("                    catch (Exception ex)");
         sb.AppendLine("                    {");
-        sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, "suggestedKey", "Store", "ex"));
-        sb.AppendLine("                        throw new BlobStorageException(");
-        sb.AppendLine($"                            $\"Failed to store blob data for property '{propertyName}'. SuggestedKey: {{suggestedKey}}\",");
-        sb.AppendLine("                            suggestedKey,");
-        sb.AppendLine("                            ex);");
+        if (hidesBlobKey)
+        {
+            // The suggested key is built from the key values, and the exception of the serializer or the provider can quote the
+            // key and the content of the blob. When the blob property or a key that the suggested key is derived from is
+            // [Sensitive] or [Encrypted], neither reaches the exception or the log: they name the property and the type of the
+            // cause only, and ReferenceKey is null (issue #349)
+            sb.AppendLine("                        var storeFailure = new BlobStorageException(");
+            sb.AppendLine($"                            $\"Failed to store blob data for property '{propertyName}' ({{ex.GetType().Name}}). \" +");
+            sb.AppendLine("                            \"The reference key and the cause message are not shown because the property or a key it is derived from is marked [Sensitive] or [Encrypted].\");");
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, "\"[redacted]\"", "Store", "storeFailure"));
+            sb.AppendLine("                        throw storeFailure;");
+        }
+        else
+        {
+            sb.Append(LoggingCodeGenerator.GenerateBlobStorageErrorLogging(propertyName, "suggestedKey", "Store", "ex"));
+            sb.AppendLine("                        throw new BlobStorageException(");
+            sb.AppendLine($"                            $\"Failed to store blob data for property '{propertyName}'. SuggestedKey: {{suggestedKey}}\",");
+            sb.AppendLine("                            suggestedKey,");
+            sb.AppendLine("                            ex);");
+        }
         sb.AppendLine("                    }");
         sb.AppendLine("                }");
         sb.AppendLine($"                else if (typedEntity.{escapedPropertyName}.ReferenceKey != null)");
@@ -1807,22 +1834,30 @@ internal static class MapperGenerator
 
     /// <summary>
     /// The expression of the sort key that the related-entity log calls write: the variable <c>sortKey</c>, or a placeholder
-    /// when the sort key of the entity is <c>[Sensitive]</c> or <c>[Encrypted]</c>. A related child item has the sort key
-    /// attribute of the table, so the declaration on this entity stands for the child items (issue #344).
+    /// when the sort key of the entity is <c>[Sensitive]</c> or <c>[Encrypted]</c>, or when the related child declares the
+    /// same sort key attribute as <c>[Sensitive]</c> or <c>[Encrypted]</c>. A related child item has the sort key attribute of
+    /// the table, so the declaration on this entity and the one on the child both describe the value of <c>sortKey</c>
+    /// (issues #344 and #349).
     /// </summary>
-    private static string SortKeyLogExpression(EntityModel entity)
+    private static string SortKeyLogExpression(EntityModel entity, RelationshipModel relationship)
     {
-        return entity.SortKeyProperty != null && PropertyMappingEmitter.HidesValue(entity.SortKeyProperty)
+        var sortKey = entity.SortKeyProperty;
+        if (sortKey == null)
+        {
+            return "sortKey";
+        }
+        return PropertyMappingEmitter.HidesValue(sortKey)
+            || relationship.ChildSensitiveKeyAttributeNames.Contains(sortKey.AttributeName, StringComparer.Ordinal)
             ? "\"[redacted]\""
             : "sortKey";
     }
-
     /// <summary>
     /// The expression of the item that <c>EntityConstructionFailed</c> carries: the first item of the group, and for an
     /// entity with a <c>[Sensitive]</c> or <c>[Encrypted]</c> property a copy in which the value of each of those
     /// attributes is replaced by a placeholder, because <c>DynamoDbMappingException.ToString()</c> writes the item as
     /// JSON (issue #344). The first item of a composite entity (<c>IsMultiItemEntity</c>) can be a related child item, whose
-    /// sensitive attributes this entity does not know, so only the values of its key attributes are kept.
+    /// sensitive attributes this entity does not know, so only the values of its key attributes are kept, except the ones that a
+    /// related child or one of its descendants declares as sensitive (issue #349).
     /// </summary>
     private static string ItemForConstructionError(EntityModel entity)
     {
@@ -1834,6 +1869,10 @@ internal static class MapperGenerator
                 .Select(p => p.AttributeName)
                 .Distinct()
                 .ToList();
+            // The first item can be a related child item (or a descendant's): a key attribute that a child declares as
+            // [Sensitive] or [Encrypted] is not kept either (issue #349)
+            var childHidden = new HashSet<string>(entity.Relationships.SelectMany(r => r.ChildSensitiveKeyAttributeNames), StringComparer.Ordinal);
+            keyAttributes.RemoveAll(childHidden.Contains);
             var kept = string.Join(", ", keyAttributes.Select(n => $"\"{n}\""));
             return $"Oproto.FluentDynamoDb.Logging.SensitiveDataRedactor.RedactAllExcept({first}, new HashSet<string> {{ {kept} }})!";
         }
@@ -2450,7 +2489,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                                // Skip this item and continue processing");
             sb.AppendLine("                            }");
         }
@@ -2466,7 +2505,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{elementType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                    \"{elementType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                            }");
         }
 
@@ -2577,7 +2616,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                    \"{relationship.EntityType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                            }");
         }
         else
@@ -2593,7 +2632,7 @@ internal static class MapperGenerator
             sb.AppendLine("                            {");
             sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                    \"{propertyType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                    \"{propertyType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                            }");
             sb.AppendLine("                            break; // Found the related entity");
         }
@@ -2912,6 +2951,8 @@ internal static class MapperGenerator
             sb.AppendLine("                        }");
             sb.AppendLine("                        catch (Exception ex)");
             sb.AppendLine("                        {");
+            // The contents of a [Sensitive] collection are its value: the message of the element exception can quote it (issue #349)
+            PropertyMappingEmitter.EmitSanitizedCatch(sb, collectionProperty, "                            ");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize collection element {{ElementType}}: {{Error}}\",");
             sb.AppendLine($"                                \"{elementType}\", ex.Message);");
@@ -2931,6 +2972,7 @@ internal static class MapperGenerator
             sb.AppendLine("                                }");
             sb.AppendLine("                                catch (Exception ex)");
             sb.AppendLine("                                {");
+            PropertyMappingEmitter.EmitSanitizedCatch(sb, collectionProperty, "                                    ");
             sb.AppendLine($"                                    options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                        \"Failed to deserialize collection element {{ElementType}}: {{Error}}\",");
             sb.AppendLine($"                                        \"{elementType}\", ex.Message);");
@@ -3824,7 +3866,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                            // Skip this item and continue processing");
             sb.AppendLine("                        }");
         }
@@ -3841,7 +3883,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{elementType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                \"{elementType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                        }");
         }
 
@@ -3929,7 +3971,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                \"{relationship.EntityType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                            // Skip this item and continue processing");
             sb.AppendLine("                        }");
         }
@@ -3945,7 +3987,7 @@ internal static class MapperGenerator
             sb.AppendLine("                        {");
             sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
             sb.AppendLine($"                                \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{propertyType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine($"                                \"{propertyType}\", {SortKeyLogExpression(entity, relationship)}, ex.Message);");
             sb.AppendLine("                        }");
             sb.AppendLine("                        break; // Found the related entity");
         }
@@ -4230,12 +4272,21 @@ internal static class MapperGenerator
         sb.AppendLine("                    };");
         sb.AppendLine();
 
-        // Call EncryptAsync
-        sb.AppendLine($"                    var {propertyName}Ciphertext = await fieldEncryptor.EncryptAsync(");
-        sb.AppendLine($"                        {propertyName}Plaintext,");
-        sb.AppendLine($"                        \"{propertyName}\",");
-        sb.AppendLine("                        encryptionContext,");
-        sb.AppendLine("                        cancellationToken).ConfigureAwait(false);");
+        // Call EncryptAsync. The exception of an encryptor can hold the plaintext, so it is replaced by one that names the
+        // property and the type only (issue #349)
+        sb.AppendLine($"                    byte[] {propertyName}Ciphertext;");
+        sb.AppendLine("                    try");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        {propertyName}Ciphertext = await fieldEncryptor.EncryptAsync(");
+        sb.AppendLine($"                            {propertyName}Plaintext,");
+        sb.AppendLine($"                            \"{propertyName}\",");
+        sb.AppendLine("                            encryptionContext,");
+        sb.AppendLine("                            cancellationToken).ConfigureAwait(false);");
+        sb.AppendLine("                    }");
+        sb.AppendLine("                    catch (Exception encryptionFailure)");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        throw DynamoDbMappingException.EncryptionFailed(\"{propertyName}\", encryptionFailure);");
+        sb.AppendLine("                    }");
         sb.AppendLine();
 
         // Store as Binary (B) AttributeValue

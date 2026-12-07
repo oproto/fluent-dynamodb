@@ -75,6 +75,7 @@ public class DeleteItemRequestBuilder<TEntity> :
     private readonly AttributeValueInternal _attrV = new AttributeValueInternal();
     private readonly AttributeNameInternal _attrN = new AttributeNameInternal();
     private List<string>? _blobReferenceKeys;
+    private IReadOnlySet<string>? _sensitiveBlobReferenceKeys;
     private KeyCondition _keyCondition = KeyCondition.None;
 
     /// <summary>
@@ -264,10 +265,12 @@ public class DeleteItemRequestBuilder<TEntity> :
     /// Used internally when deleting entities with blob storage properties.
     /// </summary>
     /// <param name="referenceKeys">The blob reference keys to clean up after delete.</param>
+    /// <param name="sensitiveReferenceKeys">The keys among <paramref name="referenceKeys"/> that belong to a property marked <c>[Sensitive]</c> or <c>[Encrypted]</c>; the blob strategy does not log them.</param>
     /// <returns>The builder instance for method chaining.</returns>
-    internal DeleteItemRequestBuilder<TEntity> WithBlobReferenceKeys(List<string> referenceKeys)
+    internal DeleteItemRequestBuilder<TEntity> WithBlobReferenceKeys(List<string> referenceKeys, IReadOnlySet<string>? sensitiveReferenceKeys = null)
     {
         _blobReferenceKeys = referenceKeys;
+        _sensitiveBlobReferenceKeys = sensitiveReferenceKeys;
         return this;
     }
 
@@ -471,7 +474,8 @@ public class DeleteItemRequestBuilder<TEntity> :
             _blobReferenceKeys!,
             _options,
             async () => await ExecuteDynamoDbOperationAsync(request, cancellationToken).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            _sensitiveBlobReferenceKeys).ConfigureAwait(false);
     }
 
     private async Task<DeleteItemResponse> ExecuteDynamoDbOperationAsync(

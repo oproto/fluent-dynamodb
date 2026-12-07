@@ -1192,6 +1192,7 @@ StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(strea
 
 - The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
 - The `Process<T>()` pipeline does not decrypt: for an entity with `[Encrypted]` properties call `FromStreamImageAsync` in the handler.
+- A failed or cancelled decrypt, a text that does not parse and a property setter that throws give a `FormatException` or `OperationCanceledException` that names the property and the type only, with no inner exception and no `Data`; the same holds for a `[Sensitive]` property.
 - An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`).
 - Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` `byte[]` or collection. See `docs/advanced-topics/StreamConversion.md`.
 

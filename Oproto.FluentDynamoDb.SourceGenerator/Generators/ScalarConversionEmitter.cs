@@ -1959,10 +1959,59 @@ internal static class ScalarConversionEmitter
     /// <param name="target">The expression the value is assigned to (for example <c>entity.BirthDate</c>).</param>
     /// <param name="parsedVariable">The name of the variable that receives the parsed value.</param>
     /// <param name="isEnum">Whether the type is an enum, from semantic analysis: it is read with <c>Enum.TryParse</c> (issue #314).</param>
+    /// <param name="sanitizeAssignmentFor">
+    /// The text of the type of the property (for example <c>int?</c>), or null. When it is set, the final assignment to
+    /// <paramref name="target"/> is wrapped in a <c>try</c> block whose <c>catch</c> throws the sanitized exception
+    /// (<see cref="SanitizedAssignmentLines"/>), because the setter of the property receives the decrypted value and an
+    /// exception that it throws can hold it (issue #349). When it is null the lines are the ones of issue #344.
+    /// </param>
     /// <returns>The lines of the statements, without indentation.</returns>
     internal static IReadOnlyList<string> EncryptedTextReadLines(
         string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
-        bool isEnum = false)
+        bool isEnum = false, string? sanitizeAssignmentFor = null)
+    {
+        var lines = EncryptedTextReadLinesCore(baseType, kind, stringVariable, propertyName, target, parsedVariable, isEnum);
+        if (sanitizeAssignmentFor == null || lines.Count == 0)
+        {
+            return lines;
+        }
+        // The last line of every arm but the default one is the assignment. The default arm ends in the closing brace of
+        // its own try block, whose catch already replaces every exception, including the one of the setter.
+        var assignment = lines[lines.Count - 1];
+        if (!assignment.StartsWith($"{target} = ", StringComparison.Ordinal))
+        {
+            return lines;
+        }
+        var guarded = new List<string>(lines.Take(lines.Count - 1));
+        guarded.AddRange(SanitizedAssignmentLines(assignment, propertyName, sanitizeAssignmentFor));
+        return guarded;
+    }
+    /// <summary>
+    /// The statements that run an assignment to a property inside a <c>try</c> block whose <c>catch</c> throws
+    /// <c>DynamoDbMappingException.SanitizeSensitiveFailure</c>: the setter of the property can throw, and the exception can
+    /// hold the value that it was given, which is decrypted (issue #349). The exception that the catch throws names the
+    /// property and the type only.
+    /// </summary>
+    /// <param name="assignment">The assignment statement, for example <c>entity.Ssn = SsnParsed;</c>.</param>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="typeText">The text of the type of the property, for the <c>typeof</c> expression.</param>
+    internal static IReadOnlyList<string> SanitizedAssignmentLines(string assignment, string propertyName, string typeText)
+    {
+        return new[]
+        {
+            "try",
+            "{",
+            $"    {assignment}",
+            "}",
+            "catch (Exception assignmentFailure)",
+            "{",
+            $"    throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{propertyName}\", typeof({typeText}), assignmentFailure);",
+            "}"
+        };
+    }
+    private static IReadOnlyList<string> EncryptedTextReadLinesCore(
+        string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
+        bool isEnum)
     {
         // For string properties, use directly
         if (baseType == "string" || baseType == "System.String")

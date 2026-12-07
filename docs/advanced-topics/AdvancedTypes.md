@@ -824,7 +824,7 @@ public partial class LargeDocument
 
 #### [BlobStorage] + [Sensitive]
 
-Redact blob reference keys and values in logs:
+Redact blob reference keys and values in logs. A failed load, upload, cleanup or delete of the blob does not write the reference key (the stored value of the property) or the message of the provider or serializer exception to a log or an exception: the log calls show `[redacted]` and the type name of the cause, and `BlobStorageException.ReferenceKey` is `null`. The same holds for a blob whose partition key or sort key is `[Sensitive]`, because the suggested key is built from them:
 
 ```csharp
 [BlobStorage]

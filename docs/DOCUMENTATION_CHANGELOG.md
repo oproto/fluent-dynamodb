@@ -53,6 +53,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+
+### Corrected Behavior: failures of `[Sensitive]` and `[Encrypted]` properties no longer carry the value
+
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/advanced-topics/StreamConversion.md`, `docs/core-features/Transactions.md`, `.kiro/steering/fluentdynamodb.md`
+
+- The statement that no diagnostic output of `IDynamoDbLogger` holds a sensitive value now also holds for a cancelled decrypt (an `OperationCanceledException` that names the property), a property setter that throws while a decrypted value is assigned (a `FormatException` that names the property and the type), a failed `IFieldEncryptor.EncryptAsync` (a `FieldEncryptionException` that names the property and the type of the cause, no inner exception) and the sort key of a related child item whose own sort key is sensitive.
+- For a `[Sensitive]` or `[Encrypted]` blob, and a blob under a `[Sensitive]` partition or sort key, the upload, cleanup, delete and generated write paths log `[redacted]` in place of the reference key and the type name of the cause in place of its message. `BlobStorageException.ReferenceKey` is `null`.
+- The stream mapper throws a `FormatException` (not a `DynamoDbMappingException`) for a `[Sensitive]` property whose stored value does not parse with its `Format`.
+
 ### Newly Documented: names of accessor and index properties
 **Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`
 - The accessor property name (`[GenerateEntityProperty(Name = ...)]` or the class name with an `s`) and the index property name must differ from the fixed members of the generated table class and from each other. A clash is error DYNDB146.
