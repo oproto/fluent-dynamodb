@@ -17,8 +17,9 @@
 
 The generated mapper creates the entity with `new T()` and assigns each mapped property (`entity.Name = value`). A property with an `init` accessor, a property without a setter and a property with the `required` modifier cannot be handled that way, and the generated code did not compile (`CS8852`, `CS0200`, `CS9035`). The generator now reports this diagnostic on the property and does not generate code for the entity.
 
-The rule applies to every property that has a `[DynamoDbAttribute]`, to an `[Extracted]` property and to a `[RelatedEntity]` property. A `required` property is reported whether it is mapped or not, because `new T()` does not compile for a type that has one. These shapes are valid:
+The rule applies to every property that has a `[DynamoDbAttribute]`, to an `[Extracted]` property and to a `[RelatedEntity]` property. A `required` property is reported whether it is mapped or not, because `new T()` does not compile for a type that has one, unless the constructor that `new T()` calls is marked `[SetsRequiredMembers]` (`System.Diagnostics.CodeAnalysis`). With that attribute a `required` property with `{ get; set; }` is valid. A `required` property with `init` is still reported. These shapes are valid:
 
+- a `required` property with `{ get; set; }` on a type whose parameterless constructor has `[SetsRequiredMembers]`
 - `{ get; set; }`, `{ get; private set; }` and `{ get; protected set; }` (the generated code is a part of the same type)
 - a key with a constant value: `public string Sk => "PROFILE";` and `public string Pk { get; } = "APP_CONFIG";`
 - a property without a `[DynamoDbAttribute]` and without a setter, such as a computed convenience property

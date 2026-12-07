@@ -82,7 +82,7 @@ internal static class PropertyShapeValidator
     /// <summary>
     /// The mapper assigns the property: <c>entity.X = value</c> after <c>new T()</c>. An init-only setter, no setter and a
     /// <c>required</c> modifier do not compile there (DYNDB136). A <c>required</c> member breaks <c>new T()</c> for every
-    /// property of the entity, mapped or not. A constant key and a read-only key property are not assigned.
+    /// property of the entity, mapped or not, unless the constructor is marked <c>[SetsRequiredMembers]</c>. A constant key and a read-only key property are not assigned.
     /// </summary>
     private static bool ValidateAssignable(
         PropertyModel property,
@@ -96,7 +96,7 @@ internal static class PropertyShapeValidator
             return false;
         }
         string? reason = null;
-        if (symbol.IsRequired)
+        if (symbol.IsRequired && !CreationSetsRequiredMembers(symbol.ContainingType))
         {
             reason = "it is required";
         }
@@ -120,6 +120,18 @@ internal static class PropertyShapeValidator
             new object[] { property.PropertyName, entityName, reason });
         return true;
     }
+    /// <summary>
+    /// Whether <c>new T()</c> is allowed for a type that has required members: the constructor that it calls is marked
+    /// <c>[SetsRequiredMembers]</c>. The mapper then assigns a required <c>{ get; set; }</c> property like any other.
+    /// </summary>
+    private static bool CreationSetsRequiredMembers(INamedTypeSymbol type)
+    {
+        var constructor = type.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length == 0)
+            ?? type.InstanceConstructors.FirstOrDefault(c => c.Parameters.All(p => p.IsOptional || p.IsParams));
+        return constructor != null
+            && constructor.GetAttributes().Any(a => a.AttributeClass?.Name == "SetsRequiredMembersAttribute");
+    }
+
     /// <summary>
     /// A property that has its own conversion or its own diagnostic: a JSON blob, a blob reference, a time-to-live, a
     /// GeoLocation, a related entity, a key that is not read from the item.

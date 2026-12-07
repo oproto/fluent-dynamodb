@@ -117,4 +117,54 @@ internal static class PropertyTypeShapes
     /// </summary>
     public static bool IsSupportedListElement(ITypeSymbol element) =>
         element.SpecialType is SpecialType.System_String or SpecialType.System_Object || IsScalarValue(element);
+
+    /// <summary>
+    /// The entity types that the generated code of <paramref name="entity"/> calls into: the type of a mapped
+    /// <c>[DynamoDbMap]</c> property (or the element of its list) and the child type of a <c>[RelatedEntity]</c>
+    /// with an explicit sort key pattern. The generated mapper calls <c>FromDynamoDb</c> on these types, so they must
+    /// be generated too. A bare <c>[RelatedEntity]</c> is not listed: its relationship is dropped when the child is
+    /// not found.
+    /// </summary>
+    public static string[] CollectReferencedEntityTypes(INamedTypeSymbol entity)
+    {
+        var references = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var property in entity.GetMembers().OfType<IPropertySymbol>())
+        {
+            if (property.IsStatic || property.IsIndexer)
+            {
+                continue;
+            }
+            var type = UnwrapNullable(property.Type);
+            if (TryGetList(type, out var element))
+            {
+                type = UnwrapNullable(element);
+            }
+            var related = property.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "RelatedEntityAttribute");
+            if (related != null)
+            {
+                if (related.ConstructorArguments.Length > 0 && related.ConstructorArguments[0].Value is string { Length: > 0 })
+                {
+                    AddEntityType(references, type);
+                    var explicitType = related.NamedArguments.FirstOrDefault(n => n.Key == "EntityType").Value.Value;
+                    if (explicitType is ITypeSymbol explicitSymbol)
+                    {
+                        AddEntityType(references, explicitSymbol);
+                    }
+                }
+            }
+            else if (HasAttribute(property, "DynamoDbAttributeAttribute"))
+            {
+                AddEntityType(references, type);
+            }
+        }
+        return references.ToArray();
+    }
+
+    private static void AddEntityType(ISet<string> references, ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol named && IsNestedEntity(named))
+        {
+            references.Add(named.ToDisplayString());
+        }
+    }
 }

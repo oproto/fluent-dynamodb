@@ -1588,6 +1588,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "An enum with a Format is stored as the formatted text. The formats G (the name), F (the name, or the flag names) and D (the number) are read back with Enum.Parse. The format X (hexadecimal) and any other format cannot be reversed, and a hexadecimal text that has only digits would read as a different value. Use G, F or D, or remove the Format.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB138"));
+
+    /// <summary>
+    /// Error when an entity is not generated because an entity that it maps or relates to has errors. The generated code
+    /// of the entity calls the generated code of the other entity (GitHub issues #314 and #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EntityUsesRejectedEntity = new(
+        "DYNDB139",
+        "Entity uses an entity that has errors",
+        "Entity '{0}' is not generated because it uses '{1}', which has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper of an entity calls the generated mapper of every nested entity (a [DynamoDbMap] property) and every related entity (a [RelatedEntity] with a sort key pattern) that it uses. When one of those entities has an error, no code is generated for it, so no code is generated for the entities that use it either. Fix the error that is reported for the used entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB139"));
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

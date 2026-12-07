@@ -108,7 +108,7 @@ A record keeps its value equality and its `with` expression, because the entity 
 
 A class or record that is marked `[DynamoDbTable]` or `[DynamoDbEntity]` is created and filled by the generated mapper. The generator checks these requirements when it builds the entity and reports an error that names the property or the type, instead of generating code that does not compile:
 
-- Every mapped property, and every `[Extracted]` property, has a `{ get; set; }` accessor. `private set` and `protected set` are valid. An `init` accessor, a property without a setter and a `required` property are [DYNDB136](../diagnostics/DYNDB/DYNDB136.md). A key with a constant value (`public string Sk => "PROFILE";`) is not assigned and is valid.
+- Every mapped property, and every `[Extracted]` property, has a `{ get; set; }` accessor. `private set` and `protected set` are valid. An `init` accessor, a property without a setter and a `required` property are [DYNDB136](../diagnostics/DYNDB/DYNDB136.md). A `required` property with `{ get; set; }` is valid when the parameterless constructor has `[SetsRequiredMembers]`. A key with a constant value (`public string Sk => "PROFILE";`) is not assigned and is valid.
 - The type has a constructor that can be called without arguments: the implicit one, one you declare, or one whose parameters are all optional. The type is a `class` or a `record` (not a `struct` or a `record struct`) and is not `abstract`. Otherwise the error is [DYNDB137](../diagnostics/DYNDB/DYNDB137.md).
 - Declare the properties of a record in its body. A positional record (`record Event(string EventId)`) has a constructor with required parameters, and its attributes cannot be written with `[property: ...]` for the generator, so it is also DYNDB137.
 

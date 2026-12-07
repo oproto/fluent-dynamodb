@@ -89,7 +89,23 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             }));
     }
 
-    private static (EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics) GetEntityModel(GeneratorSyntaxContext context)
+    /// <summary>
+    /// The name of an entity type and the names of the entity types that its generated code calls into.
+    /// </summary>
+    private sealed class EntityReferences
+    {
+        public EntityReferences(string typeName, string[] references)
+        {
+            TypeName = typeName;
+            References = references;
+        }
+
+        public string TypeName { get; }
+
+        public string[] References { get; }
+    }
+
+    private static (EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics, EntityReferences? References) GetEntityModel(GeneratorSyntaxContext context)
     {
         // Support both class and record declarations
         TypeDeclarationSyntax? typeDecl = context.Node switch
@@ -100,14 +116,21 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         };
 
         if (typeDecl == null)
-            return (null, Array.Empty<Diagnostic>());
+            return (null, Array.Empty<Diagnostic>(), null);
 
         try
         {
             var analyzer = new EntityAnalyzer();
             var entityModel = analyzer.AnalyzeEntity(typeDecl, context.SemanticModel);
 
-            return (entityModel, analyzer.Diagnostics);
+            EntityReferences? references = null;
+            if (context.SemanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol typeSymbol)
+            {
+                references = new EntityReferences(
+                    typeSymbol.ToDisplayString(),
+                    PropertyTypeShapes.CollectReferencedEntityTypes(typeSymbol));
+            }
+            return (entityModel, analyzer.Diagnostics, references);
         }
         catch (Exception ex)
         {
@@ -124,13 +147,13 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 typeDecl.Identifier.ValueText,
                 ex.Message);
 
-            return (null, new[] { diagnostic });
+            return (null, new[] { diagnostic }, null);
         }
     }
 
     private static void Execute(
         SourceProductionContext context,
-        ((ImmutableArray<(EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics)> Entities,
+        ((ImmutableArray<(EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics, EntityReferences? References)> Entities,
          ImmutableArray<GeneratorSyntaxContext> ProjectionContexts) Left,
          Compilation Compilation) input)
     {
@@ -161,8 +184,11 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
         // First pass: collect all valid entity models and report diagnostics
         var validEntityModels = new List<EntityModel>();
-
-        foreach (var (entity, diagnostics) in entities)
+        var entityReferences = new Dictionary<EntityModel, EntityReferences>();
+        // The entity types that get no generated code: the generated code of an entity that uses one of them calls
+        // methods that do not exist
+        var rejectedTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (entity, diagnostics, references) in entities)
         {
             // Report diagnostics
             foreach (var diagnostic in diagnostics)
@@ -170,10 +196,18 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 context.ReportDiagnostic(diagnostic);
             }
 
-            if (entity == null) continue;
-
+            if (entity == null)
+            {
+                if (references != null)
+                    rejectedTypes.Add(references.TypeName);
+                continue;
+            }
             validEntityModels.Add(entity);
+            if (references != null)
+                entityReferences[entity] = references;
         }
+
+        ExcludeEntitiesThatUseRejectedEntities(validEntityModels, entityReferences, rejectedTypes, context);
 
         // Pre-pass: count entities per table for MatchesEntity tier determination
         var entityCountByTable = validEntityModels
@@ -668,6 +702,44 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         return string.Compare(nameA, nameB, StringComparison.Ordinal) <= 0
             ? (nameA, nameB)
             : (nameB, nameA);
+    }
+
+    /// <summary>
+    /// Removes the entities whose generated code calls an entity that is not generated (it has an error), and reports
+    /// each of them once (DYNDB139). The removal repeats until no remaining entity uses a removed one.
+    /// </summary>
+    private static void ExcludeEntitiesThatUseRejectedEntities(
+        List<EntityModel> validEntityModels,
+        Dictionary<EntityModel, EntityReferences> entityReferences,
+        HashSet<string> rejectedTypes,
+        SourceProductionContext context)
+    {
+        if (rejectedTypes.Count == 0)
+            return;
+
+        bool removed;
+        do
+        {
+            removed = false;
+            foreach (var entity in validEntityModels.ToArray())
+            {
+                if (!entityReferences.TryGetValue(entity, out var references))
+                    continue;
+                var used = references.References.FirstOrDefault(r => r != references.TypeName && rejectedTypes.Contains(r));
+                if (used == null)
+                    continue;
+
+                validEntityModels.Remove(entity);
+                rejectedTypes.Add(references.TypeName);
+                var location = entity.TypeDeclaration?.Identifier.GetLocation();
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.EntityUsesRejectedEntity,
+                    location,
+                    entity.ClassName,
+                    used.Substring(used.LastIndexOf('.') + 1)));
+                removed = true;
+            }
+        } while (removed);
     }
 
     /// <summary>

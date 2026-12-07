@@ -55,6 +55,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-06]
 
+### Corrected Behavior: required properties and an entity that uses a rejected entity
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (section "Requirements for Entities"), `docs/diagnostics/DYNDB/DYNDB136.md`, `docs/diagnostics/DYNDB/DYNDB139.md`, `docs/TroubleshootingGuide.md`
+
+- A `required` `{ get; set; }` property is valid when the parameterless constructor is marked `[SetsRequiredMembers]`; without that attribute it is DYNDB136.
+- An entity that uses (with `[DynamoDbMap]`, or `[RelatedEntity]` with a sort key pattern) an entity that has an error is not generated, and the error is DYNDB139.
+
+## [2026-12-06]
+
 ### Corrected Behavior: records, init-only and required properties, positional records
 
 **Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Record Type Entities", "Requirements for Entities"), `docs/diagnostics/DYNDB/DYNDB136.md`, `docs/diagnostics/DYNDB/DYNDB137.md`, `Oproto.FluentDynamoDb.SourceGenerator/KNOWN_LIMITATIONS.md`

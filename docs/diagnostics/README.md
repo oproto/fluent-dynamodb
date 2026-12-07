@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **142** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **143** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
 
 ## Numbering Conventions
 
@@ -123,6 +123,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB136](DYNDB/DYNDB136.md) | Error | Property cannot be assigned by the generated mapper |
 | [DYNDB137](DYNDB/DYNDB137.md) | Error | Entity cannot be created by the generated mapper |
 | [DYNDB138](DYNDB/DYNDB138.md) | Error | Format is not supported on this enum |
+| [DYNDB139](DYNDB/DYNDB139.md) | Error | Entity uses an entity that has errors |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |

@@ -153,6 +153,113 @@ namespace {NextNamespace("Shp248R")}
         error.GetMessage().Should().Contain("it is a struct");
     }
 
+    // ---- required members: new T() is legal when the constructor sets them --------------------------------------------
+
+    [Theory]
+    [InlineData("        [DynamoDbAttribute(\"v\")] public required string V { get; set; }")]
+    [InlineData("        public required string V { get; set; }")]
+    public void RequiredProperty_WithASetsRequiredMembersConstructor_IsNotReported_AndCompiles(string members)
+    {
+        var constructors = "        [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public Holder() { V = string.Empty; }";
+        var (generated, diagnostics) = Generate(Source(NextNamespace("Shp248Req"), members, constructors: constructors));
+
+        Errors(diagnostics).Select(e => e.ToString()).Should().BeEmpty();
+        generated.Should().Contain(g => g.Contains("partial class Holder"));
+    }
+
+    [Fact]
+    public void InitOnlyRequiredProperty_WithASetsRequiredMembersConstructor_IsStillReportedAsInitOnly()
+    {
+        var constructors = "        [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public Holder() { V = string.Empty; }";
+        var members = "        [DynamoDbAttribute(\"v\")] public required string V { get; init; }";
+        var (_, diagnostics) = Generate(Source(NextNamespace("Shp248ReqI"), members, constructors: constructors));
+
+        var error = Errors(diagnostics).Should().ContainSingle().Subject;
+        error.Id.Should().Be("DYNDB136");
+        error.GetMessage().Should().Contain("its setter is init-only");
+    }
+
+    [Fact]
+    public void RequiredProperty_WithASetsRequiredMembersConstructorThatNeedsArguments_IsStillReported()
+    {
+        var constructors = "        public Holder() { }\n        [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public Holder(string v) { V = v; }";
+        var members = "        [DynamoDbAttribute(\"v\")] public required string V { get; set; }";
+        var (_, diagnostics) = Generate(Source(NextNamespace("Shp248ReqA"), members, constructors: constructors));
+
+        Errors(diagnostics).Should().ContainSingle().Which.Id.Should().Be("DYNDB136");
+    }
+
+    // ---- A rejected entity that another entity uses ---------------------------------------------------------------------
+
+    [Fact]
+    public void ExplicitRelatedEntityChildThatIsRejected_IsReported_AndTheParentGeneratesNoCode()
+    {
+        var source = $@"
+#nullable enable
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Shp248Dep")}
+{{
+    [DynamoDbTable(""holders"", IsDefault = true)]
+    public partial class Parent
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+        [RelatedEntity(""CHILD#*"", EntityType = typeof(Child))]
+        public List<Child> Kids {{ get; set; }} = new();
+    }}
+    [DynamoDbTable(""holders"")]
+    public partial class Child
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""v"")] public List<int?> V {{ get; set; }} = new();
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+
+        var errors = Errors(diagnostics).ToList();
+        errors.Select(e => e.Id).Should().Equal("DYNDB134", "DYNDB139");
+        errors[1].GetMessage().Should().Contain("'Parent'").And.Contain("'Child'");
+        generated.Should().NotContain(g => g.Contains("class Parent") || g.Contains("class Child"));
+    }
+
+    [Theory]
+    [InlineData("[DynamoDbMap] public Inner Item { get; set; } = new();", "[DynamoDbAttribute(\"item\")]")]
+    [InlineData("[DynamoDbMap] public List<Inner> Items { get; set; } = new();", "[DynamoDbAttribute(\"items\")]")]
+    public void NestedEntityThatIsRejected_IsReported_AndTheEntityThatUsesItGeneratesNoCode(string property, string attribute)
+    {
+        var source = $@"
+#nullable enable
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Shp248Map")}
+{{
+    [DynamoDbEntity]
+    public partial class Inner
+    {{
+        [DynamoDbAttribute(""n"")] public string N {{ get; init; }} = string.Empty;
+    }}
+    [DynamoDbEntity]
+    public partial class Middle
+    {{
+        {attribute} [DynamoDbMap] public Inner Deep {{ get; set; }} = new();
+    }}
+    [DynamoDbTable(""holders"")]
+    public partial class Parent
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        {attribute} {property}
+        [DynamoDbAttribute(""middle"")] [DynamoDbMap] public Middle Mid {{ get; set; }} = new();
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+
+        var errors = Errors(diagnostics).ToList();
+        errors.Select(e => e.Id).Should().Equal("DYNDB136", "DYNDB139", "DYNDB139");
+        generated.Should().NotContain(g => g.Contains("class Parent") || g.Contains("class Middle") || g.Contains("class Inner"));
+    }
+
     // ---- Controls: shapes that compile and are not reported ---------------------------------------------------------
 
     public static TheoryData<string, string, string, string> CompilingShapes => new()
