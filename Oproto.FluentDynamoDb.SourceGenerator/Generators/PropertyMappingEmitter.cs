@@ -1429,6 +1429,7 @@ internal static partial class PropertyMappingEmitter
             "long" or "Int64" or "System.Int64" => "N",
             "short" or "Int16" or "System.Int16" => "N",
             "byte" or "Byte" or "System.Byte" => "N",
+            "sbyte" or "SByte" or "System.SByte" => "N",
             "double" or "Double" or "System.Double" => "N",
             "float" or "Single" or "System.Single" => "N",
             "decimal" or "Decimal" or "System.Decimal" => "N",
