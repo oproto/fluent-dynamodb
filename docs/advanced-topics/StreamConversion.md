@@ -113,7 +113,7 @@ Some shapes need something that a static stream mapper does not have: the JSON s
 | A list or set of another element type (enums, nested types, nullable value types, sets of `Guid`) | No stream conversion |
 | `string[]` and other collection types | Use `List<T>` or `HashSet<T>` |
 | A `Format` on `bool` or `byte[]` | No format parse |
-| A `Format` on an enum | The entity mapper writes the formatted text (`D` the number, `X` hexadecimal digits). Not every format can be read back, and the entity mapper has no read for it either. Remove the `Format`: the name of the value is stored and read |
+| A `Format` on an enum | The entity mapper writes the formatted text (`D` the number, `G` the name, `F` the name or the flag names) and reads those three back. The stream mapper reads none of them and reports the property, whatever the format. Remove the `Format`: the name of the value is stored and read |
 | `[Encrypted]` `byte[]` or collection | The text of those types is not decrypted by the entity mapper either |
 | `[EnableDynamicFields]` | Captured from the SDK attribute values of the entity mapper |
 | `[RelatedEntity]` | A stream record is one item |

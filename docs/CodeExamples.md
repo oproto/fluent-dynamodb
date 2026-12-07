@@ -25,6 +25,7 @@ This document provides comprehensive real-world code examples using the recommen
 - [Time-Series Metrics System](#time-series-metrics-system)
 - [Content Management System](#content-management-system)
 - [Repository Pattern with Table Class](#repository-pattern-with-table-class)
+- [Enum Properties: Order Status Lifecycle](#enum-properties-order-status-lifecycle)
 
 ## E-commerce Order System
 
@@ -1136,6 +1137,103 @@ await table.CancelOrderAsync(orderId);
 3. **Validate early**: Check inputs at the start of methods before any DynamoDB operations
 4. **Be consistent**: If you hide operations, hide them consistently across all entities
 5. **Consider testing**: Internal operations can still be tested using `InternalsVisibleTo`
+
+## Enum Properties: Order Status Lifecycle
+
+An order that moves through a set of statuses, with a flags enum for the sales channels. The enums are stored as text: the member name by default, the flag names for a `[Flags]` enum, and the number as text for a property with `Format = "D"`. See [Enum Properties](core-features/EntityDefinition.md#enum-properties) for every supported shape.
+
+### Entity Definition and Service
+
+```csharp
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Expressions;
+
+public enum OrderStatus { Pending, Processing, Shipped, Delivered, Cancelled }
+
+[Flags]
+public enum SalesChannel { None = 0, Web = 1, Mobile = 2, Store = 4 }
+
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    // Stored as the member name: "Processing"
+    [DynamoDbAttribute("status")]
+    public OrderStatus Status { get; set; }
+
+    // Not written while it is null
+    [DynamoDbAttribute("previous_status")]
+    public OrderStatus? PreviousStatus { get; set; }
+
+    // A list of member names, oldest first
+    [DynamoDbAttribute("status_history")]
+    public List<OrderStatus> StatusHistory { get; set; } = new();
+
+    // Stored as the flag names: "Web, Store"
+    [DynamoDbAttribute("channels")]
+    public SalesChannel Channels { get; set; }
+
+    // Stored as the number as text: "1"
+    [DynamoDbAttribute("status_code", Format = "D")]
+    public OrderStatus StatusCode { get; set; }
+}
+
+public class OrderStatusService
+{
+    private readonly OrdersTable _table;
+
+    public OrderStatusService(OrdersTable table) => _table = table;
+
+    public async Task CreateAsync(string orderId, SalesChannel channels)
+    {
+        var order = new Order
+        {
+            OrderId = orderId,
+            Status = OrderStatus.Pending,
+            StatusCode = OrderStatus.Pending,
+            Channels = channels,
+            StatusHistory = { OrderStatus.Pending }
+        };
+
+        await _table.Orders.PutAsync(order, KeyCondition.MustNotExist);
+    }
+
+    public async Task MoveAsync(string orderId, OrderStatus expected, OrderStatus next)
+    {
+        // Fails with a conditional check error when the order is not in the expected status
+        await _table.Orders.Update(orderId)
+            .Set(x => new OrderUpdateModel
+            {
+                Status = next,
+                StatusCode = next,
+                PreviousStatus = expected,
+                StatusHistory = x.StatusHistory.Append(next)
+            })
+            .Where(x => x.Status == expected)
+            .UpdateAsync();
+    }
+
+    public async Task<bool> ShipsToStoreAsync(string orderId)
+    {
+        var order = await _table.Orders.GetAsync(orderId);
+        return order != null && order.Channels.HasFlag(SalesChannel.Store);
+    }
+}
+```
+
+After `CreateAsync("o-1", SalesChannel.Web | SalesChannel.Store)` and `MoveAsync("o-1", OrderStatus.Pending, OrderStatus.Processing)`, the item holds:
+
+| Attribute | Type | Value |
+|-----------|------|-------|
+| `status` | `S` | `Processing` |
+| `previous_status` | `S` | `Pending` |
+| `status_history` | `L` | `Pending`, `Processing` |
+| `channels` | `S` | `Web, Store` |
+| `status_code` | `S` | `1` |
 
 ## See Also
 

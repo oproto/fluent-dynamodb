@@ -53,6 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Newly Documented: enum properties
+**Affected pages:** `docs/core-features/EntityDefinition.md` (section "Enum Properties"), `docs/CodeExamples.md`, `.kiro/steering/fluentdynamodb.md`, `README.md`
+- An enum is stored in an `S` attribute: the member name by default. `Format = "D"` stores the number as text in an `S` attribute, not as a number in an `N` attribute. `G` is the name and `F` the name or the flag names. Any other format is DYNDB138.
+- The same rule covers a nullable enum (`null` is not written), `List<enum>` and `Dictionary<string, enum>` (names, `Format` not applied), enums in a `[DynamoDbMap]` type, enum keys, and an `[Encrypted]` enum (its name is encrypted, `Format` not applied). `HashSet<enum>` is DYNDB106.
+- Reading: the name and the number text are both accepted for every enum property, names are case-sensitive, an unknown name throws `DynamoDbMappingException`, an `N` attribute is not read.
+### Corrected Behavior: the entity mapper reads an enum `Format`
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/core-features/ExpressionFormatting.md`
+- The page said the entity mapper has no read for a `Format` on an enum. It reads `D`, `G` and `F`. The stream mapper reads none of them and reports the property (DYNDB131).
+- An enum property with `Format = "D"` is stored as text, so a format-string filter compares it with `value.ToString("D")`. The `(int)` cast on the page is for a property of type `int`.
+## [2026-12-07]
 ### Newly Documented: DYNDB141, `[RelatedEntity]` type is not an entity
 **Affected pages:** `docs/diagnostics/DYNDB/DYNDB141.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`
 - The related type of a `[RelatedEntity]` with a sort key pattern (the `EntityType`, else the property type or the element type of the collection) must be an entity. A plain class is error DYNDB141 on the property and no code is generated for the entity. Before it was `CS0117` in a generated file. A bare `[RelatedEntity]` of such a type is FDDB130.
