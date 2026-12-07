@@ -53,6 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Corrected Behavior: the `Oproto.FluentDynamoDb.Encryption.Kms` README
+**Affected pages:** `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
+- The KMS key is chosen by the `IKmsKeyResolver` (`DefaultKmsKeyResolver(defaultKeyId, contextKeyMap, aliasKeyMap)`, alias first, then context, then default). `AwsEncryptionSdkOptions.DefaultKeyId` and `ContextKeyMap` are not read by the encryptor; only `EnableCaching` and `Algorithm` are.
+- `IKmsKeyResolver` is `Task<string> ResolveKeyIdAsync(string? contextId, string? keyAlias = null, CancellationToken cancellationToken = default)`. The README showed `string ResolveKeyId(string? contextId)`.
+- `[Encrypted(KeyAlias = "...")]` is the per-property key setting. `[Encrypted(CacheTtlSeconds = ...)]` is passed to the encryptor in `FieldEncryptionContext` and `AwsEncryptionSdkFieldEncryptor` ignores it, because the AWS Encryption SDK for .NET has no data key cache. `EnableCaching` caches keyring objects only and does not reduce KMS calls.
+- The package uses `AWS.Cryptography.EncryptionSDK` v5.x, not v4.x, and needs no `Oproto.FluentDynamoDb.Attributes` package.
+- Encryption context: `field` is the property name and `context` is the ambient context id when it is set. There is no `entity` key.
+- Errors: `FieldEncryptionException` (`Oproto.FluentDynamoDb.Encryption.Kms`) is the inner exception of the `DynamoDbMappingException` of a write. A read keeps no encryptor exception. The warning for `[Encrypted]` without the package is `SEC001`.
+- Usage: a table entity is `[DynamoDbTable]`, the encryptor is set with `FluentDynamoDbOptions.WithEncryption(...)` and passed to the table constructor, and operations are `table.Customers.PutAsync(...)` and `GetAsync(...)`.
+## [2026-12-07]
 ### Corrected Behavior: an old encrypted `DateOnly` from an ISO short-date culture reads
 **Affected pages:** `docs/core-features/encryption-guide.md` ("Items Written by an Older Version"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md`, `CHANGELOG.md`
 - The pages said that every encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that a Put of 1.1.1 wrote fails to read under any culture. That is true for `DateTime`, `DateTimeOffset` and `TimeOnly`. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) holds `1990-12-28`, which is the `"O"` text, and reads. A migration job skips such a value.
