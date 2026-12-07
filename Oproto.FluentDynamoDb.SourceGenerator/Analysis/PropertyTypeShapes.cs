@@ -35,18 +35,51 @@ internal static class PropertyTypeShapes
         key = value = type;
         return false;
     }
-    /// <summary>Whether the type is a <c>System.Collections.Generic.List&lt;T&gt;</c>.</summary>
-    public static bool TryGetList(ITypeSymbol type, out ITypeSymbol element)
+    private static readonly string[] ListTypeDefinitions =
+    {
+        "System.Collections.Generic.List<T>",
+        "System.Collections.Generic.IList<T>",
+        "System.Collections.Generic.ICollection<T>",
+        "System.Collections.Generic.IEnumerable<T>",
+        "System.Collections.Generic.IReadOnlyList<T>",
+        "System.Collections.Generic.IReadOnlyCollection<T>"
+    };
+
+    private static readonly string[] SetTypeDefinitions =
+    {
+        "System.Collections.Generic.HashSet<T>",
+        "System.Collections.Generic.ISet<T>",
+        "System.Collections.Generic.IReadOnlySet<T>"
+    };
+
+    /// <summary>
+    /// Whether the type is a list that the mapper stores as a DynamoDB List (L): <c>List&lt;T&gt;</c>,
+    /// <c>IList&lt;T&gt;</c>, <c>ICollection&lt;T&gt;</c>, <c>IEnumerable&lt;T&gt;</c>, <c>IReadOnlyList&lt;T&gt;</c> or
+    /// <c>IReadOnlyCollection&lt;T&gt;</c> (issue #339). The same spellings as <see cref="Utilities.CollectionTypeText"/>.
+    /// </summary>
+    public static bool TryGetList(ITypeSymbol type, out ITypeSymbol element) =>
+        TryGetGenericCollection(type, ListTypeDefinitions, out element);
+
+    /// <summary>
+    /// Whether the type is a set that the mapper stores as a DynamoDB Set (SS, NS or BS): <c>HashSet&lt;T&gt;</c>,
+    /// <c>ISet&lt;T&gt;</c> or <c>IReadOnlySet&lt;T&gt;</c>.
+    /// </summary>
+    public static bool TryGetSet(ITypeSymbol type, out ITypeSymbol element) =>
+        TryGetGenericCollection(type, SetTypeDefinitions, out element);
+
+    private static bool TryGetGenericCollection(ITypeSymbol type, string[] definitions, out ITypeSymbol element)
     {
         if (type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } named
-            && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>")
+            && System.Array.IndexOf(definitions, named.OriginalDefinition.ToDisplayString()) >= 0)
         {
             element = named.TypeArguments[0];
             return true;
         }
+
         element = type;
         return false;
     }
+
     /// <summary>
     /// Whether the type is a scalar that has a single <c>AttributeValue</c> conversion: a number, <c>bool</c>,
     /// <c>char</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>TimeSpan</c>,

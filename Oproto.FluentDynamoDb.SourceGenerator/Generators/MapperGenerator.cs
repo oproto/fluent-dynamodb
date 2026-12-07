@@ -1495,12 +1495,13 @@ internal static class MapperGenerator
         var simpleElementType = GetSimpleTypeName(elementType);
 
         sb.AppendLine($"            // Convert List<{simpleElementType}> with [DynamoDbMap] to DynamoDB List of Maps");
-        sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+        var source = EmitCollectionSource(sb, property, escapedPropertyName);
+        sb.AppendLine($"            if ({source.Expression} != null && {source.Count} > 0)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
         sb.AppendLine($"                    var {propertyName.ToLowerInvariant()}List = new List<AttributeValue>();");
-        sb.AppendLine($"                    foreach (var element in typedEntity.{escapedPropertyName})");
+        sb.AppendLine($"                    foreach (var element in {source.Expression})");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        var elementMap = {simpleElementType}.ToDynamoDb(element);");
         sb.AppendLine($"                        {propertyName.ToLowerInvariant()}List.Add(new AttributeValue {{ M = elementMap }});");
@@ -1529,15 +1530,14 @@ internal static class MapperGenerator
         var propertyName = property.PropertyName;
         var escapedPropertyName = EscapePropertyName(propertyName);
         var collectionElementType = GetCollectionElementType(property.PropertyType);
-
-        sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+        var source = EmitCollectionSource(sb, property, escapedPropertyName);
+        sb.AppendLine($"            if ({source.Expression} != null && {source.Count} > 0)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
 
         // Check if this is a Set type (HashSet)
-        var isSet = property.PropertyType.Contains("HashSet<") || 
-                    property.PropertyType.Contains("System.Collections.Generic.HashSet<");
+        var isSet = CollectionTypeText.IsSet(property.PropertyType);
 
         if (isSet)
         {
@@ -1547,7 +1547,7 @@ internal static class MapperGenerator
         else
         {
             // Generate List-specific code (L)
-            GenerateListPropertyToAttributeValue(sb, property, entity, attributeName, propertyName, collectionElementType);
+            GenerateListPropertyToAttributeValue(sb, property, source, attributeName, propertyName, collectionElementType);
         }
 
         sb.AppendLine("                }");
@@ -1581,14 +1581,14 @@ internal static class MapperGenerator
         {
             // String Set (SS)
             // Generate logging for Set conversion
-            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "String Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "String Set", CollectionCount($"typedEntity.{escapedPropertyName}", property.PropertyType), "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue {{ SS = typedEntity.{escapedPropertyName}.ToList() }};");
         }
         else if (IsNumericType(baseElementType))
         {
             // Number Set (NS)
             // Generate logging for Set conversion
-            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Number Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Number Set", CollectionCount($"typedEntity.{escapedPropertyName}", property.PropertyType), "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
             sb.AppendLine("                {");
             sb.AppendLine($"                    NS = typedEntity.{escapedPropertyName}.Select({ScalarConversionEmitter.NumberSetWriteElement()}).ToList()");
@@ -1598,7 +1598,7 @@ internal static class MapperGenerator
         {
             // Binary Set (BS)
             // Generate logging for Set conversion
-            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+            sb.Append(LoggingCodeGenerator.GenerateSetConversionLogging(propertyName, "Binary Set", CollectionCount($"typedEntity.{escapedPropertyName}", property.PropertyType), "ToDynamoDb"));
             sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
             sb.AppendLine("                {");
             sb.AppendLine($"                    BS = typedEntity.{escapedPropertyName}.Select({ScalarConversionEmitter.BinarySetWriteElement()}).ToList()");
@@ -1611,17 +1611,53 @@ internal static class MapperGenerator
         }
     }
 
-    private static void GenerateListPropertyToAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity, string attributeName, string propertyName, string collectionElementType)
+    /// <summary>
+    /// Where the elements of a list property are read from when the list is written: the property, or a snapshot of it.
+    /// </summary>
+    /// <remarks>
+    /// <c>Expression</c> holds the list (it may be null), <c>Count</c> is the expression for its number of elements.
+    /// </remarks>
+    private readonly struct CollectionSource
+    {
+        public CollectionSource(string expression, string count)
+        {
+            Expression = expression;
+            Count = count;
+        }
+
+        public string Expression { get; }
+
+        public string Count { get; }
+    }
+
+    /// <summary>
+    /// The source of the elements of a list or set property. An <c>IEnumerable&lt;T&gt;</c> property can hold a sequence
+    /// that can be enumerated once (a stream, a data reader), and it has no <c>Count</c>: counting it for the emptiness
+    /// check would use up the sequence before the write. It is copied into a list once, and that list is used for the
+    /// check, the log entry and the conversion. Every other collection type has a <c>Count</c> and is read in place.
+    /// </summary>
+    private static CollectionSource EmitCollectionSource(StringBuilder sb, PropertyModel property, string escapedPropertyName)
+    {
+        var expression = $"typedEntity.{escapedPropertyName}";
+        if (!CollectionTypeText.NeedsCountMethod(property.PropertyType))
+        {
+            return new CollectionSource(expression, CollectionCount(expression, property.PropertyType));
+        }
+        var snapshot = $"{property.PropertyName.ToLowerInvariant()}Snapshot";
+        sb.AppendLine($"            var {snapshot} = {expression}?.ToList();");
+        return new CollectionSource(snapshot, $"{snapshot}.Count");
+    }
+
+    private static void GenerateListPropertyToAttributeValue(StringBuilder sb, PropertyModel property, CollectionSource source, string attributeName, string propertyName, string collectionElementType)
     {
         var baseElementType = GetBaseType(collectionElementType);
-        var escapedPropertyName = EscapePropertyName(propertyName);
 
         // Add comment for collection conversion
         sb.AppendLine($"                // Convert collection {propertyName} to native DynamoDB type");
         sb.AppendLine($"                // Convert {property.PropertyType} to DynamoDB List (L)");
         
         // Generate logging for List conversion
-        sb.Append(LoggingCodeGenerator.GenerateListConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+        sb.Append(LoggingCodeGenerator.GenerateListConversionLogging(propertyName, source.Count, "ToDynamoDb"));
         
         // Use List (L) for all List types
         sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
@@ -1629,7 +1665,7 @@ internal static class MapperGenerator
         
         // Generate the appropriate conversion based on element type
         var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
-        sb.AppendLine($"                    L = typedEntity.{escapedPropertyName}.Select(x => {conversionExpression}).ToList()");
+        sb.AppendLine($"                    L = {source.Expression}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }
     

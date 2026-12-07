@@ -2385,6 +2385,13 @@ internal class EntityAnalyzer
         if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte, Rank: 1 })
             return false;
 
+        // IEnumerable<T> itself does not list itself among its interfaces
+        if (type is INamedTypeSymbol { IsGenericType: true } named
+            && named.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
+        {
+            return true;
+        }
+
         return type.AllInterfaces.Any(i =>
             i.IsGenericType &&
             i.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
@@ -2524,21 +2531,11 @@ internal class EntityAnalyzer
             return true; // Dictionary types are supported for Map conversion
         }
 
-        // Check for HashSet types (Set support)
-        if (baseType.StartsWith("System.Collections.Generic.HashSet<") ||
-            baseType.StartsWith("HashSet<"))
+        // Check for Set (HashSet, ISet, IReadOnlySet) and List (List, IList, ICollection, IEnumerable,
+        // IReadOnlyList, IReadOnlyCollection) types, with or without the System.Collections.Generic. prefix
+        if (CollectionTypeText.GetKind(baseType) != CollectionTypeKind.None)
         {
-            return true; // HashSet types are supported for Set conversion
-        }
-
-        // Check for List types (List support)
-        if (baseType.StartsWith("System.Collections.Generic.List<") ||
-            baseType.StartsWith("List<") ||
-            baseType.StartsWith("IList<") ||
-            baseType.StartsWith("ICollection<") ||
-            baseType.StartsWith("IEnumerable<"))
-        {
-            return true; // List types are supported
+            return true;
         }
 
         return supportedTypes.Contains(baseType);

@@ -472,15 +472,28 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}{{");
         sb.AppendLine($"{indentation}    try");
         sb.AppendLine($"{indentation}    {{");
-        sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = new List<{nonNullableElementType}>();");
+        // IEnumerable<T>, IReadOnlyList<T> and IReadOnlyCollection<T> have no Add: fill a local list, then assign it (issue #339)
+        var listTarget = CollectionTypeText.IsReadOnly(propertyType) ? $"{varName}Elements" : $"entity.{escapedPropertyName}";
+        if (CollectionTypeText.IsReadOnly(propertyType))
+        {
+            sb.AppendLine($"{indentation}        var {listTarget} = new List<{nonNullableElementType}>();");
+        }
+        else
+        {
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = new List<{nonNullableElementType}>();");
+        }
         sb.AppendLine($"{indentation}        foreach (var elementValue in {varName}.L)");
         sb.AppendLine($"{indentation}        {{");
         sb.AppendLine($"{indentation}            if (elementValue.M != null)");
         sb.AppendLine($"{indentation}            {{");
         sb.AppendLine($"{indentation}                var element = {simpleElementType}.FromDynamoDb<{simpleElementType}>(elementValue.M, options);");
-        sb.AppendLine($"{indentation}                entity.{escapedPropertyName}.Add(element);");
+        sb.AppendLine($"{indentation}                {listTarget}.Add(element);");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
+        if (CollectionTypeText.IsReadOnly(propertyType))
+        {
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {listTarget};");
+        }
         sb.AppendLine($"{indentation}    }}");
         sb.AppendLine($"{indentation}    catch (Exception ex)");
         sb.AppendLine($"{indentation}    {{");
@@ -1027,8 +1040,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("                {");
 
         // Check if this is a Set type (HashSet)
-        var isSet = property.PropertyType.Contains("HashSet<") || 
-                    property.PropertyType.Contains("System.Collections.Generic.HashSet<");
+        var isSet = CollectionTypeText.IsSet(property.PropertyType);
 
         if (isSet)
         {
@@ -1047,8 +1059,7 @@ internal static partial class PropertyMappingEmitter
         EmitSanitizedCatch(sb, property, "                    ");
         
         // Generate error logging for collection conversion
-        var isSetType = property.PropertyType.Contains("HashSet<") || 
-                    property.PropertyType.Contains("System.Collections.Generic.HashSet<");
+        var isSetType = CollectionTypeText.IsSet(property.PropertyType);
         var collectionType = isSetType ? "Set" : "List";
         sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"DynamoDB {collectionType}", property.PropertyType, "ex"));
         
@@ -1478,92 +1489,22 @@ internal static partial class PropertyMappingEmitter
 
     internal static string GetCollectionElementType(string collectionType)
     {
-        // Remove nullable annotation if present
-        var baseType = collectionType.TrimEnd('?');
-        
-        // Extract element type from collection types
-        // For "HashSet<int>", we want to extract "int"
-        // Start index is after "HashSet<" (8 characters)
-        // End index is before ">" (length - 1)
-        // Length to extract is: (length - 1) - 8 = length - 9
-        if (baseType.StartsWith("HashSet<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 8;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("System.Collections.Generic.HashSet<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 35;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("List<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 5;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("IList<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 6;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("ICollection<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 12;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("IEnumerable<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 12;
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-        if (baseType.StartsWith("System.Collections.Generic.List<") && baseType.EndsWith(">"))
-        {
-            var startIndex = 32;  // Position after "System.Collections.Generic.List<"
-            var endIndex = baseType.Length - 1;
-            return baseType.Substring(startIndex, endIndex - startIndex);
-        }
-
-        // Default to object if we can't determine the element type
-        return "object";
+        // The element type of a list or set type, with or without the System.Collections.Generic. prefix (issue #339).
+        // "object" when the element type cannot be determined.
+        return CollectionTypeText.GetElementType(collectionType);
     }
-
     private static string GetCollectionTypeName(string collectionType)
     {
-        // Remove nullable annotation if present
-        var baseType = collectionType.TrimEnd('?');
-        
-        // Extract just the collection type name without the element type
-        if (baseType.StartsWith("HashSet<") || baseType.StartsWith("System.Collections.Generic.HashSet<"))
-        {
-            return "HashSet";
-        }
-        if (baseType.StartsWith("List<") || baseType.StartsWith("System.Collections.Generic.List<"))
-        {
-            return "List";
-        }
-        if (baseType.StartsWith("IList<"))
-        {
-            return "List"; // Use concrete List for IList
-        }
-        if (baseType.StartsWith("ICollection<"))
-        {
-            return "List"; // Use concrete List for ICollection
-        }
-        if (baseType.StartsWith("IEnumerable<"))
-        {
-            return "List"; // Use concrete List for IEnumerable
-        }
-
-        // Default to List if we can't determine the collection type
-        return "List";
+        // The concrete type that the mapper creates: a List for every list type (List, IList, ICollection,
+        // IEnumerable, IReadOnlyList, IReadOnlyCollection), a HashSet for every set type. Default to List.
+        return CollectionTypeText.IsSet(collectionType) ? "HashSet" : "List";
     }
-
+    /// <summary>
+    /// The number of elements of a list or set property: <c>Count</c>, or <c>Count()</c> for an
+    /// <c>IEnumerable&lt;T&gt;</c> property, which has no <c>Count</c> property (issue #339).
+    /// </summary>
+    internal static string CollectionCount(string valueExpression, string propertyType) =>
+        CollectionTypeText.NeedsCountMethod(propertyType) ? $"{valueExpression}.Count()" : $"{valueExpression}.Count";
     internal static bool IsNumericType(string typeName)
     {
         var baseType = GetBaseType(typeName);
