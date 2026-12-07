@@ -94,7 +94,7 @@ internal static partial class PropertyMappingEmitter
         }
     }
 
-    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateTtlPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -104,7 +104,7 @@ internal static partial class PropertyMappingEmitter
         var varName = attributeName.ToLowerInvariant().Replace("-", "").Replace("_", "");
 
         sb.AppendLine($"            // Convert TTL property {propertyName} from Unix epoch seconds");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {varName}Value) && {varName}Value.N != null)");
+        sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {varName}Value) && {varName}Value.N != null)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
@@ -262,7 +262,7 @@ internal static partial class PropertyMappingEmitter
     {
         // Delegate to existing method with standard parameters for now
         // This can be fully parameterized in a future iteration
-        GenerateGeoLocationPropertyFromAttributeValue(sb, property, target);
+        GenerateGeoLocationPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -276,7 +276,7 @@ internal static partial class PropertyMappingEmitter
         string indentation)
     {
         // Delegate to existing method with standard parameters for now
-        GenerateTtlPropertyFromAttributeValue(sb, property, target);
+        GenerateTtlPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -529,7 +529,7 @@ internal static partial class PropertyMappingEmitter
     {
         // Delegate to existing method for now - collections use standard "item" variable
         // This can be fully parameterized in a future iteration if needed
-        GenerateCollectionPropertyFromAttributeValue(sb, property, target);
+        GenerateCollectionPropertyFromAttributeValue(sb, property, target, itemVariableName);
     }
 
     /// <summary>
@@ -1025,7 +1025,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine("            }");
     }
 
-    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateCollectionPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -1034,7 +1034,7 @@ internal static partial class PropertyMappingEmitter
         var baseElementType = GetBaseType(collectionElementType);
 
         sb.AppendLine($"            // Convert collection {propertyName} from native DynamoDB type");
-        sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
+        sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
         sb.AppendLine("            {");
         sb.AppendLine($"                try");
         sb.AppendLine("                {");
@@ -1925,7 +1925,7 @@ internal static partial class PropertyMappingEmitter
     /// Supports GeoHash, S2, and H3 spatial indexing systems.
     /// When coordinate storage is configured, prefers exact coordinates over spatial index decoding.
     /// </summary>
-    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target)
+    private static void GenerateGeoLocationPropertyFromAttributeValue(StringBuilder sb, PropertyModel property, MappingTarget target, string itemVariableName = "item")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -1967,8 +1967,8 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"            // Deserialize GeoLocation property {propertyName} from coordinates (if available) or {indexTypeName}");
             sb.AppendLine($"            // Priority: 1) Exact coordinates, 2) Spatial index decoding");
-            sb.AppendLine($"            if (item.TryGetValue(\"{property.LatitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LatValue) && ");
-            sb.AppendLine($"                item.TryGetValue(\"{property.LongitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LonValue) &&");
+            sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{property.LatitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LatValue) && ");
+            sb.AppendLine($"                {itemVariableName}.TryGetValue(\"{property.LongitudeAttributeName}\", out var {propertyName.ToLowerInvariant()}LonValue) &&");
             sb.AppendLine($"                {propertyName.ToLowerInvariant()}LatValue.N != null && {propertyName.ToLowerInvariant()}LonValue.N != null)");
             sb.AppendLine("            {");
             sb.AppendLine("                // Reconstruct from exact coordinates");
@@ -1978,7 +1978,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"                    var longitude = {ScalarConversionEmitter.GeoCoordinateFromText($"{propertyName.ToLowerInvariant()}LonValue.N")};");
             sb.AppendLine($"                    // Also read the spatial index if available to preserve it");
             sb.AppendLine($"                    string? spatialIndexValue = null;");
-            sb.AppendLine($"                    if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");
+            sb.AppendLine($"                    if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}IndexValue) && {propertyName.ToLowerInvariant()}IndexValue.S != null)");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        spatialIndexValue = {propertyName.ToLowerInvariant()}IndexValue.S;");
             sb.AppendLine("                    }");
@@ -2001,7 +2001,7 @@ internal static partial class PropertyMappingEmitter
             }
             sb.AppendLine("                }");
             sb.AppendLine("            }");
-            sb.AppendLine($"            else if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
+            sb.AppendLine($"            else if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value) && {propertyName.ToLowerInvariant()}Value.S != null)");
             sb.AppendLine("            {");
             sb.AppendLine($"                // Fallback to spatial index decoding (for backward compatibility or when coordinates are missing)");
             sb.AppendLine("                try");
@@ -2031,7 +2031,7 @@ internal static partial class PropertyMappingEmitter
         else
         {
             sb.AppendLine($"            // Deserialize GeoLocation property {propertyName} from {indexTypeName}");
-            sb.AppendLine($"            if (item.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
+            sb.AppendLine($"            if ({itemVariableName}.TryGetValue(\"{attributeName}\", out var {propertyName.ToLowerInvariant()}Value))");
             sb.AppendLine("            {");
             sb.AppendLine($"                if ({propertyName.ToLowerInvariant()}Value.S != null)");
             sb.AppendLine("                {");
