@@ -53,6 +53,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Corrected Behavior: an old encrypted `DateOnly` from an ISO short-date culture reads
+**Affected pages:** `docs/core-features/encryption-guide.md` ("Items Written by an Older Version"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md`, `CHANGELOG.md`
+- The pages said that every encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that a Put of 1.1.1 wrote fails to read under any culture. That is true for `DateTime`, `DateTimeOffset` and `TimeOnly`. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) holds `1990-12-28`, which is the `"O"` text, and reads. A migration job skips such a value.
+## [2026-12-07]
 ### Newly Documented: enum properties
 **Affected pages:** `docs/core-features/EntityDefinition.md` (section "Enum Properties"), `docs/CodeExamples.md`, `.kiro/steering/fluentdynamodb.md`, `README.md`
 - An enum is stored in an `S` attribute: the member name by default. `Format = "D"` stores the number as text in an `S` attribute, not as a number in an `N` attribute. `G` is the name and `F` the name or the flag names. Any other format is DYNDB138.
