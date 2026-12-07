@@ -3336,7 +3336,7 @@ internal class EntityAnalyzer
             "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
-            "DYNDB145" => true, // Format on a string: the formatted mapper casts the string to IFormattable
+            "DYNDB145" => true, // Format on a string, Guid, Ulid, bool or byte[]: the formatted mapper casts to IFormattable and assigns text to the property
             "DYNDB142" => true, // ProjectedProperties names a property the entity does not store: the index metadata would name a missing attribute
             "PROJ005" => true, // [UseProjection] type that is missing or not a projection model: the generated Query<T> does not compile
             "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist

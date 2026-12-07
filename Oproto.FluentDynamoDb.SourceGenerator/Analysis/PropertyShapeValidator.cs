@@ -192,8 +192,9 @@ internal static class PropertyShapeValidator
         return true;
     }
     /// <summary>
-    /// A <c>Format</c> on a <c>string</c> property: a string has no format that the mapper applies and reads back
-    /// (DYNDB145, GitHub issue #340). Which types have none is decided by <see cref="ScalarConversionEmitter.HasNoFormat"/>, next to the conversions.
+    /// A <c>Format</c> on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>, <c>bool</c> or <c>byte[]</c> property: these types have no
+    /// format that the mapper applies and reads back (DYNDB145, GitHub issues #340 and #362). Which types they are is
+    /// decided by <see cref="ScalarConversionEmitter.HasNoFormat"/>, next to the conversions.
     /// </summary>
     private static bool ValidateFormatOnUnformattedType(
         PropertyModel property,
@@ -209,7 +210,14 @@ internal static class PropertyShapeValidator
         {
             return false;
         }
-        var kind = "string";
+        var kind = baseType switch
+        {
+            "string" or "System.String" or "String" => "string",
+            "Guid" or "System.Guid" => "Guid",
+            "Ulid" or "System.Ulid" => "Ulid",
+            "bool" or "System.Boolean" or "Boolean" => "bool",
+            _ => "byte[]"
+        };
         report(DiagnosticDescriptors.FormatNotSupportedOnType, location,
             new object[] { property.PropertyName, property.PropertyType, property.Format!, kind });
         return true;

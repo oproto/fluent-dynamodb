@@ -1647,7 +1647,8 @@ internal static class DiagnosticDescriptors
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB144"));
 
     /// <summary>
-    /// Error when a <c>Format</c> is set on a <c>string</c> property (GitHub issue #340).
+    /// Error when a <c>Format</c> is set on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>, <c>bool</c> or <c>byte[]</c>
+    /// property (GitHub issues #340 and #362).
     /// </summary>
     public static readonly DiagnosticDescriptor FormatNotSupportedOnType = new(
         "DYNDB145",
@@ -1656,7 +1657,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string is stored as it is and has no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
+        description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string, a Guid, a Ulid, a bool and a byte[] are stored as they are (text, text, text, BOOL and Binary) and have no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030) and the generated read assigned the text to the property (CS0029). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB145"));
 
     /// <summary>

@@ -133,8 +133,8 @@ public class StreamConversionSupportTests
     /// Shapes that the stream mapper reads but that the entity analyzer rejects (a set of the number types that have no
     /// <c>NS</c> conversion in the entity mapper, DYNDB106). They are not part of the entity mapper parity. The test only
     /// requires that the stream mapper file itself compiles. A <c>Format</c> on a string is not in this group any more: it is
-    /// DYNDB145, so no entity code and no stream mapper is generated (see <c>FormatOnUnformattedTypeTests</c>, issue #340).
-    /// The interface collections are entity properties now (issue #339).
+    /// DYNDB145, so no entity code and no stream mapper is generated (see <c>FormatOnUnformattedTypeTests</c>, issues #340
+    /// and #362). The interface collections are entity properties now (issue #339).
     /// </summary>
     private static readonly IReadOnlyList<StreamCase> StreamOnlyCases = new[]
     {

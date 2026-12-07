@@ -2,10 +2,11 @@ using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using static Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators.ProjectionSharedEmitterTestSupport;
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <summary>
-/// GitHub issue #340: <c>[DynamoDbAttribute(Format = ...)]</c> on a <c>string</c> property (and <c>string?</c>). A string
-/// has no text format that the mapper applies and reads back. The generated write cast the value to <c>IFormattable</c>
-/// (<c>CS0030</c>), so the entity did not compile. The generator reports DYNDB145 on the property and generates no code
-/// for the entity, like DYNDB128 (char, TimeSpan) and DYNDB138 (enum).
+/// GitHub issues #340 and #362: <c>[DynamoDbAttribute(Format = ...)]</c> on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>,
+/// <c>bool</c> or <c>byte[]</c> property (and the nullable forms). These types have no text format that the mapper
+/// applies and reads back. The generated write cast the value to <c>IFormattable</c> (<c>CS0030</c>) and the generated
+/// read assigned the string to the property (<c>CS0029</c>), so the entity did not compile. The generator reports
+/// DYNDB145 on the property and generates no code for the entity, like DYNDB128 (char, TimeSpan) and DYNDB138 (enum).
 /// </summary>
 [Trait("Category", "Unit")]
 public class FormatOnUnformattedTypeTests
@@ -35,6 +36,15 @@ namespace {ns}
     {
         { "string", "X" },
         { "string?", "X" },
+        { "Guid", "N" },
+        { "Guid?", "N" },
+        { "Ulid", "N" },
+        { "Ulid?", "N" },
+        { "bool", "X" },
+        { "bool?", "X" },
+        { "byte[]", "X" },
+        { "byte[]?", "X" },
+        { "System.Guid", "D" },
         { "System.String", "D" },
     };
     [Theory]
@@ -55,6 +65,24 @@ namespace {ns}
         var (_, diagnostics) = Generate(Source(NextNamespace("Fmt340a"), "string", "X"));
         diagnostics.Select(d => d.Id).Should().Contain("DYNDB145");
         diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal)).Should().BeEmpty();
+    }
+    [Fact]
+    public void FormatOnAKeyProperty_OfAnUnformattedType_IsReported()
+    {
+        var source = $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Fmt362k")}
+{{
+    [DynamoDbTable(""holders"")]
+    public partial class Holder
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"", Format = ""N"")] public Guid Pk {{ get; set; }}
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id).Should().Equal("DYNDB145");
+        generated.Should().NotContain(g => g.Contains("class Holder"));
     }
     [Theory]
     [InlineData("public string Sk => \"PROFILE\";", "an expression-bodied constant key")]
@@ -103,6 +131,7 @@ namespace {NextNamespace("Fmt340d")}
         var cases = new[]
         {
             new StreamCase("string format", "string", "\"text\"", AttributeArgs: ", Format = \"X\""),
+            new StreamCase("Guid format", "Guid", "Guid.Empty", AttributeArgs: ", Format = \"N\""),
         };
         var compilation = StreamCompilation.Compile(StreamCompilation.BuildSource(NextNamespace("Fmt340s"), cases));
         compilation.GeneratorDiagnostics.Where(d => d.Id == "DYNDB145").Should().HaveCount(cases.Length, "one error for each entity");
@@ -148,6 +177,14 @@ namespace {NextNamespace("Fmt340d")}
     [Theory]
     [InlineData("string", true)]
     [InlineData("System.String", true)]
+    [InlineData("Guid", true)]
+    [InlineData("System.Guid", true)]
+    [InlineData("Ulid", true)]
+    [InlineData("System.Ulid", true)]
+    [InlineData("bool", true)]
+    [InlineData("System.Boolean", true)]
+    [InlineData("byte[]", true)]
+    [InlineData("System.Byte[]", true)]
     [InlineData("int", false)]
     [InlineData("decimal", false)]
     [InlineData("DateTime", false)]

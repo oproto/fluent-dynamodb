@@ -298,7 +298,7 @@ error DYNDB145: Property 'Name' of type 'string' has Format 'F2', but a string h
 ```
 
 **Solution:**
-- A format string applies to numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums. A `string` has none ([DYNDB145](../diagnostics/DYNDB/DYNDB145.md)), and neither do `char` and `TimeSpan` ([DYNDB128](../diagnostics/DYNDB/DYNDB128.md))
+- A format string applies to numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums. A `string`, `Guid`, `Ulid`, `bool` and `byte[]` have none ([DYNDB145](../diagnostics/DYNDB/DYNDB145.md)), and neither do `char` and `TimeSpan` ([DYNDB128](../diagnostics/DYNDB/DYNDB128.md))
 - Remove the `Format` parameter from those properties
 
 ## Migration from Unformatted Data
