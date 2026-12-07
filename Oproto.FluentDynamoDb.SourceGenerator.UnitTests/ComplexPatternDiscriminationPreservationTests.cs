@@ -46,7 +46,7 @@ public class ComplexPatternDiscriminationPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith(\"INVOICE#\")")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains(\"#LINE#\")"));
             });
     }
@@ -73,7 +73,7 @@ public class ComplexPatternDiscriminationPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "USER#*#ROLE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"USER#\")").Label("contains StartsWith(\"USER#\")")
+                return output.Contains("StartsWith(\"USER#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"USER#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#ROLE#\")").Label("contains Contains(\"#ROLE#\")"));
             });
     }
@@ -100,7 +100,7 @@ public class ComplexPatternDiscriminationPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "negated");
                 var output = sb.ToString();
 
-                return output.Contains("!discriminatorValue.S.StartsWith(\"INVOICE#\")").Label("contains negated StartsWith")
+                return output.Contains("!discriminatorValue.S.StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains negated StartsWith")
                     .And(output.Contains("!discriminatorValue.S.Contains(\"#LINE#\")").Label("contains negated Contains(\"#LINE#\")"));
             });
     }
@@ -154,7 +154,7 @@ public class ComplexPatternDiscriminationPreservationTests
                 InvokeGenerateComplexExclusionCheck(sb, "INVOICE#*#LINE#*");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith(\"INVOICE#\")")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains(\"#LINE#\")"));
             });
     }
@@ -180,7 +180,7 @@ public class ComplexPatternDiscriminationPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "ORDER#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"ORDER#\")").Label("contains StartsWith(\"ORDER#\")")
+                return output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)")
                     .And((!output.Contains("Contains")).Label("does not contain Contains"))
                     .And((!output.Contains("IndexOf")).Label("does not contain IndexOf"));
             });
@@ -238,7 +238,7 @@ public class ComplexPatternDiscriminationPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "return");
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
                 .And(output.Contains($"Contains(\"{internalSegment}\")").Label($"contains Contains(\"{internalSegment}\")"));
         });
     }
@@ -287,7 +287,7 @@ public class ComplexPatternDiscriminationPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
             var output = sb.ToString();
 
-            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\")").Label($"contains negated StartsWith")
+            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains negated StartsWith")
                 .And(output.Contains($"!discriminatorValue.S.Contains(\"{internalSegment}\")").Label($"contains negated Contains(\"{internalSegment}\")"));
         });
     }
@@ -335,7 +335,7 @@ public class ComplexPatternDiscriminationPreservationTests
             InvokeGenerateComplexExclusionCheck(sb, pattern);
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
                 .And(output.Contains($"Contains(\"{internalSegment}\")").Label($"contains Contains(\"{internalSegment}\")"));
         });
     }
@@ -430,7 +430,7 @@ public class ComplexPatternDiscriminationPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "return");
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{expectedPrefix}\")").Label($"contains StartsWith(\"{expectedPrefix}\")")
+            return output.Contains($"StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)")
                 .And((!output.Contains("Contains")).Label("does not contain Contains"))
                 .And((!output.Contains("IndexOf")).Label("does not contain IndexOf"));
         });

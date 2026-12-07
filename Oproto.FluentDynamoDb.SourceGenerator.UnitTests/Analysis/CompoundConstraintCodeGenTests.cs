@@ -69,7 +69,7 @@ public class CompoundConstraintCodeGenTests
         //              return false;
         generatedCode.Should().Contain("item.TryGetValue(\"pk\", out var compoundValue)");
         generatedCode.Should().Contain("compoundValue.S != null");
-        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"PLATFORM#\")");
+        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"PLATFORM#\", global::System.StringComparison.Ordinal)");
 
         // The exclusion guard should NOT have the pattern:
         // if (!item.TryGetValue(...) || ... == null) return false;
@@ -97,7 +97,7 @@ public class CompoundConstraintCodeGenTests
 
         var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
-        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"PLATFORM#\")");
+        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"PLATFORM#\", global::System.StringComparison.Ordinal)");
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class CompoundConstraintCodeGenTests
 
         var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
-        generatedCode.Should().Contain("compoundValue.S.EndsWith(\"#SUFFIX\")");
+        generatedCode.Should().Contain("compoundValue.S.EndsWith(\"#SUFFIX\", global::System.StringComparison.Ordinal)");
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class CompoundConstraintCodeGenTests
 
         var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
-        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"ADMIN#\")");
+        generatedCode.Should().Contain("compoundValue.S.StartsWith(\"ADMIN#\", global::System.StringComparison.Ordinal)");
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class CompoundConstraintCodeGenTests
 
         var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
-        generatedCode.Should().Contain("compoundValue.S.EndsWith(\"#TAIL\")");
+        generatedCode.Should().Contain("compoundValue.S.EndsWith(\"#TAIL\", global::System.StringComparison.Ordinal)");
     }
 
     [Fact]
@@ -245,8 +245,8 @@ public class CompoundConstraintCodeGenTests
         var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
         // Assert: each exclusion uses its own strategy
-        generatedCode.Should().Contain("StartsWith(\"PREFIX#\")");
-        generatedCode.Should().Contain("EndsWith(\"#SUFFIX\")");
+        generatedCode.Should().Contain("StartsWith(\"PREFIX#\", global::System.StringComparison.Ordinal)");
+        generatedCode.Should().Contain("EndsWith(\"#SUFFIX\", global::System.StringComparison.Ordinal)");
         generatedCode.Should().Contain("Contains(\"#MID#\")");
     }
 

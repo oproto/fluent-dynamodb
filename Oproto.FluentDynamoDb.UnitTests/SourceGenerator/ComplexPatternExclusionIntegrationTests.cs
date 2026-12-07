@@ -30,7 +30,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(lessSpecific);
 
         // Assert — verify generated code contains IndexOf-based exclusion
-        generatedSource.Should().Contain("IndexOf(\"#\", 4)", "exclusion should use positional IndexOf");
+        generatedSource.Should().Contain("IndexOf(\"#\", 4, global::System.StringComparison.Ordinal)", "exclusion should use positional IndexOf");
 
         // Verify the logic directly: StartsWith("CAP#") AND IndexOf("#", 4) < 0
         var matchesLessSpecific = skValue.StartsWith("CAP#") && skValue.IndexOf("#", 4) < 0;
@@ -50,7 +50,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(moreSpecific);
 
         // Assert — verify generated code uses just StartsWith (no redundant Contains)
-        generatedSource.Should().Contain("StartsWith(\"CAP#\")", "should check prefix");
+        generatedSource.Should().Contain("StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)", "should check prefix");
         generatedSource.Should().NotContain("Contains(\"#\")", "should not have redundant Contains");
 
         // Verify the logic directly: StartsWith("CAP#") AND has additional # after prefix
@@ -75,7 +75,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(lessSpecific);
 
         // Assert — verify generated code contains IndexOf-based exclusion with offset 4
-        generatedSource.Should().Contain("IndexOf(\"_\", 4)", "exclusion should use positional IndexOf for underscore");
+        generatedSource.Should().Contain("IndexOf(\"_\", 4, global::System.StringComparison.Ordinal)", "exclusion should use positional IndexOf for underscore");
 
         // Verify the logic directly
         var matchesLessSpecific = skValue.StartsWith("CAP_") && skValue.IndexOf("_", 4) < 0;
@@ -95,7 +95,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(moreSpecific);
 
         // Assert
-        generatedSource.Should().Contain("StartsWith(\"CAP_\")", "should check prefix");
+        generatedSource.Should().Contain("StartsWith(\"CAP_\", global::System.StringComparison.Ordinal)", "should check prefix");
         generatedSource.Should().NotContain("Contains(\"_\")", "should not have redundant Contains");
 
         // Verify the logic directly
@@ -120,7 +120,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(lessSpecific);
 
         // Assert — verify generated code contains IndexOf-based exclusion with offset 3
-        generatedSource.Should().Contain("IndexOf(\":\", 3)", "exclusion should use positional IndexOf for colon");
+        generatedSource.Should().Contain("IndexOf(\":\", 3, global::System.StringComparison.Ordinal)", "exclusion should use positional IndexOf for colon");
 
         // Verify the logic directly
         var matchesLessSpecific = skValue.StartsWith("NS:") && skValue.IndexOf(":", 3) < 0;
@@ -140,7 +140,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(moreSpecific);
 
         // Assert
-        generatedSource.Should().Contain("StartsWith(\"NS:\")", "should check prefix");
+        generatedSource.Should().Contain("StartsWith(\"NS:\", global::System.StringComparison.Ordinal)", "should check prefix");
         generatedSource.Should().NotContain("Contains(\":\")", "should not have redundant Contains");
 
         // Verify the logic directly
@@ -188,7 +188,7 @@ public class ComplexPatternExclusionIntegrationTests
         var generatedSource = MapperGenerator.GenerateEntityImplementation(moreSpecific);
 
         // Assert — should have StartsWith and Contains for positive match
-        generatedSource.Should().Contain("StartsWith(\"INVOICE#\")", "should check prefix");
+        generatedSource.Should().Contain("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)", "should check prefix");
         generatedSource.Should().Contain("Contains(\"#LINE#\")", "should check meaningful segment");
 
         // Verify the logic directly
@@ -327,9 +327,9 @@ public class ComplexPatternExclusionIntegrationTests
 
         // The generated code should:
         // 1. Check StartsWith("CAP#") as positive match
-        generatedSource.Should().Contain("StartsWith(\"CAP#\")", "positive match should use StartsWith");
+        generatedSource.Should().Contain("StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)", "positive match should use StartsWith");
         // 2. Use IndexOf("#", 4) >= 0 as exclusion (not bare Contains("#"))
-        generatedSource.Should().Contain("IndexOf(\"#\", 4)", "exclusion should use positional IndexOf");
+        generatedSource.Should().Contain("IndexOf(\"#\", 4, global::System.StringComparison.Ordinal)", "exclusion should use positional IndexOf");
         // 3. NOT use Contains("#") anywhere as it would be tautological
         generatedSource.Should().NotContain("Contains(\"#\")", "should not have tautological Contains");
     }

@@ -9,6 +9,12 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 internal static class DiscriminatorCodeGenerator
 {
     /// <summary>
+    /// The comparison of every discriminator check. The discriminator is stored key text, so it is compared by its characters:
+    /// a culture-sensitive comparison skips ignorable characters and reads combining sequences and some letter pairs as one letter.
+    /// </summary>
+    private const string Ordinal = "global::System.StringComparison.Ordinal";
+
+    /// <summary>
     /// Generates discriminator validation code for FromDynamoDb methods.
     /// </summary>
     /// <param name="discriminator">The discriminator configuration.</param>
@@ -60,10 +66,10 @@ internal static class DiscriminatorCodeGenerator
                 $"actualDiscriminator == \"{EscapeString(discriminator.ExactValue ?? discriminator.Pattern)}\"",
             
             DiscriminatorStrategy.StartsWith =>
-                $"actualDiscriminator != null && actualDiscriminator.StartsWith(\"{EscapeString(GetPatternText(discriminator))}\")",
+                $"actualDiscriminator != null && actualDiscriminator.StartsWith(\"{EscapeString(GetPatternText(discriminator))}\", {Ordinal})",
             
             DiscriminatorStrategy.EndsWith =>
-                $"actualDiscriminator != null && actualDiscriminator.EndsWith(\"{EscapeString(GetPatternText(discriminator))}\")",
+                $"actualDiscriminator != null && actualDiscriminator.EndsWith(\"{EscapeString(GetPatternText(discriminator))}\", {Ordinal})",
             
             DiscriminatorStrategy.Contains =>
                 $"actualDiscriminator != null && actualDiscriminator.Contains(\"{EscapeString(GetPatternText(discriminator))}\")",
@@ -76,39 +82,65 @@ internal static class DiscriminatorCodeGenerator
     }
 
     /// <summary>
-    /// Generates matching code for complex patterns with multiple wildcards.
+    /// Generates the condition for a pattern with more than one literal part or an inner wildcard, for example
+    /// <c>INVOICE#*#LINE#*</c>. The condition has the meaning of a glob: a wildcard is any text, also none, and the literal
+    /// parts appear in the order of the pattern without overlapping each other. The first part is a prefix unless the
+    /// pattern starts with a wildcard, and the last part is a suffix unless the pattern ends with a wildcard. The parts in
+    /// between are searched from left to right, each from the end of the one before. The suffix must start at or after the
+    /// end of the last part found. The stream processor builder (<c>DiscriminatorStreamProcessorBuilder.MatchesComplexPattern</c>)
+    /// follows the same rule, and a test runs the same cases through both.
     /// </summary>
     private static string GenerateComplexPatternMatch(string pattern)
     {
-        // For complex patterns, we'll generate a simple regex-like match
-        // This is a simplified implementation - could be enhanced
         var parts = pattern.Split(new[] { '*' }, StringSplitOptions.RemoveEmptyEntries);
-        
+
+        if (pattern.IndexOf('*') < 0)
+            return $"actualDiscriminator == \"{EscapeString(pattern)}\"";
+
         if (parts.Length == 0)
-            return "true"; // Pattern is just "*"
-        
-        if (parts.Length == 1)
-            return $"actualDiscriminator != null && actualDiscriminator.Contains(\"{EscapeString(parts[0])}\")";
-        
-        // Multiple parts - need to check they appear in order
-        var conditions = new List<string>();
-        for (int i = 0; i < parts.Length; i++)
+            return "actualDiscriminator != null"; // The pattern has wildcards only: any text, also an empty one
+
+        var leadingWildcard = pattern.StartsWith("*", StringComparison.Ordinal);
+        var trailingWildcard = pattern.EndsWith("*", StringComparison.Ordinal);
+        var conditions = new List<string> { "actualDiscriminator != null" };
+
+        // Where the next part may start: a number while it is known at generation time, else the name of a position variable
+        var cursor = "0";
+        var firstMiddle = 0;
+        var middleEnd = parts.Length;
+
+        if (!leadingWildcard)
         {
-            if (i == 0 && !pattern.StartsWith("*"))
+            conditions.Add($"actualDiscriminator.StartsWith(\"{EscapeString(parts[0])}\", {Ordinal})");
+            cursor = parts[0].Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            firstMiddle = 1;
+        }
+
+        string? suffix = null;
+        if (!trailingWildcard && middleEnd > firstMiddle)
+        {
+            suffix = parts[middleEnd - 1];
+            middleEnd--;
+        }
+
+        for (var i = firstMiddle; i < middleEnd; i++)
+        {
+            var position = $"discPos{i}";
+            conditions.Add($"actualDiscriminator.IndexOf(\"{EscapeString(parts[i])}\", {cursor}, {Ordinal}) is var {position} && {position} >= 0");
+            cursor = $"{position} + {parts[i].Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+
+        if (suffix != null)
+        {
+            conditions.Add($"actualDiscriminator.EndsWith(\"{EscapeString(suffix)}\", {Ordinal})");
+            if (cursor != "0")
             {
-                conditions.Add($"actualDiscriminator.StartsWith(\"{EscapeString(parts[i])}\")");
-            }
-            else if (i == parts.Length - 1 && !pattern.EndsWith("*"))
-            {
-                conditions.Add($"actualDiscriminator.EndsWith(\"{EscapeString(parts[i])}\")");
-            }
-            else
-            {
-                conditions.Add($"actualDiscriminator.Contains(\"{EscapeString(parts[i])}\")");
+                // The suffix must not start inside the part before it
+                conditions.Add($"actualDiscriminator.Length - {suffix.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} >= {cursor}");
             }
         }
-        
-        return $"actualDiscriminator != null && {string.Join(" && ", conditions)}";
+
+        return string.Join(" && ", conditions);
     }
 
     /// <summary>

@@ -85,13 +85,13 @@ namespace TestNamespace
 
         // Assert 4: Generated code for PlatformCapability contains StartsWith("PLATFORM#") compound check
         var platformCode = GetGeneratedSource(result, "PlatformCapability.g.cs");
-        platformCode.Should().Contain("StartsWith(\"PLATFORM#\")",
-            "PlatformCapability should have a compound constraint checking pk StartsWith(\"PLATFORM#\")");
+        platformCode.Should().Contain("StartsWith(\"PLATFORM#\", global::System.StringComparison.Ordinal)",
+            "PlatformCapability should have a compound constraint checking pk StartsWith(\"PLATFORM#\", global::System.StringComparison.Ordinal)");
 
         // Assert 5: Generated code for TenantCapability contains StartsWith("TENANT#") compound check
         var tenantCode = GetGeneratedSource(result, "TenantCapability.g.cs");
-        tenantCode.Should().Contain("StartsWith(\"TENANT#\")",
-            "TenantCapability should have a compound constraint checking pk StartsWith(\"TENANT#\")");
+        tenantCode.Should().Contain("StartsWith(\"TENANT#\", global::System.StringComparison.Ordinal)",
+            "TenantCapability should have a compound constraint checking pk StartsWith(\"TENANT#\", global::System.StringComparison.Ordinal)");
 
         // Assert 6: Generated code compiles without errors (verified via Roslyn in-memory compilation)
         var compilationDiagnostics = GetCompilationErrors(source);

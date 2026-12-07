@@ -354,6 +354,6 @@ public class StreamMapperGeneratorTests
 
         result.Should().Contain("global::Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException.Create(");
         result.Should().Contain("typeof(ShapeEntity)");
-        result.Should().Contain("actualDiscriminator.StartsWith(\"INVOICE#\")", "a pattern with two wildcards is matched in parts, not as a literal asterisk");
+        result.Should().Contain("actualDiscriminator.StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)", "a pattern with two wildcards is matched in parts, not as a literal asterisk");
     }
 }
