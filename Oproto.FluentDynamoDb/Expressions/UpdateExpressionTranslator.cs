@@ -3488,6 +3488,8 @@ public class UpdateExpressionTranslator
             TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
+            // A byte array is a Binary (B) value, not a number set or a list (issue #247)
+            byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             _ => ConvertComplexType(value)
         };
     }

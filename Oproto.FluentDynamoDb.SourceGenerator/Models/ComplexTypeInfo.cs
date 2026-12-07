@@ -71,6 +71,30 @@ internal class ComplexTypeInfo
     public string? ElementType { get; set; }
 
     /// <summary>
+    /// Gets or sets how the values of a <c>Dictionary</c> map are converted (issue #248). Set from the property type
+    /// symbol; <see cref="MapValueKind.None"/> when the property is not a dictionary or was not analyzed with a
+    /// semantic model.
+    /// </summary>
+    public MapValueKind MapValueKind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the value type of a <c>Dictionary&lt;string, T&gt;</c> map whose <see cref="MapValueKind"/> is
+    /// <see cref="MapValueKind.Scalar"/>, as written without a nullable marker (for example <c>decimal</c>).
+    /// </summary>
+    public string? MapValueType { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the value type of a scalar map is an enum.
+    /// </summary>
+    public bool MapValueIsEnum { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the element type of a <c>List&lt;T&gt;</c> is an enum, from the
+    /// type symbol (the elements are stored as the member names).
+    /// </summary>
+    public bool ElementIsEnum { get; set; }
+
+    /// <summary>
     /// Gets or sets the JSON serializer type (SystemTextJson or NewtonsoftJson).
     /// </summary>
     public string? JsonSerializerType { get; set; }
@@ -79,4 +103,28 @@ internal class ComplexTypeInfo
     /// Gets a value indicating whether this property uses any complex type features.
     /// </summary>
     public bool HasComplexType => IsMap || IsSet || IsList || IsListOfMaps || IsTtl || IsJsonBlob || IsBlobStorage;
+}
+
+/// <summary>
+/// How the values of a <c>Dictionary</c> property are converted to and from DynamoDB (issue #248).
+/// </summary>
+internal enum MapValueKind
+{
+    /// <summary>Not a dictionary, or not classified (the emitters read the type text).</summary>
+    None = 0,
+
+    /// <summary><c>Dictionary&lt;string, string&gt;</c>: each value is an <c>S</c>.</summary>
+    String,
+
+    /// <summary><c>Dictionary&lt;string, object&gt;</c>: each value is converted from <c>object</c> to an <c>AttributeValue</c>.</summary>
+    Object,
+
+    /// <summary><c>Dictionary&lt;string, AttributeValue&gt;</c>: the dictionary is the map itself.</summary>
+    AttributeValue,
+
+    /// <summary>A dictionary of strings to a scalar: a number, bool, Guid, date or time, enum or byte array.</summary>
+    Scalar,
+
+    /// <summary>A key or value type with no conversion; the entity is rejected with DYNDB134.</summary>
+    Unsupported
 }

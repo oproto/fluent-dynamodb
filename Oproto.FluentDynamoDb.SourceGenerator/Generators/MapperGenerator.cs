@@ -683,7 +683,7 @@ internal static class MapperGenerator
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
@@ -810,7 +810,7 @@ internal static class MapperGenerator
         var needsFormattedSerialization = hasFormatString && !isDateTime;
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
@@ -848,6 +848,7 @@ internal static class MapperGenerator
         var escapedPropertyName = EscapePropertyName(propertyName);
         var innerType = property.ComplexType?.BlobDataInnerType ?? "object";
         var isJsonBlob = property.ComplexType?.IsJsonBlob == true;
+        // Not reachable: DYNDB140 blocks [BlobStorage] with [Encrypted] until #280 (encrypting the blob content) is implemented
         var isEncrypted = property.Security?.IsEncrypted == true;
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
@@ -1307,9 +1308,8 @@ internal static class MapperGenerator
         sb.AppendLine($"            // Convert Map property {propertyName} to DynamoDB Map (M)");
         sb.AppendLine($"            // Note: Custom types use nested ToDynamoDb calls (NO REFLECTION) for AOT compatibility");
 
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
+        var mapKind = PropertyMappingEmitter.ResolveMapValueKind(property);
+        if (mapKind == MapValueKind.String)
         {
             // Dictionary<string, string> - simple string map
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1343,9 +1343,8 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
+        // Dictionary<string, object>
+        else if (mapKind == MapValueKind.Object)
         {
             // Dictionary<string, object> - convert object to AttributeValue
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1382,9 +1381,8 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        // Dictionary<string, AttributeValue>
+        else if (mapKind == MapValueKind.AttributeValue)
         {
             // Dictionary<string, AttributeValue> - direct map
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1409,6 +1407,38 @@ internal static class MapperGenerator
             sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
             sb.AppendLine("                        ex)");
             sb.AppendLine($"                        .WithContext(\"MapType\", \"Dictionary<string, AttributeValue>\")");
+            sb.AppendLine($"                        .WithContext(\"Operation\", \"ToDynamoDb\");");
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
+        }
+        // Dictionary<string, T> of a scalar: each value is written like a property of that type (issue #248)
+        else if (mapKind == MapValueKind.Scalar)
+        {
+            var valueType = property.ComplexType!.MapValueType!;
+            var mapVar = $"{propertyName.ToLowerInvariant()}Map";
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine("            {");
+            sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+            sb.AppendLine("                try");
+            sb.AppendLine("                {");
+            sb.AppendLine($"                    var {mapVar} = new Dictionary<string, AttributeValue>();");
+            sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value")};");
+            sb.AppendLine("                    }");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar} }};");
+            sb.AppendLine("                }");
+            sb.AppendLine("                catch (Exception ex)");
+            sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
+            sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"Dictionary<string, {valueType}>", "DynamoDB Map", "ex"));
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
+            sb.AppendLine($"                        typeof({entity.ClassName}),");
+            sb.AppendLine($"                        \"{propertyName}\",");
+            sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
+            sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
+            sb.AppendLine("                        ex)");
+            sb.AppendLine($"                        .WithContext(\"MapType\", \"Dictionary<string, {valueType}>\")");
             sb.AppendLine($"                        .WithContext(\"Operation\", \"ToDynamoDb\");");
             sb.AppendLine("                }");
             sb.AppendLine("            }");
@@ -1598,7 +1628,7 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
         sb.AppendLine($"                    L = typedEntity.{escapedPropertyName}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }
@@ -2227,8 +2257,7 @@ internal static class MapperGenerator
         sb.AppendLine();
         PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", "encryptionContext", "cancellationToken", $"{indentation}                ");
         sb.AppendLine();
-        sb.AppendLine($"{indentation}                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, $"{indentation}                ");
+        PropertyMappingEmitter.EmitEncryptedPlaintextRead(sb, property, $"{indentation}                ");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
         sb.AppendLine($"{indentation}        catch (Exception ex)");
@@ -2517,8 +2546,20 @@ internal static class MapperGenerator
         }
         else
         {
-            sb.AppendLine($"                            entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = new {propertyType}();");
-            sb.AppendLine("                            break;");
+            // Same as the synchronous mapper: read the matching item with the inferred type (it used to assign an empty
+            // instance, which dropped the item silently; GitHub issue #282)
+            sb.AppendLine($"                            // Map related entity using inferred type: {propertyType}");
+            sb.AppendLine("                            try");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                entity.{PropertyMappingEmitter.EscapePropertyName(relationship.PropertyName, includeDynamoDbReservedWords: false)} = await {propertyType}.FromDynamoDbAsync<{propertyType}>(item, blobProvider, fieldEncryptor, options, cancellationToken).ConfigureAwait(false);");
+            sb.AppendLine("                            }");
+            sb.AppendLine("                            catch (Exception ex)");
+            sb.AppendLine("                            {");
+            sb.AppendLine($"                                options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
+            sb.AppendLine($"                                    \"Failed to deserialize related entity {{EntityType}} with sort key {{SortKey}}: {{Error}}\",");
+            sb.AppendLine($"                                    \"{propertyType}\", {SortKeyLogExpression(entity)}, ex.Message);");
+            sb.AppendLine("                            }");
+            sb.AppendLine("                            break; // Found the related entity");
         }
 
         sb.AppendLine("                        }");
@@ -4083,18 +4124,26 @@ internal static class MapperGenerator
         sb.AppendLine("            {");
 
         // Handle nullable properties
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine($"                if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("                {");
         }
 
         // Convert property value to bytes - use null-forgiving operator for nullable properties since we've already checked for null
-        var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
-            GetBaseType(property.PropertyType),
-            $"typedEntity.{EscapePropertyName(propertyName)}",
-            nullForgiving: property.IsNullable);
-        sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
+        if (ScalarConversionEmitter.IsByteArray(GetBaseType(property.PropertyType)))
+        {
+            // A byte array is its own plaintext: a copy of the bytes, no text step (issue #279)
+            sb.AppendLine($"                    var {propertyName}Plaintext = {ScalarConversionEmitter.EncryptedBytesWrite($"typedEntity.{EscapePropertyName(propertyName)}", property.CanBeNullOnWrite)};");
+        }
+        else
+        {
+            var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
+                GetBaseType(property.PropertyType),
+                $"typedEntity.{EscapePropertyName(propertyName)}",
+                nullForgiving: property.CanBeNullOnWrite);
+            sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
+        }
         sb.AppendLine();
 
         // Create encryption context
@@ -4134,7 +4183,7 @@ internal static class MapperGenerator
         // Store as Binary (B) AttributeValue
         sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ B = new MemoryStream({propertyName}Ciphertext) }};");
 
-        if (property.IsNullable)
+        if (property.CanBeNullOnWrite)
         {
             sb.AppendLine("                }");
         }

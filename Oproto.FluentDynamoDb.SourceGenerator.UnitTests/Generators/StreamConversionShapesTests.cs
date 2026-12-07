@@ -34,12 +34,11 @@ public class StreamConversionShapesTests
         new StreamCase("List of maps", "List<Address>", "new List<Address> { new Address { Street = \"s\" } }", Attributes: "[DynamoDbMap]", Initializer: " = new();"),
         new StreamCase("Dictionary<string, int>", "Dictionary<string, int>", "new Dictionary<string, int> { [\"a\"] = 1 }"),
         new StreamCase("HashSet<Guid>", "HashSet<Guid>", "new HashSet<Guid>()"),
-        // The entity mapper writes an enum with a format as the formatted text ("D" the number, "X" hexadecimal) and has no
-        // read for it. The stream mapper cannot reverse every format, so it reports the property for all of them.
+        // The entity mapper writes an enum with a format as the formatted text and reads it with Enum.Parse (D, G and F, issue #248;
+        // any other format is DYNDB138). The stream mapper cannot reverse every format, so it reports the property for all of them.
         new StreamCase("Enum format G", "Color", "Color.Blue", AttributeArgs: ", Format = \"G\""),
         new StreamCase("Enum format D", "Color", "Color.Blue", AttributeArgs: ", Format = \"D\""),
-        new StreamCase("Enum format X", "Color", "Color.Blue", AttributeArgs: ", Format = \"X\""),
-        new StreamCase("Enum? format X", "Color?", "Color.Blue", AttributeArgs: ", Format = \"X\""),
+        new StreamCase("Enum? format D", "Color?", "Color.Blue", AttributeArgs: ", Format = \"D\""),
         new StreamCase("Dynamic fields", "string", "\"x\"", ClassAttributes: "[EnableDynamicFields]"),
     };
 
@@ -67,7 +66,7 @@ public class StreamConversionShapesTests
         var expectedProperty = name == "Dynamic fields" ? "DynamicFields" : "V";
 
         compilation.GeneratedSources.Should().ContainKey(cls + "StreamMapper.g.cs");
-        // The entity mapper of a Dictionary<string, int> does not compile (issue #248): only the stream mapper is checked
+        // The entity mapper of every case compiles (a Dictionary<string, int> since issue #248); the stream mapper is checked here
         compilation.CompileErrors
             .Where(d => d.Location.SourceTree?.FilePath.EndsWith(cls + "StreamMapper.g.cs", StringComparison.Ordinal) == true)
             .Select(d => d.ToString()).Should().BeEmpty($"the stream mapper of {name} must compile");

@@ -42,7 +42,7 @@ public partial class User
 
 ## Record Type Entities
 
-C# record types are fully supported as DynamoDB entities. Records provide immutable data patterns with built-in value equality.
+A `record` (record class) is a valid entity under the same rules as a class: the generated mapper creates the entity with `new T()` and assigns each mapped property, so every mapped property has a `{ get; set; }` accessor, and the type has a constructor that takes no required arguments. See [Requirements for Entities](#requirements-for-entities).
 
 ### Basic Record Entity
 
@@ -54,13 +54,13 @@ public partial record Product
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string ProductId { get; init; } = string.Empty;
-    
+    public string ProductId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; init; } = string.Empty;
-    
+    public string Name { get; set; } = string.Empty;
+
     [DynamoDbAttribute("price")]
-    public decimal Price { get; init; }
+    public decimal Price { get; set; }
 }
 
 // Usage
@@ -74,100 +74,6 @@ var product = new Product
 await table.Products.PutAsync(product);
 ```
 
-### Record with Positional Parameters
-
-Records with positional (primary constructor) parameters are supported:
-
-```csharp
-[DynamoDbTable("events")]
-public partial record Event(
-    [property: PartitionKey]
-    [property: DynamoDbAttribute("pk")]
-    string EventId,
-    
-    [property: DynamoDbAttribute("name")]
-    string Name,
-    
-    [property: DynamoDbAttribute("timestamp")]
-    DateTime Timestamp
-);
-
-// Usage
-var evt = new Event("evt-123", "UserLogin", DateTime.UtcNow);
-await table.Events.PutAsync(evt);
-```
-
-**Note:** Use `[property: AttributeName]` syntax to apply attributes to the generated properties.
-
-### Record with Init-Only Properties
-
-Init-only properties work seamlessly:
-
-```csharp
-[DynamoDbTable("orders")]
-public partial record Order
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public required string OrderId { get; init; }
-    
-    [SortKey]
-    [DynamoDbAttribute("sk")]
-    public required string CustomerId { get; init; }
-    
-    [DynamoDbAttribute("total")]
-    public decimal Total { get; init; }
-    
-    [DynamoDbAttribute("status")]
-    public string Status { get; init; } = "pending";
-    
-    [DynamoDbAttribute("items")]
-    public IReadOnlyList<string> Items { get; init; } = Array.Empty<string>();
-}
-
-// Usage with object initializer
-var order = new Order
-{
-    OrderId = "order-123",
-    CustomerId = "cust-456",
-    Total = 99.99m,
-    Items = new[] { "item-1", "item-2" }
-};
-
-// Usage with 'with' expression for updates
-var updatedOrder = order with { Status = "shipped" };
-```
-
-### Record Class vs Record Struct
-
-Both `record class` (reference type) and `record struct` (value type) are supported:
-
-```csharp
-// Record class (reference type, default)
-[DynamoDbTable("users")]
-public partial record class User
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public string UserId { get; init; } = string.Empty;
-}
-
-// Record struct (value type)
-[DynamoDbTable("coordinates")]
-public partial record struct Coordinate
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public string Id { get; init; }
-    
-    [DynamoDbAttribute("lat")]
-    public double Latitude { get; init; }
-    
-    [DynamoDbAttribute("lon")]
-    public double Longitude { get; init; }
-}
-```
-
 ### Record with Computed Keys
 
 Records work with all key patterns including computed keys:
@@ -176,53 +82,50 @@ Records work with all key patterns including computed keys:
 [DynamoDbTable("transactions")]
 public partial record Transaction
 {
-    public string TransactionId { get; init; } = string.Empty;
-    public string AccountId { get; init; } = string.Empty;
-    
+    public string TransactionId { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
+
     [PartitionKey]
     [Computed(nameof(AccountId), Format = "ACCOUNT#{0}")]
     [DynamoDbAttribute("pk")]
-    public string PartitionKey { get; init; } = string.Empty;
-    
+    public string PartitionKey { get; set; } = string.Empty;
+
     [SortKey]
     [Computed(nameof(TransactionId), Format = "TXN#{0}")]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; init; } = string.Empty;
-    
+    public string SortKey { get; set; } = string.Empty;
+
     [DynamoDbAttribute("amount")]
-    public decimal Amount { get; init; }
-    
+    public decimal Amount { get; set; }
+
     [DynamoDbAttribute("timestamp")]
-    public DateTimeOffset Timestamp { get; init; }
+    public DateTimeOffset Timestamp { get; set; }
 }
 ```
 
-### Considerations for Record Types
+A record keeps its value equality and its `with` expression, because the entity is an ordinary record class.
+### Requirements for Entities
 
-**Benefits:**
-- Immutable by default (safer concurrent access)
-- Built-in value equality (useful for comparisons)
-- Concise syntax with positional parameters
-- `with` expressions for creating modified copies
+A class or record that is marked `[DynamoDbTable]` or `[DynamoDbEntity]` is created and filled by the generated mapper. The generator checks these requirements when it builds the entity and reports an error that names the property or the type, instead of generating code that does not compile:
 
-**Limitations:**
-- Init-only properties require object initializer or constructor
-- Cannot modify properties after creation (use `with` to create new instance)
-- Positional parameters require `[property:]` attribute syntax
+- Every mapped property, and every `[Extracted]` property, has a `{ get; set; }` accessor. `private set` and `protected set` are valid. An `init` accessor, a property without a setter and a `required` property are [DYNDB136](../diagnostics/DYNDB/DYNDB136.md). A `required` property with `{ get; set; }` is valid when the parameterless constructor has `[SetsRequiredMembers]`. A key with a constant value (`public string Sk => "PROFILE";`) is not assigned and is valid.
+- The type has a constructor that can be called without arguments: the implicit one, one you declare, or one whose parameters are all optional. The type is a `class` or a `record` (not a `struct` or a `record struct`) and is not `abstract`. Otherwise the error is [DYNDB137](../diagnostics/DYNDB/DYNDB137.md).
+- Declare the properties of a record in its body. A positional record (`record Event(string EventId)`) has a constructor with required parameters, and its attributes cannot be written with `[property: ...]` for the generator, so it is also DYNDB137.
 
-**Best Practices:**
 ```csharp
-// ✅ Good: Use init for immutability
-public string Name { get; init; }
+[DynamoDbTable("events")]
+public partial record Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string EventId { get; set; } = string.Empty;
 
-// ✅ Good: Provide defaults for optional properties
-public string Status { get; init; } = "active";
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
 
-// ✅ Good: Use required for mandatory properties
-public required string Id { get; init; }
-
-// ✅ Good: Use IReadOnlyList for immutable collections
-public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
+    [DynamoDbAttribute("timestamp")]
+    public DateTime Timestamp { get; set; }
+}
 ```
 
 ## Attribute Mapping
@@ -375,6 +278,36 @@ public partial class Product
 ```
 
 **Best Practice:** Use short, generic attribute names (like `pk`, `sk`) for single-table design, or descriptive names (like `userId`, `email`) for dedicated tables.
+
+### Enum Format
+
+An enum is stored as its member name. With `Format` it is stored as the formatted text and read back with `Enum.Parse`:
+
+| Format | Stored text for `Status.Active` (value 2) | Read back |
+|--------|--------------------------------------------|-----------|
+| none or `G` | `Active` | the name |
+| `D` | `2` | the number |
+| `F` | `Active` (flag names for a `[Flags]` enum, such as `Read, Write`) | the name or the flag names |
+
+```csharp
+public enum Status { Pending = 1, Active = 2 }
+
+[DynamoDbTable("accounts")]
+public partial class Account
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AccountId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status", Format = "D")]
+    public Status Status { get; set; }
+
+    [DynamoDbAttribute("previous_status", Format = "D")]
+    public Status? PreviousStatus { get; set; }
+}
+```
+
+Any other format (`X`, `N`, `0000`) cannot be reversed, and a hexadecimal text that has only digits would read as a different value, so it is the build error [DYNDB138](../diagnostics/DYNDB/DYNDB138.md). `Format` on a `List<enum>` is not applied: the elements are stored as names.
 
 ## Key Definitions
 

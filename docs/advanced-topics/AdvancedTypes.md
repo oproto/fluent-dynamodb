@@ -10,6 +10,8 @@ The Oproto.FluentDynamoDb advanced type system extends the source generator to s
   - [Maps](#maps)
   - [Sets](#sets)
   - [Lists](#lists)
+- [Binary Data (byte[])](#binary-data-byte)
+- [DateTime and DateTimeOffset Support](#datetime-and-datetimeoffset-support)
 - [Time-To-Live (TTL) Fields](#time-to-live-ttl-fields)
 - [JSON Blob Serialization](#json-blob-serialization)
 - [External Blob Storage](#external-blob-storage)
@@ -22,7 +24,7 @@ The Oproto.FluentDynamoDb advanced type system extends the source generator to s
 
 ### Maps
 
-DynamoDB Maps (M) allow you to store nested key-value structures. The library supports three types of map properties:
+DynamoDB Maps (M) allow you to store nested key-value structures. The library supports these map properties: `Dictionary<string, string>`, `Dictionary<string, object>`, `Dictionary<string, T>` of a scalar `T`, `Dictionary<string, AttributeValue>` and a custom object marked `[DynamoDbMap]`.
 
 #### Dictionary<string, string>
 
@@ -54,6 +56,37 @@ var product = new Product
 
 await table.Products.PutAsync(product);
 ```
+
+#### Dictionary<string, T> of a Scalar
+
+A dictionary whose key is a `string` and whose value is a number, `bool`, `Guid`, date or time type, enum or `byte[]` is a map. Each value is converted like a property of the same type: numbers in `N` (invariant culture), `bool` in `BOOL`, `Guid`, dates, times and enums in `S`, `TimeSpan` in `N` as its ticks, and `byte[]` in `B`. An empty dictionary is not written.
+
+```csharp
+[DynamoDbTable("catalog")]
+public partial class CatalogEntry
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Sku { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("prices")]
+    public Dictionary<string, decimal> PricesByCurrency { get; set; } = new();
+
+    [DynamoDbAttribute("stock")]
+    public Dictionary<string, int> StockByWarehouse { get; set; } = new();
+
+    [DynamoDbAttribute("flags")]
+    public Dictionary<string, bool> Flags { get; set; } = new();
+}
+```
+
+| Map key | Map value | Reported |
+|---------|-----------|----------|
+| `string` | `string`, `object`, `AttributeValue`, number, `bool`, `char`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, enum, `byte[]` | supported |
+| another type, such as `int` | any | [DYNDB134](../diagnostics/DYNDB/DYNDB134.md) |
+| `string` | a nested entity, a list, a dictionary, a nullable value (`int?`) | [DYNDB134](../diagnostics/DYNDB/DYNDB134.md) |
+
+Use a nested type marked `[DynamoDbMap]` (see below) for a structured value, or `[JsonBlob]` to store any shape as JSON.
 
 #### Dictionary<string, AttributeValue>
 
@@ -258,6 +291,39 @@ var loaded = await table.Orders.Get("order-123").GetItemAsync();
     
 // ItemIds[0] is guaranteed to be "item-1"
 ```
+
+A `List<T>` element is a `string`, a number, `bool`, `char`, `Guid`, a date or time type, an enum (stored as its name), a `byte[]` or `object`. A nullable element (`List<int?>`), a nested list or dictionary, or an element of any other type is [DYNDB134](../diagnostics/DYNDB/DYNDB134.md). For a list of nested entities, mark the property `[DynamoDbMap]` (without it the error is [DYNDB135](../diagnostics/DYNDB/DYNDB135.md)).
+
+## Binary Data (byte[])
+
+A `byte[]` property is one DynamoDB Binary (B) attribute. It is not a list: every byte value round-trips, and a `null` array is not written. An empty array is stored as an empty Binary value and reads back empty. `[Encrypted]` works on a `byte[]` too, see [Encrypted `byte[]`](../core-features/encryption-guide.md#encrypted-byte).
+
+```csharp
+[DynamoDbTable("documents")]
+public partial class StoredDocument
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("payload")]
+    public byte[] Payload { get; set; } = Array.Empty<byte>();
+
+    [DynamoDbAttribute("thumbnail")]
+    public byte[]? Thumbnail { get; set; }
+}
+```
+
+An update expression and a condition expression use the same Binary value:
+
+```csharp skip
+var replacement = new byte[] { 0xFF, 0x00, 0x7F };
+await table.StoredDocuments.Update("doc-1")
+    .Set(x => new StoredDocumentUpdateModel { Payload = replacement })
+    .UpdateAsync();
+```
+
+A `byte[]` cannot be a partition key or sort key (DYNDB013). DynamoDB items are limited to 400 KB, so store large content with [External Blob Storage](#external-blob-storage).
 
 ## DateTime and DateTimeOffset Support
 
@@ -754,7 +820,7 @@ public partial class LargeDocument
 
 #### [BlobStorage] + [Encrypted]
 
-`[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<T>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). Use `[Encrypted]` on an inline property, or `[BlobStorage]` with `[Sensitive]`.
+`[BlobStorage]` and `[Encrypted]` on the same property are the error [DYNDB140](../diagnostics/DYNDB/DYNDB140.md). `[Encrypted]` encrypts the value in the DynamoDB item and does not encrypt the blob content. To protect the content, let the blob provider encrypt it (for example S3 server-side encryption) and mark the property `[Sensitive]`, or use `[Encrypted]` on an inline property such as a `byte[]`.
 
 #### [BlobStorage] + [Sensitive]
 

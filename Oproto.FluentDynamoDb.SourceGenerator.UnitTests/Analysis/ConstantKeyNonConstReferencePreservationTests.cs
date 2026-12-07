@@ -543,7 +543,7 @@ namespace TestNamespace
         public string Sk {{ get; set; }} = string.Empty;
 
         [DynamoDbAttribute(""description"")]
-        public string Description => ""{escapedValue}"";
+        public string Description {{ get; set; }} = ""{escapedValue}"";
     }}
 }}";
     }

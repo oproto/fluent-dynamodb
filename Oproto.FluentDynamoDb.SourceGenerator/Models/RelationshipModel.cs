@@ -22,6 +22,13 @@ internal class RelationshipModel
     public string? EntityType { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the type named by an explicit <c>EntityType = typeof(...)</c> did not resolve
+    /// to a type in the compilation. Set from the type symbol, so a type named like a reserved word
+    /// (<c>@do</c>) or in lower case resolves like any other.
+    /// </summary>
+    public bool EntityTypeUnresolved { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether this relationship represents a collection.
     /// </summary>
     public bool IsCollection { get; set; }

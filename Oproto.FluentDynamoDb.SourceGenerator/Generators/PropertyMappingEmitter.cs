@@ -329,6 +329,35 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// How the values of a map property are converted. The analysis classifies a dictionary from its type symbol
+    /// (<see cref="ComplexTypeInfo.MapValueKind"/>). A model built without a semantic model falls back to the type text.
+    /// <see cref="MapValueKind.None"/> is a nested entity.
+    /// </summary>
+    internal static MapValueKind ResolveMapValueKind(PropertyModel property)
+    {
+        var classified = property.ComplexType?.MapValueKind ?? MapValueKind.None;
+        if (classified != MapValueKind.None)
+        {
+            return classified;
+        }
+        var propertyType = property.PropertyType;
+        if (propertyType.Contains("Dictionary<string, string>") || propertyType.Contains("Dictionary<System.String, System.String>"))
+        {
+            return MapValueKind.String;
+        }
+        if (propertyType.Contains("Dictionary<string, object>") || propertyType.Contains("Dictionary<System.String, System.Object>"))
+        {
+            return MapValueKind.Object;
+        }
+        if (propertyType.Contains("Dictionary<string, AttributeValue>")
+            || propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>")
+            || propertyType.Contains("Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        {
+            return MapValueKind.AttributeValue;
+        }
+        return MapValueKind.None;
+    }
+    /// <summary>
     /// Generates deserialization code for DynamoDbMap properties (nested entities or dictionaries).
     /// </summary>
     private static void GenerateMapPropertyDeserializationShared(
@@ -354,27 +383,29 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    try");
         sb.AppendLine($"{indentation}    {{");
 
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
+        var mapKind = ResolveMapValueKind(property);
+        if (mapKind == MapValueKind.String)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
             sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")});");
         }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
+        else if (mapKind == MapValueKind.Object)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
             sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryObjectValueRead("kvp.Value")});");
         }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        else if (mapKind == MapValueKind.AttributeValue)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M;");
+        }
+        else if (mapKind == MapValueKind.Scalar)
+        {
+            // Dictionary<string, T> of a scalar: each value is read like a property of that type (issue #248)
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
+            sb.AppendLine($"{indentation}            kvp => kvp.Key,");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.MapValueRead(property.ComplexType!.MapValueType!, property.ComplexType.MapValueIsEnum, "kvp.Value")});");
         }
         else
         {
@@ -711,6 +742,12 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
             sb.AppendLine($"{indentation}        }}");
         }
+        else if (property.IsEnum)
+        {
+            // An enum with Format D, G or F is stored as the formatted text; Enum.Parse reads the name, the number and a
+            // list of flag names. Another format is rejected by DYNDB138 (issue #248).
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {ScalarConversionEmitter.EnumFormattedAttributeValueRead(baseType, varName)};");
+        }
         else
         {
             // Fallback to string
@@ -763,6 +800,7 @@ internal static partial class PropertyMappingEmitter
         var innerType = property.ComplexType?.BlobDataInnerType ?? "object";
         var isJsonBlob = property.ComplexType?.IsJsonBlob == true;
         var lazyLoad = property.ComplexType?.BlobStorageLazyLoad ?? false;
+        // Not reachable: DYNDB140 blocks [BlobStorage] with [Encrypted] until #280 (encrypting the blob content) is implemented
         var isEncrypted = property.Security?.IsEncrypted == true;
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;
@@ -1097,7 +1135,7 @@ internal static partial class PropertyMappingEmitter
         var collectionTypeName = GetCollectionTypeName(property.PropertyType);
         var nonNullablePropertyType = $"{collectionTypeName}<{nonNullableElementType}>";
         
-        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
         sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");
@@ -1642,8 +1680,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine();
 
         // Convert bytes back to property type
-        sb.AppendLine($"                            var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        EmitEncryptedTextRead(sb, property, "                            ");
+        EmitEncryptedPlaintextRead(sb, property, "                            ");
         
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
@@ -1779,6 +1816,26 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}}}");
     }
 
+    /// <summary>
+    /// Emits the statements that assign the decrypted bytes in <c>{propertyName}Plaintext</c> to the property of
+    /// <c>entity</c>. A <c>byte[]</c> property takes the bytes as they are (issue #279). Every other type is decoded as
+    /// UTF-8 text into <c>{propertyName}String</c> and read by <see cref="EmitEncryptedTextRead"/>.
+    /// </summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="property">The encrypted property.</param>
+    /// <param name="indentation">The indentation of the statements.</param>
+    internal static void EmitEncryptedPlaintextRead(StringBuilder sb, PropertyModel property, string indentation)
+    {
+        var propertyName = property.PropertyName;
+        if (ScalarConversionEmitter.IsByteArray(GetBaseType(property.PropertyType)))
+        {
+            sb.AppendLine(indentation + ScalarConversionEmitter.EncryptedBytesRead(
+                $"entity.{EscapePropertyName(propertyName)}", $"{propertyName}Plaintext"));
+            return;
+        }
+        sb.AppendLine($"{indentation}var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
+        EmitEncryptedTextRead(sb, property, indentation);
+    }
     /// <summary>
     /// Emits the statements that read the decrypted text in <c>{propertyName}String</c> into the property of
     /// <c>entity</c>. A text that is not valid for the type throws a <see cref="FormatException"/> that names the property

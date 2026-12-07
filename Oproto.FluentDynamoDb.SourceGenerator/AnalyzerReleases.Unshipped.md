@@ -29,3 +29,12 @@ DYNDB129 | DynamoDb | Error | Prefix is only supported on a string key
 DYNDB131 | DynamoDb | Warning | Property is not read by the generated stream mapper
 DYNDB130 | DynamoDb | Error | Format specifier is not supported on a TimeSpan key component
 DYNDB132 | DynamoDb | Error | A key part cannot be null
+DYNDB133 | DynamoDb | Error | [Encrypted] is not supported on this property type
+DYNDB134 | DynamoDb | Error | Map or list element type is not supported
+DYNDB135 | DynamoDb | Error | Nested entity property requires [DynamoDbMap]
+DYNDB136 | DynamoDb | Error | Property cannot be assigned by the generated mapper
+DYNDB137 | DynamoDb | Error | Entity cannot be created by the generated mapper
+DYNDB138 | DynamoDb | Error | Format is not supported on this enum
+DYNDB139 | DynamoDb | Error | Entity uses an entity that has errors
+DYNDB140 | DynamoDb | Error | [BlobStorage] cannot be combined with [Encrypted]
+DYNDB141 | DynamoDb | Error | [RelatedEntity] type is not an entity

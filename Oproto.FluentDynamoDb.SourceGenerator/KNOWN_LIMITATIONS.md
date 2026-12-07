@@ -46,13 +46,13 @@ public partial class MyEntity
 ```
 
 **Impact**: 
-- Entities with computed properties will fail to compile with errors about assigning to read-only properties
+- Entities with computed (get-only) properties are rejected with error DYNDB136 (the generated mapper assigns every mapped property; before this diagnostic the build failed with errors about assigning to read-only properties)
 - This affects scenarios where you might want to derive property values from stored data
 - Particularly relevant for geospatial entities where you might want to compute coordinates from stored index values
 
 **Affected Test Entities**:
 - `S2StoreWithComputedPropsEntity` - Has computed `Latitude` and `Longitude` properties derived from `Location`
-- Tests in `S2StorageIntegrationTests.cs` section 24.7 are written but do not compile
+- Tests in `S2StorageIntegrationTests.cs` section 24.7 are written but do not compile (DYNDB136)
 - These tests are preserved in the codebase to be enabled once the limitation is resolved
 
 **Status**: Known limitation. Future enhancement may support computed properties through alternative deserialization strategies (e.g., constructor injection, init-only properties, or skipping computed properties during deserialization).
@@ -109,7 +109,7 @@ The following enhancements are being considered to address current limitations:
 
 1. **Computed Property Support**: 
    - Constructor-based deserialization
-   - Init-only property support
+   - Init-only property support (an init-only or `required` property is the error DYNDB136 until a constructor or object-initializer mapper exists)
    - Selective property skipping during deserialization
 
 2. **Multi-Item Blob References**:

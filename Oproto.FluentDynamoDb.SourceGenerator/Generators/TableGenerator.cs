@@ -38,6 +38,102 @@ internal static class TableGenerator
     }
 
     /// <summary>
+    /// The names of the members that every generated table class declares, whatever the entities are.
+    /// An entity type with one of these names is shadowed by the member inside the table class, so a
+    /// static reference such as <c>Options.Keys.Pk(...)</c> binds to the member (CS0120) and the entity
+    /// type must be qualified (see <see cref="EntityTypeReference(EntityModel)"/>).
+    /// A unit test parses a generated table class and checks that every member is listed here.
+    /// </summary>
+    internal static readonly HashSet<string> FixedTableMemberNames = new(StringComparer.Ordinal)
+    {
+        "DynamoDbClient", "Name", "Options", "Logger", "FieldEncryptor", "GetFieldEncryptor", "GetOptions",
+        "Query", "Get", "Update", "Delete", "Put", "ConditionCheck", "ExecutePartiQL", "Scan",
+        "QueryAsync", "GetAsync", "PutAsync", "UpdateAsync", "DeleteAsync", "ScanAsync",
+        "QueryAsyncResult", "GetAsyncResult", "PutAsyncResult", "DeleteAsyncResult",
+        "ValidateSchemaAsync", "CreateTableAsync"
+    };
+
+    /// <summary>
+    /// The member names of the table class that is being generated: the fixed members, the entity accessor
+    /// properties and classes, and the index properties. Set by <see cref="TableMemberScope"/>.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyCollection<string>? currentTableMemberNames;
+
+    /// <summary>
+    /// Makes the member names of a table class available to <see cref="EntityTypeReference(EntityModel)"/>
+    /// while the table class is generated.
+    /// </summary>
+    private readonly struct TableMemberScope : IDisposable
+    {
+        private readonly IReadOnlyCollection<string>? _previous;
+
+        public TableMemberScope(IReadOnlyCollection<string> names)
+        {
+            _previous = currentTableMemberNames;
+            currentTableMemberNames = names;
+        }
+
+        public void Dispose() => currentTableMemberNames = _previous;
+    }
+
+    /// <summary>
+    /// Collects the names of the members that a table class declares besides the fixed ones.
+    /// </summary>
+    private static HashSet<string> CollectTableMemberNames(IEnumerable<EntityModel> entities, IEnumerable<string> indexPropertyNames)
+    {
+        var names = new HashSet<string>(FixedTableMemberNames, StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!entity.EntityPropertyConfig.Generate)
+            {
+                continue;
+            }
+
+            names.Add(GetEntityPropertyName(entity).TrimStart('@'));
+            names.Add($"{entity.ClassName.TrimStart('@')}Accessor");
+        }
+
+        foreach (var indexPropertyName in indexPropertyNames)
+        {
+            // The index property and its nested typed index and keys-only classes
+            names.Add(indexPropertyName.TrimStart('@'));
+            names.Add($"{indexPropertyName.TrimStart('@')}Index");
+            names.Add($"{indexPropertyName.TrimStart('@')}KeysProjection");
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Returns the entity type as it is written in an expression inside the table class, such as
+    /// <c>Widget.Keys.Pk(...)</c> or <c>Widget.GetEntityMetadata()</c>. A table member with the name of the
+    /// entity type (an accessor property named <c>do</c> for an entity <c>@do</c>, or an entity named
+    /// <c>Options</c>) shadows the type in expression position, so the type is qualified with
+    /// <c>global::</c> and its namespace. Any other entity type is returned unchanged, which keeps the
+    /// generated code of every entity without such a name as it was.
+    /// </summary>
+    internal static string EntityTypeReference(EntityModel entity)
+        => EntityTypeReference(entity, currentTableMemberNames ?? CollectTableMemberNames(new[] { entity }, Array.Empty<string>()));
+
+    /// <inheritdoc cref="EntityTypeReference(EntityModel)"/>
+    /// <param name="entity">The entity whose type is referenced.</param>
+    /// <param name="tableMemberNames">The names of the members of the table class (without a leading <c>@</c>).</param>
+    internal static string EntityTypeReference(EntityModel entity, IReadOnlyCollection<string> tableMemberNames)
+    {
+        var typeName = entity.ClassName.TrimStart('@');
+        if (!tableMemberNames.Contains(typeName))
+        {
+            return entity.ClassName;
+        }
+
+        var escapedName = PropertyMappingEmitter.EscapePropertyName(typeName, includeDynamoDbReservedWords: false);
+        return string.IsNullOrEmpty(entity.Namespace)
+            ? $"global::{escapedName}"
+            : $"global::{entity.Namespace}.{escapedName}";
+    }
+
+    /// <summary>
     /// Generates a table class implementation for multiple entities sharing the same table.
     /// This is the new multi-entity table generation approach.
     /// </summary>
@@ -68,6 +164,9 @@ internal static class TableGenerator
         var indexAggregator = new IndexAggregator();
         var aggregatedIndexes = indexAggregator.AggregateIndexes(entities);
         var diagnostics = indexAggregator.Diagnostics.ToList();
+        // The member names of the table class decide which entity type references need a qualifier
+        using var memberScope = new TableMemberScope(
+            CollectTableMemberNames(entities, aggregatedIndexes.Select(i => i.ResolvedPropertyName)));
 
         // Check if any entity uses a type-based table reference
         var entityWithTableType = entities.FirstOrDefault(e => e.IsTableTypeReference && !string.IsNullOrEmpty(e.TableTypeName));
@@ -249,6 +348,13 @@ internal static class TableGenerator
             ?? (entity.IsTableTypeReference && !string.IsNullOrEmpty(entity.TableTypeName) 
                 ? entity.TableTypeName 
                 : GetTableClassName(entity.TableName ?? entity.ClassName));
+
+        // The single-entity table class has no accessor property, only the fixed members and the index properties
+        using var memberScope = new TableMemberScope(CollectTableMemberNames(
+            Array.Empty<EntityModel>(),
+            entity.Indexes.Select(index => !string.IsNullOrEmpty(index.ResolvedPropertyName)
+                ? index.ResolvedPropertyName
+                : SanitizeIndexName(index.IndexName))));
 
         var sb = new StringBuilder();
         
@@ -1149,7 +1255,7 @@ internal static class TableGenerator
             // Emit: var computedPk = Entity.Keys.Pk(param1, param2, ...);
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1165,7 +1271,7 @@ internal static class TableGenerator
                 // Emit: var computedSk = Entity.Keys.Sk(param1, param2, ...);
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1351,7 +1457,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1365,7 +1471,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1561,7 +1667,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1575,7 +1681,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1648,7 +1754,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1662,7 +1768,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else

@@ -250,11 +250,11 @@ namespace TestNamespace
     {
         [PartitionKey]
         [DynamoDbAttribute(""pk"")]
-        public string Id { get; init; } = string.Empty;
+        public string Id { get; set; } = string.Empty;
         
         [SortKey]
         [DynamoDbAttribute(""sk"")]
-        public string SortKey { get; init; } = string.Empty;
+        public string SortKey { get; set; } = string.Empty;
     }
 
     [DynamoDbTable(""shared-table"")]
@@ -262,11 +262,11 @@ namespace TestNamespace
     {
         [PartitionKey]
         [DynamoDbAttribute(""pk"")]
-        public string OrderId { get; init; } = string.Empty;
+        public string OrderId { get; set; } = string.Empty;
         
         [SortKey]
         [DynamoDbAttribute(""sk"")]
-        public string LineId { get; init; } = string.Empty;
+        public string LineId { get; set; } = string.Empty;
     }
 }";
 

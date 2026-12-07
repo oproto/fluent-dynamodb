@@ -38,6 +38,19 @@ internal class PropertyModel
     public bool IsCollection { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether this property is a <c>byte[]</c>, which is stored as Binary (B) and is not a
+    /// collection (issue #247).
+    /// </summary>
+    public bool IsByteArray => PropertyType.TrimEnd('?') is "byte[]" or "System.Byte[]";
+
+    /// <summary>
+    /// Gets a value indicating whether the writer must test the property for null before it reads the value: a
+    /// nullable property, and a <c>byte[]</c> in any nullable context (<c>new MemoryStream(null)</c> throws, and a
+    /// project without nullable reference types never annotates the array).
+    /// </summary>
+    public bool CanBeNullOnWrite => IsNullable || IsByteArray;
+
+    /// <summary>
     /// Gets or sets a value indicating whether this property is nullable.
     /// </summary>
     public bool IsNullable { get; set; }

@@ -266,7 +266,7 @@ var options = new AwsEncryptionSdkOptions
 
 ## External Blob Storage
 
-`[Encrypted]` together with `[BlobStorage]` is not supported yet. It is tracked in [#280](https://github.com/oproto/fluent-dynamodb/issues/280).
+`[Encrypted]` together with `[BlobStorage]` on one property is not supported. The source generator reports the error DYNDB140. `[Encrypted]` encrypts the value in the DynamoDB item, not the blob content; let the blob provider encrypt the content (for example S3 server-side encryption).
 
 ## Error Handling
 

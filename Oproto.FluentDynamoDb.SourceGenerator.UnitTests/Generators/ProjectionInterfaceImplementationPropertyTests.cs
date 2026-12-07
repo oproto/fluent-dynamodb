@@ -401,6 +401,14 @@ public class ProjectionExpressionPreservationPropertyTests
         {
             sanitized = "Test" + sanitized;
         }
+        // A reserved word (do, if, as) is written with a leading @ in the generated code, so the
+        // text assertions of these tests would not find the plain name. Keyword names are covered
+        // by KeywordAccessorNameTests and KeywordEntityTypeTests (#351).
+        if (Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(sanitized) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ||
+            Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind(sanitized) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None)
+        {
+            sanitized = "Test" + sanitized;
+        }
         return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
     }
 

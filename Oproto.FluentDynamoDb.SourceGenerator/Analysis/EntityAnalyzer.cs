@@ -15,6 +15,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 internal class EntityAnalyzer
 {
     private readonly List<Diagnostic> _diagnostics = new();
+    // Diagnostics that stop generation for the entity although their id is not critical for every property (DYNDB009 of a mapped property)
+    private readonly HashSet<Diagnostic> _blockingDiagnostics = new();
 
     /// <summary>
     /// Gets the diagnostics collected during analysis.
@@ -67,13 +69,18 @@ internal class EntityAnalyzer
         if (!ExtractTableInfo(typeDecl, semanticModel, entityModel))
             return null;
 
+        // The mapper creates the entity with new T(): report a type it cannot create before the key checks, so a
+        // positional record gets this error ahead of the missing partition key (GitHub issue #248)
+        if (typeSymbol is INamedTypeSymbol namedEntityType)
+            PropertyShapeValidator.ValidateEntity(namedEntityType, typeDecl, ReportDiagnostic);
+
         // Extract property information
         ExtractProperties(typeDecl, semanticModel, entityModel);
 
         // Validate individual properties
         foreach (var property in entityModel.Properties)
         {
-            ValidatePropertyModel(property, semanticModel);
+            ValidatePropertyModel(property, semanticModel, entityModel);
             // ValidatePropertyPerformance is called internally by ValidatePropertyModel
         }
 
@@ -112,7 +119,7 @@ internal class EntityAnalyzer
         // === END Unified Key Format & Discriminator Analysis ===
 
         // Only return null if there are critical errors that prevent code generation
-        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && IsCriticalError(d.Id)).ToArray();
+        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && (IsCriticalError(d.Id) || _blockingDiagnostics.Contains(d))).ToArray();
         return criticalErrors.Length > 0 ? null : entityModel;
     }
 
@@ -361,10 +368,11 @@ internal class EntityAnalyzer
                         config.Generate = bool.Parse(generateLiteral.Token.ValueText);
                         break;
 
-                    case "Modifier" when arg.Expression is MemberAccessExpressionSyntax modifierExpr:
-                        // Extract the enum value (e.g., AccessModifier.Internal -> "Internal")
-                        var modifierName = modifierExpr.Name.Identifier.ValueText;
-                        if (Enum.TryParse<AccessModifier>(modifierName, out var modifier))
+                    case "Modifier":
+                        // Resolve the constant value semantically so that static imports
+                        // (Modifier = Private), named constants and casts are handled like
+                        // AccessModifier.Private.
+                        if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                         {
                             config.Modifier = modifier;
                         }
@@ -395,7 +403,7 @@ internal class EntityAnalyzer
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
                         case "Operations":
-                            config.Operations = ExtractOperationsFlags(arg.Expression);
+                            config.Operations = ExtractOperationsFlags(arg.Expression, semanticModel);
                             break;
 
                         case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
@@ -506,8 +514,18 @@ internal class EntityAnalyzer
         }
     }
 
-    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression)
+    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression, SemanticModel semanticModel)
     {
+        // Resolve the constant value semantically so that static imports (Operations = Scan | Query),
+        // named constants, casts and parentheses are handled like TableOperation.Scan | TableOperation.Query.
+        // A value of 0 is a valid constant and means no operation.
+        var constant = semanticModel.GetConstantValue(expression);
+        if (constant.HasValue && constant.Value is int value)
+        {
+            return (TableOperation)value & TableOperation.All;
+        }
+
+        // Fall back to the syntax when the semantic model cannot bind the expression
         // Handle single enum value: DynamoDbOperation.Get
         if (expression is MemberAccessExpressionSyntax memberAccess)
         {
@@ -521,9 +539,15 @@ internal class EntityAnalyzer
         // Handle bitwise OR: DynamoDbOperation.Get | DynamoDbOperation.Query
         if (expression is BinaryExpressionSyntax binaryExpr && binaryExpr.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.BitwiseOrExpression))
         {
-            var left = ExtractOperationsFlags(binaryExpr.Left);
-            var right = ExtractOperationsFlags(binaryExpr.Right);
+            var left = ExtractOperationsFlags(binaryExpr.Left, semanticModel);
+            var right = ExtractOperationsFlags(binaryExpr.Right, semanticModel);
             return left | right;
+        }
+
+        // Handle parentheses: (DynamoDbOperation.Get)
+        if (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            return ExtractOperationsFlags(parenthesized.Expression, semanticModel);
         }
 
         // Default to All if we can't parse
@@ -1599,6 +1623,9 @@ internal class EntityAnalyzer
                 
                 // Set ResolvedEntityType from explicit EntityType regardless of bare vs explicit form
                 var entityTypeInfo = semanticModel.GetTypeInfo(typeOfExpr.Type);
+                // Validate the resolved symbol, not the spelling of the syntax: @do and invoiceLine are valid types
+                relationshipModel.EntityTypeUnresolved =
+                    entityTypeInfo.Type is not INamedTypeSymbol { TypeKind: not TypeKind.Error };
                 if (entityTypeInfo.Type != null)
                 {
                     relationshipModel.ResolvedEntityType = entityTypeInfo.Type.ToDisplayString();
@@ -1638,10 +1665,64 @@ internal class EntityAnalyzer
                 // (Requirement 2.5: existing entity type extraction logic unchanged)
             }
 
+            // A bare [RelatedEntity] is checked by the pattern resolution pass: a related type that is not an entity of the
+            // table is FDDB130, and the relationship is left out of the generated code
+            var hasSortKeyPatternArgument = relatedEntityAttr.ArgumentList?.Arguments.Any(arg => arg.NameEquals == null) ?? false;
+            if (hasSortKeyPatternArgument)
+            {
+                ValidateRelatedEntityTypeIsEntity(propertySymbol, member, entityTypeArg, semanticModel);
+            }
+
             relationships.Add(relationshipModel);
         }
 
         entityModel.Relationships = relationships.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>[RelatedEntity]</c> property is filled by the <c>FromDynamoDb</c> of the related type, which only a generated
+    /// entity has. The related type is the explicit <c>EntityType</c>, else the property type (the element type of a
+    /// collection). A type that is not an entity is error DYNDB141 (GitHub issue #282, review finding B1), because the
+    /// generated mapper would not compile (CS0117).
+    /// </summary>
+    private void ValidateRelatedEntityTypeIsEntity(
+        IPropertySymbol propertySymbol,
+        PropertyDeclarationSyntax propertyDecl,
+        AttributeArgumentSyntax? entityTypeArg,
+        SemanticModel semanticModel)
+    {
+        ITypeSymbol? relatedType;
+        if (entityTypeArg?.Expression is TypeOfExpressionSyntax typeOfExpr)
+        {
+            relatedType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
+        }
+        else
+        {
+            relatedType = PropertyTypeShapes.UnwrapNullable(propertySymbol.Type);
+            if (relatedType is IArrayTypeSymbol arrayType)
+            {
+                relatedType = arrayType.ElementType;
+            }
+            else if (IsCollectionType(propertySymbol.Type)
+                && relatedType is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: > 0 } collectionType)
+            {
+                relatedType = collectionType.TypeArguments[0];
+            }
+            relatedType = relatedType == null
+                ? null
+                : PropertyTypeShapes.UnwrapNullable(relatedType).WithNullableAnnotation(NullableAnnotation.None);
+        }
+
+        // An unresolved type has its own error (DYNDB015, CS0246) and a type parameter is checked where it is bound
+        if (relatedType == null || relatedType.TypeKind is TypeKind.Error or TypeKind.TypeParameter)
+            return;
+        if (PropertyTypeShapes.IsNestedEntity(relatedType))
+            return;
+
+        ReportDiagnostic(DiagnosticDescriptors.RelatedEntityTypeNotAnEntity,
+            propertyDecl.Identifier.GetLocation(),
+            propertySymbol.Name,
+            relatedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
     }
 
     /// <summary>
@@ -1757,7 +1838,7 @@ internal class EntityAnalyzer
         ValidateCircularReferences(entityModel);
     }
 
-    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel)
+    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel, EntityModel entityModel)
     {
         // Check if property has key attributes but missing DynamoDbAttribute
         if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey || propertyModel.IsPartOfGsi) &&
@@ -1806,11 +1887,29 @@ internal class EntityAnalyzer
 
         propertyModel.IsEnum = isEnum;
 
-        if (!isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
+        // A property shape that the generated mapper cannot read or write is one clear error, not CS errors in a
+        // generated file (GitHub issue #314). The shape errors replace the unsupported-type error for the property.
+        var shapeReported = false;
+        if (propertyModel.PropertyDeclaration != null
+            && semanticModel.GetDeclaredSymbol(propertyModel.PropertyDeclaration) is IPropertySymbol shapeSymbol)
         {
-            ReportDiagnostic(DiagnosticDescriptors.UnsupportedPropertyType,
-                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
+            shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, entityModel.ClassName, ReportDiagnostic);
+        }
+        // A [RelatedEntity] property holds one related entity or a collection of them. The mapper fills it from the
+        // items that match its sort key pattern, not from an attribute, so its type needs no scalar conversion (#282).
+        if (!shapeReported && !propertyModel.IsRelatedEntity && !isComplexType && !isEnum
+            && !IsSupportedPropertyType(propertyModel.PropertyType))
+        {
+            // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An unmapped
+            // property is never touched by the mapper, so its report does not stop generation (as before).
+            var unsupported = Diagnostic.Create(DiagnosticDescriptors.UnsupportedPropertyType,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation() ?? Location.None,
                 propertyModel.PropertyName, propertyModel.PropertyType);
+            _diagnostics.Add(unsupported);
+            if (propertyModel.HasAttributeMapping)
+            {
+                _blockingDiagnostics.Add(unsupported);
+            }
         }
 
         // char and TimeSpan have a fixed stored form (a one-character string and a tick count),
@@ -1856,7 +1955,7 @@ internal class EntityAnalyzer
         }
 
         // Check for collection properties used as keys
-        if (propertyModel.IsCollection && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
+        if ((propertyModel.IsCollection || propertyModel.IsByteArray) && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
         {
             ReportDiagnostic(DiagnosticDescriptors.CollectionPropertyCannotBeKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -2119,15 +2218,6 @@ internal class EntityAnalyzer
         // produce too many false positives. DynamoDB handles strings of any size natively, and item
         // size limits (400KB) are the real constraint, which is better validated at runtime.
 
-        // Warn about binary data properties
-        if (propertyModel.PropertyType == "byte[]" || propertyModel.PropertyType == "System.Byte[]")
-        {
-            ReportDiagnostic(DiagnosticDescriptors.PerformanceWarning,
-                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
-                propertyModel.PropertyName, propertyModel.PropertyType,
-                "Binary data properties may cause performance issues. Consider using native DynamoDB List (L) or Map (M) types");
-        }
-
         // Warn about complex collection types
         if (propertyModel.IsCollection && IsComplexCollectionType(propertyModel.PropertyType))
         {
@@ -2227,7 +2317,7 @@ internal class EntityAnalyzer
             "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
             "System.Guid", "System.Byte", "System.Int16", "System.UInt32", "System.UInt64",
             "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid",
-            "TimeSpan", "System.TimeSpan"
+            "TimeSpan", "System.TimeSpan", "byte[]", "System.Byte[]"
         };
 
         var baseType = typeName.TrimEnd('?');
@@ -2240,6 +2330,10 @@ internal class EntityAnalyzer
     {
         // Check if type implements IEnumerable<T> but is not string
         if (type.SpecialType == SpecialType.System_String)
+            return false;
+
+        // A byte array is a single Binary (B) value, not a list (issue #247)
+        if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte, Rank: 1 })
             return false;
 
         return type.AllInterfaces.Any(i =>
@@ -2453,7 +2547,7 @@ internal class EntityAnalyzer
         }
 
         // Validate that collection properties have appropriate attribute mappings
-        var collectionProperties = entityModel.Properties.Where(p => p.IsCollection && p.HasAttributeMapping).ToArray();
+        var collectionProperties = entityModel.Properties.Where(p => (p.IsCollection || p.IsByteArray) && p.HasAttributeMapping).ToArray();
 
         foreach (var collectionProperty in collectionProperties)
         {
@@ -2541,15 +2635,11 @@ internal class EntityAnalyzer
         }
 
         // Validate entity type if specified
-        if (!string.IsNullOrWhiteSpace(relationship.EntityType))
+        if (!string.IsNullOrWhiteSpace(relationship.EntityType) && relationship.EntityTypeUnresolved)
         {
-            // Basic validation - in a real implementation, we'd check if the type exists
-            if (!IsValidEntityType(relationship.EntityType))
-            {
-                ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
-                    entityModel.ClassDeclaration?.Identifier.GetLocation(),
-                    relationship.PropertyName, relationship.EntityType);
-            }
+            ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
+                entityModel.ClassDeclaration?.Identifier.GetLocation(),
+                relationship.PropertyName, relationship.EntityType);
         }
     }
 
@@ -2599,14 +2689,6 @@ internal class EntityAnalyzer
         var prefix2 = pattern2.Replace("*", "");
 
         return prefix1.StartsWith(prefix2) || prefix2.StartsWith(prefix1);
-    }
-
-    private bool IsValidEntityType(string entityType)
-    {
-        // Basic validation - check if it looks like a valid type name
-        return !string.IsNullOrWhiteSpace(entityType) &&
-               !entityType.Contains(" ") &&
-               char.IsUpper(entityType[0]);
     }
 
     private void ValidateComputedAndExtractedKeys(EntityModel entityModel)
@@ -3199,6 +3281,14 @@ internal class EntityAnalyzer
             "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
             "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
             "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
+            "DYNDB133" => true, // [Encrypted] on a collection, map, nested entity, GeoLocation or JSON blob: the mapper does not compile
+            "DYNDB134" => true, // Map key or value, list element with no conversion: the mapper does not compile
+            "DYNDB135" => true, // Nested entity without [DynamoDbMap]: the mapper does not compile
+            "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
+            "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
+            "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
+            "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

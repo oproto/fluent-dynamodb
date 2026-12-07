@@ -1,7 +1,7 @@
 // Fixture "code-examples": the TenantResource entity (computed keys, GSI) and the MetricData entity (computed
 // hierarchical keys) of docs/CodeExamples.md, each in its own single-entity table (generated classes
 // SaasDataTable and MetricsTable). The e-commerce and CMS entities of that page are not here: they use
-// single-valued [RelatedEntity] properties, which the generator rejects (DYNDB009). Entities follow
+// single-valued [RelatedEntity] properties whose child types the page does not declare as entities. Entities follow
 // .kiro/steering/entity-patterns.md.
 //
 // Rule for edits: add domain entities and properties that docs use for ordinary user-domain things.

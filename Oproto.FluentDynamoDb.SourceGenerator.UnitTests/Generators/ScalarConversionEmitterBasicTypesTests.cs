@@ -81,7 +81,8 @@ public class ScalarConversionEmitterBasicTypesTests
             ScalarConversionForm.KeysOnlyRecord, ScalarConversionForm.TableSetKey
         });
         var families = Cases.Select(c => Family(ElementOrSelf(c.TypeName))).Distinct().ToList();
-        families.Should().Contain(new[] { "number", "bool", "Guid", "Ulid", "enum", "string", "other" });
+        // A type with no conversion ("other", such as Uri) is rejected by DYNDB009 for a mapped property, so no row has one
+        families.Should().Contain(new[] { "number", "bool", "Guid", "Ulid", "enum", "string" });
         Cases.Should().Contain(c => c.Form == ScalarConversionForm.AttributeValue && c.TypeName.StartsWith("List<"));
         Cases.Should().Contain(c => c.Form == ScalarConversionForm.AttributeValue && c.TypeName.StartsWith("HashSet<"));
         Cases.Should().Contain(c => c.Form == ScalarConversionForm.AttributeValue && c.Format != null);
@@ -238,10 +239,15 @@ public class ScalarConversionEmitterBasicTypesTests
             ? ScalarConversionEmitter.NumberFormattedText(access, format)
             : ScalarConversionEmitter.FormattableText(access, format)) + ";");
 
-        // Read: int, long, double, float and decimal are parsed, every other type is read as its text.
+        // Read: int, long, double, float and decimal are parsed, an enum with Enum.Parse, every other type is read as its text.
         if (type is "int" or "long" or "double" or "float" or "decimal")
         {
             result.Add("if (" + ScalarConversionEmitter.NumberFormattedTryParse(type, Value) + ")");
+        }
+        else if (family == "enum")
+        {
+            // An enum with Format D, G or F is read with Enum.Parse (issue #248)
+            result.Add("entity.GoldenProp = " + ScalarConversionEmitter.EnumFormattedAttributeValueRead(EnumEmittedName, Value) + ";");
         }
         else
         {
@@ -281,9 +287,9 @@ public class ScalarConversionEmitterBasicTypesTests
                     read = ScalarConversionEmitter.StringAttributeValueReadElement();
                     break;
                 case "enum":
-                    // An enum element has no arm of its own: it is written with the default and read as its text.
-                    write = ScalarConversionEmitter.DefaultAttributeValueWriteElement();
-                    read = ScalarConversionEmitter.StringAttributeValueReadElement();
+                    // An enum element is written as its name, with no null check (an enum is never null), and read with Enum.Parse (issue #248).
+                    write = ScalarConversionEmitter.EnumAttributeValueWriteElement();
+                    read = ScalarConversionEmitter.AttributeValueReadElement(EnumEmittedName, isEnum: true);
                     break;
                 case "byte[]":
                     write = ScalarConversionEmitter.ByteArrayAttributeValueWriteElement();

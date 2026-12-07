@@ -52,6 +52,68 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-07]
+### Newly Documented: DYNDB141, `[RelatedEntity]` type is not an entity
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB141.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`
+- The related type of a `[RelatedEntity]` with a sort key pattern (the `EntityType`, else the property type or the element type of the collection) must be an entity. A plain class is error DYNDB141 on the property and no code is generated for the entity. Before it was `CS0117` in a generated file. A bare `[RelatedEntity]` of such a type is FDDB130.
+### Corrected Behavior: DYNDB133 does not say that data was stored or lost
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB133.md`, `CHANGELOG.md`
+- The page said that a write for an `[Encrypted]` collection stored the encryption of the type name and lost elements. The generated reader did not compile for such an entity, so no application ran and nothing was stored or lost. The generated writer would have used `ToString()`.
+## [2026-12-06]
+### Corrected Behavior: `[BlobStorage]` together with `[Encrypted]`
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "[BlobStorage] + [Encrypted]"), `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `docs/core-features/NamedBlobProviders.md`, `docs/diagnostics/DYNDB/DYNDB140.md`, `docs/TroubleshootingGuide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `[Encrypted]` and `[BlobStorage]`
+- The pages said that the combination does not compile. It is the error DYNDB140 on the property, and no code is generated for the entity. `[Encrypted]` encrypts the value in the DynamoDB item and never encrypted the blob content; encrypting the content before the upload is not implemented.
+- To protect blob content, let the blob provider encrypt it (for example S3 server-side encryption) and mark the property `[Sensitive]`. To encrypt a value with `IFieldEncryptor`, use `[Encrypted]` on an inline property (a `byte[]` is encrypted as its raw bytes).
+## [2026-12-06]
+### Corrected Behavior: single-valued `[RelatedEntity]`
+**Affected pages:** `docs/advanced-topics/CompositeEntities.md` (sections "Single Related Entity", "Single vs Collection Relationships"), `Oproto.FluentDynamoDb/Attributes/RelatedEntityAttribute.cs` (XML documentation)
+- A `[RelatedEntity]` property of an entity type (`Shipping? Ship`), not a list, is filled from the first item that matches the pattern and is `null` when none matches. The generator rejected the shape with DYNDB009 before, although the pages showed it; it is allowed now. The related type is an entity of the same table.
+- The page said that a warning is logged when several items match. None is logged: the first item in the query result is used.
+- An exact pattern (`"SUMMARY"`) matches the sort key `SUMMARY` and sort keys that start with `SUMMARY#`.
+
+## [2026-12-06]
+
+### Corrected Behavior: required properties and an entity that uses a rejected entity
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (section "Requirements for Entities"), `docs/diagnostics/DYNDB/DYNDB136.md`, `docs/diagnostics/DYNDB/DYNDB139.md`, `docs/TroubleshootingGuide.md`
+
+- A `required` `{ get; set; }` property is valid when the parameterless constructor is marked `[SetsRequiredMembers]`; without that attribute it is DYNDB136.
+- An entity that uses (with `[DynamoDbMap]`, or `[RelatedEntity]` with a sort key pattern) an entity that has an error is not generated, and the error is DYNDB139.
+
+## [2026-12-06]
+
+### Corrected Behavior: records, init-only and required properties, positional records
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Record Type Entities", "Requirements for Entities"), `docs/diagnostics/DYNDB/DYNDB136.md`, `docs/diagnostics/DYNDB/DYNDB137.md`, `Oproto.FluentDynamoDb.SourceGenerator/KNOWN_LIMITATIONS.md`
+
+- The page said that records are fully supported, including positional records (`record Event(string EventId)`), `{ get; init; }` and `required` properties and `record struct`. The generated mapper creates the entity with `new T()` and assigns each mapped property, so none of these compiled. They are now the errors DYNDB136 and DYNDB137. A record with properties in its body and `{ get; set; }` is supported.
+- `KNOWN_LIMITATIONS.md` lists init-only support under future enhancements: it is the error DYNDB136 until a constructor or object-initializer mapper exists.
+
+### Corrected Behavior: map and list element types, nested entities, enum `Format`
+
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (sections "Maps", "Lists"), `docs/core-features/EntityDefinition.md` (section "Enum Format"), `docs/reference/AttributeReference.md` (`[DynamoDbMap]`), `docs/diagnostics/DYNDB/DYNDB134.md` to `DYNDB138.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/TroubleshootingGuide.md`
+
+- `Dictionary<string, T>` is a map for a scalar `T` and for `AttributeValue`; before, only `string` and `object` values compiled. A `List<enum>` is a list of names. An enum `Format` of `D`, `G` or `F` is read back; any other format is DYNDB138.
+- A map key that is not a string, a nested entity, list or dictionary as a map value, a nested list or dictionary as a list element and a nullable element are DYNDB134. A nested entity, or a list of them, needs `[DynamoDbMap]` (DYNDB135).
+- A mapped property of an unknown type (arrays other than `byte[]`, `Uri`, `object`, interface collections) stops generation with DYNDB009; a property without `[DynamoDbAttribute]` does not.
+
+## [2026-12-06]
+
+### Corrected Behavior: which properties can be `[Encrypted]`
+
+**Affected pages:** `docs/core-features/encryption-guide.md` (sections "Which Properties Can Be Encrypted", "The Text of an Encrypted Value"), `docs/diagnostics/DYNDB/DYNDB133.md`, `docs/TroubleshootingGuide.md`
+
+- `[Encrypted]` applies to a single value: a scalar, an enum, a nullable of these, or a `byte[]`. On a collection, dictionary, nested entity, `GeoLocation` or `[JsonBlob]` property the generator reports error DYNDB133. The pages did not say this, and the build failed with errors in a generated file.
+- An enum is encrypted as its member name.
+
+## [2026-12-06]
+
+### Newly Documented: `byte[]` properties
+
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "Binary Data (byte[])"), `docs/core-features/encryption-guide.md` (section "Encrypted `byte[]`"), `docs/getting-started/FirstEntity.md` (supported property types)
+
+- A `byte[]` property is a DynamoDB Binary (B) attribute, plain and with `[Encrypted]`. It is not a list, it cannot be a key (DYNDB013), and a `null` array is not written.
+- An `[Encrypted]` `byte[]` is encrypted as its raw bytes (no text step), and the ciphertext is stored in B like every encrypted property. It cannot be assigned in an update expression.
 ## [2026-12-06]
 ### Corrected Behavior: the keys-only record of a table whose keys are not strings
 **Affected pages:** `docs/core-features/ProjectionModels.md` (section "Keys-Only Records"), `docs/advanced-topics/GlobalSecondaryIndexes.md` (section "Keys-Only Projection"), `docs/examples/ProjectionModelsExamples.md`, `.kiro/steering/fluentdynamodb.md` (section "Automatic Index Projections")

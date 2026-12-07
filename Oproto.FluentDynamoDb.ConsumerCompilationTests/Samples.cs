@@ -168,3 +168,38 @@ public partial class TypedKeysItem
     [DynamoDbAttribute("reading_day")]
     public System.DateTime Day { get; set; }
 }
+
+// Issue #247: a byte[] is a Binary (B) attribute. The project has no usings for System, so the generated code must name
+// System types in full. (An [Encrypted] byte[] is covered by the generator and integration tests: this project does not
+// reference the KMS package, and an encrypted property would add the warning SEC001.)
+[DynamoDbTable("binary-items")]
+public partial class BinaryItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("payload")]
+    public byte[] Payload { get; set; } = System.Array.Empty<byte>();
+    [DynamoDbAttribute("thumb")]
+    public byte[]? Thumbnail { get; set; }
+}
+
+// Issue #248: maps of scalars and of AttributeValue, a list of enums and an enum with a Format. The project has no usings
+// for System, so the generated code must name System types in full.
+public enum Shade { Red = 1, Green = 2 }
+
+[DynamoDbTable("maps-and-enums")]
+public partial class MapsAndEnumsItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("prices")]
+    public System.Collections.Generic.Dictionary<string, decimal> Prices { get; set; } = new System.Collections.Generic.Dictionary<string, decimal>();
+    [DynamoDbAttribute("raw_values")]
+    public System.Collections.Generic.Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> RawValues { get; set; } = new System.Collections.Generic.Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>();
+    [DynamoDbAttribute("shades")]
+    public System.Collections.Generic.List<Shade> Shades { get; set; } = new System.Collections.Generic.List<Shade>();
+    [DynamoDbAttribute("shade_number", Format = "D")]
+    public Shade ShadeNumber { get; set; }
+}

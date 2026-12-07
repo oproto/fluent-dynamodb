@@ -207,6 +207,12 @@ public class User
 }
 ```
 
+### Which Properties Can Be Encrypted
+
+An `[Encrypted]` property holds a single value: a `string`, a number, `bool`, `Guid`, `char`, `TimeSpan`, a date or time type, an enum, a nullable of these, or a `byte[]`. A collection, a dictionary, a nested entity (`[DynamoDbMap]`), a `GeoLocation` and a `[JsonBlob]` property have no single value to encrypt, and the generator reports [DYNDB133](../diagnostics/DYNDB/DYNDB133.md) for them. To protect such data, serialize it to one string (for example JSON) and keep that string in an `[Encrypted]` `string` property.
+
+An enum is encrypted as its name, so renaming an enum member makes an older stored value unreadable.
+
 ### Combining with Other Attributes
 
 ```csharp
@@ -242,9 +248,31 @@ The generated mapper encrypts one string per property: the text of the value, en
 | `DateOnly` | `ToString("O", CultureInfo.InvariantCulture)` | `2024-12-28` |
 | `TimeOnly` | `ToString("O", CultureInfo.InvariantCulture)`, which keeps the seconds | `14:30:45.1234560` |
 | `bool`, `Guid`, `char` | `ToString()` | `True` |
+| An enum | The name of the member | `Active` |
+| `byte[]` | The bytes themselves, see [Encrypted `byte[]`](#encrypted-byte) | |
 | `TimeSpan` | The tick count in invariant digits | `-2592000000000` |
 
 The reader parses a number with the invariant culture and without a group separator, so a text such as `3,5` fails with a `FormatException` and never reads as 35. It parses a date or time with `ParseExact(text, "O", CultureInfo.InvariantCulture, ...)`, so a text such as `01/02/2024 10:00:00` fails and never reads as another date. The failure surfaces as a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the expected type, for example `The decrypted value of 'BirthDate' is not a valid DateOnly in the expected invariant text form.` The text is parsed with `TryParse` and `TryParseExact`, so no exception holds the decrypted text: not the message, not `ToString()`, not `Data` and not an inner exception. A logger that writes the exception chain does not write the value. A `Format` on an `[Encrypted]` property is not applied. The cause of a failed decrypt is not shown either: when `IFieldEncryptor.DecryptAsync` throws, the inner exception is a `FormatException` such as `Decryption of 'BirthDate' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`, with no inner exception and no `Data`, because the exception of an encryptor can hold the decrypted text. If you need the underlying AWS error, have the encryptor log it.
+
+### Encrypted `byte[]`
+
+A `byte[]` property is encrypted as its own bytes: the encryptor receives a copy of the array, and the decrypted bytes are the property value. There is no text step, so bytes that are not valid UTF-8 round-trip unchanged. The stored attribute is the ciphertext in a Binary (B) attribute, the same as for every other encrypted property. A `null` array is not written, and an empty array is encrypted as zero bytes.
+
+```csharp
+[DynamoDbTable("signed-documents")]
+public partial class SignedDocument
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("signature_bytes")]
+    public byte[]? Signature { get; set; }
+}
+```
+
+An update expression cannot assign an `[Encrypted]` `byte[]` (it throws `UnsupportedExpressionException`, see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)). Write the whole item with `Put`.
 
 ### Items Written by an Older Version
 
