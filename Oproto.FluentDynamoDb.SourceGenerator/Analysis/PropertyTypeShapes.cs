@@ -122,7 +122,8 @@ internal static class PropertyTypeShapes
     /// The entity types that the generated code of <paramref name="entity"/> calls into: the type of a mapped
     /// <c>[DynamoDbMap]</c> property (or the element of its list) and the child type of a <c>[RelatedEntity]</c>
     /// with an explicit sort key pattern. The generated mapper calls <c>FromDynamoDb</c> on these types, so they must
-    /// be generated too. A bare <c>[RelatedEntity]</c> is not listed: its relationship is dropped when the child is
+    /// be generated too. A <c>[JsonBlob]</c> property is not listed: the JSON path serializes the payload and never
+    /// calls its mapper. A bare <c>[RelatedEntity]</c> is not listed: its relationship is dropped when the child is
     /// not found.
     /// </summary>
     public static string[] CollectReferencedEntityTypes(INamedTypeSymbol entity)
@@ -152,7 +153,9 @@ internal static class PropertyTypeShapes
                     }
                 }
             }
-            else if (HasAttribute(property, "DynamoDbAttributeAttribute"))
+            else if (HasAttribute(property, "DynamoDbAttributeAttribute")
+                && HasAttribute(property, "DynamoDbMapAttribute")
+                && !HasAttribute(property, "JsonBlobAttribute"))
             {
                 AddEntityType(references, type);
             }

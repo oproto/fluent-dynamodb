@@ -260,6 +260,39 @@ namespace {NextNamespace("Shp248Map")}
         generated.Should().NotContain(g => g.Contains("class Parent") || g.Contains("class Middle") || g.Contains("class Inner"));
     }
 
+    [Theory]
+    [InlineData("[JsonBlob] public Payload Data { get; set; } = new();")]
+    [InlineData("[JsonBlob] public List<Payload> Data { get; set; } = new();")]
+    public void RejectedEntityUsedOnlyThroughJsonBlob_DoesNotRejectTheParent(string property)
+    {
+        // The JSON path serializes the payload and never calls its mapper, so the payload's own error is not the parent's.
+        var source = $@"
+#nullable enable
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Shp248Json")}
+{{
+    [DynamoDbEntity]
+    public partial class Payload
+    {{
+        [DynamoDbAttribute(""n"")] public string N {{ get; init; }} = string.Empty;
+    }}
+    [DynamoDbTable(""holders"")]
+    public partial class Parent
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""data"")] {property}
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source, withSystemTextJson: true);
+
+        var errors = Errors(diagnostics).ToList();
+        errors.Select(e => e.Id).Should().Equal("DYNDB136");
+        errors[0].GetMessage().Should().Contain("'N'");
+        generated.Should().Contain(g => g.Contains("partial class Parent"));
+        generated.Should().NotContain(g => g.Contains("partial class Payload"));
+    }
+
     // ---- Controls: shapes that compile and are not reported ---------------------------------------------------------
 
     public static TheoryData<string, string, string, string> CompilingShapes => new()
