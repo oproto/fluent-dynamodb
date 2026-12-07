@@ -84,3 +84,21 @@ public partial class GuidPartitionKeyE2eLine
     [PartitionKey] [DynamoDbAttribute("pk")] public Guid Pk { get; set; }
     [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
 }
+public partial class DateTimePartitionKeyE2eTable;
+/// <summary>An entity whose partition key is a <c>DateTime</c> (stored as S with seven fraction digits), with related lines.</summary>
+[DynamoDbTable(typeof(DateTimePartitionKeyE2eTable), IsDefault = true)]
+[Scannable]
+public partial class DateTimePartitionKeyE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public DateTime Pk { get; set; }
+    [SortKey(Prefix = "INV")] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+    [RelatedEntity("INV#*#LINE#*", EntityType = typeof(DateTimePartitionKeyE2eLine))] public List<DateTimePartitionKeyE2eLine> Lines { get; set; } = new();
+}
+/// <summary>A line of <see cref="DateTimePartitionKeyE2eItem"/>.</summary>
+[DynamoDbTable(typeof(DateTimePartitionKeyE2eTable))]
+public partial class DateTimePartitionKeyE2eLine
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public DateTime Pk { get; set; }
+    [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+}

@@ -122,4 +122,26 @@ public class PartitionKeyTextIntegrationTests : IntegrationTestBase
         GuidPartitionKeyE2eItem.GetPartitionKey(new Dictionary<string, AttributeValue> { ["pk"] = new() { S = ids[0].ToString("D") } })
             .Should().Be(ids[0].ToString());
     }
+    [Fact]
+    public async Task DateTimePartitionKeys_DifferingBelowAMillisecond_AreTwoCompositeEntities()
+    {
+        // The canonical key text of a DateTime has three fraction digits, so the two keys have the same
+        // GetPartitionKey text, but they are two DynamoDB partitions. The composite grouping uses the stored key.
+        await DateTimePartitionKeyE2eTable.CreateTableAsync(DynamoDb, TableName, Creation);
+        var table = new DateTimePartitionKeyE2eTable(DynamoDb, TableName, options: null);
+        var first = new DateTime(2024, 12, 25, 14, 30, 45, DateTimeKind.Utc).AddTicks(1230000);
+        var second = first.AddTicks(4567);
+        foreach (var key in new[] { first, second })
+        {
+            await table.DateTimePartitionKeyE2eItems.Put(new DateTimePartitionKeyE2eItem { Pk = key, Sk = "INV#1", Note = "n" }).PutAsync();
+            await table.DateTimePartitionKeyE2eLines.Put(new DateTimePartitionKeyE2eLine { Pk = key, Sk = "INV#1#LINE#1" }).PutAsync();
+        }
+        var stored = (await DynamoDb.ScanAsync(new ScanRequest { TableName = TableName })).Items;
+        stored.Select(i => i["pk"].S).Distinct().Should().HaveCount(2, "the stored partition keys differ");
+        DateTimePartitionKeyE2eItem.GetPartitionKey(stored[0]).Should().Be(DateTimePartitionKeyE2eItem.GetPartitionKey(stored[1]),
+            "the canonical text has three fraction digits");
+        var composites = await table.DateTimePartitionKeyE2eItems.Scan().ToCompositeEntityListAsync();
+        composites.Should().HaveCount(2, "one entity per stored partition key");
+        composites.Should().OnlyContain(i => i.Lines.Count == 1 && i.Lines[0].Pk == i.Pk);
+    }
 }
