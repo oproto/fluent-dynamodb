@@ -1628,7 +1628,7 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
         sb.AppendLine($"                    L = typedEntity.{escapedPropertyName}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }

@@ -134,6 +134,34 @@ namespace {ns}.Entities
         mapper.Should().Contain("Enum.TryParse").And.Contain("Shade.ToString()");
     }
 
+    [Fact]
+    public void ListOfEnumsAndFormattedEnumKey_GenerateCodeWithoutCompilerWarnings()
+    {
+        // CS0472: an enum element is never null, so the writer has no null check.
+        // CS0618: Enum.ToString(string, IFormatProvider) is obsolete, so the key text is ToString("D").
+        var ns = NextNamespace("EnumFmtWarn");
+        var source = $@"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {ns}.Entities
+{{
+    public enum Level {{ Low = 1, High = 2 }}
+    [DynamoDbTable(""levels"")]
+    public partial class Item
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"", Format = ""D"")] public Level Rank {{ get; set; }}
+        [DynamoDbAttribute(""levels"")] public List<Level> Levels {{ get; set; }} = new();
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        diagnostics.Where(d => d.Id is "CS0472" or "CS0618").Select(d => d.ToString()).Should().BeEmpty();
+        generated.Should().Contain(g => g.Contains("S = x.ToString()"));
+    }
+
     [Theory]
     [InlineData(" D ")]
     [InlineData("D ")]

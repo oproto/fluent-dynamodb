@@ -560,6 +560,14 @@ internal static class ScalarConversionEmitter
         return $"x => {UlidFromText("x.S")}";
     }
 
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores one enum element of a list as its name. The element is never null, so there
+    /// is no null check (it would be CS0472).
+    /// </summary>
+    internal static string EnumAttributeValueWriteElement()
+    {
+        return EnumAttributeValueWrite("x");
+    }
     /// <summary>The <c>AttributeValue</c> that stores an enum as its name in <c>S</c>.</summary>
     /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
     internal static string EnumAttributeValueWrite(string valueExpression)
@@ -575,7 +583,8 @@ internal static class ScalarConversionEmitter
     /// <param name="format">The declared format string.</param>
     internal static string EnumFormattedAttributeValueWrite(string valueExpression, string format)
     {
-        return $"new AttributeValue {{ S = {InvariantFormattedText(valueExpression, format)} }}";
+        // Enum.ToString(string, IFormatProvider) is obsolete (CS0618) and an enum has no culture: the format alone is used
+        return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\") }}";
     }
 
     /// <summary>
@@ -1396,8 +1405,13 @@ internal static class ScalarConversionEmitter
     /// of the property are not applied to an element.
     /// </summary>
     /// <param name="elementType">The element type name.</param>
-    internal static string AttributeValueWriteElement(string elementType)
+    /// <param name="isEnum">Whether the element type is an enum, from semantic analysis.</param>
+    internal static string AttributeValueWriteElement(string elementType, bool isEnum = false)
     {
+        if (isEnum)
+        {
+            return EnumAttributeValueWriteElement();
+        }
         var baseType = PropertyMappingEmitter.GetBaseType(elementType);
 
         return baseType switch

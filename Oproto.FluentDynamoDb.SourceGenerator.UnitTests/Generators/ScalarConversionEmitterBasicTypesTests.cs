@@ -287,8 +287,8 @@ public class ScalarConversionEmitterBasicTypesTests
                     read = ScalarConversionEmitter.StringAttributeValueReadElement();
                     break;
                 case "enum":
-                    // An enum element is written with the default (its name) and read with Enum.Parse (issue #248).
-                    write = ScalarConversionEmitter.DefaultAttributeValueWriteElement();
+                    // An enum element is written as its name, with no null check (an enum is never null), and read with Enum.Parse (issue #248).
+                    write = ScalarConversionEmitter.EnumAttributeValueWriteElement();
                     read = ScalarConversionEmitter.AttributeValueReadElement(EnumEmittedName, isEnum: true);
                     break;
                 case "byte[]":

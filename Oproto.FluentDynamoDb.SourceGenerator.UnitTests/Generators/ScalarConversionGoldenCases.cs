@@ -1081,9 +1081,10 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | entity.GoldenProp = new HashSet<byte[]>(goldenpropValue.BS.Select(x => x.ToArray()));
             """),
         // #248: a list of enums is read with Enum.Parse (the elements are stored as names; it passed the string to List<Color>, CS1503).
+        // The element is written as x.ToString(): an enum element is never null, so a null check is CS0472.
         new(ScalarConversionForm.AttributeValue, "List<Color>", null, null,
             """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x != null ? x.ToString() : string.Empty }).ToList()
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString() }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<Gold.Color>(goldenpropValue.L.Select(x => Enum.Parse<Gold.Color>(x.S)));
@@ -4039,12 +4040,13 @@ internal static class ScalarConversionGoldenCases
             Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
             Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // CS0618: Enum.ToString(string, IFormatProvider) is obsolete, and an enum has no culture, so the key is ToString("D").
         new(ScalarConversionForm.TableSetKey, "Color", null, "D",
             """
-            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D", System.Globalization.CultureInfo.InvariantCulture) }; });
-            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D", System.Globalization.CultureInfo.InvariantCulture) }; });
-            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D", System.Globalization.CultureInfo.InvariantCulture) }; });
-            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToString("D") }; });
             """),
         new(ScalarConversionForm.TableSetKey, "Guid", null, "N",
             """
