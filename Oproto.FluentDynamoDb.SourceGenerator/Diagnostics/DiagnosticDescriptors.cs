@@ -1602,6 +1602,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The generated mapper of an entity calls the generated mapper of every nested entity (a [DynamoDbMap] property) and every related entity (a [RelatedEntity] with a sort key pattern) that it uses. When one of those entities has an error, no code is generated for it, so no code is generated for the entities that use it either. Fix the error that is reported for the used entity.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB139"));
+
+    /// <summary>
+    /// Error when <c>[BlobStorage]</c> and <c>[Encrypted]</c> are on the same property. Encrypting the blob content before
+    /// the upload is not implemented (GitHub issue #280).
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlobStorageWithEncrypted = new(
+        "DYNDB140",
+        "[BlobStorage] cannot be combined with [Encrypted]",
+        "Property '{0}' combines [BlobStorage] and [Encrypted], which is not supported",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A [BlobStorage] property stores the content in an external blob store and keeps only a reference in DynamoDB. [Encrypted] encrypts the value that is stored in the DynamoDB item, and it does not encrypt the blob content. The generated mapper read the encrypted reference with BlobData<T>.Parse, which does not exist (CS0117), and wrote the text of the BlobData object. Use [BlobStorage] with [Sensitive] and let the blob provider encrypt the content (for example S3 server-side encryption), or use [Encrypted] on a property that is stored inline.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB140"));
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

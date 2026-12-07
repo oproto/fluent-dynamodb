@@ -744,7 +744,7 @@ public partial class Document
 }
 ```
 
-`[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<byte[]>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
+`[BlobStorage]` and `[Encrypted]` on the same property are the error [DYNDB140](../diagnostics/DYNDB/DYNDB140.md): `[Encrypted]` encrypts the value in the DynamoDB item, not the blob content. Let the blob provider encrypt the content (for example S3 server-side encryption), or use `[Encrypted]` on an inline property.
 
 ### S3 Blob Storage Setup
 

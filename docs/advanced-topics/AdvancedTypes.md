@@ -820,7 +820,7 @@ public partial class LargeDocument
 
 #### [BlobStorage] + [Encrypted]
 
-`[BlobStorage]` and `[Encrypted]` on the same property do not compile today: the generated read path calls `BlobData<T>.Parse(...)`, which does not exist ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)). Use `[Encrypted]` on an inline property, or `[BlobStorage]` with `[Sensitive]`.
+`[BlobStorage]` and `[Encrypted]` on the same property are the error [DYNDB140](../diagnostics/DYNDB/DYNDB140.md). `[Encrypted]` encrypts the value in the DynamoDB item and does not encrypt the blob content. To protect the content, let the blob provider encrypt it (for example S3 server-side encryption) and mark the property `[Sensitive]`, or use `[Encrypted]` on an inline property such as a `byte[]`.
 
 #### [BlobStorage] + [Sensitive]
 

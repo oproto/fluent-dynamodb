@@ -13,7 +13,7 @@
 
 ## Description
 
-The generated mapper of an entity calls the generated mapper of every nested entity (a `[DynamoDbMap]` property, or a `List<T>` of them) and of every related entity that has an explicit sort key pattern (`[RelatedEntity("CHILD#*", EntityType = typeof(Child))]`). When one of those entities has an error, such as [DYNDB133](DYNDB133.md) to [DYNDB138](DYNDB138.md), no code is generated for it. The entities that use it are not generated either, so the build reports this error and the error of the used entity, and no error in a generated file.
+The generated mapper of an entity calls the generated mapper of every nested entity (a `[DynamoDbMap]` property, or a `List<T>` of them) and of every related entity that has an explicit sort key pattern (`[RelatedEntity("CHILD#*", EntityType = typeof(Child))]`). When one of those entities has an error, such as [DYNDB133](DYNDB133.md) to [DYNDB138](DYNDB138.md) or [DYNDB140](DYNDB140.md), no code is generated for it. The entities that use it are not generated either, so the build reports this error and the error of the used entity, and no error in a generated file.
 
 The error repeats along the chain: an entity that uses an entity that is not generated is itself not generated.
 

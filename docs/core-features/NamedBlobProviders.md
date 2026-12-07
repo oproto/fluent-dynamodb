@@ -131,7 +131,7 @@ public BlobData<byte[]> Photo { get; set; }
 public BlobData<byte[]> Report { get; set; }
 ```
 
-The `Provider` property can be combined with `LazyLoad` and other attributes like `[JsonBlob]` and `[Sensitive]`. `[Encrypted]` cannot share a property with `[BlobStorage]` ([#280](https://github.com/oproto/fluent-dynamodb/issues/280)).
+The `Provider` property can be combined with `LazyLoad` and other attributes like `[JsonBlob]` and `[Sensitive]`. `[Encrypted]` cannot share a property with `[BlobStorage]` ([DYNDB140](../diagnostics/DYNDB/DYNDB140.md)).
 
 ## Resolution Behavior
 

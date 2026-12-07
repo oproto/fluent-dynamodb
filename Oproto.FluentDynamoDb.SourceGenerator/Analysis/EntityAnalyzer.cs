@@ -3225,6 +3225,7 @@ internal class EntityAnalyzer
             "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

@@ -800,6 +800,7 @@ internal static partial class PropertyMappingEmitter
         var innerType = property.ComplexType?.BlobDataInnerType ?? "object";
         var isJsonBlob = property.ComplexType?.IsJsonBlob == true;
         var lazyLoad = property.ComplexType?.BlobStorageLazyLoad ?? false;
+        // Not reachable: DYNDB140 blocks [BlobStorage] with [Encrypted] until #280 (encrypting the blob content) is implemented
         var isEncrypted = property.Security?.IsEncrypted == true;
         var cacheTtlSeconds = property.Security?.EncryptionConfig?.CacheTtlSeconds ?? 300;
         var keyAlias = property.Security?.EncryptionConfig?.KeyAlias;

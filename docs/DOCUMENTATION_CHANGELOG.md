@@ -53,6 +53,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-06]
+### Corrected Behavior: `[BlobStorage]` together with `[Encrypted]`
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "[BlobStorage] + [Encrypted]"), `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `docs/core-features/NamedBlobProviders.md`, `docs/diagnostics/DYNDB/DYNDB140.md`, `docs/TroubleshootingGuide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `[Encrypted]` and `[BlobStorage]`
+- The pages said that the combination does not compile. It is the error DYNDB140 on the property, and no code is generated for the entity. `[Encrypted]` encrypts the value in the DynamoDB item and never encrypted the blob content; encrypting the content before the upload is not implemented.
+- To protect blob content, let the blob provider encrypt it (for example S3 server-side encryption) and mark the property `[Sensitive]`. To encrypt a value with `IFieldEncryptor`, use `[Encrypted]` on an inline property (a `byte[]` is encrypted as its raw bytes).
+## [2026-12-06]
 ### Corrected Behavior: single-valued `[RelatedEntity]`
 **Affected pages:** `docs/advanced-topics/CompositeEntities.md` (sections "Single Related Entity", "Single vs Collection Relationships"), `Oproto.FluentDynamoDb/Attributes/RelatedEntityAttribute.cs` (XML documentation)
 - A `[RelatedEntity]` property of an entity type (`Shipping? Ship`), not a list, is filled from the first item that matches the pattern and is `null` when none matches. The generator rejected the shape with DYNDB009 before, although the pages showed it; it is allowed now. The related type is an entity of the same table.

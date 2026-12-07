@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **143** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **144** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
 
 ## Numbering Conventions
 
@@ -30,7 +30,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 120–127 | Index attribute validation (GSI/LSI configuration) |
 | 128–129 | `char` and `TimeSpan` property configuration |
 | 130–132 | Computed key parts, null key parts and the stream mapper |
-| 133–138 | Property and entity shapes the mapper cannot read, write or create |
+| 133–140 | Property and entity shapes the mapper cannot read, write or create |
 | 1001–1004 | Extension method wrapper generation |
 
 The varying digit widths within DYNDB (3-digit, 4-digit) reflect these logical groupings rather than an inconsistency.
@@ -124,6 +124,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB137](DYNDB/DYNDB137.md) | Error | Entity cannot be created by the generated mapper |
 | [DYNDB138](DYNDB/DYNDB138.md) | Error | Format is not supported on this enum |
 | [DYNDB139](DYNDB/DYNDB139.md) | Error | Entity uses an entity that has errors |
+| [DYNDB140](DYNDB/DYNDB140.md) | Error | [BlobStorage] cannot be combined with [Encrypted] |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |

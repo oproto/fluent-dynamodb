@@ -33,6 +33,10 @@ internal static class PropertyShapeValidator
         {
             return reported;
         }
+        if (ValidateBlobStorageWithEncrypted(property, symbol, location, report))
+        {
+            return true;
+        }
         if (ValidateEncrypted(property, symbol, location, report))
         {
             return true;
@@ -252,6 +256,24 @@ internal static class PropertyShapeValidator
     {
         report(DiagnosticDescriptors.NestedEntityRequiresDynamoDbMap, location,
             new object[] { property.PropertyName, entityType.ToDisplayString() });
+        return true;
+    }
+    /// <summary>
+    /// <c>[BlobStorage]</c> keeps a reference in the item and the content in a blob store, and <c>[Encrypted]</c> encrypts
+    /// the value in the item. Encrypting the content before the upload is not implemented, and the encrypted read path
+    /// has no conversion for <c>BlobData&lt;T&gt;</c> (DYNDB140, GitHub issue #280).
+    /// </summary>
+    private static bool ValidateBlobStorageWithEncrypted(
+        PropertyModel property,
+        IPropertySymbol symbol,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        if (property.Security?.IsEncrypted != true || !HasAttribute(symbol, "BlobStorageAttribute"))
+        {
+            return false;
+        }
+        report(DiagnosticDescriptors.BlobStorageWithEncrypted, location, new object[] { property.PropertyName });
         return true;
     }
     /// <summary>

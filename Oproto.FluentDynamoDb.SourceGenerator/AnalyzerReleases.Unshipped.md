@@ -36,3 +36,4 @@ DYNDB136 | DynamoDb | Error | Property cannot be assigned by the generated mappe
 DYNDB137 | DynamoDb | Error | Entity cannot be created by the generated mapper
 DYNDB138 | DynamoDb | Error | Format is not supported on this enum
 DYNDB139 | DynamoDb | Error | Entity uses an entity that has errors
+DYNDB140 | DynamoDb | Error | [BlobStorage] cannot be combined with [Encrypted]
