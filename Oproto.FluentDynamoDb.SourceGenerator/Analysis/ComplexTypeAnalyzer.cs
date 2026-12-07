@@ -42,6 +42,7 @@ internal class ComplexTypeAnalyzer
         info.BlobStorageProviderName = blobStorageConfig.ProviderName;
         info.BlobDataInnerType = blobStorageConfig.InnerType;
 
+        ClassifyFromSymbol(property, semanticModel, info);
         // Extract element type for collections
         if (info.IsSet || info.IsList || info.IsListOfMaps)
         {
@@ -52,6 +53,35 @@ internal class ComplexTypeAnalyzer
         return info;
     }
 
+    /// <summary>
+    /// Classifies the values of a <c>Dictionary</c> map and the elements of a <c>List&lt;T&gt;</c> from the type symbol, not
+    /// from the text of the type (issue #248). A type that the mapper cannot convert is rejected by
+    /// <see cref="PropertyShapeValidator"/>; the kind is only used for a type it accepts.
+    /// </summary>
+    private static void ClassifyFromSymbol(PropertyModel property, SemanticModel semanticModel, ComplexTypeInfo info)
+    {
+        if (property.PropertyDeclaration == null
+            || semanticModel.GetDeclaredSymbol(property.PropertyDeclaration) is not IPropertySymbol symbol)
+        {
+            return;
+        }
+        var type = PropertyTypeShapes.UnwrapNullable(symbol.Type);
+        if (info.IsMap && PropertyTypeShapes.TryGetDictionary(type, out var key, out var value))
+        {
+            if (key.SpecialType != SpecialType.System_String)
+            {
+                info.MapValueKind = MapValueKind.Unsupported;
+                return;
+            }
+            info.MapValueKind = PropertyTypeShapes.ClassifyMapValue(value, out var scalarType, out var isEnum);
+            info.MapValueType = scalarType;
+            info.MapValueIsEnum = isEnum;
+        }
+        else if (info.IsList && PropertyTypeShapes.TryGetList(type, out var element))
+        {
+            info.ElementIsEnum = element.TypeKind == TypeKind.Enum;
+        }
+    }
     /// <summary>
     /// Extracts BlobStorage attribute configuration from a property.
     /// </summary>

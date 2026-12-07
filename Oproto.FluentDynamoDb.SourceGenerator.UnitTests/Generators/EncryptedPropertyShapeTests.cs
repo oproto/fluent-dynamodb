@@ -73,7 +73,6 @@ namespace {ns}
     [InlineData("Color")]
     [InlineData("Color?")]
     [InlineData("decimal?")]
-    [InlineData("System.Version?")]
     public void EncryptedOnASingleValue_IsNotReported_AndGeneratedCodeCompiles(string type)
     {
         var (generated, diagnostics) = Generate(Source(NextNamespace("Enc314Ok"), "", type), withSystemTextJson: true);

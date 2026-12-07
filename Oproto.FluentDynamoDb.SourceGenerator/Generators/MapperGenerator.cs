@@ -1307,9 +1307,8 @@ internal static class MapperGenerator
         sb.AppendLine($"            // Convert Map property {propertyName} to DynamoDB Map (M)");
         sb.AppendLine($"            // Note: Custom types use nested ToDynamoDb calls (NO REFLECTION) for AOT compatibility");
 
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
+        var mapKind = PropertyMappingEmitter.ResolveMapValueKind(property);
+        if (mapKind == MapValueKind.String)
         {
             // Dictionary<string, string> - simple string map
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1343,9 +1342,8 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
+        // Dictionary<string, object>
+        else if (mapKind == MapValueKind.Object)
         {
             // Dictionary<string, object> - convert object to AttributeValue
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1382,9 +1380,8 @@ internal static class MapperGenerator
             sb.AppendLine("                }");
             sb.AppendLine("            }");
         }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        // Dictionary<string, AttributeValue>
+        else if (mapKind == MapValueKind.AttributeValue)
         {
             // Dictionary<string, AttributeValue> - direct map
             sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
@@ -1409,6 +1406,38 @@ internal static class MapperGenerator
             sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
             sb.AppendLine("                        ex)");
             sb.AppendLine($"                        .WithContext(\"MapType\", \"Dictionary<string, AttributeValue>\")");
+            sb.AppendLine($"                        .WithContext(\"Operation\", \"ToDynamoDb\");");
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
+        }
+        // Dictionary<string, T> of a scalar: each value is written like a property of that type (issue #248)
+        else if (mapKind == MapValueKind.Scalar)
+        {
+            var valueType = property.ComplexType!.MapValueType!;
+            var mapVar = $"{propertyName.ToLowerInvariant()}Map";
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine("            {");
+            sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
+            sb.AppendLine("                try");
+            sb.AppendLine("                {");
+            sb.AppendLine($"                    var {mapVar} = new Dictionary<string, AttributeValue>();");
+            sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value")};");
+            sb.AppendLine("                    }");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar} }};");
+            sb.AppendLine("                }");
+            sb.AppendLine("                catch (Exception ex)");
+            sb.AppendLine("                {");
+            EmitSanitizedCatch(sb, property, "                    ");
+            sb.Append(LoggingCodeGenerator.GenerateConversionErrorLogging(propertyName, $"Dictionary<string, {valueType}>", "DynamoDB Map", "ex"));
+            sb.AppendLine($"                    throw DynamoDbMappingException.{ConversionFailedFactory(property)}(");
+            sb.AppendLine($"                        typeof({entity.ClassName}),");
+            sb.AppendLine($"                        \"{propertyName}\",");
+            sb.AppendLine($"                        new AttributeValue {{ M = new Dictionary<string, AttributeValue>() }},");
+            sb.AppendLine($"                        typeof({GetTypeForMetadata(propertyType)}),");
+            sb.AppendLine("                        ex)");
+            sb.AppendLine($"                        .WithContext(\"MapType\", \"Dictionary<string, {valueType}>\")");
             sb.AppendLine($"                        .WithContext(\"Operation\", \"ToDynamoDb\");");
             sb.AppendLine("                }");
             sb.AppendLine("            }");

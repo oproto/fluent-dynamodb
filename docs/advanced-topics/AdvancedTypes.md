@@ -24,7 +24,7 @@ The Oproto.FluentDynamoDb advanced type system extends the source generator to s
 
 ### Maps
 
-DynamoDB Maps (M) allow you to store nested key-value structures. The library supports three types of map properties:
+DynamoDB Maps (M) allow you to store nested key-value structures. The library supports these map properties: `Dictionary<string, string>`, `Dictionary<string, object>`, `Dictionary<string, T>` of a scalar `T`, `Dictionary<string, AttributeValue>` and a custom object marked `[DynamoDbMap]`.
 
 #### Dictionary<string, string>
 
@@ -56,6 +56,37 @@ var product = new Product
 
 await table.Products.PutAsync(product);
 ```
+
+#### Dictionary<string, T> of a Scalar
+
+A dictionary whose key is a `string` and whose value is a number, `bool`, `Guid`, date or time type, enum or `byte[]` is a map. Each value is converted like a property of the same type: numbers in `N` (invariant culture), `bool` in `BOOL`, `Guid`, dates, times and enums in `S`, `TimeSpan` in `N` as its ticks, and `byte[]` in `B`. An empty dictionary is not written.
+
+```csharp
+[DynamoDbTable("catalog")]
+public partial class CatalogEntry
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Sku { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("prices")]
+    public Dictionary<string, decimal> PricesByCurrency { get; set; } = new();
+
+    [DynamoDbAttribute("stock")]
+    public Dictionary<string, int> StockByWarehouse { get; set; } = new();
+
+    [DynamoDbAttribute("flags")]
+    public Dictionary<string, bool> Flags { get; set; } = new();
+}
+```
+
+| Map key | Map value | Reported |
+|---------|-----------|----------|
+| `string` | `string`, `object`, `AttributeValue`, number, `bool`, `char`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, enum, `byte[]` | supported |
+| another type, such as `int` | any | [DYNDB134](../diagnostics/DYNDB/DYNDB134.md) |
+| `string` | a nested entity, a list, a dictionary, a nullable value (`int?`) | [DYNDB134](../diagnostics/DYNDB/DYNDB134.md) |
+
+Use a nested type marked `[DynamoDbMap]` (see below) for a structured value, or `[JsonBlob]` to store any shape as JSON.
 
 #### Dictionary<string, AttributeValue>
 
@@ -260,6 +291,8 @@ var loaded = await table.Orders.Get("order-123").GetItemAsync();
     
 // ItemIds[0] is guaranteed to be "item-1"
 ```
+
+A `List<T>` element is a `string`, a number, `bool`, `char`, `Guid`, a date or time type, an enum (stored as its name), a `byte[]` or `object`. A nullable element (`List<int?>`), a nested list or dictionary, or an element of any other type is [DYNDB134](../diagnostics/DYNDB/DYNDB134.md). For a list of nested entities, mark the property `[DynamoDbMap]` (without it the error is [DYNDB135](../diagnostics/DYNDB/DYNDB135.md)).
 
 ## Binary Data (byte[])
 

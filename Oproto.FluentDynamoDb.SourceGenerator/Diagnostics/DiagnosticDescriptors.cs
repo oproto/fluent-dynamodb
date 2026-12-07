@@ -1521,6 +1521,73 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "[Encrypted] encrypts one value per property: the text of the value, or the raw bytes of a byte[]. A collection, a map, a nested entity, a GeoLocation or a JSON blob has no single text, so the generated mapper could not read it back (CS0117, CS1525) or stored the encryption of the type name. Mark one property per value with [Encrypted], or serialize the value to one string (for example JSON) and encrypt that string.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB133"));
+
+    /// <summary>
+    /// Error when the key or value of a <c>Dictionary</c> property, or the element of a <c>List&lt;T&gt;</c> property, has
+    /// no conversion (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnsupportedMapOrListElementType = new(
+        "DYNDB134",
+        "Map or list element type is not supported",
+        "Property '{0}' has type '{1}' and {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A Dictionary property is stored as a DynamoDB map, and a List<T> property as a list. The generated mapper converts a map key that is a string, a map value that is a string, a number, a bool, a date or time, a Guid, an enum, a byte array or an AttributeValue, and a list element of the same kinds. Another key, value or element type (a nested entity, a list, a dictionary, a nullable value type) generated code that did not compile. Use a nested type marked [DynamoDbMap] for a structured value, a List<T> of a supported element type, or [JsonBlob] to store any type as JSON.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB134"));
+
+    /// <summary>
+    /// Error when a nested entity type is used as a property type without <c>[DynamoDbMap]</c> (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor NestedEntityRequiresDynamoDbMap = new(
+        "DYNDB135",
+        "Nested entity property requires [DynamoDbMap]",
+        "Property '{0}' has the nested entity type '{1}' and must be marked [DynamoDbMap]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A property whose type is marked [DynamoDbEntity] (or a List<T> of such a type) is stored as a DynamoDB map only when the property is marked [DynamoDbMap]. Without the attribute the generated mapper converted the entity like a scalar and did not compile. Add [DynamoDbMap] to the property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB135"));
+
+    /// <summary>
+    /// Error when the generated mapper cannot assign a property: init-only, no setter or <c>required</c> (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor PropertyNotAssignable = new(
+        "DYNDB136",
+        "Property cannot be assigned by the generated mapper",
+        "Property '{0}' of '{1}' cannot be assigned by the generated mapper because {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper creates the entity with new T() and assigns each mapped property. An init-only property, a property without a setter and a required property cannot be assigned that way, and the generated code did not compile. Declare the property with { get; set; } and without the required modifier.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB136"));
+
+    /// <summary>
+    /// Error when the generated mapper cannot create the entity: a struct, an abstract class or no parameterless
+    /// constructor (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EntityCannotBeCreated = new(
+        "DYNDB137",
+        "Entity cannot be created by the generated mapper",
+        "Entity '{0}' cannot be created by the generated mapper because {1}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper creates the entity with new T(). A struct (record struct), an abstract class and a class or record whose constructors all need arguments (a positional record, a primary constructor) cannot be created that way, and the generated code did not compile. Declare the entity as a class or record class with properties declared in the body ({ get; set; }) and a constructor without required parameters.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB137"));
+
+    /// <summary>
+    /// Error when an enum property has a <c>Format</c> that cannot be read back (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EnumFormatNotSupported = new(
+        "DYNDB138",
+        "Format is not supported on this enum",
+        "Property '{0}' has Format '{1}', which cannot be read back for an enum; use G, F or D",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "An enum with a Format is stored as the formatted text. The formats G (the name), F (the name, or the flag names) and D (the number) are read back with Enum.Parse. The format X (hexadecimal) and any other format cannot be reversed, and a hexadecimal text that has only digits would read as a different value. Use G, F or D, or remove the Format.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB138"));
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

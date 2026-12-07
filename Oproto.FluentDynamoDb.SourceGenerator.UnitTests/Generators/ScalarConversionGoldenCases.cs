@@ -62,11 +62,6 @@ internal static class ScalarConversionGoldenCases
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { B = new System.IO.MemoryStream(typedEntity.GoldenProp) };
             Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.B.ToArray();
             """),
-        new(ScalarConversionForm.AttributeValue, "Uri", null, null,
-            """
-            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString() };
-            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Uri>(goldenpropValue.S);
-            """),
         // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
         new(ScalarConversionForm.AttributeValue, "int", null, null,
             """
@@ -697,17 +692,19 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
             Entity.FromDynamoDb | $"Common TimeOnly formats: 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM).");
             """),
+        // #248: an enum with Format D, G or F is read back with Enum.Parse (it assigned the string, CS0029).
         new(ScalarConversionForm.AttributeValue, "Color", null, "D",
             """
             Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp).ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(goldenpropValue.S);
             """),
+        // #248: an enum with Format D, G or F is read back with Enum.Parse (it assigned the string, CS0029).
         new(ScalarConversionForm.AttributeValue, "Color?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = ((IFormattable)typedEntity.GoldenProp.Value).ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | entity.GoldenProp = Enum.Parse<Gold.Color>(goldenpropValue.S);
             """),
         new(ScalarConversionForm.AttributeValue, "Guid", null, "N",
             """
@@ -1083,12 +1080,13 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | "GoldenProp", "Binary Set", goldenpropValue.BS.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new HashSet<byte[]>(goldenpropValue.BS.Select(x => x.ToArray()));
             """),
+        // #248: a list of enums is read with Enum.Parse (the elements are stored as names; it passed the string to List<Color>, CS1503).
         new(ScalarConversionForm.AttributeValue, "List<Color>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x != null ? x.ToString() : string.Empty }).ToList()
             Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<Gold.Color>(goldenpropValue.L.Select(x => x.S));
+            Entity.FromDynamoDb | entity.GoldenProp = new List<Gold.Color>(goldenpropValue.L.Select(x => Enum.Parse<Gold.Color>(x.S)));
             """),
         new(ScalarConversionForm.AttributeValue, "HashSet<Color>", null, null,
             """
@@ -1129,28 +1127,14 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
-        // #277: a number is written with ToString(InvariantCulture) and read with the invariant culture and NumberStyles without AllowThousands (a text such as "3,5" fails and never reads as 35).
-        new(ScalarConversionForm.AttributeValue, "List<int?>", null, null,
-            """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
-            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
-            """),
-        new(ScalarConversionForm.AttributeValue, "List<DateTime?>", null, null,
-            """
-            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O") }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
-            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
-            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)));
-            """),
         new(ScalarConversionForm.AttributeValue, "Dictionary<string, string>", null, null,
             """
             Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = kvp.Value };
             """),
+        // #248: a Dictionary<string, T> of a scalar is a map; each value is converted like a property of that type (it generated Dictionary.ToDynamoDb, CS0117).
         new(ScalarConversionForm.AttributeValue, "Dictionary<string, int>", null, null,
             """
-            <no conversion line>
+            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { N = kvp.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             """),
         // #277: the text of a dictionary value is Convert.ToString(value, InvariantCulture).
         new(ScalarConversionForm.AttributeValue, "Dictionary<string, object>", null, null,
@@ -3033,11 +3017,6 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.B != null)
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = goldenpropValue.B.ToArray();
             """),
-        // #292: there is no JSON fallback any more. A type that has no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
-        new(ScalarConversionForm.Stream, "Uri", null, null,
-            """
-            <no conversion line>
-            """),
         new(ScalarConversionForm.Stream, "Dictionary<string, string>", null, null,
             """
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
@@ -3744,23 +3723,6 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = goldenpropValue.S;
-            """),
-        // #292: a list or set is built with the element conversion of the entity mapper.
-        new(ScalarConversionForm.Stream, "IList<string>", null, null,
-            """
-            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
-            StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
-            StreamMapper.FromDynamoDbStream | entity.GoldenProp = new List<string>(goldenpropValue.L.Select(x => x.S));
-            """),
-        // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
-        new(ScalarConversionForm.Stream, "List<int?>", null, null,
-            """
-            <no conversion line>
-            """),
-        // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
-        new(ScalarConversionForm.Stream, "string[]", null, null,
-            """
-            <no conversion line>
             """),
         // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
         new(ScalarConversionForm.Stream, "bool", null, "G",

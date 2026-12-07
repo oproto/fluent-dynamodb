@@ -85,9 +85,6 @@ The following patterns are **not** detected as constant keys:
 // ❌ Has a setter — not constant
 public string Sk { get; set; } = "PROFILE";
 
-// ❌ Has an init accessor — not constant
-public string Sk { get; init; } = "PROFILE";
-
 // ❌ Method call — not a compile-time constant
 public string Sk => GetSortKey();
 
@@ -100,6 +97,8 @@ public string Sk => IsActive ? "ACTIVE" : "INACTIVE";
 // ❌ Property access — not a compile-time constant
 public string Sk => SomeOtherProperty;
 ```
+
+A key property with an `init` accessor is not a constant key either: the generated mapper cannot assign it, and the generator reports [DYNDB136](../diagnostics/DYNDB/DYNDB136.md).
 
 ## Keys Class Behavior
 

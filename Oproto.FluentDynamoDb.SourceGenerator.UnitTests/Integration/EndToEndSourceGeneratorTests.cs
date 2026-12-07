@@ -139,13 +139,16 @@ namespace TestNamespace
         [DynamoDbAttribute(""items"")]
         public List<string> Items { get; set; } = new();
         
+        [DynamoDbMap]
         [DynamoDbAttribute(""details"")]
         public List<DetailItem> Details { get; set; } = new();
     }
-    
-    public class DetailItem
+    [DynamoDbEntity]
+    public partial class DetailItem
     {
+        [DynamoDbAttribute(""key"")]
         public string Key { get; set; } = string.Empty;
+        [DynamoDbAttribute(""val"")]
         public string Value { get; set; } = string.Empty;
     }
 }";
@@ -158,16 +161,13 @@ namespace TestNamespace
         result.Diagnostics.Should().NotBeEmpty();
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word usage ("name", "items")
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB023"); // Performance warning for collections
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
-
         var entityCode = GetGeneratedSource(result, "MultiItemEntity.g.cs");
-
         // Should generate single-item entity with native DynamoDB collection support
         entityCode.Should().NotContain("ToDynamoDbMultiple"); // Removed in Task 41
         entityCode.Should().Contain("// Convert collection Items to native DynamoDB type");
-        entityCode.Should().Contain("// Convert collection Details to native DynamoDB type");
+        entityCode.Should().Contain("// Convert List<DetailItem> with [DynamoDbMap] to DynamoDB List of Maps");
         entityCode.Should().Contain("// Convert collection Items from native DynamoDB type");
-        entityCode.Should().Contain("// Convert collection Details from native DynamoDB type");
+        entityCode.Should().Contain("// Deserialize List<DetailItem> with [DynamoDbMap] property Details");
         entityCode.Should().NotContain("System.Text.Json.JsonSerializer");
     }
 
@@ -575,20 +575,15 @@ namespace TestNamespace
         [DynamoDbAttribute(""pk"")]
         public string Id { get; set; } = string.Empty;
         
-        [DynamoDbAttribute(""large_collection"")]
-        public List<Dictionary<string, object>> LargeCollection { get; set; } = new();
-        
-        [DynamoDbAttribute(""binary_data"")]
-        public byte[] BinaryData { get; set; } = Array.Empty<byte>();
-        
+        [DynamoDbMap]
         [DynamoDbAttribute(""nested_objects"")]
         public List<ComplexNestedObject> NestedObjects { get; set; } = new();
     }
-    
-    public class ComplexNestedObject
+    [DynamoDbEntity]
+    public partial class ComplexNestedObject
     {
-        public Dictionary<string, List<string>> NestedData { get; set; } = new();
-        public byte[] MoreBinaryData { get; set; } = Array.Empty<byte>();
+        [DynamoDbAttribute(""key"")]
+        public string Key { get; set; } = string.Empty;
     }
 }";
 
@@ -614,7 +609,8 @@ namespace TestNamespace
         // accurately detected at compile time (e.g., sequential ID patterns require runtime analysis)
 
         // Should still generate code despite warnings
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
+        result.GeneratedSources.Should().Contain(s => s.FileName.Contains("PerformanceEntity.g.cs"));
+        result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
     }
 
     [Fact]

@@ -589,6 +589,17 @@ internal static class ScalarConversionEmitter
     {
         return EnumFromText(enumType, $"{valueExpression}.S");
     }
+    /// <summary>
+    /// Reads an enum that was stored with a format string (issue #248). The formats <c>G</c> (the name), <c>F</c> (the
+    /// name, or the flag names) and <c>D</c> (the number) are all read by <c>Enum.Parse</c>, which accepts a name, a number
+    /// and a list of flag names. Any other format is rejected by DYNDB138, because it cannot be reversed.
+    /// </summary>
+    /// <param name="enumType">The enum type name without a nullable marker.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string EnumFormattedAttributeValueRead(string enumType, string valueExpression)
+    {
+        return EnumFromText(enumType, $"{valueExpression}.S");
+    }
 
     /// <summary>
     /// The <c>AttributeValue</c> that stores a type with no arm of its own as <c>S</c>, through <c>ToString()</c>.
@@ -1474,6 +1485,18 @@ internal static class ScalarConversionEmitter
     /// property is not applied to an element, and a type that no arm handles (an enum among them) is read as its text.
     /// </summary>
     /// <param name="elementType">The element type name.</param>
+    /// <param name="isEnum">Whether the element type is an enum, from semantic analysis: it is read with <c>Enum.Parse</c> (issue #248).</param>
+    internal static string AttributeValueReadElement(string elementType, bool isEnum)
+    {
+        // An enum is stored as its name in S (see AttributeValueWriteElement); the element type name is the enum itself
+        return isEnum
+            ? $"x => {EnumFromText(PropertyMappingEmitter.GetBaseType(elementType), "x.S")}"
+            : AttributeValueReadElement(elementType);
+    }
+    /// <summary>
+    /// The lambda that reads one element of a list from its <c>AttributeValue</c>: the conversion of the element type.
+    /// </summary>
+    /// <param name="elementType">The element type name as written.</param>
     internal static string AttributeValueReadElement(string elementType)
     {
         var baseType = PropertyMappingEmitter.GetBaseType(elementType);
@@ -2200,6 +2223,29 @@ internal static class ScalarConversionEmitter
     internal static string DictionaryObjectValueRead(string valueExpression)
     {
         return $"(object){valueExpression}";
+    }
+    /// <summary>
+    /// The <c>AttributeValue</c> that stores a value of a <c>Dictionary&lt;string, T&gt;</c> whose value type is a scalar
+    /// (a number, bool, Guid, date or time, enum or <c>byte[]</c>): the conversion of the type, as for a property, without a
+    /// declared kind or format (issue #248).
+    /// </summary>
+    /// <param name="valueType">The value type name as written, without a nullable marker.</param>
+    /// <param name="isEnum">Whether the value type is an enum, from semantic analysis.</param>
+    /// <param name="valueExpression">The expression of the dictionary value.</param>
+    internal static string MapValueWrite(string valueType, bool isEnum, string valueExpression)
+    {
+        return AttributeValueWrite(valueType, isEnum, null, null, valueExpression);
+    }
+    /// <summary>
+    /// Reads a value of a <c>Dictionary&lt;string, T&gt;</c> whose value type is a scalar from its <c>AttributeValue</c>
+    /// (issue #248).
+    /// </summary>
+    /// <param name="valueType">The value type name as written, without a nullable marker.</param>
+    /// <param name="isEnum">Whether the value type is an enum, from semantic analysis.</param>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
+    internal static string MapValueRead(string valueType, bool isEnum, string valueExpression)
+    {
+        return AttributeValueRead(valueType, isEnum, false, null, valueExpression);
     }
     /// <summary>The <c>MemoryStream</c> that stores one <c>byte[]</c> element of a binary set (<c>BS</c>).</summary>
     /// <param name="valueExpression">The expression of the array.</param>

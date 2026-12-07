@@ -55,6 +55,23 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-06]
 
+### Corrected Behavior: records, init-only and required properties, positional records
+
+**Affected pages:** `docs/core-features/EntityDefinition.md` (sections "Record Type Entities", "Requirements for Entities"), `docs/diagnostics/DYNDB/DYNDB136.md`, `docs/diagnostics/DYNDB/DYNDB137.md`, `Oproto.FluentDynamoDb.SourceGenerator/KNOWN_LIMITATIONS.md`
+
+- The page said that records are fully supported, including positional records (`record Event(string EventId)`), `{ get; init; }` and `required` properties and `record struct`. The generated mapper creates the entity with `new T()` and assigns each mapped property, so none of these compiled. They are now the errors DYNDB136 and DYNDB137. A record with properties in its body and `{ get; set; }` is supported.
+- `KNOWN_LIMITATIONS.md` lists init-only support under future enhancements: it is the error DYNDB136 until a constructor or object-initializer mapper exists.
+
+### Corrected Behavior: map and list element types, nested entities, enum `Format`
+
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (sections "Maps", "Lists"), `docs/core-features/EntityDefinition.md` (section "Enum Format"), `docs/reference/AttributeReference.md` (`[DynamoDbMap]`), `docs/diagnostics/DYNDB/DYNDB134.md` to `DYNDB138.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/TroubleshootingGuide.md`
+
+- `Dictionary<string, T>` is a map for a scalar `T` and for `AttributeValue`; before, only `string` and `object` values compiled. A `List<enum>` is a list of names. An enum `Format` of `D`, `G` or `F` is read back; any other format is DYNDB138.
+- A map key that is not a string, a nested entity, list or dictionary as a map value, a nested list or dictionary as a list element and a nullable element are DYNDB134. A nested entity, or a list of them, needs `[DynamoDbMap]` (DYNDB135).
+- A mapped property of an unknown type (arrays other than `byte[]`, `Uri`, `object`, interface collections) stops generation with DYNDB009; a property without `[DynamoDbAttribute]` does not.
+
+## [2026-12-06]
+
 ### Corrected Behavior: which properties can be `[Encrypted]`
 
 **Affected pages:** `docs/core-features/encryption-guide.md` (sections "Which Properties Can Be Encrypted", "The Text of an Encrypted Value"), `docs/diagnostics/DYNDB/DYNDB133.md`, `docs/TroubleshootingGuide.md`

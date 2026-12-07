@@ -17,8 +17,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <remarks>
 /// Entity limitations (the entity mapper has the same defect, so the projection is not worked around):
 /// <list type="bullet">
-/// <item><c>T[]</c> other than <c>byte[]</c> does not compile in the generated entity code (see
-/// <see cref="ArrayProperty_DoesNotCompileForTheEntityEither"/>). A <c>byte[]</c> is stored as Binary (issues #247, #279).</item>
+/// <item><c>T[]</c> other than <c>byte[]</c> has no mapping and is DYNDB009 (see
+/// <see cref="ArrayProperty_IsReportedAsDyndb009ForTheEntity"/>). A <c>byte[]</c> is stored as Binary (issues #247, #279).</item>
 /// <item>A <c>[DynamoDbMap]</c> type in a namespace the entity does not see does not compile for the entity (see
 /// <see cref="NestedMapTypeOutsideTheEntityNamespace_DoesNotCompileForTheEntityEither"/>).</item>
 /// </list>
@@ -233,19 +233,21 @@ namespace SameNs
     }
 
     [Fact]
-    public void ArrayProperty_DoesNotCompileForTheEntityEither()
+    public void ArrayProperty_IsReportedAsDyndb009ForTheEntity()
     {
-        // Entity limitation: the generated entity code for T[] does not compile (it calls Count on an
-        // array). The projection reads the same shared code, so the failure is in both files.
+        // string[] and int[] have no mapping (a byte[] is Binary). The entity is rejected with DYNDB009 and generates no code,
+        // so the projection, which reads the entity, is rejected with FDDB060.
         foreach (var (type, value) in new[] { ("string[]", "new[] { \"a\" }"), ("int[]", "new[] { 1 }") })
         {
             var ns = NextNamespace("Arr");
             var source = BuildMatrixSource(ns, new[] { new MatrixProperty(type, "Arr", value, Initializer: " = default!;") });
 
-            var act = () => Compile(source, ns);
+            var (generated, diagnostics) = Generate(source);
 
-            act.Should().Throw<CompilationFailedException>($"{type} is not supported by the entity mapper")
-                .Which.Message.Should().Contain("Item.g.cs(");
+            var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+            errors.Single(d => d.Id == "DYNDB009").GetMessage().Should().Contain("'Arr'", $"{type} is not supported");
+            errors.Where(d => d.Id != "DYNDB009" && d.Id != "FDDB060").Should().BeEmpty($"{type} gives no compile error in a generated file");
+            generated.Should().NotContain(g => g.Contains("partial class Item"));
         }
     }
 

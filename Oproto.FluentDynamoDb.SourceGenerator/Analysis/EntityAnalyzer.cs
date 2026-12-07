@@ -15,6 +15,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 internal class EntityAnalyzer
 {
     private readonly List<Diagnostic> _diagnostics = new();
+    // Diagnostics that stop generation for the entity although their id is not critical for every property (DYNDB009 of a mapped property)
+    private readonly HashSet<Diagnostic> _blockingDiagnostics = new();
 
     /// <summary>
     /// Gets the diagnostics collected during analysis.
@@ -67,13 +69,18 @@ internal class EntityAnalyzer
         if (!ExtractTableInfo(typeDecl, semanticModel, entityModel))
             return null;
 
+        // The mapper creates the entity with new T(): report a type it cannot create before the key checks, so a
+        // positional record gets this error ahead of the missing partition key (GitHub issue #248)
+        if (typeSymbol is INamedTypeSymbol namedEntityType)
+            PropertyShapeValidator.ValidateEntity(namedEntityType, typeDecl, ReportDiagnostic);
+
         // Extract property information
         ExtractProperties(typeDecl, semanticModel, entityModel);
 
         // Validate individual properties
         foreach (var property in entityModel.Properties)
         {
-            ValidatePropertyModel(property, semanticModel);
+            ValidatePropertyModel(property, semanticModel, entityModel);
             // ValidatePropertyPerformance is called internally by ValidatePropertyModel
         }
 
@@ -112,7 +119,7 @@ internal class EntityAnalyzer
         // === END Unified Key Format & Discriminator Analysis ===
 
         // Only return null if there are critical errors that prevent code generation
-        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && IsCriticalError(d.Id)).ToArray();
+        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && (IsCriticalError(d.Id) || _blockingDiagnostics.Contains(d))).ToArray();
         return criticalErrors.Length > 0 ? null : entityModel;
     }
 
@@ -1757,7 +1764,7 @@ internal class EntityAnalyzer
         ValidateCircularReferences(entityModel);
     }
 
-    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel)
+    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel, EntityModel entityModel)
     {
         // Check if property has key attributes but missing DynamoDbAttribute
         if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey || propertyModel.IsPartOfGsi) &&
@@ -1812,13 +1819,20 @@ internal class EntityAnalyzer
         if (propertyModel.PropertyDeclaration != null
             && semanticModel.GetDeclaredSymbol(propertyModel.PropertyDeclaration) is IPropertySymbol shapeSymbol)
         {
-            shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, ReportDiagnostic);
+            shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, entityModel.ClassName, ReportDiagnostic);
         }
         if (!shapeReported && !isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
         {
-            ReportDiagnostic(DiagnosticDescriptors.UnsupportedPropertyType,
-                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
+            // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An unmapped
+            // property is never touched by the mapper, so its report does not stop generation (as before).
+            var unsupported = Diagnostic.Create(DiagnosticDescriptors.UnsupportedPropertyType,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation() ?? Location.None,
                 propertyModel.PropertyName, propertyModel.PropertyType);
+            _diagnostics.Add(unsupported);
+            if (propertyModel.HasAttributeMapping && !propertyModel.IsRelatedEntity)
+            {
+                _blockingDiagnostics.Add(unsupported);
+            }
         }
 
         // char and TimeSpan have a fixed stored form (a one-character string and a tick count),
@@ -3203,6 +3217,11 @@ internal class EntityAnalyzer
             "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
             "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
             "DYNDB133" => true, // [Encrypted] on a collection, map, nested entity, GeoLocation or JSON blob: the mapper does not compile
+            "DYNDB134" => true, // Map key or value, list element with no conversion: the mapper does not compile
+            "DYNDB135" => true, // Nested entity without [DynamoDbMap]: the mapper does not compile
+            "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
+            "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
+            "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };

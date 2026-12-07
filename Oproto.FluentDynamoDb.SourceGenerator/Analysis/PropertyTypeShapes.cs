@@ -1,0 +1,120 @@
+using Microsoft.CodeAnalysis;
+using Oproto.FluentDynamoDb.SourceGenerator.Models;
+namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
+/// <summary>
+/// Classifies property types from their type symbols: dictionaries, lists, scalars and nested entities. The entity
+/// analysis and the shape validator share these rules, so the types that the mapper converts and the types that are
+/// rejected cannot drift apart (GitHub issue #248).
+/// </summary>
+internal static class PropertyTypeShapes
+{
+    /// <summary>The type without a <c>Nullable&lt;T&gt;</c> wrapper (<c>int?</c> is <c>int</c>).</summary>
+    public static ITypeSymbol UnwrapNullable(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : type;
+    /// <summary>Whether the type is <c>Nullable&lt;T&gt;</c>.</summary>
+    public static bool IsNullableValueType(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
+    /// <summary>Whether the symbol has an attribute with the given class name (for example <c>DynamoDbMapAttribute</c>).</summary>
+    public static bool HasAttribute(ISymbol symbol, string attributeName) =>
+        symbol.GetAttributes().Any(a => a.AttributeClass?.Name == attributeName);
+    /// <summary>Whether the type is marked <c>[DynamoDbEntity]</c> or <c>[DynamoDbTable]</c>.</summary>
+    public static bool IsNestedEntity(ITypeSymbol type) =>
+        HasAttribute(type, "DynamoDbEntityAttribute") || HasAttribute(type, "DynamoDbTableAttribute");
+    /// <summary>Whether the type is a <c>System.Collections.Generic.Dictionary&lt;TKey, TValue&gt;</c>.</summary>
+    public static bool TryGetDictionary(ITypeSymbol type, out ITypeSymbol key, out ITypeSymbol value)
+    {
+        if (type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 2 } named
+            && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>")
+        {
+            key = named.TypeArguments[0];
+            value = named.TypeArguments[1];
+            return true;
+        }
+        key = value = type;
+        return false;
+    }
+    /// <summary>Whether the type is a <c>System.Collections.Generic.List&lt;T&gt;</c>.</summary>
+    public static bool TryGetList(ITypeSymbol type, out ITypeSymbol element)
+    {
+        if (type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } named
+            && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>")
+        {
+            element = named.TypeArguments[0];
+            return true;
+        }
+        element = type;
+        return false;
+    }
+    /// <summary>
+    /// Whether the type is a scalar that has a single <c>AttributeValue</c> conversion: a number, <c>bool</c>,
+    /// <c>char</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>TimeSpan</c>,
+    /// <c>Guid</c>, <c>Ulid</c>, a one-dimensional <c>byte[]</c> or an enum. <c>string</c> and a nullable value
+    /// type are not included.
+    /// </summary>
+    public static bool IsScalarValue(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Enum)
+        {
+            return true;
+        }
+        if (type is IArrayTypeSymbol array)
+        {
+            return array.Rank == 1 && array.ElementType.SpecialType == SpecialType.System_Byte;
+        }
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_Boolean:
+            case SpecialType.System_Char:
+            case SpecialType.System_SByte:
+            case SpecialType.System_Byte:
+            case SpecialType.System_Int16:
+            case SpecialType.System_UInt16:
+            case SpecialType.System_Int32:
+            case SpecialType.System_UInt32:
+            case SpecialType.System_Int64:
+            case SpecialType.System_UInt64:
+            case SpecialType.System_Decimal:
+            case SpecialType.System_Single:
+            case SpecialType.System_Double:
+            case SpecialType.System_DateTime:
+                return true;
+        }
+        return type.ContainingNamespace?.ToDisplayString() == "System"
+            && type.Name is "DateTimeOffset" or "DateOnly" or "TimeOnly" or "TimeSpan" or "Guid" or "Ulid";
+    }
+    /// <summary>
+    /// How a map value is converted: <c>string</c>, <c>object</c>, <c>AttributeValue</c> or a scalar.
+    /// <see cref="MapValueKind.Unsupported"/> for any other type, including a nullable value type.
+    /// </summary>
+    public static MapValueKind ClassifyMapValue(ITypeSymbol value, out string? scalarType, out bool isEnum)
+    {
+        scalarType = null;
+        isEnum = false;
+        if (value.SpecialType == SpecialType.System_String)
+        {
+            return MapValueKind.String;
+        }
+        if (value.SpecialType == SpecialType.System_Object)
+        {
+            return MapValueKind.Object;
+        }
+        if (value.ToDisplayString() == "Amazon.DynamoDBv2.Model.AttributeValue")
+        {
+            return MapValueKind.AttributeValue;
+        }
+        if (IsScalarValue(value))
+        {
+            scalarType = value.ToDisplayString();
+            isEnum = value.TypeKind == TypeKind.Enum;
+            return MapValueKind.Scalar;
+        }
+        return MapValueKind.Unsupported;
+    }
+    /// <summary>
+    /// Whether a <c>List&lt;T&gt;</c> element type has a conversion: <c>string</c>, <c>object</c> or a scalar.
+    /// </summary>
+    public static bool IsSupportedListElement(ITypeSymbol element) =>
+        element.SpecialType is SpecialType.System_String or SpecialType.System_Object || IsScalarValue(element);
+}

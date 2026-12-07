@@ -329,6 +329,35 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// How the values of a map property are converted. The analysis classifies a dictionary from its type symbol
+    /// (<see cref="ComplexTypeInfo.MapValueKind"/>). A model built without a semantic model falls back to the type text.
+    /// <see cref="MapValueKind.None"/> is a nested entity.
+    /// </summary>
+    internal static MapValueKind ResolveMapValueKind(PropertyModel property)
+    {
+        var classified = property.ComplexType?.MapValueKind ?? MapValueKind.None;
+        if (classified != MapValueKind.None)
+        {
+            return classified;
+        }
+        var propertyType = property.PropertyType;
+        if (propertyType.Contains("Dictionary<string, string>") || propertyType.Contains("Dictionary<System.String, System.String>"))
+        {
+            return MapValueKind.String;
+        }
+        if (propertyType.Contains("Dictionary<string, object>") || propertyType.Contains("Dictionary<System.String, System.Object>"))
+        {
+            return MapValueKind.Object;
+        }
+        if (propertyType.Contains("Dictionary<string, AttributeValue>")
+            || propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>")
+            || propertyType.Contains("Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        {
+            return MapValueKind.AttributeValue;
+        }
+        return MapValueKind.None;
+    }
+    /// <summary>
     /// Generates deserialization code for DynamoDbMap properties (nested entities or dictionaries).
     /// </summary>
     private static void GenerateMapPropertyDeserializationShared(
@@ -354,27 +383,29 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}    try");
         sb.AppendLine($"{indentation}    {{");
 
-        // Check if it's Dictionary<string, string>
-        if (propertyType.Contains("Dictionary<string, string>") || 
-            propertyType.Contains("Dictionary<System.String, System.String>"))
+        var mapKind = ResolveMapValueKind(property);
+        if (mapKind == MapValueKind.String)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
             sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryStringValueRead("kvp.Value")});");
         }
-        // Check if it's Dictionary<string, object>
-        else if (propertyType.Contains("Dictionary<string, object>") ||
-                 propertyType.Contains("Dictionary<System.String, System.Object>"))
+        else if (mapKind == MapValueKind.Object)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
             sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.DictionaryObjectValueRead("kvp.Value")});");
         }
-        // Check if it's Dictionary<string, AttributeValue>
-        else if (propertyType.Contains("Dictionary<string, AttributeValue>") ||
-                 propertyType.Contains("Dictionary<System.String, Amazon.DynamoDBv2.Model.AttributeValue>"))
+        else if (mapKind == MapValueKind.AttributeValue)
         {
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M;");
+        }
+        else if (mapKind == MapValueKind.Scalar)
+        {
+            // Dictionary<string, T> of a scalar: each value is read like a property of that type (issue #248)
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
+            sb.AppendLine($"{indentation}            kvp => kvp.Key,");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.MapValueRead(property.ComplexType!.MapValueType!, property.ComplexType.MapValueIsEnum, "kvp.Value")});");
         }
         else
         {
@@ -710,6 +741,12 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid decimal number. \" +");
             sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
             sb.AppendLine($"{indentation}        }}");
+        }
+        else if (property.IsEnum)
+        {
+            // An enum with Format D, G or F is stored as the formatted text; Enum.Parse reads the name, the number and a
+            // list of flag names. Another format is rejected by DYNDB138 (issue #248).
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {ScalarConversionEmitter.EnumFormattedAttributeValueRead(baseType, varName)};");
         }
         else
         {
@@ -1097,7 +1134,7 @@ internal static partial class PropertyMappingEmitter
         var collectionTypeName = GetCollectionTypeName(property.PropertyType);
         var nonNullablePropertyType = $"{collectionTypeName}<{nonNullableElementType}>";
         
-        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
         sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");

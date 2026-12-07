@@ -245,6 +245,7 @@ namespace Shop
         [DynamoDbMap]
         [DynamoDbAttribute(""address"")]
         public Maps.Address Address { get; set; } = new();
+        [DynamoDbMap]
         [DynamoDbAttribute(""history"")]
         public List<Maps.Address> History { get; set; } = new();
         [DynamoDbAttribute(""tier"")]

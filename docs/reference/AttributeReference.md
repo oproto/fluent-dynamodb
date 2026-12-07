@@ -1770,7 +1770,7 @@ public partial class Customer
 - Nested type MUST be marked with `[DynamoDbEntity]` (DYNDB107 error if missing)
 - Uses compile-time generated methods instead of reflection for AOT compatibility
 - Nested types can themselves contain maps, creating deep hierarchies
-- `Dictionary<string, string>` and `Dictionary<string, AttributeValue>` don't need this attribute
+- A `Dictionary<string, T>` of a string, `object`, `AttributeValue` or a scalar (number, `bool`, `Guid`, date or time, enum, `byte[]`) does not need this attribute; a nested entity type or a `List<T>` of nested entities does, and without it the generator reports [DYNDB135](../diagnostics/DYNDB/DYNDB135.md)
 
 ### See Also
 

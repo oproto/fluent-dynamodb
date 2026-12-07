@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
@@ -17,19 +18,227 @@ internal static class PropertyShapeValidator
     /// </summary>
     /// <param name="property">The property model.</param>
     /// <param name="symbol">The property symbol, from the semantic model.</param>
+    /// <param name="entityName">The name of the entity that declares the property.</param>
     /// <param name="report">Reports a diagnostic: descriptor, location, message arguments.</param>
     /// <returns>True when an error was reported for the property.</returns>
     public static bool Validate(
         PropertyModel property,
         IPropertySymbol symbol,
+        string entityName,
         Action<DiagnosticDescriptor, Location?, object[]> report)
     {
+        var location = property.PropertyDeclaration?.Identifier.GetLocation();
+        var reported = ValidateAssignable(property, symbol, entityName, location, report);
         if (!property.HasAttributeMapping)
+        {
+            return reported;
+        }
+        if (ValidateEncrypted(property, symbol, location, report))
+        {
+            return true;
+        }
+        if (IsHandledElsewhere(property, symbol))
+        {
+            return reported;
+        }
+        reported |= ValidateEnumFormat(property, location, report);
+        reported |= ValidateMapOrListShape(property, symbol, location, report);
+        return reported;
+    }
+    /// <summary>
+    /// Reports an entity that the generated mapper cannot create with <c>new T()</c>: a struct, an abstract class, or a
+    /// type whose constructors all need arguments (DYNDB137).
+    /// </summary>
+    /// <param name="type">The entity type symbol.</param>
+    /// <param name="declaration">The entity declaration.</param>
+    /// <param name="report">Reports a diagnostic: descriptor, location, message arguments.</param>
+    /// <returns>True when an error was reported.</returns>
+    public static bool ValidateEntity(
+        INamedTypeSymbol type,
+        TypeDeclarationSyntax declaration,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        string? reason = null;
+        if (type.TypeKind == TypeKind.Struct)
+        {
+            reason = "it is a struct";
+        }
+        else if (type.IsAbstract)
+        {
+            reason = "it is abstract";
+        }
+        else if (!type.InstanceConstructors.Any(c => c.Parameters.All(p => p.IsOptional || p.IsParams)))
+        {
+            reason = "it has no parameterless constructor";
+        }
+        if (reason == null)
         {
             return false;
         }
-        var location = property.PropertyDeclaration?.Identifier.GetLocation();
-        return ValidateEncrypted(property, symbol, location, report);
+        report(DiagnosticDescriptors.EntityCannotBeCreated, declaration.Identifier.GetLocation(),
+            new object[] { type.Name, reason });
+        return true;
+    }
+    /// <summary>
+    /// The mapper assigns the property: <c>entity.X = value</c> after <c>new T()</c>. An init-only setter, no setter and a
+    /// <c>required</c> modifier do not compile there (DYNDB136). A <c>required</c> member breaks <c>new T()</c> for every
+    /// property of the entity, mapped or not. A constant key and a read-only key property are not assigned.
+    /// </summary>
+    private static bool ValidateAssignable(
+        PropertyModel property,
+        IPropertySymbol symbol,
+        string entityName,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        if (symbol.IsStatic || symbol.IsIndexer)
+        {
+            return false;
+        }
+        string? reason = null;
+        if (symbol.IsRequired)
+        {
+            reason = "it is required";
+        }
+        else if ((property.HasAttributeMapping || property.IsExtracted || property.IsRelatedEntity)
+                 && !property.IsConstantKey && !property.IsReadOnlyKeyProperty)
+        {
+            if (symbol.SetMethod == null)
+            {
+                reason = "it has no setter";
+            }
+            else if (symbol.SetMethod.IsInitOnly)
+            {
+                reason = "its setter is init-only";
+            }
+        }
+        if (reason == null)
+        {
+            return false;
+        }
+        report(DiagnosticDescriptors.PropertyNotAssignable, location,
+            new object[] { property.PropertyName, entityName, reason });
+        return true;
+    }
+    /// <summary>
+    /// A property that has its own conversion or its own diagnostic: a JSON blob, a blob reference, a time-to-live, a
+    /// GeoLocation, a related entity, a key that is not read from the item.
+    /// </summary>
+    private static bool IsHandledElsewhere(PropertyModel property, IPropertySymbol symbol)
+    {
+        if (property.IsRelatedEntity || property.IsConstantKey || property.IsReadOnlyKeyProperty)
+        {
+            return true;
+        }
+        if (PropertyTypeShapes.HasAttribute(symbol, "JsonBlobAttribute")
+            || PropertyTypeShapes.HasAttribute(symbol, "BlobStorageAttribute")
+            || PropertyTypeShapes.HasAttribute(symbol, "TimeToLiveAttribute"))
+        {
+            return true;
+        }
+        return PropertyTypeShapes.UnwrapNullable(symbol.Type).Name == "GeoLocation";
+    }
+    /// <summary>
+    /// An enum with a <c>Format</c> is stored as the formatted text. G, F and D are read back with
+    /// <c>Enum.Parse</c>; X and any other format cannot be reversed (DYNDB138).
+    /// </summary>
+    private static bool ValidateEnumFormat(
+        PropertyModel property,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        if (!property.IsEnum || string.IsNullOrEmpty(property.Format))
+        {
+            return false;
+        }
+        var format = property.Format!.Trim().ToUpperInvariant();
+        if (format is "G" or "F" or "D")
+        {
+            return false;
+        }
+        report(DiagnosticDescriptors.EnumFormatNotSupported, location,
+            new object[] { property.PropertyName, property.Format! });
+        return true;
+    }
+    /// <summary>
+    /// Map keys and values, list elements and nested entities that have no conversion (DYNDB134, DYNDB135).
+    /// </summary>
+    private static bool ValidateMapOrListShape(
+        PropertyModel property,
+        IPropertySymbol symbol,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        var type = PropertyTypeShapes.UnwrapNullable(symbol.Type);
+        var hasMapAttribute = PropertyTypeShapes.HasAttribute(symbol, "DynamoDbMapAttribute");
+        if (PropertyTypeShapes.TryGetDictionary(type, out var key, out var value))
+        {
+            string? reason = null;
+            if (key.SpecialType != SpecialType.System_String)
+            {
+                reason = "the key of a map must be a string";
+            }
+            else if (PropertyTypeShapes.IsNullableValueType(value))
+            {
+                reason = NullableReason;
+            }
+            else if (PropertyTypeShapes.ClassifyMapValue(value, out _, out _) == MapValueKind.Unsupported)
+            {
+                reason = "the value of a map must be a string, a number, a bool, a date or time, a Guid, an enum, a byte array or an AttributeValue";
+            }
+            return ReportMapOrList(property, reason, location, report);
+        }
+        if (PropertyTypeShapes.TryGetList(type, out var element))
+        {
+            if (hasMapAttribute)
+            {
+                return false;
+            }
+            if (PropertyTypeShapes.IsNestedEntity(element))
+            {
+                return ReportNestedEntity(property, element, location, report);
+            }
+            string? reason = null;
+            if (PropertyTypeShapes.IsNullableValueType(element))
+            {
+                reason = NullableReason;
+            }
+            else if (!PropertyTypeShapes.IsSupportedListElement(element))
+            {
+                reason = "a list element must be a string, a number, a bool, a date or time, a Guid, an enum or a byte array";
+            }
+            return ReportMapOrList(property, reason, location, report);
+        }
+        if (!hasMapAttribute && PropertyTypeShapes.IsNestedEntity(type))
+        {
+            return ReportNestedEntity(property, type, location, report);
+        }
+        return false;
+    }
+    private const string NullableReason = "a nullable element or value is not supported";
+    private static bool ReportMapOrList(
+        PropertyModel property,
+        string? reason,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        if (reason == null)
+        {
+            return false;
+        }
+        report(DiagnosticDescriptors.UnsupportedMapOrListElementType, location,
+            new object[] { property.PropertyName, property.PropertyType, reason });
+        return true;
+    }
+    private static bool ReportNestedEntity(
+        PropertyModel property,
+        ITypeSymbol entityType,
+        Location? location,
+        Action<DiagnosticDescriptor, Location?, object[]> report)
+    {
+        report(DiagnosticDescriptors.NestedEntityRequiresDynamoDbMap, location,
+            new object[] { property.PropertyName, entityType.ToDisplayString() });
+        return true;
     }
     /// <summary>
     /// <c>[Encrypted]</c> encrypts one value: the text of a scalar or the raw bytes of a <c>byte[]</c>. A collection, a
