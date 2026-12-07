@@ -261,6 +261,39 @@ namespace {NextNamespace("Shp248Map")}
     }
 
     [Theory]
+    [InlineData("[DynamoDbAttribute(\"item\")] [DynamoDbMap] public Inner? Item { get; set; }")]
+    [InlineData("[DynamoDbAttribute(\"items\")] [DynamoDbMap] public List<Inner?> Items { get; set; } = new();")]
+    [InlineData("[DynamoDbAttribute(\"items\")] [DynamoDbMap] public List<Inner>? Items { get; set; }")]
+    [InlineData("[RelatedEntity(\"INNER\")] public Inner? Item { get; set; }")]
+    [InlineData("[RelatedEntity(\"INNER\")] public List<Inner?> Items { get; set; } = new();")]
+    public void NullableAnnotatedReferenceToARejectedEntity_IsReported_AndTheParentGeneratesNoCode(string property)
+    {
+        var source = $@"
+#nullable enable
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {NextNamespace("Shp248Nullable")}
+{{
+    [DynamoDbEntity]
+    public partial class Inner
+    {{
+        [DynamoDbAttribute(""n"")] public string N {{ get; init; }} = string.Empty;
+    }}
+    [DynamoDbTable(""holders"")]
+    public partial class Parent
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [SortKey] [DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = string.Empty;
+        {property}
+    }}
+}}";
+        var (generated, diagnostics) = Generate(source);
+        var errors = Errors(diagnostics).ToList();
+        errors.Select(e => e.Id).Should().Equal("DYNDB136", "DYNDB139");
+        errors[1].GetMessage().Should().Contain("'Parent'").And.Contain("'Inner'");
+        generated.Should().NotContain(g => g.Contains("class Parent") || g.Contains("class Inner"));
+    }
+    [Theory]
     [InlineData("[JsonBlob] public Payload Data { get; set; } = new();")]
     [InlineData("[JsonBlob] public List<Payload> Data { get; set; } = new();")]
     public void RejectedEntityUsedOnlyThroughJsonBlob_DoesNotRejectTheParent(string property)

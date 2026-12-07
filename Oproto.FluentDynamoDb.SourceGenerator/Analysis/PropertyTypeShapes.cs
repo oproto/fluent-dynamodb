@@ -167,7 +167,8 @@ internal static class PropertyTypeShapes
     {
         if (type is INamedTypeSymbol named && IsNestedEntity(named))
         {
-            references.Add(named.ToDisplayString());
+            // Without the nullable annotation (`Inner?` prints as "Ns.Inner?"), so the name matches the declared symbol.
+            references.Add(named.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString());
         }
     }
 }
