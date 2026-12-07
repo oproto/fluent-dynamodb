@@ -97,6 +97,8 @@ internal class EntityAnalyzer
         ResolveIndexProjectedProperties(entityModel);
         // Validate index projection configurations
         ValidateIndexProjectionConfiguration(entityModel);
+        // Validate [UseProjection] types (PROJ005)
+        ValidateUseProjectionTypes(entityModel, semanticModel);
 
         // Extract relationship information
         ExtractRelationships(typeDecl, semanticModel, entityModel);
@@ -3335,6 +3337,7 @@ internal class EntityAnalyzer
             "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
             "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
             "DYNDB142" => true, // ProjectedProperties names a property the entity does not store: the index metadata would name a missing attribute
+            "PROJ005" => true, // [UseProjection] type that is missing or not a projection model: the generated Query<T> does not compile
             "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
             "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
@@ -3601,6 +3604,51 @@ internal class EntityAnalyzer
                 .Distinct()
                 .ToArray();
         }
+    }
+
+    /// <summary>
+    /// Reports PROJ005 for a <c>[UseProjection]</c> on an index key property whose type does not exist or is not a
+    /// projection model. The index query methods are generated for that type with the constraint
+    /// <c>class, IReadOnlyEntity</c>, so any other type fails in the generated code.
+    /// </summary>
+    private void ValidateUseProjectionTypes(EntityModel entityModel, SemanticModel semanticModel)
+    {
+        foreach (var property in entityModel.Properties)
+        {
+            if (property.PropertyDeclaration == null || property.GsiPartitionKeys.Length == 0)
+                continue;
+
+            var useProjection = GetAttribute(property.PropertyDeclaration, semanticModel, "UseProjectionAttribute");
+            if (useProjection?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not TypeOfExpressionSyntax typeOf)
+                continue;
+
+            var projectionType = semanticModel.GetTypeInfo(typeOf.Type).Type;
+            if (projectionType == null || IsValidUseProjectionType(projectionType))
+                continue;
+
+            ReportDiagnostic(
+                DiagnosticDescriptors.UseProjectionInvalidType,
+                useProjection.GetLocation(),
+                property.GsiPartitionKeys[0].IndexName,
+                typeOf.Type.ToString());
+        }
+    }
+
+    private static bool IsValidUseProjectionType(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Error)
+            return false;
+
+        if (type.TypeKind != TypeKind.Class)
+            return false;
+
+        // Generated projections (and entities) get IReadOnlyEntity from the generator, so the attribute is what
+        // the analyzer can see; a hand-written implementation shows the interface.
+        if (type.GetAttributes().Any(a => a.AttributeClass?.Name is
+                "DynamoDbProjectionAttribute" or "DynamoDbTableAttribute" or "DynamoDbEntityAttribute"))
+            return true;
+
+        return type.AllInterfaces.Any(i => i.Name == "IReadOnlyEntity");
     }
 
     /// <summary>

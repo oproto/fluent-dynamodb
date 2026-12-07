@@ -551,22 +551,6 @@ internal class ProjectionModelAnalyzer
         return ValidateSourceEntityMetadata(sourceEntity, projectionName, location);
     }
     
-    /// <summary>
-    /// Validates that a projection is not being used in a write operation context.
-    /// This method can be called by other analyzers to check for interface violations.
-    /// </summary>
-    /// <param name="projectionName">The name of the projection.</param>
-    /// <param name="sourceEntityName">The name of the source entity.</param>
-    /// <param name="location">The location for diagnostic reporting.</param>
-    public void ReportInterfaceViolation(string projectionName, string sourceEntityName, Location? location)
-    {
-        // FDDB062: Projection interface violation
-        ReportDiagnostic(
-            DiagnosticDescriptors.ProjectionInterfaceViolation,
-            location,
-            projectionName, sourceEntityName);
-    }
-    
     private void ReportDiagnostic(DiagnosticDescriptor descriptor, Location? location, params object[] messageArgs)
     {
         var diagnostic = Diagnostic.Create(descriptor, location ?? Location.None, messageArgs);

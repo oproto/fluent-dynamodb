@@ -1227,11 +1227,12 @@ The generator checks each projection against its source entity at build time:
 | PROJ001 | Error | Property has no counterpart on the source (names are case-sensitive) |
 | PROJ002 | Error | Type differs from the source property (nullability may differ) |
 | PROJ004 | Error | Class is not `partial` |
+| PROJ005 | Error | `[UseProjection(typeof(T))]` on an index key property where `T` is missing, is not a class, or is not a projection model (`[DynamoDbProjection]`, `[DynamoDbTable]`, `[DynamoDbEntity]` or `IReadOnlyEntity`) |
 | PROJ007 | Error | Property cannot be mapped: record projection, `init` or get-only setter, a related-entity or non-stored (no `[DynamoDbAttribute]`) source property, or an `[Extracted]` property projected without its source key property (an `[Extracted]` property is valid when that key property is also projected) |
 | PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
 | PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
 
-Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311), with no generator diagnostic. FDDB062 is defined but never reported ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311).
 
 ```csharp skip
 await table.Put(orderSummary).PutAsync();  // ❌ CS1503: cannot convert OrderSummary to Order

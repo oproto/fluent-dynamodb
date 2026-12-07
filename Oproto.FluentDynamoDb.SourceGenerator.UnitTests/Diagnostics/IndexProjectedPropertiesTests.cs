@@ -7,7 +7,8 @@ using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Diagnostics;
 
 /// <summary>
-/// Runs the real generator on entities whose index attributes set <c>ProjectedProperties</c> (GitHub issue #300).
+/// Runs the real generator on entities whose index attributes set <c>ProjectedProperties</c> (GitHub issue #300),
+/// and on <c>[UseProjection]</c> with a missing or invalid type (PROJ005, issue #301).
 /// </summary>
 [Trait("Category", "Integration")]
 public class IndexProjectedPropertiesTests
@@ -273,16 +274,86 @@ namespace TestNamespace
         result.EntityCode.Should().Contain("ProjectedProperties = new[] { \"total\" }");
     }
 
+    #region PROJ005
+
     [Fact]
-    public void NewDescriptors_AreDefined()
+    public void UseProjection_OfAMissingType_IsPROJ005()
+    {
+        var result = Run(Entity(@"
+        [GsiPartitionKey(""status-index"")]
+        [UseProjection(typeof(MissingSummary))]
+        [DynamoDbAttribute(""status"")]
+        public string Status { get; set; } = string.Empty;"));
+
+        var diagnostic = result.GeneratorDiagnostics.Where(d => d.Id == "PROJ005").Should().ContainSingle().Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Contain("status-index").And.Contain("MissingSummary");
+    }
+
+    [Fact]
+    public void UseProjection_OfAClassThatIsNotAProjection_IsPROJ005()
+    {
+        var result = Run(Entity(@"
+        [GsiPartitionKey(""status-index"")]
+        [UseProjection(typeof(PlainSummary))]
+        [DynamoDbAttribute(""status"")]
+        public string Status { get; set; } = string.Empty;").Replace(Footer, @"
+    public class PlainSummary { public string Pk { get; set; } = string.Empty; }" + Footer));
+
+        result.GeneratorDiagnostics.Any(d => d.Id == "PROJ005" && Msg(d).Contains("PlainSummary")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void UseProjection_OfAProjection_IsNotReported()
+    {
+        var result = Run(Entity(@"
+        [GsiPartitionKey(""status-index"")]
+        [UseProjection(typeof(OrderSummary))]
+        [DynamoDbAttribute(""status"")]
+        public string Status { get; set; } = string.Empty;").Replace(Footer, @"
+    [DynamoDbProjection(typeof(Order))]
+    public partial class OrderSummary { public string Pk { get; set; } = string.Empty; public string Status { get; set; } = string.Empty; }" + Footer));
+
+        result.GeneratorDiagnostics.Select(d => d.Id).Should().NotContain("PROJ005");
+        result.CompilationErrors.Should().BeEmpty(Format(result.CompilationErrors));
+    }
+
+    #endregion
+
+    #region FDDB072 and removed descriptors
+
+    [Fact]
+    public void KeysOnlyWithUseProjection_StillGeneratesTheKeysOnlyRecord_AsTheDescriptionSays()
+    {
+        var result = Run(Entity(@"
+        [GsiPartitionKey(""status-index"", ProjectionType = ProjectionType.KeysOnly)]
+        [UseProjection(typeof(OrderSummary))]
+        [DynamoDbAttribute(""status"")]
+        public string Status { get; set; } = string.Empty;").Replace(Footer, @"
+    [DynamoDbProjection(typeof(Order))]
+    public partial class OrderSummary { public string Pk { get; set; } = string.Empty; public string Status { get; set; } = string.Empty; }" + Footer));
+
+        result.GeneratorDiagnostics.Select(d => d.Id).Should().Contain("FDDB072");
+        result.TableCode.Should().Contain("record StatusIndexKeysProjection");
+        DiagnosticDescriptors.KeysOnlyWithUseProjection.Description.ToString()
+            .Should().Contain("is still generated").And.NotContain("will not be generated");
+        DiagnosticDescriptors.KeysOnlyWithUseProjection.MessageFormat.ToString()
+            .Should().Contain("is still generated").And.NotContain("will not be used");
+    }
+
+    [Fact]
+    public void NeverReportedDescriptors_AreRemoved()
     {
         var ids = typeof(DiagnosticDescriptors).GetFields()
             .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
             .Select(f => ((DiagnosticDescriptor)f.GetValue(null)!).Id)
             .ToList();
 
-        ids.Should().Contain(new[] { "DYNDB142", "DYNDB143", "DYNDB144" });
+        ids.Should().NotContain("PROJ006").And.NotContain("FDDB062");
+        ids.Should().Contain(new[] { "PROJ005", "DYNDB142", "DYNDB143", "DYNDB144" });
     }
+
+    #endregion
 
     private sealed record RunResult(
         IReadOnlyList<Diagnostic> GeneratorDiagnostics,

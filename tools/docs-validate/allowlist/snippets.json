@@ -39,12 +39,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1372,
+      "line": 1373,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1318,
+      "line": 1319,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -69,7 +69,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1352,
+      "line": 1353,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
@@ -84,7 +84,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1257,
+      "line": 1258,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
@@ -99,7 +99,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1329,
+      "line": 1330,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -144,7 +144,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1396,
+      "line": 1397,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -159,7 +159,7 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1415,
+      "line": 1416,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
@@ -1046,16 +1046,6 @@
       "key": "docs/diagnostics/FDDB/FDDB133.md|0d54653521a0",
       "line": 54,
       "detail": "CS0246: The type or namespace name 'ArrayList' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ005.md|7552d8e24221",
-      "line": 34,
-      "detail": "CS0246: The type or namespace name 'InvalidProjection' could not be found (are you missing a using directive or an assembly reference?)"
-    },
-    {
-      "key": "docs/diagnostics/PROJ/PROJ006.md|01801a92d211",
-      "line": 33,
-      "detail": "CS0246: The type or namespace name 'OrderSummary' could not be found (are you missing a using directive or an assembly reference?)"
     },
     {
       "key": "docs/examples/AdvancedTypesExamples.md|881a3d8676a3",

@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **148** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix. PROJ005, PROJ006 and FDDB062 (see the rows below) are defined but the generator does not report them today ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)).
+This reference documents all **146** diagnostic codes defined by the Oproto.FluentDynamoDb source generator. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
@@ -8,8 +8,8 @@ This reference documents all **148** diagnostic codes defined by the Oproto.Flue
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
 | DYNDB | 001–036, 101–115, 120–144, 1001–1004 | Core DynamoDB entity validation and mapping |
-| FDDB | 001–007, 0020–0021, 050–055, 060–062, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
-| PROJ | 001–008, 101–102 | Projection model validation |
+| FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
+| PROJ | 001–005, 007–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
 
 ### Prefix Distinction: DYNDB vs FDDB
@@ -156,7 +156,6 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [FDDB055](FDDB/FDDB055.md) | Error | Conflicting index type |
 | [FDDB060](FDDB/FDDB060.md) | Error | Projection source entity not found |
 | [FDDB061](FDDB/FDDB061.md) | Error | Projection metadata inheritance failure |
-| [FDDB062](FDDB/FDDB062.md) | Error | Projection interface violation |
 | [FDDB070](FDDB/FDDB070.md) | Warning | Include projection without properties |
 | [FDDB072](FDDB/FDDB072.md) | Warning | KeysOnly with UseProjection |
 | [FDDB080](FDDB/FDDB080.md) | Error | Unresolvable source property in computed key |
@@ -200,7 +199,6 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [PROJ003](PROJ/PROJ003.md) | Error | Invalid projection source entity |
 | [PROJ004](PROJ/PROJ004.md) | Error | Projection must be partial |
 | [PROJ005](PROJ/PROJ005.md) | Error | UseProjection references invalid type |
-| [PROJ006](PROJ/PROJ006.md) | Error | Conflicting UseProjection attributes |
 | [PROJ007](PROJ/PROJ007.md) | Error | Projection property cannot be mapped |
 | [PROJ008](PROJ/PROJ008.md) | Warning | Attribute on projection property is ignored |
 | [PROJ101](PROJ/PROJ101.md) | Warning | Projection includes all properties |

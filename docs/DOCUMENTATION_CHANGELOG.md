@@ -53,6 +53,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+### Removed or Renamed: PROJ006 and FDDB062
+**Affected pages:** `docs/diagnostics/PROJ/PROJ006.md`, `docs/diagnostics/FDDB/FDDB062.md`, `docs/diagnostics/README.md`, `.kiro/steering/fluentdynamodb.md`
+- The pages for `PROJ006` (conflicting `[UseProjection]` attributes) and `FDDB062` (projection interface violation) are deleted: the generator never reported either ([#301](https://github.com/oproto/fluent-dynamodb/issues/301)). The index now lists 146 codes, and the README sentence that said they were never reported is removed. A projection passed to `Put`, `Update` or `Delete` is the compiler error `CS1503` or `CS0311`.
+### Corrected Behavior: PROJ005 is reported, FDDB072 text
+**Affected pages:** `docs/diagnostics/PROJ/PROJ005.md`, `docs/diagnostics/FDDB/FDDB072.md`, `docs/diagnostics/README.md`
+- `PROJ005` is reported for `[UseProjection(typeof(T))]` when `T` is missing, is not a class, or is not a projection model. The page lists the three causes.
+- `FDDB072`: the message and the description said that the Keys Only record is not generated or not used. The record `{IndexName}KeysProjection` is still generated and `Query<{IndexName}KeysProjection>()` works. Only the non-generic `Query()` returns the `[UseProjection]` type.
 ### Newly Documented: `ProjectedProperties` of an `Include` index, DYNDB142 to DYNDB144
 **Affected pages:** `docs/diagnostics/FDDB/FDDB070.md`, `docs/diagnostics/DYNDB/DYNDB142.md`, `DYNDB143.md`, `DYNDB144.md`, `docs/diagnostics/README.md`, `docs/advanced-topics/GlobalSecondaryIndexes.md`, `docs/reference/AttributeReference.md`, `.kiro/steering/entity-patterns.md`, `.kiro/steering/fluentdynamodb.md`
 - `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` have a `ProjectedProperties` setting (`string[]`, C# property names, use `nameof`) that lists the non-key properties of an index with `ProjectionType.Include`. `CreateTableAsync` sends their attribute names as the `NonKeyAttributes` of the index. The `[GsiPartitionKey]` list wins over the `[GsiSortKey]` list, as for `Name` and `ProjectionType`.
