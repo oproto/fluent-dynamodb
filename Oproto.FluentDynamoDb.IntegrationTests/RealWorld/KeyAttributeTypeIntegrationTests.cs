@@ -70,3 +70,56 @@ public class KeyAttributeTypeIntegrationTests : IntegrationTestBase
         viaPlain.Should().ContainSingle().Which.Note.Should().Be("found");
     }
 }
+/// <summary>
+/// End-to-end proof of GitHub issue #356: the static <c>GetPartitionKey(item)</c> of an entity returned an empty string
+/// for a key stored as N, so every item of a Scan or of an index query fell into one group and the mapper returned a
+/// single entity instead of all of them.
+/// </summary>
+[Collection("DynamoDB Local")]
+[Trait("Category", "Integration")]
+[Trait("Feature", "PartitionKeyText")]
+public class PartitionKeyTextIntegrationTests : IntegrationTestBase
+{
+    private static readonly TableCreationOptions Creation = new() { WaitForActive = true };
+    public PartitionKeyTextIntegrationTests(DynamoDbLocalFixture fixture) : base(fixture)
+    {
+    }
+    public override async Task DisposeAsync()
+    {
+        try { await DynamoDb.DeleteTableAsync(TableName); }
+        catch (ResourceNotFoundException) { }
+        await base.DisposeAsync();
+    }
+    [Fact]
+    public async Task IntPartitionKey_CompositeScan_ReturnsOneEntityPerKey()
+    {
+        await NonStringPartitionKeyE2eTable.CreateTableAsync(DynamoDb, TableName, Creation);
+        var table = new NonStringPartitionKeyE2eTable(DynamoDb, TableName, options: null);
+        foreach (var pk in new[] { 1, 2, 3 })
+        {
+            await table.IntPartitionKeyE2eItems.Put(new IntPartitionKeyE2eItem { Pk = pk, Sk = $"INV#{pk}", Note = $"n{pk}" }).PutAsync();
+            await table.IntPartitionKeyE2eLines.Put(new IntPartitionKeyE2eLine { Pk = pk, Sk = $"INV#{pk}#LINE#1" }).PutAsync();
+        }
+        var composites = await table.IntPartitionKeyE2eItems.Scan().ToCompositeEntityListAsync();
+        composites.Select(i => i.Pk).Should().BeEquivalentTo(new[] { 1, 2, 3 }, "one entity per partition key");
+        composites.Should().OnlyContain(i => i.Lines.Count == 1 && i.Lines[0].Pk == i.Pk);
+        IntPartitionKeyE2eItem.GetPartitionKey(new Dictionary<string, AttributeValue> { ["pk"] = new() { N = "42" } }).Should().Be("42");
+    }
+    [Fact]
+    public async Task GuidPartitionKey_CompositeScan_ReturnsOneEntityPerKey_AndTheKeyTextIsTheCanonicalText()
+    {
+        await GuidPartitionKeyE2eTable.CreateTableAsync(DynamoDb, TableName, Creation);
+        var table = new GuidPartitionKeyE2eTable(DynamoDb, TableName, options: null);
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        foreach (var id in ids)
+        {
+            await table.GuidPartitionKeyE2eItems.Put(new GuidPartitionKeyE2eItem { Pk = id, Sk = "INV#1", Note = "n" }).PutAsync();
+            await table.GuidPartitionKeyE2eLines.Put(new GuidPartitionKeyE2eLine { Pk = id, Sk = "INV#1#LINE#1" }).PutAsync();
+        }
+        var composites = await table.GuidPartitionKeyE2eItems.Scan().ToCompositeEntityListAsync();
+        composites.Select(i => i.Pk).Should().BeEquivalentTo(ids);
+        composites.Should().OnlyContain(i => i.Lines.Count == 1);
+        GuidPartitionKeyE2eItem.GetPartitionKey(new Dictionary<string, AttributeValue> { ["pk"] = new() { S = ids[0].ToString("D") } })
+            .Should().Be(ids[0].ToString());
+    }
+}

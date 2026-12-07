@@ -45,3 +45,42 @@ public partial class FormattedKeyE2eOther
     [PartitionKey] [DynamoDbAttribute("pk", Format = "D5")] public int Pk { get; set; }
     [SortKey] [DynamoDbAttribute("sk", Format = "D8")] public long Sk { get; set; }
 }
+public partial class NonStringPartitionKeyE2eTable;
+/// <summary>
+/// An entity whose partition key is an <c>int</c>, with related lines. The composite query groups the items of the
+/// result by <c>GetPartitionKey(item)</c> (GitHub issue #356), so that method must return a different text for each key.
+/// </summary>
+[DynamoDbTable(typeof(NonStringPartitionKeyE2eTable), IsDefault = true)]
+[Scannable]
+public partial class IntPartitionKeyE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public int Pk { get; set; }
+    [SortKey(Prefix = "INV")] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+    [RelatedEntity("INV#*#LINE#*", EntityType = typeof(IntPartitionKeyE2eLine))] public List<IntPartitionKeyE2eLine> Lines { get; set; } = new();
+}
+/// <summary>A line of <see cref="IntPartitionKeyE2eItem"/>.</summary>
+[DynamoDbTable(typeof(NonStringPartitionKeyE2eTable))]
+public partial class IntPartitionKeyE2eLine
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public int Pk { get; set; }
+    [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+}
+public partial class GuidPartitionKeyE2eTable;
+/// <summary>An entity whose partition key is a <c>Guid</c> (stored as S), with related lines.</summary>
+[DynamoDbTable(typeof(GuidPartitionKeyE2eTable), IsDefault = true)]
+[Scannable]
+public partial class GuidPartitionKeyE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public Guid Pk { get; set; }
+    [SortKey(Prefix = "INV")] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+    [RelatedEntity("INV#*#LINE#*", EntityType = typeof(GuidPartitionKeyE2eLine))] public List<GuidPartitionKeyE2eLine> Lines { get; set; } = new();
+}
+/// <summary>A line of <see cref="GuidPartitionKeyE2eItem"/>.</summary>
+[DynamoDbTable(typeof(GuidPartitionKeyE2eTable))]
+public partial class GuidPartitionKeyE2eLine
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public Guid Pk { get; set; }
+    [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+}

@@ -2955,19 +2955,42 @@ internal static class MapperGenerator
 
     private static void GenerateGetPartitionKeyMethod(StringBuilder sb, EntityModel entity)
     {
+        var partitionKeyProperty = entity.PartitionKeyProperty;
+        // A string key (bare, prefixed or computed) is the stored text. A key of another type is read with the attribute
+        // value form of the entity mapper and returned as the canonical key text of the value (the text of Keys.Pk and
+        // of the keys-only record), so a number key stored as N is not an empty string (issue #356).
+        var isStringKey = partitionKeyProperty == null
+            || PropertyMappingEmitter.GetBaseType(partitionKeyProperty.PropertyType) is "string" or "String" or "System.String";
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Extracts the partition key value from a DynamoDB item.");
+        if (!isStringKey)
+        {
+            sb.AppendLine("        /// A key that is not a string is returned as its canonical key text (the text of <c>Keys.Pk</c>): the ISO invariant form of the value.");
+        }
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");
         sb.AppendLine("        {");
-
-        var partitionKeyProperty = entity.PartitionKeyProperty;
         if (partitionKeyProperty != null)
         {
             sb.AppendLine($"            if (item.TryGetValue(\"{partitionKeyProperty.AttributeName}\", out var pkValue))");
             sb.AppendLine("            {");
-            sb.AppendLine("                return pkValue.S != null ? pkValue.S : string.Empty;");
+            if (isStringKey)
+            {
+                sb.AppendLine("                return pkValue.S != null ? pkValue.S : string.Empty;");
+            }
+            else
+            {
+                var read = ScalarConversionEmitter.KeysOnlyAttributeValueRead(
+                    partitionKeyProperty.PropertyType,
+                    partitionKeyProperty.IsEnum,
+                    partitionKeyProperty.IsNullable,
+                    partitionKeyProperty.DateTimeKind,
+                    "pkValue",
+                    partitionKeyProperty.Format);
+                sb.AppendLine($"                var pkKey = {read};");
+                sb.AppendLine($"                return {ScalarConversionEmitter.KeyTextWrite("pkKey", partitionKeyProperty.PropertyType)};");
+            }
             sb.AppendLine("            }");
             sb.AppendLine();
             sb.AppendLine("            return string.Empty;");
@@ -2977,7 +3000,6 @@ internal static class MapperGenerator
             sb.AppendLine("            // No partition key defined");
             sb.AppendLine("            return string.Empty;");
         }
-
         sb.AppendLine("        }");
     }
 
