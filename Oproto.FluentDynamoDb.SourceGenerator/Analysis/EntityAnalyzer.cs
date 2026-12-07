@@ -2175,7 +2175,7 @@ internal class EntityAnalyzer
             }
 
             // Check for potential key collision patterns
-            if (keyFormat.Prefix.EndsWith(keyFormat.Separator ?? "#"))
+            if (keyFormat.Prefix.EndsWith(keyFormat.Separator ?? "#", StringComparison.Ordinal))
             {
                 ReportDiagnostic(DiagnosticDescriptors.PotentialKeyCollision,
                     propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -2737,7 +2737,7 @@ internal class EntityAnalyzer
         var prefix1 = pattern1.Replace("*", "");
         var prefix2 = pattern2.Replace("*", "");
 
-        return prefix1.StartsWith(prefix2) || prefix2.StartsWith(prefix1);
+        return prefix1.StartsWith(prefix2, StringComparison.Ordinal) || prefix2.StartsWith(prefix1, StringComparison.Ordinal);
     }
 
     private void ValidateComputedAndExtractedKeys(EntityModel entityModel)
@@ -3884,7 +3884,7 @@ internal class EntityAnalyzer
         var pattern = Regex.Replace(normalizedKeyFormat, @"\{\d+(?::[^}]*)?\}", "*");
 
         // A pattern of just "*" or starting with "*" provides no useful discrimination
-        if (pattern == "*" || pattern.StartsWith("*"))
+        if (pattern == "*" || pattern.StartsWith("*", StringComparison.Ordinal))
             return null;
 
         return pattern;

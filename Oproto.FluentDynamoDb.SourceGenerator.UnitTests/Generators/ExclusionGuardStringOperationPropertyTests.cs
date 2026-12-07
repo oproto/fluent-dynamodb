@@ -36,7 +36,7 @@ public class ExclusionGuardStringOperationPropertyTests
                 var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
                 // The generated code should contain .StartsWith("literalText") for this exclusion
-                var expectedCall = $"discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\")";
+                var expectedCall = $"discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal)";
                 return generatedCode.Contains(expectedCall)
                     .Label($"Expected '{expectedCall}' in generated code for exclusion from {exclusion.EntityName}");
             });
@@ -57,7 +57,7 @@ public class ExclusionGuardStringOperationPropertyTests
                 var generatedCode = MapperGenerator.GenerateEntityImplementation(entity);
 
                 // The generated code should contain .EndsWith("literalText") for this exclusion
-                var expectedCall = $"discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\")";
+                var expectedCall = $"discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal)";
                 return generatedCode.Contains(expectedCall)
                     .Label($"Expected '{expectedCall}' in generated code for exclusion from {exclusion.EntityName}");
             });
@@ -121,8 +121,8 @@ public class ExclusionGuardStringOperationPropertyTests
 
                 var expectedCall = exclusion.Strategy switch
                 {
-                    DiscriminatorStrategy.StartsWith => $"discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\")",
-                    DiscriminatorStrategy.EndsWith => $"discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\")",
+                    DiscriminatorStrategy.StartsWith => $"discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal)",
+                    DiscriminatorStrategy.EndsWith => $"discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal)",
                     DiscriminatorStrategy.Contains => $"discriminatorValue.S.Contains(\"{exclusion.LiteralText}\")",
                     DiscriminatorStrategy.ExactMatch => $"discriminatorValue.S == \"{exclusion.LiteralText}\"",
                     _ => string.Empty

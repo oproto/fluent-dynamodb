@@ -2196,7 +2196,7 @@ internal static class MapperGenerator
                 var separator = sortKeyProperty.KeyFormat?.Separator ?? "#";
                 if (!string.IsNullOrEmpty(sortKeyPrefix))
                 {
-                    sb.AppendLine($"                        if (sortKey.StartsWith(\"{sortKeyPrefix}{separator}\"))");
+                    sb.AppendLine($"                        if (sortKey.StartsWith(\"{sortKeyPrefix}{separator}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                        {");
                     sb.AppendLine("                            primaryItem = item;");
                     sb.AppendLine("                            break;");
@@ -2417,7 +2417,7 @@ internal static class MapperGenerator
         }
         else
         {
-            sb.AppendLine($"                        if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\"))");
+            sb.AppendLine($"                        if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\", global::System.StringComparison.Ordinal))");
         }
 
         sb.AppendLine("                        {");
@@ -2547,7 +2547,7 @@ internal static class MapperGenerator
         }
         else
         {
-            sb.AppendLine($"                        if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\"))");
+            sb.AppendLine($"                        if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\", global::System.StringComparison.Ordinal))");
         }
 
         sb.AppendLine("                        {");
@@ -2870,7 +2870,7 @@ internal static class MapperGenerator
         {
             // No related patterns but has prefix - match by prefix
             sb.AppendLine($"                    // Match by sort key prefix: {sortKeyPrefix}");
-            sb.AppendLine($"                    if (sortKey.StartsWith(\"{sortKeyPrefix}{separator}\"))");
+            sb.AppendLine($"                    if (sortKey.StartsWith(\"{sortKeyPrefix}{separator}\", global::System.StringComparison.Ordinal))");
             sb.AppendLine("                    {");
             sb.AppendLine("                        primaryItem = item;");
             sb.AppendLine("                        break; // Found primary entity");
@@ -3066,12 +3066,12 @@ internal static class MapperGenerator
 
             case DiscriminatorStrategy.StartsWith:
                 var startsWithText = DiscriminatorAnalyzer.GetPatternText(disc.Pattern!, disc.Strategy);
-                sb.AppendLine($"            return discriminatorValue.S.StartsWith(\"{startsWithText}\");");
+                sb.AppendLine($"            return discriminatorValue.S.StartsWith(\"{startsWithText}\", global::System.StringComparison.Ordinal);");
                 break;
 
             case DiscriminatorStrategy.EndsWith:
                 var endsWithText = DiscriminatorAnalyzer.GetPatternText(disc.Pattern!, disc.Strategy);
-                sb.AppendLine($"            return discriminatorValue.S.EndsWith(\"{endsWithText}\");");
+                sb.AppendLine($"            return discriminatorValue.S.EndsWith(\"{endsWithText}\", global::System.StringComparison.Ordinal);");
                 break;
 
             case DiscriminatorStrategy.Contains:
@@ -3104,13 +3104,13 @@ internal static class MapperGenerator
 
             case DiscriminatorStrategy.StartsWith:
                 var startsWithText = DiscriminatorAnalyzer.GetPatternText(disc.Pattern!, disc.Strategy);
-                sb.AppendLine($"            if (!discriminatorValue.S.StartsWith(\"{startsWithText}\"))");
+                sb.AppendLine($"            if (!discriminatorValue.S.StartsWith(\"{startsWithText}\", global::System.StringComparison.Ordinal))");
                 sb.AppendLine("                return false;");
                 break;
 
             case DiscriminatorStrategy.EndsWith:
                 var endsWithText = DiscriminatorAnalyzer.GetPatternText(disc.Pattern!, disc.Strategy);
-                sb.AppendLine($"            if (!discriminatorValue.S.EndsWith(\"{endsWithText}\"))");
+                sb.AppendLine($"            if (!discriminatorValue.S.EndsWith(\"{endsWithText}\", global::System.StringComparison.Ordinal))");
                 sb.AppendLine("                return false;");
                 break;
 
@@ -3140,7 +3140,7 @@ internal static class MapperGenerator
             // Positional IndexOf exclusions: when OffsetIndex > 0, use IndexOf regardless of strategy
             if (exclusion.OffsetIndex > 0)
             {
-                sb.AppendLine($"            if (discriminatorValue.S.IndexOf(\"{exclusion.LiteralText}\", {exclusion.OffsetIndex}) >= 0)");
+                sb.AppendLine($"            if (discriminatorValue.S.IndexOf(\"{exclusion.LiteralText}\", {exclusion.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0)");
                 sb.AppendLine("                return false;");
                 sb.AppendLine();
                 continue;
@@ -3149,12 +3149,12 @@ internal static class MapperGenerator
             switch (exclusion.Strategy)
             {
                 case DiscriminatorStrategy.StartsWith:
-                    sb.AppendLine($"            if (discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\"))");
+                    sb.AppendLine($"            if (discriminatorValue.S.StartsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
                 case DiscriminatorStrategy.EndsWith:
-                    sb.AppendLine($"            if (discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\"))");
+                    sb.AppendLine($"            if (discriminatorValue.S.EndsWith(\"{exclusion.LiteralText}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3208,7 +3208,7 @@ internal static class MapperGenerator
         if (constraint.OffsetIndex > 0)
         {
             // OffsetIndex > 0 — positional check (internal-segment compound constraint)
-            sb.AppendLine($"            if (compoundValue.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}) < 0)");
+            sb.AppendLine($"            if (compoundValue.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}, global::System.StringComparison.Ordinal) < 0)");
             sb.AppendLine("                return false;");
         }
         else
@@ -3216,7 +3216,7 @@ internal static class MapperGenerator
             switch (constraint.Strategy)
             {
                 case DiscriminatorStrategy.StartsWith:
-                    sb.AppendLine($"            if (!compoundValue.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\"))");
+                    sb.AppendLine($"            if (!compoundValue.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3226,7 +3226,7 @@ internal static class MapperGenerator
                     break;
 
                 case DiscriminatorStrategy.EndsWith:
-                    sb.AppendLine($"            if (!compoundValue.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\"))");
+                    sb.AppendLine($"            if (!compoundValue.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3282,7 +3282,7 @@ internal static class MapperGenerator
         if (constraint.Strategy == DiscriminatorStrategy.None && constraint.OffsetIndex > 0)
         {
             sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-            sb.AppendLine($"                && {varName}.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}) >= 0)");
+            sb.AppendLine($"                && {varName}.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0)");
             sb.AppendLine("                return false;");
         }
         else
@@ -3291,7 +3291,7 @@ internal static class MapperGenerator
             {
                 case DiscriminatorStrategy.StartsWith:
                     sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-                    sb.AppendLine($"                && {varName}.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\"))");
+                    sb.AppendLine($"                && {varName}.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3303,7 +3303,7 @@ internal static class MapperGenerator
 
                 case DiscriminatorStrategy.EndsWith:
                     sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-                    sb.AppendLine($"                && {varName}.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\"))");
+                    sb.AppendLine($"                && {varName}.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3366,14 +3366,14 @@ internal static class MapperGenerator
             var conditions = new List<string>();
 
             // First segment: use StartsWith if it's the actual prefix (pattern doesn't start with *)
-            if (!pattern.StartsWith("*") && nonEmptySegments.Count > 0)
+            if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
             {
                 var prefixSegment = nonEmptySegments[0];
-                conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\")");
+                conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
                 for (int i = 1; i < nonEmptySegments.Count; i++)
                 {
                     bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                    bool patternEndsWithLiteral = !pattern.EndsWith("*");
+                    bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
                     bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
 
                     if (prefixSegment.Contains(nonEmptySegments[i]))
@@ -3384,14 +3384,14 @@ internal static class MapperGenerator
                             // The separator IS the expected terminal character, so we only check that it exists
                             // after the prefix — no < Length-1 constraint, which would incorrectly reject values
                             // where the separator is the last character.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) >= 0");
+                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0");
                         }
                         else
                         {
                             // Non-trailing bare separator: positional check with one-plus wildcard semantics.
                             // Offset +1 ensures first wildcard is at least 1 char; < Length-1 ensures the
                             // following wildcard also matches at least 1 char.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) < discriminatorValue.S.Length - 1");
+                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
                         }
                     }
                     else
@@ -3417,14 +3417,14 @@ internal static class MapperGenerator
             // Generate: if (!StartsWith("X") || !Contains("Y")) return false;
             var conditions = new List<string>();
 
-            if (!pattern.StartsWith("*") && nonEmptySegments.Count > 0)
+            if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
             {
                 var prefixSegment = nonEmptySegments[0];
-                conditions.Add($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\")");
+                conditions.Add($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
                 for (int i = 1; i < nonEmptySegments.Count; i++)
                 {
                     bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                    bool patternEndsWithLiteral = !pattern.EndsWith("*");
+                    bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
                     bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
 
                     if (prefixSegment.Contains(nonEmptySegments[i]))
@@ -3435,14 +3435,14 @@ internal static class MapperGenerator
                             // The separator IS the expected terminal character, so we only check that it is NOT
                             // found — no >= Length-1 branch, which would incorrectly reject values where the
                             // separator is the last character.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) < 0");
+                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < 0");
                         }
                         else
                         {
                             // Non-trailing bare separator: negated positional check with one-plus wildcard semantics.
                             // Offset +1 ensures first wildcard is at least 1 char; >= Length-1 rejects terminal
                             // separator to ensure the following wildcard also matches at least 1 char.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) < 0 || discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) >= discriminatorValue.S.Length - 1");
+                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < 0 || discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= discriminatorValue.S.Length - 1");
                         }
                     }
                     else
@@ -3484,14 +3484,14 @@ internal static class MapperGenerator
         // Generate: if (StartsWith("X") && Contains("Y") && ...) return false;
         var conditions = new List<string>();
 
-        if (!pattern.StartsWith("*") && nonEmptySegments.Count > 0)
+        if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
         {
             var prefixSegment = nonEmptySegments[0];
-            conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\")");
+            conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
             for (int i = 1; i < nonEmptySegments.Count; i++)
             {
                 bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                bool patternEndsWithLiteral = !pattern.EndsWith("*");
+                bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
                 bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
 
                 if (prefixSegment.Contains(nonEmptySegments[i]))
@@ -3502,14 +3502,14 @@ internal static class MapperGenerator
                         // The separator IS the expected terminal character, so we only check that it exists
                         // after the prefix — no < Length-1 constraint, which would incorrectly reject values
                         // where the separator is the last character.
-                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) >= 0");
+                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0");
                     }
                     else
                     {
                         // Non-trailing bare separator: positional check with one-plus wildcard semantics.
                         // Offset +1 ensures first wildcard is at least 1 char; < Length-1 ensures the
                         // following wildcard also matches at least 1 char.
-                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}) < discriminatorValue.S.Length - 1");
+                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
                     }
                 }
                 else
@@ -4002,7 +4002,7 @@ internal static class MapperGenerator
         else
         {
             // Exact pattern matching
-            sb.AppendLine($"                    if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\"))");
+            sb.AppendLine($"                    if (sortKey == \"{sortKeyPattern}\" || sortKey.StartsWith(\"{sortKeyPattern}#\", global::System.StringComparison.Ordinal))");
         }
     }
 

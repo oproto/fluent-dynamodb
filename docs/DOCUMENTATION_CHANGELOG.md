@@ -56,19 +56,26 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ### Newly Documented: names of accessor and index properties
 **Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`
 - The accessor property name (`[GenerateEntityProperty(Name = ...)]` or the class name with an `s`) and the index property name must differ from the fixed members of the generated table class and from each other. A clash is error DYNDB146.
-## [2026-12-07]
+
 ### Corrected Behavior: interface collections and unmapped properties
 **Affected pages:** `docs/core-features/MapsAndLists.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB009.md`, `docs/TroubleshootingGuide.md`
 - `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` (stored as a list) and `ISet<T>`, `IReadOnlySet<T>` (stored as a set) are supported entity property types, as `List<T>` and `HashSet<T>`. The pages said that they were rejected with DYNDB009 or did not compile in the entity mapper.
 - A property without `[DynamoDbAttribute]` is not validated: no DYNDB009 (and no DYNDB106 for a set) is reported for it. A mapped property of an unsupported type still stops generation.
-## [2026-12-07]
+
 ### Corrected Behavior: key attribute type of a number key with a `Format`
 **Affected pages:** `docs/core-features/format-strings-guide.md` ("Integer Formats")
 - A number with a `Format` is stored as a string (`S`), also as a table key or an index key: `CreateTableAsync` and the key metadata declare `S` for it, and `N` for a number without a `Format` (an `sbyte` is a number).
-## [2026-12-07]
+
 ### Corrected Behavior: `Format` on a type that has no format string
 **Affected pages:** `docs/core-features/format-strings-guide.md` (Troubleshooting), `docs/diagnostics/DYNDB/DYNDB145.md`
 - The Troubleshooting entry "Type Mismatch" showed a runtime `FormatException` for `Format = "F2"` on a `string` and said that format strings work with `IFormattable` types. A `Format` on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` is build error `DYNDB145` (as `char` and `TimeSpan` are `DYNDB128`); the types that take a format are numbers, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and enums.
+
+### Corrected Behavior: discriminator patterns with an inner wildcard
+
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/Discriminators.md`
+
+- `StreamConversion.md` said that with an inner wildcard (`INVOICE#*#LINE#*`) every part "must be contained" and that the order of the inner parts is not checked. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` now match such a pattern as a glob: the literal parts appear in the order of the pattern and do not overlap, a wildcard may match no text, the first part is a prefix unless the pattern starts with `*` and the last part is a suffix unless the pattern ends with `*`. `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, `INVOICE##LINE#1` does.
+- `Discriminators.md` documents the same rule, and that every discriminator comparison is ordinal.
 ## [2026-12-07]
 ### Corrected Behavior: the `Oproto.FluentDynamoDb.Encryption.Kms` README
 **Affected pages:** `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`

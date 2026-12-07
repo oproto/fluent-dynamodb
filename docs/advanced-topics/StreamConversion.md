@@ -151,9 +151,9 @@ The stream mapper and `table.OnStream(record).For<T>()` match a pattern the same
 | `ORDER#*` | starts with `ORDER#` |
 | `*#ORDER` | ends with `#ORDER` |
 | `*#ORDER#*` | contains `#ORDER#` |
-| `INVOICE#*#LINE#*` (a wildcard between two parts) | starts with `INVOICE#` and contains `#LINE#` |
+| `INVOICE#*#LINE#*` (a wildcard between two parts) | starts with `INVOICE#` and has `#LINE#` after it |
 
-With an inner wildcard the first part is a prefix unless the pattern starts with `*`, the last part is a suffix unless the pattern ends with `*`, and every part in between must be contained. The order of the inner parts is not checked, as in the projection mapper.
+With an inner wildcard the literal parts appear in the order of the pattern and do not overlap each other. A wildcard may match no text: `INVOICE##LINE#1` matches `INVOICE#*#LINE#*`, and `INVOICE#LINE#1` does not, because `#LINE#` would reuse the `#` of `INVOICE#`. The first part is a prefix unless the pattern starts with `*`, and the last part is a suffix unless the pattern ends with `*`. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` use this rule. Text is compared by its characters (ordinal), in every culture.
 
 ## Related Documentation
 

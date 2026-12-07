@@ -266,8 +266,9 @@ public class DiscriminatorStreamProcessorBuilderTests
     }
 
     // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
-    // as the generated stream mapper reads it: the first part is a prefix, the last part a suffix when the pattern does not
-    // end with a wildcard, and every other part must be contained.
+    // as the generated stream mapper reads it: the literal parts appear in the order of the pattern and do not overlap, a
+    // wildcard may be empty, the first part is a prefix unless the pattern starts with a wildcard, and the last part is a
+    // suffix unless the pattern ends with a wildcard.
     [Theory]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
@@ -277,6 +278,17 @@ public class DiscriminatorStreamProcessorBuilderTests
     [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE#2", false)]
     [InlineData("A*B*C*", "AxBxC", true)]
     [InlineData("A*B*C*", "BxC", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE##LINE#1", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#LINE#1", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#A#LINE#B#LINE#C", true)]
+    [InlineData("*#A#*#B#*", "X#A#Y#B#Z", true)]
+    [InlineData("*#A#*#B#*", "#A#B#", false)]
+    [InlineData("*#A#*#B#*", "X#B#Y#A#Z", false)]
+    [InlineData("A#*#B", "A#X#B", true)]
+    [InlineData("A#*#B", "A#B", false)]
+    [InlineData("A*A", "AA", true)]
+    [InlineData("A*A", "A", false)]
+    [InlineData("A*B*C*", "ACB", false)]
     public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)
     {
         // Arrange
@@ -294,6 +306,46 @@ public class DiscriminatorStreamProcessorBuilderTests
             .ProcessAsync();
         // Assert
         handled.Should().Be(expected, $"the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}'");
+    }
+
+    // The discriminator is stored key text, so a pattern is compared ordinally. A culture-sensitive comparison skips ignorable
+    // characters (a soft hyphen, a zero-width space), reads a combining sequence as its composed letter and, in cs-CZ, "ch" as one letter.
+    [Theory]
+    [InlineData("tr-TR", "ORDER#*", "ORDER#1", true)]
+    [InlineData("tr-TR", "ORDER#*", "\u00ADORDER#1", false)]
+    [InlineData("tr-TR", "*#LINE", "X#LINE\u00AD", false)]
+    [InlineData("tr-TR", "\u00E4#*", "a\u0308#1", false)]
+    [InlineData("tr-TR", "\u00E4#*", "\u00E4#1", true)]
+    [InlineData("tr-TR", "INVOICE#*#LINE#*", "\u00ADINVOICE#1#LINE#2", false)]
+    [InlineData("cs-CZ", "c*", "ch1", true)]
+    [InlineData("cs-CZ", "*#c", "x#c", true)]
+    [InlineData("cs-CZ", "ORDER#*", "\u200BORDER#1", false)]
+    [InlineData("en-US", "ORDER#*", "ORDER\u200B#1", false)]
+    public async Task ProcessAsync_ComparesThePatternOrdinally(string culture, string pattern, string sk, bool expected)
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            var record = CreateStreamRecord("INSERT", newImage: CreateUserImage(sk: sk));
+            var handled = false;
+
+            await record.Process()
+                .WithDiscriminator("SK")
+                .For<UserEntity>(pattern)
+                    .OnInsert((_, _) =>
+                    {
+                        handled = true;
+                        return Task.CompletedTask;
+                    })
+                .ProcessAsync();
+
+            handled.Should().Be(expected, $"under {culture} the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}' as plain characters");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact]

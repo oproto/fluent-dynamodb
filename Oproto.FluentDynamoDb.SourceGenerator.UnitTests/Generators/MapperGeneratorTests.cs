@@ -193,7 +193,7 @@ public class MapperGeneratorTests
             "should use AOT-safe string.Split for AuditEntries wildcard pattern matching");
         result.Should().Contain("_seg[0] == \"audit\"",
             "should check literal segment for AuditEntries pattern");
-        result.Should().Contain("sortKey == \"summary\" || sortKey.StartsWith(\"summary#\")",
+        result.Should().Contain("sortKey == \"summary\" || sortKey.StartsWith(\"summary#\", global::System.StringComparison.Ordinal)",
             "should use exact-match string comparison for Summary relationship (no wildcards)");
     }
 

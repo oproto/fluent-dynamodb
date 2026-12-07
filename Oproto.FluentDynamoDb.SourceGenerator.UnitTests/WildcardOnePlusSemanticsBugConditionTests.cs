@@ -53,7 +53,7 @@ public class WildcardOnePlusSemanticsBugConditionTests
                 var output = sb.ToString();
 
                 // Expected: offset = prefixLength + 1 = 7 (not 6)
-                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 7)");
+                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal)");
                 // Expected: upper bound < Length - 1
                 var hasUpperBound = output.Contains("< discriminatorValue.S.Length - 1");
 
@@ -89,7 +89,7 @@ public class WildcardOnePlusSemanticsBugConditionTests
                 var output = sb.ToString();
 
                 // Expected: offset = prefixLength + 1 = 5 (not 4)
-                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 5)");
+                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal)");
                 // Expected: upper bound < Length - 1
                 var hasUpperBound = output.Contains("< discriminatorValue.S.Length - 1");
 
@@ -126,7 +126,7 @@ public class WildcardOnePlusSemanticsBugConditionTests
                 var output = sb.ToString();
 
                 // Expected: offset = prefixLength + 1 = 5 (not 4)
-                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 5)");
+                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal)");
                 // Expected: upper bound >= Length - 1 (to reject terminal separator)
                 var hasUpperBoundRejection = output.Contains(">= discriminatorValue.S.Length - 1");
 
@@ -164,7 +164,7 @@ public class WildcardOnePlusSemanticsBugConditionTests
                 var output = sb.ToString();
 
                 // Expected: offset = prefixLength + 1 = 7 (not 6)
-                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 7)");
+                var hasCorrectOffset = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal)");
                 // Expected: upper bound < Length - 1
                 var hasUpperBound = output.Contains("< discriminatorValue.S.Length - 1");
 

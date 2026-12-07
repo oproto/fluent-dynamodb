@@ -154,6 +154,6 @@ public class ProjectionExpressionGeneratorDiscriminatorTests
 
         // Assert
         result.Should().Contain("item.TryGetValue(\"SK\", out var discriminatorAttr)");
-        result.Should().Contain("actualDiscriminator.StartsWith(\"USER#\")");
+        result.Should().Contain("actualDiscriminator.StartsWith(\"USER#\", global::System.StringComparison.Ordinal)");
     }
 }

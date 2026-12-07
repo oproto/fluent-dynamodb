@@ -222,6 +222,8 @@ Discriminator patterns support wildcard matching for flexible entity identificat
 | `*#USER#*` | Contains | Contains substring | `TENANT#abc#USER#123`, `A#USER#B` |
 | `USER` | ExactMatch | Exact match only | `USER` (no other values) |
 
+In the stream mapper, the projection mapper and `table.OnStream(record).For<T>()`, a pattern with literal parts around an inner wildcard (`INVOICE#*#LINE#*`) matches like a glob. The parts appear in the order of the pattern and do not overlap, a wildcard may match no text, the first part is a prefix unless the pattern starts with `*`, and the last part is a suffix unless the pattern ends with `*`. `INVOICE#INV-1#LINE#2` and `INVOICE##LINE#2` match `INVOICE#*#LINE#*`. `INVOICE#LINE#2` does not, because `#LINE#` would reuse the `#` of `INVOICE#`. All comparisons are ordinal, so the stored text is compared by its characters in every culture.
+
 ### Pattern Examples
 
 ```csharp
@@ -300,7 +302,7 @@ public partial class Metadata
 
 Pattern matching is optimized at compile-time:
 - Patterns are analyzed during source generation
-- Optimal string comparison methods are generated (StartsWith, EndsWith, Contains, Equals)
+- Optimal string comparison methods are generated (StartsWith, EndsWith, Contains, Equals), all with `StringComparison.Ordinal`
 - No regular expressions or runtime parsing
 - Zero allocations during matching
 

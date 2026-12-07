@@ -50,7 +50,7 @@ public class TrailingBareSeparatorPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith(\"INVOICE#\")")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains(\"#LINE#\")"))
                     .And((!output.Contains("IndexOf")).Label("no IndexOf for meaningful segment"));
             });
@@ -80,7 +80,7 @@ public class TrailingBareSeparatorPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "negated");
                 var output = sb.ToString();
 
-                return output.Contains("!discriminatorValue.S.StartsWith(\"INVOICE#\")").Label("contains negated StartsWith")
+                return output.Contains("!discriminatorValue.S.StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains negated StartsWith")
                     .And(output.Contains("!discriminatorValue.S.Contains(\"#LINE#\")").Label("contains negated Contains(\"#LINE#\")"))
                     .And((!output.Contains("IndexOf")).Label("no IndexOf for meaningful segment"));
             });
@@ -110,7 +110,7 @@ public class TrailingBareSeparatorPreservationTests
                 InvokeGenerateComplexExclusionCheck(sb, "INVOICE#*#LINE#*");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith(\"INVOICE#\")")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains(\"#LINE#\")"))
                     .And((!output.Contains("IndexOf")).Label("no IndexOf for meaningful segment"));
             });
@@ -138,7 +138,7 @@ public class TrailingBareSeparatorPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "ORDER#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"ORDER#\")").Label("contains StartsWith(\"ORDER#\")")
+                return output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)")
                     .And((!output.Contains("Contains")).Label("does not contain Contains"))
                     .And((!output.Contains("IndexOf")).Label("does not contain IndexOf"));
             });
@@ -197,9 +197,9 @@ public class TrailingBareSeparatorPreservationTests
                 var output = sb.ToString();
 
                 // Non-trailing bare-separator uses IndexOf with < Length - 1
-                return output.Contains("StartsWith(\"PREFIX#\")").Label("contains StartsWith(\"PREFIX#\")")
-                    .And(output.Contains("IndexOf(\"#\", 8) >= 0").Label("contains IndexOf(\"#\", 8) >= 0"))
-                    .And(output.Contains("IndexOf(\"#\", 8) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
+                return output.Contains("StartsWith(\"PREFIX#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"PREFIX#\", global::System.StringComparison.Ordinal)")
+                    .And(output.Contains("IndexOf(\"#\", 8, global::System.StringComparison.Ordinal) >= 0").Label("contains IndexOf(\"#\", 8, global::System.StringComparison.Ordinal) >= 0"))
+                    .And(output.Contains("IndexOf(\"#\", 8, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
             });
     }
 
@@ -256,7 +256,7 @@ public class TrailingBareSeparatorPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "return");
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
                 .And(output.Contains($"Contains(\"{internalSegment}\")").Label($"contains Contains(\"{internalSegment}\")"))
                 .And((!output.Contains("IndexOf")).Label("no IndexOf — meaningful segments use Contains"));
         });
@@ -302,7 +302,7 @@ public class TrailingBareSeparatorPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
             var output = sb.ToString();
 
-            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\")").Label("contains negated StartsWith")
+            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label("contains negated StartsWith")
                 .And(output.Contains($"!discriminatorValue.S.Contains(\"{internalSegment}\")").Label($"contains negated Contains(\"{internalSegment}\")"))
                 .And((!output.Contains("IndexOf")).Label("no IndexOf — meaningful segments use Contains"));
         });
@@ -348,7 +348,7 @@ public class TrailingBareSeparatorPreservationTests
             InvokeGenerateComplexExclusionCheck(sb, pattern);
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
                 .And(output.Contains($"Contains(\"{internalSegment}\")").Label($"contains Contains(\"{internalSegment}\")"))
                 .And((!output.Contains("IndexOf")).Label("no IndexOf — meaningful segments use Contains"));
         });
@@ -444,7 +444,7 @@ public class TrailingBareSeparatorPreservationTests
             InvokeGenerateComplexPatternCheck(sb, pattern, "return");
             var output = sb.ToString();
 
-            return output.Contains($"StartsWith(\"{expectedPrefix}\")").Label($"contains StartsWith(\"{expectedPrefix}\")")
+            return output.Contains($"StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)")
                 .And((!output.Contains("Contains")).Label("does not contain Contains"))
                 .And((!output.Contains("IndexOf")).Label("does not contain IndexOf"));
         });
@@ -495,9 +495,9 @@ public class TrailingBareSeparatorPreservationTests
             var output = sb.ToString();
 
             // The non-trailing bare-separator has IndexOf with < Length - 1 constraint
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) >= 0").Label($"contains IndexOf(\"{sep}\", {offset}) >= 0"))
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) >= 0").Label($"contains IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) >= 0"))
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
         });
     }
 
@@ -534,9 +534,9 @@ public class TrailingBareSeparatorPreservationTests
             var output = sb.ToString();
 
             // The non-trailing bare-separator has IndexOf with >= Length - 1 constraint in negated mode
-            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\")").Label("contains negated StartsWith")
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) < 0").Label($"contains IndexOf(\"{sep}\", {offset}) < 0"))
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) >= discriminatorValue.S.Length - 1").Label("contains >= Length - 1 constraint"));
+            return output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label("contains negated StartsWith")
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) < 0").Label($"contains IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) < 0"))
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) >= discriminatorValue.S.Length - 1").Label("contains >= Length - 1 constraint"));
         });
     }
 
@@ -573,9 +573,9 @@ public class TrailingBareSeparatorPreservationTests
             var output = sb.ToString();
 
             // The non-trailing bare-separator has IndexOf with < Length - 1 constraint
-            return output.Contains($"StartsWith(\"{prefixSegment}\")").Label($"contains StartsWith(\"{prefixSegment}\")")
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) >= 0").Label($"contains IndexOf(\"{sep}\", {offset}) >= 0"))
-                .And(output.Contains($"IndexOf(\"{sep}\", {offset}) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
+            return output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)").Label($"contains StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)")
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) >= 0").Label($"contains IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) >= 0"))
+                .And(output.Contains($"IndexOf(\"{sep}\", {offset}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1").Label("contains < Length - 1 constraint"));
         });
     }
 
