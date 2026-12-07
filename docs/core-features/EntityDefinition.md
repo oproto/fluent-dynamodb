@@ -371,7 +371,7 @@ A `[Flags]` enum is stored as the names that `ToString()` gives, for example `Re
 
 #### Choosing the Stored Text
 
-- **The name (default)** is readable in the console and in other tools, and survives adding, removing and reordering members. Renaming a member breaks reading the old items, because a name that is not a member throws.
+- **The name (default)** is readable in the console and in other tools, and survives adding and reordering members. Renaming or removing a member breaks reading the old items that hold it, because a name that is not a member throws.
 - **`Format = "D"`** survives renaming a member. Renumbering a member, or changing the value of one, makes old items read as another member without an error, because every number reads.
 
 #### Encrypted Enums

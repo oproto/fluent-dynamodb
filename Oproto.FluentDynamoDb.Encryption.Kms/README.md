@@ -263,7 +263,7 @@ This context:
 - Appears in CloudTrail logs for audit trails
 - Provides additional security (AAD)
 - Prevents ciphertext substitution attacks
-- Is validated during decryption: a ciphertext whose `field` or `context` differs from the one of the read is rejected
+- Is validated during decryption: a ciphertext whose `field` differs from the one of the read is rejected, and when the read has a context id, a ciphertext whose `context` differs is rejected. A read without a context id does not check `context`
 
 ### Keyring Caching
 

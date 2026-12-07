@@ -69,7 +69,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## [2026-12-07]
 ### Newly Documented: enum properties
 **Affected pages:** `docs/core-features/EntityDefinition.md` (section "Enum Properties"), `docs/CodeExamples.md`, `.kiro/steering/fluentdynamodb.md`, `README.md`
-- An enum is stored in an `S` attribute: the member name by default. `Format = "D"` stores the number as text in an `S` attribute, not as a number in an `N` attribute. `G` is the name and `F` the name or the flag names. Any other format is DYNDB138.
+- An enum is stored in an `S` attribute: the member name by default. `Format = "D"` stores the number as text in an `S` attribute, not as a number in an `N` attribute. `G` is the name and `F` the name or the flag names. Any other format on an enum or nullable enum property that is not `[Encrypted]` is DYNDB138.
 - The same rule covers a nullable enum (`null` is not written), `List<enum>` and `Dictionary<string, enum>` (names, `Format` not applied), enums in a `[DynamoDbMap]` type, enum keys, and an `[Encrypted]` enum (its name is encrypted, `Format` not applied). `HashSet<enum>` is DYNDB106.
 - Reading: the name and the number text are both accepted for every enum property, names are case-sensitive, an unknown name throws `DynamoDbMappingException`, an `N` attribute is not read.
 ### Corrected Behavior: the entity mapper reads an enum `Format`
