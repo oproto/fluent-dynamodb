@@ -56,6 +56,9 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ### Newly Documented: DYNDB141, `[RelatedEntity]` type is not an entity
 **Affected pages:** `docs/diagnostics/DYNDB/DYNDB141.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`
 - The related type of a `[RelatedEntity]` with a sort key pattern (the `EntityType`, else the property type or the element type of the collection) must be an entity. A plain class is error DYNDB141 on the property and no code is generated for the entity. Before it was `CS0117` in a generated file. A bare `[RelatedEntity]` of such a type is FDDB130.
+### Corrected Behavior: DYNDB133 does not say that data was stored or lost
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB133.md`, `CHANGELOG.md`
+- The page said that a write for an `[Encrypted]` collection stored the encryption of the type name and lost elements. The generated reader did not compile for such an entity, so no application ran and nothing was stored or lost. The generated writer would have used `ToString()`.
 ## [2026-12-06]
 ### Corrected Behavior: `[BlobStorage]` together with `[Encrypted]`
 **Affected pages:** `docs/advanced-topics/AdvancedTypes.md` (section "[BlobStorage] + [Encrypted]"), `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `docs/core-features/NamedBlobProviders.md`, `docs/diagnostics/DYNDB/DYNDB140.md`, `docs/TroubleshootingGuide.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, XML documentation of `[Encrypted]` and `[BlobStorage]`
