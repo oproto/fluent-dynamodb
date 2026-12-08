@@ -12,6 +12,9 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <!-- DYNDB147 (sync read of an entity with [Encrypted] or [BlobStorage] properties) is an error here: a call that is
+             reported by mistake breaks the build. The one deliberate call carries a pragma (AsyncReadAnalyzerTests). -->
+        <WarningsAsErrors>$(WarningsAsErrors);DYNDB147</WarningsAsErrors>
         <NoWarn>$(NoWarn);IL2026;IL2060;IL2070;IL2072;IL2075;IL2090;IL3000;IL3050</NoWarn>
     </PropertyGroup>
     <ItemGroup>

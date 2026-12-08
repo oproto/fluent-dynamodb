@@ -65,6 +65,7 @@ public class CompoundEntityResult
     /// var orderLines = result.GetEntities&lt;OrderLine&gt;();
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public List<TEntity> GetEntities<TEntity>() where TEntity : class, IDynamoDbEntity
     {
         var matching = _items.Where(TEntity.MatchesEntity).ToList();
@@ -112,6 +113,7 @@ public class CompoundEntityResult
     /// var order = result.GetFirstEntity&lt;Order&gt;();
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public TEntity? GetFirstEntity<TEntity>() where TEntity : class, IDynamoDbEntity
     {
         var item = _items.FirstOrDefault(TEntity.MatchesEntity);

@@ -1674,6 +1674,21 @@ internal static class DiagnosticDescriptors
         description: "The generated table class declares fixed members (Name, Options, Logger, DynamoDbClient, Query, Get, Put, Update, Delete, Scan and their Async forms, and others), one accessor property for each entity and one property for each index. Two members cannot have the same name, so an accessor or index property named like one of them gave CS0102 in the generated table file. The default accessor name is the entity class name with an s appended, so an entity named Option collides with Options. The generator now reports this diagnostic and does not generate the table class. Set another name with [GenerateEntityProperty(Name = \"...\")] on the entity, or with the Name setting of the index attribute.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB146"));
 
+    /// <summary>
+    /// Warning when a synchronous accessor that reads entities out of a batch, transaction, PartiQL or operation
+    /// context response is called with an entity that has [Encrypted] or [BlobStorage] properties (GitHub issue #306).
+    /// Reported by <c>SyncReadOfAsyncEntityAnalyzer</c>, not by the generator.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SyncReadOfAsyncEntity = new(
+        "DYNDB147",
+        "Entity with [Encrypted] or [BlobStorage] properties is read synchronously",
+        "{0} has [Encrypted] or [BlobStorage] properties and cannot be read with {1}.{2}<{0}>; use {1}.{3}<{0}> instead",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A property with [Encrypted] or [BlobStorage] can only be read asynchronously: the value is decrypted with the IFieldEncryptor of the options and the blob is loaded with the blob storage provider. The synchronous accessors of BatchGetResponse, TransactionGetResponse, BatchPartiQLResponse, CompoundEntityResult and OperationContextData throw a DynamoDbMappingException (CompoundEntityResult throws a NotSupportedException) for such an entity. Call the async method of the same name with the Async suffix instead. A call through a generic method whose type argument is a type parameter is not analyzed and still throws at run time.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB147"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

@@ -482,6 +482,14 @@ await table.Customers.Get("c-1").GetItemAsync();
 var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
 ```
 
+The compiler tells you when you pick the sync method. The analyzer that ships with the source generator reports `DYNDB147` (a warning) on a call of one of the sync methods in the table above when the entity type argument is a `[DynamoDbTable]` class with an `[Encrypted]` or `[BlobStorage]` property. The message names the entity, the sync method and the async twin to call. The analyzer reads the type argument at the call. A call inside a generic method, where the type argument is a type parameter, is not analyzed and throws when it runs. To fail the build on this call, raise the severity in `.editorconfig`:
+
+```ini
+dotnet_diagnostic.DYNDB147.severity = error
+```
+
+See [DYNDB147](../diagnostics/DYNDB/DYNDB147.md).
+
 ## Stream Records
 
 The `Process<T>()` pipeline of `Oproto.FluentDynamoDb.Streams` reads an entity with `[Encrypted]` properties through the generated `FromStreamImageAsync` and `FromDynamoDbStreamAsync` when you give it the encryptor with `WithFieldEncryptor(IFieldEncryptor)` (on the processor, on the discriminator builder, or on one `For<T>()` registration). Without an encryptor, the first record fails with a `StreamDeserializationException` that asks for `WithFieldEncryptor`. See [Stream Conversion](../advanced-topics/StreamConversion.md#the-process-pipeline).

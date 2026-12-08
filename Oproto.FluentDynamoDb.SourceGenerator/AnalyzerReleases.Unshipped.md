@@ -42,6 +42,7 @@ DYNDB143 | DynamoDb | Warning | Conflicting ProjectedProperties on an index
 DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored
 DYNDB145 | DynamoDb | Error | Format is not supported on this type
 DYNDB146 | DynamoDb | Error | Name collides with a member of the generated table class
+DYNDB147 | DynamoDb | Warning | Entity with [Encrypted] or [BlobStorage] properties is read synchronously
 
 ### Removed Rules
 

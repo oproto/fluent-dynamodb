@@ -155,6 +155,7 @@ public class BatchGetResponse
     /// }
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
         => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
 
@@ -271,6 +272,7 @@ public class BatchGetResponse
     /// }
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public List<TEntity?> GetItems<TEntity>(params int[] indices) where TEntity : class, IDynamoDbEntity
     {
         if (indices == null || indices.Length == 0)
@@ -296,6 +298,7 @@ public class BatchGetResponse
     /// var users = response.GetItemsRange&lt;User&gt;(0, 2);
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public List<TEntity?> GetItemsRange<TEntity>(int startIndex, int endIndex) where TEntity : class, IDynamoDbEntity
     {
         if (startIndex < 0 || startIndex >= _items.Count)
