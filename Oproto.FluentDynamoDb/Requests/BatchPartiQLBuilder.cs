@@ -54,6 +54,8 @@ public class BatchPartiQLBuilder
     private IAmazonDynamoDB? _client;
     private IAmazonDynamoDB? _explicitClient;
     private FluentDynamoDbOptions? _options;
+    // The options of the table of each added statement, in the order of _statements
+    private readonly List<FluentDynamoDbOptions?> _statementOptions = new();
     private IDynamoDbLogger _logger = NoOpLogger.Instance;
 
     /// <summary>
@@ -73,8 +75,10 @@ public class BatchPartiQLBuilder
         ArgumentNullException.ThrowIfNull(builder);
         InferClientIfNeeded(builder);
 
-        // Capture options from first builder that has them
+        // Capture options from first builder that has them (the fallback), and the options of each builder
+        // so that a result is read with the encryptor and blob provider of its own table
         _options ??= builder.Options;
+        _statementOptions.Add(builder.Options);
 
         var request = builder.ToRequest();
         _statements.Add(new BatchStatementRequest
@@ -195,7 +199,7 @@ public class BatchPartiQLBuilder
                     _statements.Count);
             }
 
-            return new BatchPartiQLResponse(response, _options);
+            return new BatchPartiQLResponse(response, _options, _statementOptions.ToList());
         }
         catch (Exception ex)
         {

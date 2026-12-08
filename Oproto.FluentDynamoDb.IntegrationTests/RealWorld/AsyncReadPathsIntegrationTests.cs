@@ -18,15 +18,18 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     private static readonly byte[] DocumentBytes = { 1, 2, 3, 4, 0xFF };
     private readonly string _encTableName;
     private readonly string _blobTableName;
+    private readonly string _plainTableName;
     private MockFieldEncryptor _encryptor = null!;
     private InMemoryBlobProvider _blobs = null!;
     private FluentDynamoDbOptions _options = null!;
     private AsyncReadEncTable _enc = null!;
     private ProjectionE2eIoTable _blob = null!;
+    private AsyncReadPlainTable _plain = null!;
     public AsyncReadPathsIntegrationTests(DynamoDbLocalFixture fixture) : base(fixture)
     {
         _encTableName = TableName + "_e";
         _blobTableName = TableName + "_b";
+        _plainTableName = TableName + "_p";
     }
     public override async Task InitializeAsync()
     {
@@ -34,11 +37,15 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         DynamoDbOperationContext.Clear();
         await AsyncReadEncTable.CreateTableAsync(DynamoDb, _encTableName, new TableCreationOptions { WaitForActive = true });
         await ProjectionE2eIoTable.CreateTableAsync(DynamoDb, _blobTableName, new TableCreationOptions { WaitForActive = true });
+        await AsyncReadPlainTable.CreateTableAsync(DynamoDb, _plainTableName, new TableCreationOptions { WaitForActive = true });
         _encryptor = new MockFieldEncryptor();
         _blobs = new InMemoryBlobProvider();
         _options = new FluentDynamoDbOptions().WithEncryption(_encryptor).WithBlobStorage(_blobs);
         _enc = new AsyncReadEncTable(DynamoDb, _encTableName, _options);
         _blob = new ProjectionE2eIoTable(DynamoDb, _blobTableName, _options);
+        // Options without an encryptor or a blob provider: the table of the first entity in the mixed-options tests
+        _plain = new AsyncReadPlainTable(DynamoDb, _plainTableName, new FluentDynamoDbOptions());
+        await _plain.AsyncReadPlainItems.Put(new AsyncReadPlainItem { Pk = "plain", Label = "plain" }).PutAsync();
         await _enc.AsyncReadEncItems.Put(new AsyncReadEncItem { Pk = "p1", Ssn = SecretText, Label = "one" }).PutAsync();
         await _enc.AsyncReadEncItems.Put(new AsyncReadEncItem { Pk = "p2", Ssn = SecretText + "-2", Label = "two" }).PutAsync();
         await _blob.ProjectionE2eIoItems.Put(new ProjectionE2eIoItem { Pk = "p1", Document = BlobData<byte[]>.Create(DocumentBytes), Label = "one" }).PutAsync();
@@ -48,7 +55,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     public override async Task DisposeAsync()
     {
         DynamoDbOperationContext.Clear();
-        foreach (var name in new[] { _encTableName, _blobTableName })
+        foreach (var name in new[] { _encTableName, _blobTableName, _plainTableName })
         {
             try { await DynamoDb.DeleteTableAsync(name); }
             catch (ResourceNotFoundException) { }
@@ -205,6 +212,125 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         response.Invoking(r => r.GetItem<AsyncReadEncItem>(0)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("BatchPartiQLResponse.GetItemAsync<AsyncReadEncItem>");
     }
+    // ----- Mixed options: each item is read with the options of its own table -----
+
+    [Fact]
+    public async Task BatchGet_PlainTableFirst_ReadsTheEncryptedEntityWithItsOwnEncryptor()
+    {
+        var (plain, enc) = await DynamoDbBatch.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_enc.AsyncReadEncItems.Get("p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, AsyncReadEncItem>();
+        plain!.Label.Should().Be("plain");
+        AssertSecretWasRead(enc);
+    }
+
+    [Fact]
+    public async Task BatchGet_PlainTableFirst_ReadsTheBlobEntityWithItsOwnBlobProvider()
+    {
+        var (plain, blob) = await DynamoDbBatch.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_blob.ProjectionE2eIoItems.Get("p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, ProjectionE2eIoItem>();
+        plain!.Label.Should().Be("plain");
+        AssertBlobWasRead(blob);
+    }
+
+    [Fact]
+    public async Task BatchGet_TwoTablesWithTwoEncryptors_EachItemUsesItsOwnEncryptor()
+    {
+        var otherEncryptor = new MockFieldEncryptor();
+        var other = new AsyncReadEncTable(DynamoDb, _encTableName, new FluentDynamoDbOptions().WithEncryption(otherEncryptor));
+        await other.AsyncReadEncItems.Put(new AsyncReadEncItem { Pk = "other", Ssn = SecretText + "-other" }).PutAsync();
+        otherEncryptor.DecryptCalls.Clear();
+        var (first, second) = await DynamoDbBatch.Get
+            .Add(other.AsyncReadEncItems.Get("other"))
+            .Add(_enc.AsyncReadEncItems.Get("p2"))
+            .ExecuteAndMapAsync<AsyncReadEncItem, AsyncReadEncItem>();
+        first!.Ssn.Should().Be(SecretText + "-other");
+        second!.Ssn.Should().Be(SecretText + "-2");
+        otherEncryptor.DecryptCalls.Should().ContainSingle();
+        _encryptor.DecryptCalls.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task BatchGet_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
+    {
+        var response = await DynamoDbBatch.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_enc.AsyncReadEncItems.Get("p1"))
+            .ExecuteAsync();
+        response.Invoking(r => r.GetItem<AsyncReadEncItem>(1)).Should().Throw<DynamoDbMappingException>()
+            .Which.Message.Should().Contain("BatchGetResponse.GetItemAsync<AsyncReadEncItem>");
+        response.GetItem<AsyncReadPlainItem>(0)!.Label.Should().Be("plain");
+    }
+
+    [Fact]
+    public async Task TransactionGet_PlainTableFirst_ReadsTheEncryptedEntityWithItsOwnEncryptor()
+    {
+        var (plain, enc) = await DynamoDbTransactions.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_enc.AsyncReadEncItems.Get("p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, AsyncReadEncItem>();
+        plain!.Label.Should().Be("plain");
+        AssertSecretWasRead(enc);
+    }
+
+    [Fact]
+    public async Task TransactionGet_PlainTableFirst_ReadsTheBlobEntityWithItsOwnBlobProvider()
+    {
+        var (plain, blob) = await DynamoDbTransactions.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_blob.ProjectionE2eIoItems.Get("p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, ProjectionE2eIoItem>();
+        plain!.Label.Should().Be("plain");
+        AssertBlobWasRead(blob);
+    }
+
+    [Fact]
+    public async Task TransactionGet_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
+    {
+        var response = await DynamoDbTransactions.Get
+            .Add(_plain.AsyncReadPlainItems.Get("plain"))
+            .Add(_enc.AsyncReadEncItems.Get("p1"))
+            .ExecuteAsync();
+        response.Invoking(r => r.GetItem<AsyncReadEncItem>(1)).Should().Throw<DynamoDbMappingException>()
+            .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<AsyncReadEncItem>");
+    }
+
+    [Fact]
+    public async Task BatchPartiQL_PlainTableFirst_ReadsTheEncryptedEntityWithItsOwnEncryptor()
+    {
+        var (plain, enc) = await DynamoDbBatch.PartiQL
+            .Add(_plain.ExecutePartiQL<AsyncReadPlainItem>(PartiQLFor(_plainTableName), "plain"))
+            .Add(_enc.ExecutePartiQL<AsyncReadEncItem>(PartiQLFor(_encTableName), "p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, AsyncReadEncItem>();
+        plain!.Label.Should().Be("plain");
+        AssertSecretWasRead(enc);
+    }
+
+    [Fact]
+    public async Task BatchPartiQL_PlainTableFirst_ReadsTheBlobEntityWithItsOwnBlobProvider()
+    {
+        var (plain, blob) = await DynamoDbBatch.PartiQL
+            .Add(_plain.ExecutePartiQL<AsyncReadPlainItem>(PartiQLFor(_plainTableName), "plain"))
+            .Add(_blob.ExecutePartiQL<ProjectionE2eIoItem>(PartiQLFor(_blobTableName), "p1"))
+            .ExecuteAndMapAsync<AsyncReadPlainItem, ProjectionE2eIoItem>();
+        plain!.Label.Should().Be("plain");
+        AssertBlobWasRead(blob);
+    }
+
+    [Fact]
+    public async Task BatchPartiQL_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
+    {
+        var response = await DynamoDbBatch.PartiQL
+            .Add(_plain.ExecutePartiQL<AsyncReadPlainItem>(PartiQLFor(_plainTableName), "plain"))
+            .Add(_enc.ExecutePartiQL<AsyncReadEncItem>(PartiQLFor(_encTableName), "p1"))
+            .ExecuteAsync();
+        response.Invoking(r => r.GetItem<AsyncReadEncItem>(1)).Should().Throw<DynamoDbMappingException>()
+            .Which.Message.Should().Contain("BatchPartiQLResponse.GetItemAsync<AsyncReadEncItem>");
+    }
+
     // ----- Operation context -----
     // The context is an AsyncLocal: a value assigned inside an awaited call does not flow back to the test method,
     // so the diagnostics event hands the context out.

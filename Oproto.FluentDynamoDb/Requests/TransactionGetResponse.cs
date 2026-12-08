@@ -25,16 +25,22 @@ public class TransactionGetResponse
     private readonly TransactGetItemsResponse _response;
     private readonly List<Dictionary<string, AttributeValue>?> _items;
     private readonly FluentDynamoDbOptions? _options;
+    private readonly IReadOnlyList<FluentDynamoDbOptions?>? _itemOptions;
 
     /// <summary>
     /// Initializes a new instance of the TransactionGetResponse class.
     /// </summary>
     /// <param name="response">The underlying AWS SDK response.</param>
     /// <param name="options">Optional configuration options for entity deserialization (JSON, logging, etc.).</param>
-    internal TransactionGetResponse(TransactGetItemsResponse response, FluentDynamoDbOptions? options = null)
+    /// <param name="itemOptions">The options of the table of each requested item, in request order. An item is read with its own options; <paramref name="options"/> is the fallback.</param>
+    internal TransactionGetResponse(
+        TransactGetItemsResponse response,
+        FluentDynamoDbOptions? options = null,
+        IReadOnlyList<FluentDynamoDbOptions?>? itemOptions = null)
     {
         _response = response ?? throw new ArgumentNullException(nameof(response));
         _options = options;
+        _itemOptions = itemOptions;
         _items = response.Responses?.Select(r => r?.Item).ToList() ?? new List<Dictionary<string, AttributeValue>?>();
     }
 
@@ -70,6 +76,12 @@ public class TransactionGetResponse
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
         => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
 
+    // The options of the table the item at the index was requested from
+    private FluentDynamoDbOptions? OptionsAt(int index)
+        => _itemOptions != null && index >= 0 && index < _itemOptions.Count
+            ? _itemOptions[index] ?? _options
+            : _options;
+
     private TEntity? GetItemCore<TEntity>(int index, string syncMethod, string asyncMethod)
         where TEntity : class, IDynamoDbEntity
     {
@@ -81,10 +93,10 @@ public class TransactionGetResponse
 
         try
         {
-            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(TransactionGetResponse), syncMethod, asyncMethod);
+            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(OptionsAt(index), nameof(TransactionGetResponse), syncMethod, asyncMethod);
 
             // Call the static abstract FromDynamoDb method directly (AOT-safe)
-            return TEntity.FromDynamoDb<TEntity>(item, _options);
+            return TEntity.FromDynamoDb<TEntity>(item, OptionsAt(index));
         }
         catch (DynamoDbMappingException)
         {
@@ -125,7 +137,7 @@ public class TransactionGetResponse
 
         try
         {
-            return await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false);
+            return await EntityReadMapper.MapAsync<TEntity>(item, OptionsAt(index), cancellationToken).ConfigureAwait(false);
         }
         catch (DynamoDbMappingException)
         {

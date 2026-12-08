@@ -31,16 +31,22 @@ public class BatchPartiQLResponse
 {
     private readonly BatchExecuteStatementResponse _response;
     private readonly FluentDynamoDbOptions _options;
+    private readonly IReadOnlyList<FluentDynamoDbOptions?>? _statementOptions;
 
     /// <summary>
     /// Initializes a new instance of the BatchPartiQLResponse class.
     /// </summary>
     /// <param name="response">The underlying AWS SDK response.</param>
     /// <param name="options">Configuration options for entity deserialization.</param>
-    internal BatchPartiQLResponse(BatchExecuteStatementResponse response, FluentDynamoDbOptions? options)
+    /// <param name="statementOptions">The options of the table of each statement, in statement order. A result is read with its own options; <paramref name="options"/> is the fallback.</param>
+    internal BatchPartiQLResponse(
+        BatchExecuteStatementResponse response,
+        FluentDynamoDbOptions? options,
+        IReadOnlyList<FluentDynamoDbOptions?>? statementOptions = null)
     {
         _response = response ?? throw new ArgumentNullException(nameof(response));
         _options = options ?? new FluentDynamoDbOptions();
+        _statementOptions = statementOptions;
     }
 
     /// <summary>
@@ -73,6 +79,12 @@ public class BatchPartiQLResponse
     /// </example>
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
         => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
+    // The options of the table the statement at the index was built from
+    private FluentDynamoDbOptions OptionsAt(int index)
+        => _statementOptions != null && index >= 0 && index < _statementOptions.Count
+            ? _statementOptions[index] ?? _options
+            : _options;
+
     private TEntity? GetItemCore<TEntity>(int index, string syncMethod, string asyncMethod)
         where TEntity : class, IDynamoDbEntity
     {
@@ -81,8 +93,8 @@ public class BatchPartiQLResponse
             return null;
         try
         {
-            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(BatchPartiQLResponse), syncMethod, asyncMethod);
-            return TEntity.FromDynamoDb<TEntity>(item, _options);
+            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(OptionsAt(index), nameof(BatchPartiQLResponse), syncMethod, asyncMethod);
+            return TEntity.FromDynamoDb<TEntity>(item, OptionsAt(index));
         }
         catch (DynamoDbMappingException)
         {
@@ -118,7 +130,7 @@ public class BatchPartiQLResponse
             return null;
         try
         {
-            return await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false);
+            return await EntityReadMapper.MapAsync<TEntity>(item, OptionsAt(index), cancellationToken).ConfigureAwait(false);
         }
         catch (DynamoDbMappingException)
         {

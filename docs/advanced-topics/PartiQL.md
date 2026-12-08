@@ -323,7 +323,7 @@ var batchUser = await response.GetItemAsync<User>(0);
 | `BatchPartiQLResponse.GetItem<T>(index)` | `GetItemAsync<T>(index, cancellationToken)` |
 | `BatchPartiQLResponse.GetItems<T>(index)` | `GetItemsAsync<T>(index, cancellationToken)` |
 
-The sync methods still serve entities without encrypted or blob properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin.
+The sync methods still serve entities without encrypted or blob properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin. A batch PartiQL response reads each result with the options of the table of its statement.
 
 ## PartiQL vs Query/Scan
 

@@ -15,3 +15,18 @@ public partial class AsyncReadEncItem
     [DynamoDbAttribute("label")]
     public string? Label { get; set; }
 }
+
+/// <summary>Generated table class for the plain entity of the mixed-options read tests (GitHub issue #270).</summary>
+public partial class AsyncReadPlainTable;
+
+/// <summary>Entity without encrypted or blob properties, added to a batch or transaction before an encrypted entity.</summary>
+[DynamoDbTable(typeof(AsyncReadPlainTable))]
+public partial class AsyncReadPlainItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("label")]
+    public string? Label { get; set; }
+}

@@ -39,12 +39,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
-      "line": 1408,
+      "line": 1429,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
-      "line": 1354,
+      "line": 1375,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
@@ -53,33 +53,38 @@
       "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
     },
     {
+      "key": ".kiro/steering/fluentdynamodb.md|1f0cdb184b3f",
+      "line": 919,
+      "detail": "CS0103: The name 'oldUserId' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|21224da544a3",
+      "line": 942,
+      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
+    },
+    {
       "key": ".kiro/steering/fluentdynamodb.md|2a3795aba1fb",
       "line": 423,
       "detail": "CS1002: ; expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
-      "line": 1388,
+      "line": 1409,
       "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
-      "line": 1142,
+      "line": 1159,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
-      "key": ".kiro/steering/fluentdynamodb.md|4f1b7e495044",
-      "line": 923,
-      "detail": "CS0103: The name 'oldUserId' does not exist in the current context"
-    },
-    {
       "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
-      "line": 964,
+      "line": 981,
       "detail": "CS8635: Unexpected character sequence '...'"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
-      "line": 1293,
+      "line": 1314,
       "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
     },
     {
@@ -88,8 +93,13 @@
       "detail": "CS0128: A local variable or function named 'logs' is already defined in this scope"
     },
     {
+      "key": ".kiro/steering/fluentdynamodb.md|6b796dc57521",
+      "line": 964,
+      "detail": "CS0103: The name 'name' does not exist in the current context"
+    },
+    {
       "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
-      "line": 1365,
+      "line": 1386,
       "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
     },
     {
@@ -114,18 +124,13 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|8fe2f5cbc1c1",
-      "line": 1010,
+      "line": 1027,
       "detail": "CS1022: Type or namespace definition, or end-of-file expected"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
-      "line": 1236,
+      "line": 1257,
       "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
-      "key": ".kiro/steering/fluentdynamodb.md|a37ed1295ec0",
-      "line": 956,
-      "detail": "CS0103: The name 'name' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|a59583e444c6",
@@ -139,12 +144,12 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
-      "line": 1432,
+      "line": 1453,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
-      "line": 1126,
+      "line": 1143,
       "detail": "CS0103: The name 'status' does not exist in the current context"
     },
     {
@@ -154,18 +159,13 @@
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
-      "line": 1451,
+      "line": 1472,
       "detail": "CS0103: The name 'node' does not exist in the current context"
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|e9c7bdd6d5c4",
       "line": 688,
       "detail": "CS1503: Argument 1: cannot convert from 'int' to 'string'"
-    },
-    {
-      "key": ".kiro/steering/fluentdynamodb.md|f33e5169cc4b",
-      "line": 935,
-      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
     },
     {
       "key": ".kiro/steering/fluentdynamodb.md|f3bafa1f6bd3",

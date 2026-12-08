@@ -956,7 +956,7 @@ catch (Oproto.FluentDynamoDb.Mapping.FieldEncryptionException ex)
 
 ### Reading Encrypted and Blob Entities
 
-An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async methods of the response. They decrypt with the table's `IFieldEncryptor` and load blobs with the table's blob storage provider. `ExecuteAndMapAsync` already uses them, so it needs no change.
+An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async methods of the response. They decrypt with the table's `IFieldEncryptor` and load blobs with the table's blob storage provider. Each item is read with the options of the table whose `Get` requested it, so one call can mix tables that have different encryptors or blob providers. `ExecuteAndMapAsync` already uses them, so it needs no change.
 
 ```csharp fixture=batch-transactions
 [DynamoDbTable("users")]

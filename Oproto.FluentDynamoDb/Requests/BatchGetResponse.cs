@@ -33,6 +33,7 @@ public class BatchGetResponse
     private readonly List<Dictionary<string, AttributeValue>?> _items;
     private readonly Dictionary<string, KeysAndAttributes> _unprocessedKeys;
     private readonly FluentDynamoDbOptions? _options;
+    private readonly IReadOnlyList<FluentDynamoDbOptions?>? _itemOptions;
 
     /// <summary>
     /// Initializes a new instance of the BatchGetResponse class.
@@ -41,14 +42,17 @@ public class BatchGetResponse
     /// <param name="tableOrder">The order of tables as items were added to the batch.</param>
     /// <param name="requestedKeys">The keys that were requested, in order.</param>
     /// <param name="options">Optional configuration options for entity deserialization (JSON, logging, etc.).</param>
+    /// <param name="itemOptions">The options of the table of each requested item, in request order. An item is read with its own options; <paramref name="options"/> is the fallback.</param>
     internal BatchGetResponse(
         BatchGetItemResponse response, 
         List<string> tableOrder,
         List<Dictionary<string, AttributeValue>> requestedKeys,
-        FluentDynamoDbOptions? options = null)
+        FluentDynamoDbOptions? options = null,
+        IReadOnlyList<FluentDynamoDbOptions?>? itemOptions = null)
     {
         _response = response ?? throw new ArgumentNullException(nameof(response));
         _options = options;
+        _itemOptions = itemOptions;
         _unprocessedKeys = response.UnprocessedKeys ?? new Dictionary<string, KeysAndAttributes>();
         
         // Flatten items in the order they were requested by matching keys
@@ -154,6 +158,12 @@ public class BatchGetResponse
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
         => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
 
+    // The options of the table the item at the index was requested from
+    private FluentDynamoDbOptions? OptionsAt(int index)
+        => _itemOptions != null && index >= 0 && index < _itemOptions.Count
+            ? _itemOptions[index] ?? _options
+            : _options;
+
     private TEntity? GetItemCore<TEntity>(int index, string syncMethod, string asyncMethod)
         where TEntity : class, IDynamoDbEntity
     {
@@ -165,10 +175,10 @@ public class BatchGetResponse
 
         try
         {
-            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(BatchGetResponse), syncMethod, asyncMethod);
+            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(OptionsAt(index), nameof(BatchGetResponse), syncMethod, asyncMethod);
 
             // Call the static abstract FromDynamoDb method directly (AOT-safe)
-            return TEntity.FromDynamoDb<TEntity>(item, _options);
+            return TEntity.FromDynamoDb<TEntity>(item, OptionsAt(index));
         }
         catch (DynamoDbMappingException)
         {
@@ -209,7 +219,7 @@ public class BatchGetResponse
 
         try
         {
-            return await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false);
+            return await EntityReadMapper.MapAsync<TEntity>(item, OptionsAt(index), cancellationToken).ConfigureAwait(false);
         }
         catch (DynamoDbMappingException)
         {

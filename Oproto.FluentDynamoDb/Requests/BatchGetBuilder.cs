@@ -29,6 +29,8 @@ public class BatchGetBuilder
     private ReturnConsumedCapacity? _returnConsumedCapacity;
     private IDynamoDbLogger _logger = NoOpLogger.Instance;
     private FluentDynamoDbOptions? _options;
+    // The options of the table of each added get, in the order of _requestedKeys
+    private readonly List<FluentDynamoDbOptions?> _itemOptions = new();
 
     /// <summary>
     /// Adds a get operation to the batch.
@@ -47,11 +49,11 @@ public class BatchGetBuilder
     {
         InferClientIfNeeded(builder);
         
-        // Capture options from first builder that has them
-        if (_options == null && builder is IHasDynamoDbClient clientProvider)
-        {
-            _options = clientProvider.GetOptions();
-        }
+        // Capture options from first builder that has them (the fallback), and the options of each builder
+        // so that an item is read with the encryptor and blob provider of its own table
+        var builderOptions = (builder as IHasDynamoDbClient)?.GetOptions();
+        _options ??= builderOptions;
+        _itemOptions.Add(builderOptions);
         
         var getBuilder = (ITransactableGetBuilder)builder;
         var tableName = getBuilder.GetTableName();
@@ -276,7 +278,7 @@ public class BatchGetBuilder
             }
             
             // Wrap response with table order and requested keys for proper deserialization
-            return new BatchGetResponse(response, _tableOrder, _requestedKeys, _options);
+            return new BatchGetResponse(response, _tableOrder, _requestedKeys, _options, _itemOptions.ToList());
         }
         catch (Exception ex)
         {

@@ -915,15 +915,22 @@ IProjectionModel<T>   IDynamoDbEntity ◄── full entities, all write builder
 var response = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();
 var (user, order) = await DynamoDbBatch.Get.Add(table.Users.Get(userId)).Add(table.Orders.Get(customerId, orderId)).ExecuteAndMapAsync<User, Order>();
 
-// Response by index; entities with [Encrypted] or [BlobStorage] properties are read with the async twins (the sync GetItem names them in its exception)
-var first = await response.GetItemAsync<User>(0);
-var some = await response.GetItemsAsync<User>(new[] { 0, 1 });
-var range = await response.GetItemsRangeAsync<User>(0, 1);
 // Batch Write
 await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(oldUserId)).ExecuteAsync();
 
 // Batch PartiQL
 var response = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
+```
+
+A response read by index. An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async twins, which use the encryptor and blob provider of the table that each item was requested from. The sync `GetItem<T>()` names the twin in its exception.
+
+```csharp
+var batchResponse = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();
+var first = await batchResponse.GetItemAsync<User>(0);
+var some = await batchResponse.GetItemsAsync<User>(new[] { 0, 1 });
+var range = await batchResponse.GetItemsRangeAsync<User>(0, 1);
+var partiQlResponse = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
+var fromPartiQl = await partiQlResponse.GetItemAsync<User>(0);
 ```
 
 ## Transactions
@@ -939,23 +946,33 @@ await DynamoDbTransactions.Write
 // Transaction Get
 var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(table.Accounts.Get(accountId)).ExecuteAsync();
 
-// Same async twins on the response: GetItemAsync<T>(i), GetItemsAsync<T>(indices), GetItemsRangeAsync<T>(start, end)
-var decrypted = await response.GetItemAsync<User>(0);
 // Idempotency
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
+```
+
+The transaction response has the same async twins: `GetItemAsync<T>(i)`, `GetItemsAsync<T>(indices)` and `GetItemsRangeAsync<T>(start, end)`.
+
+```csharp
+var transactionResponse = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).ExecuteAsync();
+var decrypted = await transactionResponse.GetItemAsync<User>(0);
 ```
 
 ## PartiQL
 
 ```csharp
-var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToListAsync();   // decrypts [Encrypted] and loads [BlobStorage]
-var compound = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToCompoundEntityAsync();
-var compoundUsers = await compound.GetEntitiesAsync<User>();   // GetFirstEntityAsync<T>() too; sync GetEntities<T>() is for plain entities
-// Operation context: the async twins take the options that carry the encryptor and blob provider
-var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);   // also ...RawItemsAsync, ...PreOperationValueAsync, ...PostOperationValueAsync
+var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToListAsync();
 await table.ExecutePartiQL("INSERT INTO Users VALUE {'pk': ?, 'name': ?}", userId, name).ExecuteAsync();
 await table.ExecutePartiQL("UPDATE Users SET name = ? WHERE pk = ?", newName, userId).ExecuteAsync();
 await table.ExecutePartiQL("DELETE FROM Users WHERE pk = ?", userId).ExecuteAsync();
+```
+
+`ToListAsync()` decrypts `[Encrypted]` properties and loads `[BlobStorage]` properties. A compound result and the operation context have async twins for the same entities; the sync `GetEntities<T>()` is for plain entities. The operation context twins take the options that carry the encryptor and blob provider: `DeserializeRawItemAsync`, `DeserializeRawItemsAsync`, `DeserializePreOperationValueAsync` and `DeserializePostOperationValueAsync`.
+
+```csharp
+var compound = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToCompoundEntityAsync();
+var compoundUsers = await compound.GetEntitiesAsync<User>();
+var firstUser = await compound.GetFirstEntityAsync<User>();
+var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);
 ```
 
 ## Raw SDK Access

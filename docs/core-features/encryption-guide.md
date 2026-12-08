@@ -469,7 +469,7 @@ var matches = await table.SsnLookupIndex.Query<Customer>(x => x.SsnLookup == loo
 | `CompoundEntityResult` | `GetEntities<T>()`, `GetFirstEntity<T>()` | `GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>` |
 | `OperationContextData` | `DeserializeRawItem<T>()`, `DeserializeRawItems<T>()`, `DeserializePreOperationValue<T>()`, `DeserializePostOperationValue<T>()` | `DeserializeRawItemAsync<T>(options)`, `DeserializeRawItemsAsync<T>(options)`, `DeserializePreOperationValueAsync<T>(options)`, `DeserializePostOperationValueAsync<T>(options)` |
 
-`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin.
+`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin. A batch get, transaction get or batch PartiQL that mixes tables reads each item with the encryptor and blob provider of the table that requested it.
 
 ```csharp
 var response = await DynamoDbBatch.Get

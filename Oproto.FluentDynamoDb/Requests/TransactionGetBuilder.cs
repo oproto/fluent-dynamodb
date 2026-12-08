@@ -26,6 +26,8 @@ public class TransactionGetBuilder
     private ReturnConsumedCapacity? _returnConsumedCapacity;
     private IDynamoDbLogger _logger = NoOpLogger.Instance;
     private FluentDynamoDbOptions? _options;
+    // The options of the table of each added get, in the order of _items
+    private readonly List<FluentDynamoDbOptions?> _itemOptions = new();
 
     /// <summary>
     /// Adds a get operation to the transaction.
@@ -43,11 +45,11 @@ public class TransactionGetBuilder
     {
         InferClientIfNeeded(builder);
         
-        // Capture options from first builder that has them
-        if (_options == null && builder is IHasDynamoDbClient clientProvider)
-        {
-            _options = clientProvider.GetOptions();
-        }
+        // Capture options from first builder that has them (the fallback), and the options of each builder
+        // so that an item is read with the encryptor and blob provider of its own table
+        var builderOptions = (builder as IHasDynamoDbClient)?.GetOptions();
+        _options ??= builderOptions;
+        _itemOptions.Add(builderOptions);
         
         var item = new TransactGetItem
         {
@@ -236,7 +238,7 @@ public class TransactionGetBuilder
                 }
             }
             
-            return new TransactionGetResponse(response, _options);
+            return new TransactionGetResponse(response, _options, _itemOptions.ToList());
         }
         catch (Exception ex)
         {
