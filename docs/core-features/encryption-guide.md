@@ -270,9 +270,18 @@ public partial class SignedDocument
     [DynamoDbAttribute("signature_bytes")]
     public byte[]? Signature { get; set; }
 }
+
+// An update expression assigns the bytes and encrypts them as Put does
+var documentId = "doc-1";
+byte[] newSignature = { 0xFF, 0xFE, 0x00, 0x80 };
+await table.SignedDocuments.Update(documentId)
+    .Set(x => new SignedDocumentUpdateModel { Signature = newSignature })
+    .UpdateAsync();
 ```
 
-An update expression cannot assign an `[Encrypted]` `byte[]` (it throws `UnsupportedExpressionException`, see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)). Write the whole item with `Put`.
+An update expression that assigns a `byte[]` to an `[Encrypted]` `byte[]` property encrypts the raw bytes and sends the ciphertext as a Binary (B) attribute, the same value a `Put` stores. An empty array is encrypted as zero bytes, and `null` sets the attribute to DynamoDB `NULL` without calling the encryptor. The same holds for an update in a transaction. Other collections are rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)).
+
+The stream mapper of `[GenerateStreamConversion]` reads the property too: `FromStreamImageAsync` and `FromDynamoDbStreamAsync` decrypt it to the original bytes (see [Stream Conversion](../advanced-topics/StreamConversion.md#encrypted-properties)).
 
 ### Items Written by an Older Version
 
@@ -400,7 +409,7 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 
 The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.
 
-The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). An update expression throws `UnsupportedExpressionException` when it gives an `[Encrypted]` property a collection or a byte array (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and for `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`. Only a single string value is encrypted, so the elements would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON. Arithmetic and `Add` on an encrypted number build, but DynamoDB rejects it at run time because the stored value is ciphertext.
+The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). An update expression throws `UnsupportedExpressionException` when it gives an `[Encrypted]` property a collection (`Set() of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and for `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`. Only a single value is encrypted (a string, a number, a `bool` or a `byte[]`), so the elements would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON. Arithmetic and `Add` on an encrypted number build, but DynamoDB rejects it at run time because the stored value is ciphertext.
 
 ### Format strings and manual values are not checked
 
@@ -518,7 +527,7 @@ await table.Users.Update(userId)
 
 ### Supported Operations
 
-Encryption works when an update expression assigns a single string, number or boolean value. A collection or byte array is rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)):
+Encryption works when an update expression assigns a single string, number, boolean or `byte[]` value. A collection is rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)):
 
 ```csharp fixture=encryption-guide
 // Simple SET

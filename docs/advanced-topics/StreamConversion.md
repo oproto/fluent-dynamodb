@@ -91,7 +91,7 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | `Dictionary<string, string>` | `M` | A value that is not a string is skipped |
 | `[Computed]` key | `S` | Read as the stored string |
 | `[Extracted]` properties | the computed key | Taken from the key text, as the entity mapper does |
-| `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `Ulid`, `TimeSpan`, `char` | `B` | See [Encrypted properties](#encrypted-properties) |
+| `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `Ulid`, `TimeSpan`, `char`, enum, `byte[]` | `B` | `byte[]` is read as the decrypted bytes. See [Encrypted properties](#encrypted-properties) |
 
 
 The key properties keep the stored text. A key declared with `Prefix = "USER"` reads as `USER#123`, as it does after a `Get`.
@@ -113,7 +113,7 @@ Some shapes need something that a static stream mapper does not have: the JSON s
 | `string[]` and other collection types | Use `List<T>` or `HashSet<T>` |
 | A `Format` on `bool` or `byte[]` | No format parse |
 | A `Format` on an enum | The entity mapper writes the formatted text (`D` the number, `G` the name, `F` the name or the flag names) and reads those three back. The stream mapper reads none of them and reports the property, whatever the format. Remove the `Format`: the name of the value is stored and read |
-| `[Encrypted]` `byte[]` or collection | The text of those types is not decrypted by the entity mapper either |
+| `[Encrypted]` collection | A collection has no single value to decrypt, and the entity mapper does not encrypt one either |
 | `[EnableDynamicFields]` | Captured from the SDK attribute values of the entity mapper |
 | `[RelatedEntity]` | A stream record is one item |
 

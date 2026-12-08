@@ -1450,7 +1450,7 @@ var patients = await table.Patients.Query(x => x.PatientId == patientId)
 - Entities, `[DynamoDbProjection]` types and generated KeysOnly records. A projection takes the `[Encrypted]` flag of its source property.
 - A member of a nested map that has `[Encrypted]`. The message names the path, for example `Profile.TaxId`.
 - `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` (`x.Ssn == null`) are not rejected, because they send no data. A `null` argument of `StartsWith`, `Contains`, `Between` or `CompareTo` is rejected: those are string and range operations on ciphertext.
-- Update `Set()` of a single value is not affected: an assigned string, number or boolean is still encrypted before the request is sent. A collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single string value is encrypted.
+- Update `Set()` of a single value is not affected: an assigned string, number, boolean or `byte[]` is still encrypted before the request is sent. A collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single value is encrypted.
 
 ### Format Strings and Manual Values
 

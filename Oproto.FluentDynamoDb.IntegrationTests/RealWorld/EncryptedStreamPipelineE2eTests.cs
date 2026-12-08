@@ -168,4 +168,36 @@ public class EncryptedStreamPipelineE2eTests : IntegrationTestBase
         result!.Secret.Should().Be(SecretText);
         encryptor.DecryptCalls.Should().ContainSingle().Which.Context.ContextId.Should().Be("tenant-a");
     }
+    // Issue #365: an [Encrypted] byte[] is decrypted by the stream mapper as the raw bytes
+    [Fact]
+    public async Task Process_WithFieldEncryptor_DecryptsAnEncryptedByteArray()
+    {
+        var signedTableName = _tableName + "g";
+        var bytes = new byte[] { 0xFF, 0xFE, 0x00, 0x80, 0xC0, 0xC1 }; // not valid UTF-8
+        await EncryptedStreamSignedTable.CreateTableAsync(DynamoDb, signedTableName, new TableCreationOptions { WaitForActive = true });
+        try
+        {
+            var table = new EncryptedStreamSignedTable(DynamoDb, signedTableName, new FluentDynamoDbOptions().WithEncryption(_encryptor));
+            await table.StreamSignedItems.Put(new StreamSignedItem { Pk = "s1", Signature = bytes }).PutAsync();
+            _encryptor.DecryptCalls.Clear();
+            var raw = (await DynamoDb.GetItemAsync(signedTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "s1" } })).Item;
+            raw["sig_bytes"].B.ToArray().Should().NotEqual(bytes, "the stored attribute is ciphertext");
+            var image = raw.ToDictionary(kv => kv.Key, kv => ToLambda(kv.Value));
+            var record = new DynamoDBEvent.DynamodbStreamRecord
+            {
+                EventName = "INSERT",
+                Dynamodb = new DynamoDBEvent.StreamRecord { Keys = new() { ["pk"] = image["pk"] }, NewImage = image }
+            };
+            StreamSignedItem? result = null;
+            await record.Process<StreamSignedItem>().WithFieldEncryptor(_encryptor)
+                .OnInsert((_, item) => { result = item; return Task.CompletedTask; }).ProcessAsync();
+            result!.Signature.Should().Equal(bytes);
+            _encryptor.DecryptCalls.Should().ContainSingle().Which.FieldName.Should().Be("Signature");
+        }
+        finally
+        {
+            try { await DynamoDb.DeleteTableAsync(signedTableName); }
+            catch (ResourceNotFoundException) { }
+        }
+    }
 }

@@ -3,6 +3,7 @@ using Amazon.Lambda.DynamoDBEvents;
 using NSubstitute;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Streams.Extensions;
 using Oproto.FluentDynamoDb.Streams.Processing;
 
@@ -35,6 +36,15 @@ public class StreamConversionApiSurface
         secret = await StreamSecret.FromDynamoDbStreamAsync(image, encryptor, CancellationToken.None);
         secret = await StreamSecret.FromStreamImageAsync(record, useNewImage: true, encryptor);
         secret = await StreamSecret.FromStreamImageAsync(record, useNewImage: false, fieldEncryptor: null, cancellationToken: CancellationToken.None);
+
+        // === [Encrypted] byte[]: the stream mapper decrypts the raw bytes (#365), an update expression encrypts them ===
+        StreamSignature? signature = await StreamSignature.FromDynamoDbStreamAsync(image, encryptor);
+        signature = await StreamSignature.FromStreamImageAsync(record, useNewImage: true, encryptor);
+        var signatureTable = new StreamSignaturesTable(Substitute.For<IAmazonDynamoDB>(), "streamSignatures", options: null);
+        byte[] signatureBytes = { 0xFF, 0xFE };
+        await signatureTable.StreamSignatures.Update("p1")
+            .Set(x => new StreamSignatureUpdateModel { Signature = signatureBytes })
+            .UpdateAsync();
 
         // === The synchronous methods of that entity throw NotSupportedException; Process<T>() prefers the asynchronous ones ===
         Func<StreamSecret?> sync = () => StreamSecret.FromDynamoDbStream(image);

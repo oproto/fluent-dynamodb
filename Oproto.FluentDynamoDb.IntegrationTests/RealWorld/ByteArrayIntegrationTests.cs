@@ -147,15 +147,95 @@ public class ByteArrayIntegrationTests : IntegrationTestBase
         encryptor.EncryptCalls.Should().NotContain(e => e.FieldName == "SecretBytes");
         (await table.ByteArrayE2eItems.Get("encnull").GetItemAsync())!.SecretBytes.Should().BeNull();
     }
+    // #365: an update expression encrypts the raw bytes and stores B, like Put
     [Fact]
-    public async Task Encrypted_InAnUpdateExpression_IsRejected()
+    public async Task Encrypted_InAnUpdateExpression_EncryptsTheRawBytes_AndReadsBack()
     {
-        await _table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encupd" }).PutAsync();
+        var encryptor = new MockFieldEncryptor();
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encupd" }).PutAsync();
         var bytes = InvalidUtf8;
-        var act = async () => await _table.ByteArrayE2eItems.Update("encupd")
+        await table.ByteArrayE2eItems.Update("encupd")
             .Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = bytes })
             .UpdateAsync();
-        await act.Should().ThrowAsync<UnsupportedExpressionException>();
+        encryptor.EncryptCalls.Single(e => e.FieldName == "SecretBytes").Plaintext.Should().Equal(InvalidUtf8, "the encryptor receives the bytes, not UTF-8 text");
+        var raw = await RawItemAsync("encupd");
+        raw["secret_bytes"].B.Should().NotBeNull();
+        raw["secret_bytes"].B.ToArray().Should().NotEqual(InvalidUtf8, "the stored attribute is ciphertext");
+        (await table.ByteArrayE2eItems.Get("encupd").GetItemAsync())!.SecretBytes.Should().Equal(InvalidUtf8);
+    }
+    [Fact]
+    public async Task Encrypted_InAnUpdateExpression_ReplacesWhatPutStored()
+    {
+        var encryptor = new MockFieldEncryptor();
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encrep", SecretBytes = AllBytes }).PutAsync();
+        var replacement = InvalidUtf8;
+        await table.ByteArrayE2eItems.Update("encrep")
+            .Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = replacement })
+            .UpdateAsync();
+        (await table.ByteArrayE2eItems.Get("encrep").GetItemAsync())!.SecretBytes.Should().Equal(InvalidUtf8);
+    }
+    [Fact]
+    public async Task Encrypted_InAnUpdateExpression_EmptyArray_RoundTrips()
+    {
+        var encryptor = new MockFieldEncryptor();
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encupdempty" }).PutAsync();
+        var empty = Array.Empty<byte>();
+        await table.ByteArrayE2eItems.Update("encupdempty")
+            .Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = empty })
+            .UpdateAsync();
+        encryptor.EncryptCalls.Single(e => e.FieldName == "SecretBytes").Plaintext.Should().BeEmpty();
+        (await RawItemAsync("encupdempty"))["secret_bytes"].B.Should().NotBeNull();
+        (await table.ByteArrayE2eItems.Get("encupdempty").GetItemAsync())!.SecretBytes.Should().NotBeNull().And.BeEmpty();
+    }
+    [Fact]
+    public async Task Encrypted_InAnUpdateExpression_Null_SetsAttributeNull_WithoutEncrypting()
+    {
+        var encryptor = new MockFieldEncryptor();
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encupdnull", SecretBytes = InvalidUtf8 }).PutAsync();
+        encryptor.EncryptCalls.Clear();
+        await table.ByteArrayE2eItems.Update("encupdnull")
+            .Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = null })
+            .UpdateAsync();
+        encryptor.EncryptCalls.Should().BeEmpty();
+        (await RawItemAsync("encupdnull"))["secret_bytes"].NULL.Should().BeTrue();
+    }
+    [Fact]
+    public async Task Encrypted_InAnUpdateExpression_InATransactionWrite_EncryptsTheRawBytes()
+    {
+        var encryptor = new MockFieldEncryptor();
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "enctx" }).PutAsync();
+        var bytes = InvalidUtf8;
+        await DynamoDbTransactions.Write
+            .Add(table.ByteArrayE2eItems.Update("enctx").Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = bytes }))
+            .ExecuteAsync();
+        (await RawItemAsync("enctx"))["secret_bytes"].B.ToArray().Should().NotEqual(InvalidUtf8);
+        (await table.ByteArrayE2eItems.Get("enctx").GetItemAsync())!.SecretBytes.Should().Equal(InvalidUtf8);
+    }
+    [Fact]
+    public async Task Encrypted_InAnUpdateExpression_AmbientContextIdReachesEncrypt()
+    {
+        var encryptor = MockFieldEncryptor.CreateWithContextKeys("tenant-a");
+        var table = new ByteArrayE2eTable(DynamoDb, TableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+        try
+        {
+            DynamoDbOperationContext.EncryptionContextId = "tenant-a";
+            await table.ByteArrayE2eItems.Put(new ByteArrayE2eItem { Pk = "encctx" }).PutAsync();
+            var bytes = InvalidUtf8;
+            await table.ByteArrayE2eItems.Update("encctx")
+                .Set(x => new ByteArrayE2eItemUpdateModel { SecretBytes = bytes })
+                .UpdateAsync();
+            encryptor.EncryptCalls.Single(e => e.FieldName == "SecretBytes").Context.ContextId.Should().Be("tenant-a");
+            (await table.ByteArrayE2eItems.Get("encctx").GetItemAsync())!.SecretBytes.Should().Equal(InvalidUtf8);
+        }
+        finally
+        {
+            DynamoDbOperationContext.Clear();
+        }
     }
     [Fact]
     public async Task Projection_ReadsPlainAndEncryptedBytes()

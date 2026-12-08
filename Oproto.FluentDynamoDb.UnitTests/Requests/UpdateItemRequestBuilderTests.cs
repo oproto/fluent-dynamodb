@@ -966,6 +966,78 @@ public class UpdateItemRequestBuilderTests
             Arg.Any<CancellationToken>());
     }
 
+    // #365: an [Encrypted] byte[] is encrypted as its raw bytes and sent as B, like Put
+    private static async Task<(IFieldEncryptor Encryptor, UpdateItemRequest Sent)> RunEncryptedByteArrayUpdateAsync(
+        AttributeValue value, byte[] ciphertext)
+    {
+        var mockClient = Substitute.For<IAmazonDynamoDB>();
+        var mockEncryptor = Substitute.For<IFieldEncryptor>();
+        var builder = new UpdateItemRequestBuilder<TestEntity>(mockClient)
+            .ForTable("TestTable")
+            .WithKey("pk", "test-id")
+            .SetFieldEncryptor(mockEncryptor);
+        var context = new Oproto.FluentDynamoDb.Expressions.ExpressionContext(
+            builder.GetAttributeValueHelper(),
+            builder.GetAttributeNameHelper(),
+            null,
+            Oproto.FluentDynamoDb.Expressions.ExpressionValidationMode.None);
+        context.ParameterMetadata.Add(new Oproto.FluentDynamoDb.Expressions.ParameterMetadata
+        {
+            ParameterName = ":p0",
+            Value = value,
+            RequiresEncryption = true,
+            PropertyName = "SecretBytes",
+            AttributeName = "secret_bytes"
+        });
+        builder.SetExpressionContext(context);
+        builder.Set("SET #field = :p0").WithAttribute("#field", "secret_bytes");
+        builder.WithValues(new Dictionary<string, AttributeValue> { [":p0"] = value });
+        mockEncryptor.EncryptAsync(
+            Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<FieldEncryptionContext>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ciphertext));
+        UpdateItemRequest? sent = null;
+        mockClient.UpdateItemAsync(Arg.Do<UpdateItemRequest>(r => sent = r), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new UpdateItemResponse()));
+        await builder.ToDynamoDbResponseAsync();
+        return (mockEncryptor, sent!);
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithByteArrayParameter_EncryptsTheRawBytes()
+    {
+        var plaintext = new byte[] { 0xFF, 0xFE, 0x00, 0x80 }; // not valid UTF-8
+        var ciphertext = new byte[] { 9, 8, 7 };
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { B = new MemoryStream(plaintext) }, ciphertext);
+        await encryptor.Received(1).EncryptAsync(
+            Arg.Is<byte[]>(b => b.SequenceEqual(plaintext)),
+            "SecretBytes",
+            Arg.Any<FieldEncryptionContext>(),
+            Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].B.ToArray().Should().Equal(ciphertext);
+        sent.ExpressionAttributeValues[":p0"].S.Should().BeNull();
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithAnEmptyByteArray_EncryptsZeroBytes()
+    {
+        var ciphertext = new byte[] { 1, 2, 3 };
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { B = new MemoryStream(Array.Empty<byte>()) }, ciphertext);
+        await encryptor.Received(1).EncryptAsync(
+            Arg.Is<byte[]>(b => b.Length == 0),
+            "SecretBytes",
+            Arg.Any<FieldEncryptionContext>(),
+            Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].B.ToArray().Should().Equal(ciphertext);
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithANullByteArray_DoesNotCallTheEncryptor()
+    {
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { NULL = true }, new byte[] { 1 });
+        await encryptor.DidNotReceive().EncryptAsync(
+            Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<FieldEncryptionContext>(), Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].NULL.Should().BeTrue();
+    }
     #endregion Encryption Tests
 
     #region Empty Condition Expression Handling

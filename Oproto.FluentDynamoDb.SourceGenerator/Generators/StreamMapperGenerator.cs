@@ -176,10 +176,10 @@ internal static class StreamMapperGenerator
         if (property.Security?.IsEncrypted == true)
         {
             // An encrypted enum is read as its name by the shared encrypted read (Enum.TryParse, issues #314 and #344)
+            // An encrypted byte[] is the decrypted bytes as they are (issues #279 and #365)
             return ScalarConversionEmitter.IsStreamScalar(baseType, property.IsEnum)
-                && baseType is not ("byte[]" or "System.Byte[]")
                 ? new ReadPlan(property, ReadKind.Encrypted)
-                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid, Ulid and enum property only");
+                : Unsupported(property, "[Encrypted] is read for a string, a number, bool, DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan, char, Guid, Ulid, enum and byte[] property only");
         }
 
         if (property.ComplexType?.IsBlobStorage == true)
@@ -648,8 +648,7 @@ internal static class StreamMapperGenerator
         sb.AppendLine();
         PropertyMappingEmitter.EmitDecryptCall(sb, propertyName, $"{propertyName}Plaintext", $"{propertyName}Ciphertext", $"{propertyName}Context", "cancellationToken", "                ");
         sb.AppendLine();
-        sb.AppendLine($"                var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
-        PropertyMappingEmitter.EmitEncryptedTextRead(sb, property, "                ");
+        PropertyMappingEmitter.EmitEncryptedPlaintextRead(sb, property, "                ");
         sb.AppendLine("            }");
     }
 

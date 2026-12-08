@@ -36,6 +36,8 @@ public class EncryptedPropertyUpdateEntryPointTests
         public UpdateExpressionProperty<int> PlainCount { get; } = new();
         public UpdateExpressionProperty<List<string>> PlainTags { get; } = new();
         public UpdateExpressionProperty<HashSet<string>> PlainLabels { get; } = new();
+        public UpdateExpressionProperty<byte[]> Blob { get; } = new();
+        public UpdateExpressionProperty<byte[]> PlainBlob { get; } = new();
     }
 
     private class UpdateModel
@@ -47,6 +49,8 @@ public class EncryptedPropertyUpdateEntryPointTests
         public int? PlainCount { get; set; }
         public List<string>? PlainTags { get; set; }
         public HashSet<string>? PlainLabels { get; set; }
+        public byte[]? Blob { get; set; }
+        public byte[]? PlainBlob { get; set; }
     }
 
     private static PropertyMetadata Prop(string name, string attribute, Type type, bool encrypted) => new()
@@ -72,6 +76,8 @@ public class EncryptedPropertyUpdateEntryPointTests
                 Prop("PlainCount", "plain_count", typeof(int), false),
                 Prop("PlainTags", "plain_tags", typeof(List<string>), false),
                 Prop("PlainLabels", "plain_labels", typeof(HashSet<string>), false),
+                Prop("Blob", "blob", typeof(byte[]), true),
+                Prop("PlainBlob", "plain_blob", typeof(byte[]), false),
             }
         },
         ExpressionValidationMode.None);
@@ -203,5 +209,35 @@ public class EncryptedPropertyUpdateEntryPointTests
     public void ARejectedOperation_InsideAMultiPropertyUpdate_RejectsTheWholeUpdate()
     {
         ShouldBeRejected(x => new UpdateModel { PlainCount = 1, Tags = x.Tags.Append("a"), Name = "ok" }, "Tags");
+    }
+    // ---------------------------------------------------------------- byte[] (#365)
+    [Fact]
+    public void ByteArrayValue_AssignedToAnEncryptedProperty_MarksTheValueForEncryption()
+    {
+        var bytes = new byte[] { 0xFF, 0xFE, 0x00, 0x80 };
+        var context = NewContext();
+        Translate(x => new UpdateModel { Blob = bytes }, context).Should().Be("SET #attr0 = :p0");
+        var parameter = context.ParameterMetadata.Should().ContainSingle().Subject;
+        parameter.RequiresEncryption.Should().BeTrue();
+        parameter.PropertyName.Should().Be("Blob");
+        parameter.Value.B.ToArray().Should().Equal(bytes);
+        parameter.Value.S.Should().BeNull();
+    }
+    [Fact]
+    public void NullByteArray_AssignedToAnEncryptedProperty_IsAttributeNull()
+    {
+        var context = NewContext();
+        Translate(x => new UpdateModel { Blob = null }, context).Should().Be("SET #attr0 = :p0");
+        var parameter = context.ParameterMetadata.Should().ContainSingle().Subject;
+        parameter.RequiresEncryption.Should().BeTrue("a null is marked like a null string, and the request builder skips it");
+        parameter.Value.NULL.Should().BeTrue();
+    }
+    [Fact]
+    public void ByteArrayValue_AssignedToAPlainByteProperty_IsUnchanged()
+    {
+        var context = NewContext();
+        Translate(x => new UpdateModel { PlainBlob = new byte[] { 1, 2 } }, context).Should().Be("SET #attr0 = :p0");
+        context.ParameterMetadata.Should().BeEmpty();
+        context.AttributeValues.AttributeValues[":p0"].B.ToArray().Should().Equal(1, 2);
     }
 }

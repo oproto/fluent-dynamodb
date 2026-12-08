@@ -27,3 +27,19 @@ public partial class StreamEncItem
     [DynamoDbAttribute("label")]
     public string? Label { get; set; }
 }
+
+/// <summary>Generated table class for the stream entity with an encrypted byte array (GitHub issue #365).</summary>
+public partial class EncryptedStreamSignedTable;
+
+/// <summary>Entity with an encrypted <c>byte[]</c> and stream conversion: the stream mapper decrypts the raw bytes.</summary>
+[DynamoDbTable(typeof(EncryptedStreamSignedTable))]
+[GenerateStreamConversion]
+public partial class StreamSignedItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("sig_bytes")]
+    public byte[]? Signature { get; set; }
+}
