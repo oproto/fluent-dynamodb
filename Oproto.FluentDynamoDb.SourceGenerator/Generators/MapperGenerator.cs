@@ -859,7 +859,7 @@ internal static class MapperGenerator
         // The suggested key holds the values of the partition key and of the sort key (when there is a partition key), so a
         // sensitive key hides it as a sensitive blob does (issue #349)
         var hidesBlobKey = HidesValue(property)
-            || (partitionKeyProperty != null && (HidesValue(partitionKeyProperty) || (sortKeyProperty != null && HidesValue(sortKeyProperty))));
+            || (partitionKeyProperty != null && (HidesKeyText(entity, partitionKeyProperty) || (sortKeyProperty != null && HidesKeyText(entity, sortKeyProperty))));
 
         sb.AppendLine($"            // BlobStorage property {propertyName} with BlobData<{innerType}> wrapper");
         if (isEncrypted)
@@ -1846,7 +1846,7 @@ internal static class MapperGenerator
         {
             return "sortKey";
         }
-        return PropertyMappingEmitter.HidesValue(sortKey)
+        return PropertyMappingEmitter.HidesKeyText(entity, sortKey)
             || relationship.ChildSensitiveKeyAttributeNames.Contains(sortKey.AttributeName, StringComparer.Ordinal)
             ? "\"[redacted]\""
             : "sortKey";
@@ -1865,7 +1865,7 @@ internal static class MapperGenerator
         if (entity.IsMultiItemEntity)
         {
             var keyAttributes = entity.Properties
-                .Where(p => p.HasAttributeMapping && (p.IsPartitionKey || p.IsSortKey) && !PropertyMappingEmitter.HidesValue(p))
+                .Where(p => p.HasAttributeMapping && (p.IsPartitionKey || p.IsSortKey) && !PropertyMappingEmitter.HidesKeyText(entity, p))
                 .Select(p => p.AttributeName)
                 .Distinct()
                 .ToList();
@@ -1877,7 +1877,8 @@ internal static class MapperGenerator
             return $"Oproto.FluentDynamoDb.Logging.SensitiveDataRedactor.RedactAllExcept({first}, new HashSet<string> {{ {kept} }})!";
         }
         var sensitiveAttributes = entity.Properties
-            .Where(p => p.HasAttributeMapping && PropertyMappingEmitter.HidesValue(p))
+            .Where(p => p.HasAttributeMapping
+                && ((p.IsPartitionKey || p.IsSortKey) ? PropertyMappingEmitter.HidesKeyText(entity, p) : PropertyMappingEmitter.HidesValue(p)))
             .Select(p => p.AttributeName)
             .Distinct()
             .ToList();

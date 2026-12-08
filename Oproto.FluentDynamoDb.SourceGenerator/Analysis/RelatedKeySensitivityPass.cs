@@ -40,7 +40,7 @@ internal static class RelatedKeySensitivityPass
         var hidden = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in child.Properties.Where(p => p.HasAttributeMapping && (p.IsPartitionKey || p.IsSortKey)))
         {
-            if (PropertyMappingEmitter.HidesValue(key))
+            if (PropertyMappingEmitter.HidesKeyText(child, key))
             {
                 hidden.Add(key.AttributeName);
             }

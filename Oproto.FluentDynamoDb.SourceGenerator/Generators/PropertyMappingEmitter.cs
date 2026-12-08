@@ -1661,6 +1661,26 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// Whether the text of a key property of the entity must not reach an exception or a log: the key is itself
+    /// <c>[Sensitive]</c> or <c>[Encrypted]</c>, or it is a <c>[Computed]</c> key with a source property or an
+    /// <c>[Extracted]</c> component that is, because the key text holds that value. The same rule as the key helpers of
+    /// <c>KeysGenerator</c> (issues #344 and #349).
+    /// </summary>
+    internal static bool HidesKeyText(EntityModel entity, PropertyModel key)
+    {
+        if (HidesValue(key))
+        {
+            return true;
+        }
+        if (entity.Properties.Any(p => p.ExtractedKey != null && p.ExtractedKey.SourceProperty == key.PropertyName && HidesValue(p)))
+        {
+            return true;
+        }
+        var sources = key.ComputedKey?.SourceProperties;
+        return sources != null && sources.Any(name => entity.Properties.Any(p => p.PropertyName == name && HidesValue(p)));
+    }
+
+    /// <summary>
     /// The factory of <c>DynamoDbMappingException</c> for the conversion failure of a property: the one that redacts the
     /// stored value for a sensitive property, <c>PropertyConversionFailed</c> for any other. The encrypted read does not use
     /// it, because it throws its own sanitized exception and the failure of the encryptor must stay visible.

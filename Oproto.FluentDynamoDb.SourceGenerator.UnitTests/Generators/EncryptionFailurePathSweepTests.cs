@@ -54,6 +54,45 @@ namespace {ns}
         [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = """";
         [BlobStorage][JsonBlob][DynamoDbAttribute(""body"")] public BlobData<Payload>? Body {{ get; set; }}
     }}
+    [DynamoDbTable(""bw4"")]
+    public partial class BlobUnderComputedKey
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")][Computed(""USER#{{UserCode}}"")] public string Pk {{ get; set; }} = """";
+        [Extracted(""Pk"", 0)][Sensitive] public string UserCode {{ get; set; }} = """";
+        [BlobStorage][JsonBlob][DynamoDbAttribute(""body"")] public BlobData<Payload>? Body {{ get; set; }}
+    }}
+    [DynamoDbTable(""rel4"", IsDefault = true)]
+    public partial class CompOrder
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = """";
+        [SortKey][DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = """";
+        [RelatedEntity(""LINE#*"", EntityType = typeof(CompLine))]
+        public List<CompLine> Lines {{ get; set; }} = new List<CompLine>();
+    }}
+    [DynamoDbTable(""rel4"")]
+    public partial class CompLine
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = """";
+        [SortKey][DynamoDbAttribute(""sk"")][Computed(""LINE#{{Code}}"")] public string Sk {{ get; set; }} = """";
+        [Extracted(""Sk"", 0)][Sensitive] public string Code {{ get; set; }} = """";
+        [DynamoDbAttribute(""qty"")] public int Qty {{ get; set; }}
+    }}
+    [DynamoDbTable(""rel5"", IsDefault = true)]
+    public partial class FailingCompOrder
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = """";
+        [SortKey][DynamoDbAttribute(""sk"")] public string Sk {{ get; set; }} = """";
+        [RelatedEntity(""LINE#*"", EntityType = typeof(FailingCompLine))]
+        public List<FailingCompLine> Lines {{ get => new List<FailingCompLine>(); set => throw new InvalidOperationException(""a setter of the caller failed""); }}
+    }}
+    [DynamoDbTable(""rel5"")]
+    public partial class FailingCompLine
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = """";
+        [SortKey][DynamoDbAttribute(""sk"")][Computed(""LINE#{{Code}}"")] public string Sk {{ get; set; }} = """";
+        [Extracted(""Sk"", 0)][Sensitive] public string Code {{ get; set; }} = """";
+        [DynamoDbAttribute(""qty"")] public int Qty {{ get; set; }}
+    }}
     [DynamoDbTable(""rel1"", IsDefault = true)]
     public partial class KeyedOrder
     {{
@@ -270,6 +309,69 @@ namespace {ns}
         mapping.DynamoDbItem.Should().ContainKey("pk", "the key attributes that are not sensitive stay for diagnosis");
         AssertNoMarker(caught, logger);
     }
+    // ---- the key text of a computed key with a [Sensitive] component ------------------------------------------------------
+    // Proves: a blob under a [Computed] partition key whose [Extracted] component is [Sensitive] shows neither the suggested key,
+    // which holds the component, nor the exception of a provider that quotes it; ReferenceKey is null.
+    [Theory]
+    [MemberData(nameof(CultureCases))]
+    public async Task ABlobUnderAComputedKeyWithASensitiveComponent_DoesNotShowTheKey(string culture)
+    {
+        using var _ = new CultureScope(culture);
+        var logger = new TestLogger();
+        var options = new FluentDynamoDbOptions()
+            .WithLogger(logger)
+            .WithBlobStorage(new EchoingProvider(failStore: true, echoSuggestedKey: true))
+            .WithJsonSerializer(new PassingSerializer());
+        var entity = NewBlobEntity("BlobUnderComputedKey", $"USER#{Secret}");
+        TypeOf("BlobUnderComputedKey").GetProperty("UserCode")!.SetValue(entity, Secret);
+        var caught = await CatchAsync(() => ToDynamoDbAsync(TypeOf("BlobUnderComputedKey"), entity, options));
+        AssertNoMarker(caught, logger);
+        BlobStorageExceptionsOf(caught).Should().NotBeEmpty().And.OnlyContain(e => e.ReferenceKey == null);
+        logger.LogEntries.Should().Contain(e => e.EventId == Oproto.FluentDynamoDb.Logging.LogEventIds.BlobStorageError, "the failure is still logged");
+    }
+    // Proves: the warning of a related child that fails to map does not write its computed sort key when a component of that
+    // key is [Sensitive], although the parent's sort key is plain (sync and async composite assembly).
+    [Theory]
+    [InlineData("en-US", false)]
+    [InlineData("en-US", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("de-DE", true)]
+    public async Task ARelatedChildWithAComputedSortKeyWithASensitiveComponent_IsNotLogged(string culture, bool async)
+    {
+        using var _ = new CultureScope(culture);
+        var logger = new TestLogger();
+        var options = new FluentDynamoDbOptions().WithLogger(logger);
+        var items = new List<Dictionary<string, AttributeValue>>
+        {
+            Item("o1", "ORDER"),
+            Item("o1", $"LINE#{Secret}", ("qty", new AttributeValue { N = "not-a-number" })),
+        };
+        await FromItemsAsync(TypeOf("CompOrder"), items, options, async);
+        logger.LogEntries.Should().Contain(e => e.Message.Contains("related entity"), "the failed child is logged");
+        AssertNoMarker(null, logger);
+    }
+    // Proves: when a composite fails to assemble after a child item with a computed sort key with a [Sensitive] component came
+    // first, the item that the exception carries does not hold that sort key.
+    [Theory]
+    [InlineData("en-US", false)]
+    [InlineData("en-US", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("de-DE", true)]
+    public async Task ACompositeThatFailsToAssembleAfterAChildItemWithAComputedSensitiveKey_DoesNotCarryTheChildKey(string culture, bool async)
+    {
+        using var _ = new CultureScope(culture);
+        var logger = new TestLogger();
+        var options = new FluentDynamoDbOptions().WithLogger(logger);
+        var items = new List<Dictionary<string, AttributeValue>>
+        {
+            Item("o1", $"LINE#{Secret}", ("qty", new AttributeValue { N = "3" })),
+            Item("o1", "ORDER"),
+        };
+        var caught = await CatchAsync(() => FromItemsAsync(TypeOf("FailingCompOrder"), items, options, async));
+        var mapping = ChainOf(caught).OfType<DynamoDbMappingException>().First(e => e.DynamoDbItem != null);
+        mapping.DynamoDbItem.Should().ContainKey("pk", "the key attributes that are not sensitive stay for diagnosis");
+        AssertNoMarker(caught, logger);
+    }
     // ---- path 1 audit: the collection element of a sensitive collection ---------------------------------------------------
     // Proves: the warning of a collection element that fails to map does not write the message of the element exception when
     // the collection property is [Sensitive], whose contents are its value.
@@ -474,7 +576,9 @@ namespace PinNs
             if (!seen.Add(ex)) continue;
             yield return ($"{path}.Message", ex.Message);
             yield return ($"{path}.ToString()", ex.ToString());
-            if (ex.Source != null) yield return ($"{path}.Source", ex.Source);
+            // Source defaults to the name of the assembly that threw, and the generated test assemblies are named with a random
+            // GUID, which can hold the fragment "9f3" by chance. A Source that is not an assembly name is still checked.
+            if (ex.Source != null && !IsAssemblyName(ex.Source)) yield return ($"{path}.Source", ex.Source);
             if (ex.HelpLink != null) yield return ($"{path}.HelpLink", ex.HelpLink);
             foreach (System.Collections.DictionaryEntry entry in ex.Data)
             {
@@ -511,6 +615,8 @@ namespace PinNs
             }
         }
     }
+    private static bool IsAssemblyName(string text) =>
+        AppDomain.CurrentDomain.GetAssemblies().Any(a => string.Equals(a.GetName().Name, text, StringComparison.Ordinal));
     private static IEnumerable<BlobStorageException> BlobStorageExceptionsOf(Exception root) =>
         ChainOf(root).OfType<BlobStorageException>();
     // Invokes a method and rethrows the exception of the generated code, not the reflection wrapper.
