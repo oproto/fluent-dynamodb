@@ -210,7 +210,7 @@ public class DynamoDbMappingException : Exception
     public static Exception SanitizeSensitiveFailure(string propertyName, Type targetType, Exception innerException)
     {
         // An exception that already is the sanitized form is returned as it is, so that sanitizing twice is harmless.
-        if (innerException is SensitiveValueFormatException)
+        if (innerException is SensitiveValueFormatException or SensitiveOperationCanceledException)
         {
             return innerException;
         }
@@ -221,19 +221,54 @@ public class DynamoDbMappingException : Exception
     }
 
     /// <summary>
-    /// Replaces the exception that <c>IFieldEncryptor.DecryptAsync</c> raised for an <c>[Encrypted]</c> property (issue #344).
+    /// Replaces the exception that <c>IFieldEncryptor.DecryptAsync</c> raised for an <c>[Encrypted]</c> property (issues #344 and #349).
     /// The exception of an encryptor can hold the decrypted text in its message, <see cref="Exception.Data"/> or inner
     /// exceptions, so none of it is kept: the result is a <see cref="FormatException"/> that names the property and the type
     /// of the original exception, with no inner exception and no <see cref="Exception.Data"/>. It is the same exception type
     /// that <see cref="SanitizeSensitiveFailure"/> returns, so the read paths throw one kind of sanitized exception.
+    /// A cancellation keeps its type: for an <see cref="OperationCanceledException"/> the result is an
+    /// <see cref="OperationCanceledException"/> with the same <see cref="OperationCanceledException.CancellationToken"/>, so a
+    /// caller that tests for a cancellation still matches, but it has no cause message, no inner exception and no
+    /// <see cref="Exception.Data"/> either.
     /// </summary>
     /// <param name="propertyName">The name of the property.</param>
-    /// <param name="innerException">The exception that the encryptor raised. Only its type name is used.</param>
-    /// <returns>A <see cref="FormatException"/> that does not contain the cause.</returns>
+    /// <param name="innerException">The exception that the encryptor raised. Only its type name (and, for a cancellation, its token) is used.</param>
+    /// <returns>An exception that does not contain the cause.</returns>
     public static Exception DecryptionFailed(string propertyName, Exception innerException)
     {
+        if (innerException is OperationCanceledException cancellation)
+        {
+            return new SensitiveOperationCanceledException(
+                $"Decryption of '{propertyName}' was cancelled. The cause message is not shown because the property is [Encrypted].",
+                cancellation.CancellationToken);
+        }
         return new SensitiveValueFormatException(
             $"Decryption of '{propertyName}' failed ({innerException.GetType().Name}). " +
+            "The cause message is not shown because the property is [Encrypted].");
+    }
+
+    /// <summary>
+    /// Replaces the exception that <c>IFieldEncryptor.EncryptAsync</c> raised for an <c>[Encrypted]</c> property (issue #349).
+    /// The exception of an encryptor can hold the plaintext in its message, <see cref="Exception.Data"/> or inner exceptions,
+    /// so none of it is kept: the result is a <see cref="FieldEncryptionException"/> that names the property and the type of
+    /// the original exception, with no inner exception and no <see cref="Exception.Data"/>. A cancellation keeps its type: for
+    /// an <see cref="OperationCanceledException"/> the result is an <see cref="OperationCanceledException"/> with the same
+    /// <see cref="OperationCanceledException.CancellationToken"/> and no cause message, inner exception or
+    /// <see cref="Exception.Data"/>.
+    /// </summary>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="innerException">The exception that the encryptor raised. Only its type name (and, for a cancellation, its token) is used.</param>
+    /// <returns>An exception that does not contain the cause.</returns>
+    public static Exception EncryptionFailed(string propertyName, Exception innerException)
+    {
+        if (innerException is OperationCanceledException cancellation)
+        {
+            return new SensitiveOperationCanceledException(
+                $"Encryption of '{propertyName}' was cancelled. The cause message is not shown because the property is [Encrypted].",
+                cancellation.CancellationToken);
+        }
+        return new FieldEncryptionException(
+            $"Encryption of '{propertyName}' failed ({innerException.GetType().Name}). " +
             "The cause message is not shown because the property is [Encrypted].");
     }
 
@@ -277,6 +312,18 @@ public class DynamoDbMappingException : Exception
     private sealed class SensitiveValueFormatException : FormatException
     {
         public SensitiveValueFormatException(string message) : base(message)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="OperationCanceledException"/> that stands for a cancelled decrypt or encrypt of an <c>[Encrypted]</c>
+    /// property: it has the type and the token of the cancellation, and a message that names the property only.
+    /// </summary>
+    private sealed class SensitiveOperationCanceledException : OperationCanceledException
+    {
+        public SensitiveOperationCanceledException(string message, CancellationToken cancellationToken)
+            : base(message, cancellationToken)
         {
         }
     }

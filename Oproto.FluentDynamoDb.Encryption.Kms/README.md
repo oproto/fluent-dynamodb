@@ -294,7 +294,29 @@ var options = new AwsEncryptionSdkOptions
 
 ### FieldEncryptionException
 
-The encryptor throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. (The core library has another class with the same name in `Oproto.FluentDynamoDb.Mapping`, so qualify the name when both namespaces are imported.) The entity mapper wraps the exception: on a write it is the `InnerException` of a `DynamoDbMappingException`.
+`AwsEncryptionSdkFieldEncryptor` throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. (The core library has another class with the same name in `Oproto.FluentDynamoDb.Mapping`, so qualify the name when both namespaces are imported.) Your code sees that exception only where it calls the encryptor itself:
+
+```csharp
+using Oproto.FluentDynamoDb.Providers.Encryption;
+IFieldEncryptor encryptor = null!;  // your AwsEncryptionSdkFieldEncryptor
+var context = new FieldEncryptionContext { ContextId = "tenant-123" };
+var plaintext = System.Text.Encoding.UTF8.GetBytes("123-45-6789");
+try
+{
+    var encrypted = await encryptor.EncryptAsync(plaintext, "SocialSecurityNumber", context);
+}
+catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException fe)
+{
+    Console.WriteLine($"Field: {fe.FieldName}");
+    Console.WriteLine($"Context: {fe.ContextId}");
+    Console.WriteLine($"Key: {fe.KeyId}");
+    Console.WriteLine($"Alias: {fe.KeyAlias}");
+    Console.WriteLine($"Error: {fe.Message}");
+    Console.WriteLine($"Inner: {fe.InnerException?.Message}");
+}
+```
+
+The entity mapper does not keep the exception of the encryptor on a write either. When `EncryptAsync` fails while an entity is written (`Put`, a `Put` in a transaction or a batch, `ToDynamoDbAsync`), the failure is an `Oproto.FluentDynamoDb.Mapping.FieldEncryptionException` with a message such as `Encryption of 'SocialSecurityNumber' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`, with no inner exception and no `Data`. `PutAsync` puts it in a `DynamoDbMappingException` as the inner exception. A cancellation stays an `OperationCanceledException`. A `catch` of the `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException` around a write does not match.
 
 ```csharp
 using Oproto.FluentDynamoDb.Mapping;
@@ -305,16 +327,14 @@ try
     await table.Customers.PutAsync(customer);
 }
 catch (DynamoDbMappingException ex)
-    when (ex.InnerException is Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException fe)
+    when (ex.InnerException is Oproto.FluentDynamoDb.Mapping.FieldEncryptionException)
 {
-    Console.WriteLine($"Field: {fe.FieldName}");
-    Console.WriteLine($"Context: {fe.ContextId}");
-    Console.WriteLine($"Key: {fe.KeyId}");
-    Console.WriteLine($"Alias: {fe.KeyAlias}");
-    Console.WriteLine($"Error: {fe.Message}");
-    Console.WriteLine($"Inner: {fe.InnerException?.Message}");
+    // The message names the property and the type of the cause, for example AmazonKeyManagementServiceException.
+    Console.WriteLine(ex.InnerException.Message);
 }
 ```
+
+If you need the underlying KMS error of a write, log it in an `IFieldEncryptor` wrapper that catches the exception of `EncryptAsync`.
 
 On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](../docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in an `IFieldEncryptor` wrapper that catches the exception of `DecryptAsync`. An `IKmsKeyResolver` runs before the decrypt call and sees only its own failures.
 

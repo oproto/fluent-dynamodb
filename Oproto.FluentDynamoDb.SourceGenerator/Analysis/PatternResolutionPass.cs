@@ -133,7 +133,7 @@ internal static class PatternResolutionPass
     /// Resolves the child entity type name from the relationship model,
     /// trying EntityType, then ResolvedEntityType, then parsing PropertyType.
     /// </summary>
-    private static string? ResolveChildTypeName(RelationshipModel relationship)
+    internal static string? ResolveChildTypeName(RelationshipModel relationship)
     {
         // Priority 1: Explicit EntityType (from named argument)
         if (!string.IsNullOrWhiteSpace(relationship.EntityType))
@@ -207,7 +207,7 @@ internal static class PatternResolutionPass
     /// Finds an EntityModel by ClassName within a list of entities.
     /// Matches on simple class name (not fully qualified).
     /// </summary>
-    private static EntityModel? FindEntityByClassName(List<EntityModel> entities, string className)
+    internal static EntityModel? FindEntityByClassName(List<EntityModel> entities, string className)
     {
         return entities.FirstOrDefault(e =>
             string.Equals(e.ClassName, className, StringComparison.Ordinal));

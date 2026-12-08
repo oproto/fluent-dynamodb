@@ -64,13 +64,26 @@ public sealed class NoCleanupStrategy : IBlobStorageStrategy
         foreach (var prop in context.BlobProperties)
         {
             var options = new BlobStoreOptions { ContentType = prop.ContentType };
-            var key = await _provider.StoreAsync(
-                prop.Data,
-                options,
-                prop.ExistingReferenceKey,
-                cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var key = await _provider.StoreAsync(
+                    prop.Data,
+                    options,
+                    prop.ExistingReferenceKey,
+                    cancellationToken).ConfigureAwait(false);
 
-            referenceKeys[prop.PropertyName] = key;
+                referenceKeys[prop.PropertyName] = key;
+            }
+            catch (OperationCanceledException cancelled) when (prop.IsSensitive)
+            {
+                // A cancellation stays a cancellation, without the message of the provider (issue #349)
+                throw SensitiveBlobFailure.UploadCancelled(prop.PropertyName, cancelled);
+            }
+            catch (Exception ex) when (prop.IsSensitive)
+            {
+                // The exception of a provider can name the reference key and quote the content of a sensitive blob (issue #349)
+                throw SensitiveBlobFailure.Upload(prop.PropertyName, ex);
+            }
         }
 
         return new BlobWriteResult { ReferenceKeys = referenceKeys };

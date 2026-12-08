@@ -1438,7 +1438,7 @@ catch (UnsupportedExpressionException ex)
     Console.WriteLine(ex.Message);
 }
 
-// Allowed: other properties, and existence checks, which send no value
+// Allowed: other properties, and existence checks on the encrypted property itself, which send no value
 var patients = await table.Patients.Query(x => x.PatientId == patientId)
     .WithFilter(x => x.Name == "Ada" && x.Ssn.AttributeExists())
     .ToListAsync();
@@ -1449,7 +1449,7 @@ var patients = await table.Patients.Query(x => x.PatientId == patientId)
 - Key conditions (`Query(keyCondition)`, `Where()`), filters (`WithFilter()` on Query and Scan) and conditions (`Where()` on Put, Update, Delete, `ConditionCheck` and the same builders in a transaction).
 - Entities, `[DynamoDbProjection]` types and generated KeysOnly records. A projection takes the `[Encrypted]` flag of its source property.
 - A member of a nested map that has `[Encrypted]`. The message names the path, for example `Profile.TaxId`.
-- `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` (`x.Ssn == null`) are not rejected, because they send no data. A `null` argument of `StartsWith`, `Contains`, `Between` or `CompareTo` is rejected: those are string and range operations on ciphertext.
+- `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` (`x.Ssn == null`) are not rejected on the encrypted property itself, because they send no data. On a member or element of it (`x.Ssn.Length.AttributeNotExists()`, `x.Tags[0] == null`) they throw, because the attribute is stored as one block of ciphertext. A `null` argument of `StartsWith`, `Contains`, `Between` or `CompareTo` is rejected: those are string and range operations on ciphertext.
 - Update `Set()` of a single value is not affected: an assigned string, number, boolean or `byte[]` is still encrypted before the request is sent. A collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and the list operations `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single value is encrypted.
 
 ### Format Strings and Manual Values
@@ -1480,5 +1480,5 @@ LINQ expression support provides a type-safe, intuitive way to write DynamoDB qu
 - String-based expressions remain available for complex scenarios
 - You can mix expression-based and string-based in the same query
 - Properties marked `[Sensitive]` are automatically redacted from logs
-- An `[Encrypted]` property can only be used with `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null`: any other use in a lambda throws `UnsupportedExpressionException`
+- An `[Encrypted]` property can only be used with `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null`, on the property itself and not on a member or element of it: any other use in a lambda throws `UnsupportedExpressionException`
 - Format property on `[DynamoDbAttribute]` ensures consistent value formatting

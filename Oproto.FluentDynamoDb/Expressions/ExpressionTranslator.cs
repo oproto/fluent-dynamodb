@@ -332,8 +332,25 @@ public class ExpressionTranslator
     }
 
     /// <summary>
+    /// Visits the operand of <c>AttributeExists()</c> or <c>AttributeNotExists()</c>. The operand may be an <c>[Encrypted]</c>
+    /// property itself. A path below it (<c>x.Ssn.Length</c>) is rejected: the attribute is stored as ciphertext, so a child
+    /// path never exists in DynamoDB and the check would give the same answer whatever the item holds.
+    /// </summary>
+    private string VisitExistenceOperand(Expression operand, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var encryptedProperty = GetEncryptedPropertyPath(operand, entityParameter, context, out var endsAtEncryptedMember);
+        if (encryptedProperty != null && !endsAtEncryptedMember)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, operand);
+        }
+
+        return VisitAllowingEncrypted(operand, entityParameter, context);
+    }
+
+    /// <summary>
     /// Visits a property path that may be an <c>[Encrypted]</c> property. Used where the translation puts no value
     /// of the property in the expression: <c>AttributeExists()</c>, <c>AttributeNotExists()</c> and a comparison with null.
+    /// The caller has checked that the path ends at the encrypted member.
     /// </summary>
     private string VisitAllowingEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
@@ -1463,8 +1480,9 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                // An existence check sends no value, so it is allowed on an [Encrypted] property
-                var attributeName = VisitAllowingEncrypted(node.Arguments[0], entityParameter, context);
+                // An existence check sends no value, so it is allowed on an [Encrypted] property itself,
+                // and throws for a path below it (x.Ssn.Length)
+                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 19);
@@ -1482,7 +1500,7 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = VisitAllowingEncrypted(node.Arguments[0], entityParameter, context);
+                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 23);
@@ -1519,8 +1537,22 @@ public class ExpressionTranslator
     /// A top-level property is encrypted when its entity metadata says so (so a projection follows its source entity).
     /// A member of a nested map is encrypted when it carries <see cref="EncryptedAttribute"/>.
     /// </summary>
-    private string? GetEncryptedPropertyPath(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    private string? GetEncryptedPropertyPath(Expression node, ParameterExpression entityParameter, ExpressionContext context) =>
+        GetEncryptedPropertyPath(node, entityParameter, context, out _);
+
+    /// <summary>
+    /// Same as above. <paramref name="endsAtEncryptedMember"/> is true when the operand IS the first encrypted member
+    /// (<c>x.Ssn</c>, <c>x.Profile.TaxId</c>, possibly under a Convert) and false when something sits below it
+    /// (<c>x.Ssn.Length</c>, <c>x.Where.SpatialIndex</c>, <c>x.Tags[0]</c>, <c>x.Ssn.Trim()</c>). The stored attribute
+    /// is one binary ciphertext, so a path below it addresses nothing that DynamoDB can see.
+    /// </summary>
+    private string? GetEncryptedPropertyPath(
+        Expression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        out bool endsAtEncryptedMember)
     {
+        endsAtEncryptedMember = false;
         // A property path: x.Prop, x.Map.Member, x.List[0], x.Prop.Length
         var inner = StripConvert(node);
         if (inner is not (MemberExpression or IndexExpression) &&
@@ -1581,6 +1613,9 @@ public class ExpressionTranslator
 
             if (encrypted)
             {
+                // members[0] is the leaf: the operand ends at this member only when it is the leaf itself
+                // (an indexer, a call or a Convert above it is not a MemberExpression, so it is not the leaf).
+                endsAtEncryptedMember = i == 0 && ReferenceEquals(inner, member);
                 return string.Join(".", names);
             }
         }
@@ -1616,18 +1651,20 @@ public class ExpressionTranslator
         {
             return false;
         }
-        if (GetEncryptedPropertyPath(node.Left, entityParameter, context) != null)
+        // Only the encrypted property itself is allowed. A path below it (x.Ssn.Length == null) is left to
+        // VisitComparison, which rejects it.
+        if (GetEncryptedPropertyPath(node.Left, entityParameter, context, out var leftIsTheProperty) != null)
         {
-            if (ReferencesEntityParameter(node.Right, entityParameter) || EvaluateExpression(node.Right) != null)
+            if (!leftIsTheProperty || ReferencesEntityParameter(node.Right, entityParameter) || EvaluateExpression(node.Right) != null)
             {
                 return false;
             }
             frozenNode = node.Update(node.Left, node.Conversion, Expression.Constant(null, node.Right.Type));
             return true;
         }
-        if (GetEncryptedPropertyPath(node.Right, entityParameter, context) != null)
+        if (GetEncryptedPropertyPath(node.Right, entityParameter, context, out var rightIsTheProperty) != null)
         {
-            if (ReferencesEntityParameter(node.Left, entityParameter) || EvaluateExpression(node.Left) != null)
+            if (!rightIsTheProperty || ReferencesEntityParameter(node.Left, entityParameter) || EvaluateExpression(node.Left) != null)
             {
                 return false;
             }
@@ -1646,7 +1683,8 @@ public class ExpressionTranslator
             "The stored attribute is ciphertext that is different on every write, so the comparison can never match, " +
             "and the plaintext value would be sent to DynamoDB. Encrypted attributes cannot be searched or measured on the server " +
             "(Size() would see the ciphertext length). Read the items and compare the decrypted values in application code, " +
-            "or filter on a separate attribute that is not encrypted. AttributeExists() and AttributeNotExists() are still supported.",
+            "or filter on a separate attribute that is not encrypted. AttributeExists(), AttributeNotExists() and a comparison with null " +
+            "are supported on the encrypted property itself, not on a member or element of it.",
             expression);
     }
 

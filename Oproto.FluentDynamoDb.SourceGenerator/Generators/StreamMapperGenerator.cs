@@ -532,7 +532,9 @@ internal static class StreamMapperGenerator
     /// <summary>
     /// Emits the conversion of a <c>[Sensitive]</c> property inside a <c>try</c> block whose <c>catch</c> throws the
     /// sanitized exception: the BCL exception of a failed parse quotes the stored text, which the stream mapper has no
-    /// wrapper for (issue #344). The exception that the conversion of a format string throws itself is not caught.
+    /// wrapper for (issue #344). Every exception is replaced, including the <c>DynamoDbMappingException</c> that the
+    /// conversion of a format string throws and the one that a property setter throws, because either can hold the
+    /// value (issue #349).
     /// </summary>
     private static void EmitSanitizedConversion(StringBuilder sb, PropertyModel property, string conversion)
     {
@@ -548,7 +550,7 @@ internal static class StreamMapperGenerator
         }
 
         sb.AppendLine("                }");
-        sb.AppendLine("                catch (Exception ex) when (ex is not DynamoDbMappingException)");
+        sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
         sb.AppendLine($"                    throw DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof({PropertyMappingEmitter.GetTypeForMetadata(property.PropertyType)}), ex);");
         sb.AppendLine("                }");

@@ -83,7 +83,7 @@ The `[Sensitive]` attribute affects:
 - Put operation logging
 - Update operation logging
 - Error messages containing entity data
-- The exception of a failed read: for a `[Sensitive]` or `[Encrypted]` property, the message, `Context`, `ToString()` and the inner exceptions of the `DynamoDbMappingException` hold neither the stored nor the decrypted value. The inner exception is a `FormatException` that names the property and the expected type. A failed decrypt names the property and the type of the encryptor's exception, not its message. The reference key of a `[Sensitive]` `[BlobStorage]` property, the text of the components of a `[Sensitive]` key (`Keys.Extract*Components`, `[Extracted]`, the failure of a computed key, the warnings of a constant key and of a related child item) and the attribute values of a composite entity that failed to assemble (only the key attributes are kept) are not shown either
+- The exception of a failed read: for a `[Sensitive]` or `[Encrypted]` property, the message, `Context`, `ToString()` and the inner exceptions of the `DynamoDbMappingException` hold neither the stored nor the decrypted value. The inner exception is a `FormatException` that names the property and the expected type. A failed decrypt names the property and the type of the encryptor's exception, not its message. The reference key of a `[Sensitive]` `[BlobStorage]` property, the text of the components of a `[Sensitive]` key (`Keys.Extract*Components`, `[Extracted]`, the failure of a computed key, the warnings of a constant key and of a related child item) and the attribute values of a composite entity that failed to assemble (only the key attributes are kept) are not shown either. The same holds for a cancelled decrypt, a property setter that throws while a decrypted value is assigned, a failed `IFieldEncryptor.EncryptAsync` (a `FieldEncryptionException` that names the property and the type of the cause) and the sort key of a related child item whose own sort key is `[Sensitive]` while the parent's is not. For a `[Sensitive]` or `[Encrypted]` blob, the upload, cleanup and delete paths of `BestEffortCleanupStrategy` and `NoCleanupStrategy` and the generated write log `[redacted]` in place of the reference key and the type name of the provider's or serializer's exception in place of its message; the `BlobStorageException` has a null `ReferenceKey`
 - All diagnostic output from `IDynamoDbLogger`
 
 ### Redaction in LINQ Expressions
@@ -289,7 +289,7 @@ var found = await table.Customers.Query(x => x.CustomerId == customerId).ToListA
 
 ### Encrypted Properties in Expressions
 
-An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built:
+An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`, on the property itself. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built:
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -318,7 +318,7 @@ catch (UnsupportedExpressionException ex)
 }
 ```
 
-- `AttributeExists()` and `AttributeNotExists()` send no value and keep working. A comparison with `null` is not rejected either.
+- `AttributeExists()` and `AttributeNotExists()` send no value and keep working on the encrypted property itself (`x.Ssn`, `x.Profile.TaxId`). A comparison with `null` is not rejected either. A member or element of the property (`x.Ssn.Length.AttributeNotExists()`) is rejected: the attribute is stored as one block of ciphertext, so the check would give the same answer for every item.
 - The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()` (also with a `null` argument), to another property on the other side (`x.Ssn == x.Name`), and to a member or element of the property, on entities, projections, KeysOnly records and nested map members.
 - In an update expression, a collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single value (a string, a number, a `bool` or a `byte[]`) is encrypted. A `byte[]` assigned to an `[Encrypted]` `byte[]` property is encrypted as its raw bytes. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON.
 - Format strings and `WithValue()` are not checked, because a placeholder does not say which attribute it is compared with. Do not pass the plaintext of an encrypted attribute there.
@@ -952,13 +952,16 @@ var options = new FluentDynamoDbOptions()
 
 ### FieldEncryptionException
 
-All encryption errors throw `FieldEncryptionException`:
+`AwsEncryptionSdkFieldEncryptor` throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. Your code sees it where it calls the encryptor itself:
 
 ```csharp
+using Oproto.FluentDynamoDb.Providers.Encryption;
+IFieldEncryptor encryptor = null!;  // your AwsEncryptionSdkFieldEncryptor
+var context = new FieldEncryptionContext { ContextId = "tenant-123" };
+var plaintext = System.Text.Encoding.UTF8.GetBytes("123-45-6789");
 try
 {
-    DynamoDbOperationContext.EncryptionContextId = "tenant-123";
-    await table.Customers.Put(customer).PutAsync();
+    var encrypted = await encryptor.EncryptAsync(plaintext, "SensitiveData", context);
 }
 catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
 {
@@ -970,6 +973,8 @@ catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
     Console.WriteLine($"Inner: {ex.InnerException?.Message}");
 }
 ```
+
+The entity mapper does not keep the exception of the encryptor, because it can hold the plaintext of the property. A failed encrypt in `Put`, in a transaction or batch, or in `ToDynamoDbAsync` is an `Oproto.FluentDynamoDb.Mapping.FieldEncryptionException` (`Encryption of 'SensitiveData' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`) with no inner exception and no `Data`; `PutAsync` puts it in a `DynamoDbMappingException` as the inner exception. A failed decrypt on a read is a `DynamoDbMappingException` that ends in a `FormatException` with the same kind of message. Neither is the Kms type, so a `catch` of `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException` around `PutAsync` or a read does not match. To see the KMS error, log it in an `IFieldEncryptor` wrapper. A cancellation is an `OperationCanceledException` that names the property.
 
 ### Common Errors
 

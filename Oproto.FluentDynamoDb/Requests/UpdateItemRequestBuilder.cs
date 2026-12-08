@@ -571,21 +571,23 @@ public class UpdateItemRequestBuilder<TEntity> :
                         ciphertext.Length);
                 }
             }
-            catch (Exception ex) when (ex is not InvalidOperationException)
+            catch (Exception ex)
             {
                 var propertyInfo = param.PropertyName != null && param.AttributeName != null
                     ? $"property '{param.PropertyName}' (DynamoDB attribute: '{param.AttributeName}')"
                     : $"property '{param.PropertyName ?? param.AttributeName ?? "unknown"}'";
-                
+
+                // The exception of an encryptor can hold the plaintext in its message, Data or inner exceptions, so none of it is
+                // kept: the exception names the property and the type of the cause only (issue #349). Any exception counts,
+                // including an InvalidOperationException of the encryptor.
                 throw new FieldEncryptionException(
-                    $"Failed to encrypt {propertyInfo} (parameter: {param.ParameterName}). " +
-                    $"Error: {ex.Message}. " +
+                    $"Failed to encrypt {propertyInfo} (parameter: {param.ParameterName}) ({ex.GetType().Name}). " +
+                    $"The cause message is not shown because the property is [Encrypted]. " +
                     $"Troubleshooting steps: " +
                     $"1. Verify the IFieldEncryptor is properly configured with valid encryption keys. " +
                     $"2. Check that the encryption provider (e.g., AWS KMS) is accessible and has the necessary permissions. " +
                     $"3. Ensure the value being encrypted is in the correct format for your encryption provider. " +
-                    $"4. Review the inner exception for more details about the encryption failure.",
-                    ex);
+                    $"4. Look at the exception of the encryptor where it is thrown, for example with a debugger or the logs of the provider.");
             }
         }
     }

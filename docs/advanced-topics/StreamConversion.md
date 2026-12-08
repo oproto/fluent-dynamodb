@@ -81,7 +81,7 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | `char` | `S` | One character |
 | `Guid`, `Ulid` | `S` | |
 | Enums | `S` | The name of the value (a number text such as `1` also reads). A `Format` on an enum is not read, see [Properties That Are Not Read](#properties-that-are-not-read) |
-| A property with `Format = "..."` on a number, `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` | `S` | Parsed with that format in the invariant culture. A text that does not match throws `DynamoDbMappingException`. |
+| A property with `Format = "..."` on a number, `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` | `S` | Parsed with that format in the invariant culture. A text that does not match throws `DynamoDbMappingException`, and for a `[Sensitive]` property a `FormatException` that does not hold the value. |
 | `[TimeToLive]` `DateTime` or `DateTimeOffset` | `N` | Unix epoch seconds |
 | `List<T>` | `L` | `T` is `string`, a number, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `Guid`, `Ulid` or `byte[]` |
 | `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `L` | As `List<T>`. The stream mapper builds a `List<T>` for them, as the entity mapper does |
@@ -135,6 +135,7 @@ var user = await User.FromDynamoDbStreamAsync(record.Dynamodb.NewImage, fieldEnc
 - The encrypted property is stored as the ciphertext in `B`. The method decrypts it with the key alias and cache time of the property, and reads the plaintext in the invariant text form of the entity mapper.
 - The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, set in the same async flow before the call.
 - An image that holds the encrypted attribute needs an encryptor. Without one, the method throws `InvalidOperationException`.
+- A failure after the decrypt does not carry the value: a failed or cancelled decrypt throws a `FormatException` or an `OperationCanceledException` that names the property (and the type of the encryptor's exception), a text that does not parse throws a `FormatException` that names the property and the type, and a property setter that throws is replaced by a `FormatException` as well. None has an inner exception or `Data`.
 - The synchronous `FromDynamoDbStream` and `FromStreamImage` of such an entity throw `NotSupportedException` that names the asynchronous method.
 
 ### The Process Pipeline
