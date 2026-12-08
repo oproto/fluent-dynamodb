@@ -952,13 +952,16 @@ var options = new FluentDynamoDbOptions()
 
 ### FieldEncryptionException
 
-All encryption errors throw `FieldEncryptionException`:
+`AwsEncryptionSdkFieldEncryptor` throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. Your code sees it where it calls the encryptor itself:
 
 ```csharp
+using Oproto.FluentDynamoDb.Providers.Encryption;
+IFieldEncryptor encryptor = null!;  // your AwsEncryptionSdkFieldEncryptor
+var context = new FieldEncryptionContext { ContextId = "tenant-123" };
+var plaintext = System.Text.Encoding.UTF8.GetBytes("123-45-6789");
 try
 {
-    DynamoDbOperationContext.EncryptionContextId = "tenant-123";
-    await table.Customers.Put(customer).PutAsync();
+    var encrypted = await encryptor.EncryptAsync(plaintext, "SensitiveData", context);
 }
 catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
 {
@@ -970,6 +973,8 @@ catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
     Console.WriteLine($"Inner: {ex.InnerException?.Message}");
 }
 ```
+
+The entity mapper does not keep the exception of the encryptor, because it can hold the plaintext of the property. A failed encrypt in `Put`, in a transaction or batch, or in `ToDynamoDbAsync` is an `Oproto.FluentDynamoDb.Mapping.FieldEncryptionException` (`Encryption of 'SensitiveData' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`) with no inner exception and no `Data`; `PutAsync` puts it in a `DynamoDbMappingException` as the inner exception. A failed decrypt on a read is a `DynamoDbMappingException` that ends in a `FormatException` with the same kind of message. Neither is the Kms type, so a `catch` of `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException` around `PutAsync` or a read does not match. To see the KMS error, log it in an `IFieldEncryptor` wrapper. A cancellation is an `OperationCanceledException` that names the property.
 
 ### Common Errors
 
