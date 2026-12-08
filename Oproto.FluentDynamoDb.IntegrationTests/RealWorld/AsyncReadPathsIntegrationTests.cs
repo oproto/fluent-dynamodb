@@ -6,7 +6,8 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// End-to-end proof of GitHub issue #270: an entity with an <c>[Encrypted]</c> property or a <c>[BlobStorage]</c>
 /// property is read through batch get, transaction get, PartiQL (single, compound and batch) and the operation
 /// context. The sync methods name the async twin. Runs against DynamoDB Local with an in-memory encryptor and an
-/// in-memory blob provider, no AWS call is made.
+/// in-memory blob provider, no AWS call is made. The blob tests reuse <c>ProjectionE2eIoItem</c>: a new entity with a
+/// <c>[BlobStorage]</c> property adds one CS8767 warning of the generated hydrator to the build.
 /// </summary>
 [Collection("DynamoDB Local")]
 [Trait("Category", "Integration")]
@@ -21,7 +22,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     private InMemoryBlobProvider _blobs = null!;
     private FluentDynamoDbOptions _options = null!;
     private AsyncReadEncTable _enc = null!;
-    private AsyncReadBlobTable _blob = null!;
+    private ProjectionE2eIoTable _blob = null!;
     public AsyncReadPathsIntegrationTests(DynamoDbLocalFixture fixture) : base(fixture)
     {
         _encTableName = TableName + "_e";
@@ -32,15 +33,15 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         await base.InitializeAsync();
         DynamoDbOperationContext.Clear();
         await AsyncReadEncTable.CreateTableAsync(DynamoDb, _encTableName, new TableCreationOptions { WaitForActive = true });
-        await AsyncReadBlobTable.CreateTableAsync(DynamoDb, _blobTableName, new TableCreationOptions { WaitForActive = true });
+        await ProjectionE2eIoTable.CreateTableAsync(DynamoDb, _blobTableName, new TableCreationOptions { WaitForActive = true });
         _encryptor = new MockFieldEncryptor();
         _blobs = new InMemoryBlobProvider();
         _options = new FluentDynamoDbOptions().WithEncryption(_encryptor).WithBlobStorage(_blobs);
         _enc = new AsyncReadEncTable(DynamoDb, _encTableName, _options);
-        _blob = new AsyncReadBlobTable(DynamoDb, _blobTableName, _options);
+        _blob = new ProjectionE2eIoTable(DynamoDb, _blobTableName, _options);
         await _enc.AsyncReadEncItems.Put(new AsyncReadEncItem { Pk = "p1", Ssn = SecretText, Label = "one" }).PutAsync();
         await _enc.AsyncReadEncItems.Put(new AsyncReadEncItem { Pk = "p2", Ssn = SecretText + "-2", Label = "two" }).PutAsync();
-        await _blob.AsyncReadBlobItems.Put(new AsyncReadBlobItem { Pk = "p1", Document = BlobData<byte[]>.Create(DocumentBytes), Label = "one" }).PutAsync();
+        await _blob.ProjectionE2eIoItems.Put(new ProjectionE2eIoItem { Pk = "p1", Document = BlobData<byte[]>.Create(DocumentBytes), Label = "one" }).PutAsync();
         _encryptor.DecryptCalls.Clear();
         _blobs.RetrievedKeys.Clear();
     }
@@ -55,7 +56,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         await base.DisposeAsync();
     }
     private string PartiQLFor(string table) => $"SELECT * FROM \"{table}\" WHERE pk = {{0}}";
-    private void AssertBlobWasRead(AsyncReadBlobItem? item)
+    private void AssertBlobWasRead(ProjectionE2eIoItem? item)
     {
         item.Should().NotBeNull();
         item!.Document.Should().NotBeNull();
@@ -87,7 +88,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task BatchGet_ExecuteAndMapAsync_ReadsTheBlobEntity()
     {
-        var item = await DynamoDbBatch.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAndMapAsync<AsyncReadBlobItem>();
+        var item = await DynamoDbBatch.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAndMapAsync<ProjectionE2eIoItem>();
         AssertBlobWasRead(item);
     }
     [Fact]
@@ -101,8 +102,8 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task BatchGet_ResponseGetItemAsync_ReadsTheBlobEntity()
     {
-        var response = await DynamoDbBatch.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAsync();
-        AssertBlobWasRead(await response.GetItemAsync<AsyncReadBlobItem>(0));
+        var response = await DynamoDbBatch.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAsync();
+        AssertBlobWasRead(await response.GetItemAsync<ProjectionE2eIoItem>(0));
     }
     // ----- Transaction get -----
     [Fact]
@@ -114,7 +115,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task TransactionGet_ExecuteAndMapAsync_ReadsTheBlobEntity()
     {
-        var item = await DynamoDbTransactions.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAndMapAsync<AsyncReadBlobItem>();
+        var item = await DynamoDbTransactions.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAndMapAsync<ProjectionE2eIoItem>();
         AssertBlobWasRead(item);
     }
     [Fact]
@@ -126,8 +127,8 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task TransactionGet_ResponseGetItemAsync_ReadsTheBlobEntity()
     {
-        var response = await DynamoDbTransactions.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAsync();
-        AssertBlobWasRead(await response.GetItemAsync<AsyncReadBlobItem>(0));
+        var response = await DynamoDbTransactions.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAsync();
+        AssertBlobWasRead(await response.GetItemAsync<ProjectionE2eIoItem>(0));
     }
     // ----- Sync methods name the twin -----
     [Fact]
@@ -143,12 +144,12 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task SyncGetItem_OnTheBlobEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
-        var batch = await DynamoDbBatch.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAsync();
-        var transaction = await DynamoDbTransactions.Get.Add(_blob.AsyncReadBlobItems.Get("p1")).ExecuteAsync();
-        batch.Invoking(r => r.GetItem<AsyncReadBlobItem>(0)).Should().Throw<DynamoDbMappingException>()
-            .Which.Message.Should().Contain("BatchGetResponse.GetItemAsync<AsyncReadBlobItem>");
-        transaction.Invoking(r => r.GetItem<AsyncReadBlobItem>(0)).Should().Throw<DynamoDbMappingException>()
-            .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<AsyncReadBlobItem>");
+        var batch = await DynamoDbBatch.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAsync();
+        var transaction = await DynamoDbTransactions.Get.Add(_blob.ProjectionE2eIoItems.Get("p1")).ExecuteAsync();
+        batch.Invoking(r => r.GetItem<ProjectionE2eIoItem>(0)).Should().Throw<DynamoDbMappingException>()
+            .Which.Message.Should().Contain("BatchGetResponse.GetItemAsync<ProjectionE2eIoItem>");
+        transaction.Invoking(r => r.GetItem<ProjectionE2eIoItem>(0)).Should().Throw<DynamoDbMappingException>()
+            .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<ProjectionE2eIoItem>");
     }
     // ----- PartiQL -----
     [Fact]
@@ -160,7 +161,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task PartiQL_ToListAsync_ReadsTheBlobEntity()
     {
-        var items = await _blob.ExecutePartiQL<AsyncReadBlobItem>(PartiQLFor(_blobTableName), "p1").ToListAsync();
+        var items = await _blob.ExecutePartiQL<ProjectionE2eIoItem>(PartiQLFor(_blobTableName), "p1").ToListAsync();
         AssertBlobWasRead(items.Should().ContainSingle().Which);
     }
     [Fact]
@@ -175,8 +176,8 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task PartiQL_ToCompoundEntityAsync_GetEntitiesAsync_ReadsTheBlobEntity()
     {
-        var result = await _blob.ExecutePartiQL<AsyncReadBlobItem>(PartiQLFor(_blobTableName), "p1").ToCompoundEntityAsync();
-        AssertBlobWasRead((await result.GetEntitiesAsync<AsyncReadBlobItem>()).Should().ContainSingle().Which);
+        var result = await _blob.ExecutePartiQL<ProjectionE2eIoItem>(PartiQLFor(_blobTableName), "p1").ToCompoundEntityAsync();
+        AssertBlobWasRead((await result.GetEntitiesAsync<ProjectionE2eIoItem>()).Should().ContainSingle().Which);
     }
     [Fact]
     public async Task BatchPartiQL_ExecuteAndMapAsync_ReadsTheEncryptedEntity()
@@ -190,8 +191,8 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     public async Task BatchPartiQL_ExecuteAndMapAsync_ReadsTheBlobEntity()
     {
         var item = await DynamoDbBatch.PartiQL
-            .Add(_blob.ExecutePartiQL<AsyncReadBlobItem>(PartiQLFor(_blobTableName), "p1"))
-            .ExecuteAndMapAsync<AsyncReadBlobItem>();
+            .Add(_blob.ExecutePartiQL<ProjectionE2eIoItem>(PartiQLFor(_blobTableName), "p1"))
+            .ExecuteAndMapAsync<ProjectionE2eIoItem>();
         AssertBlobWasRead(item);
     }
     [Fact]
@@ -238,9 +239,9 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
     [Fact]
     public async Task OperationContext_DeserializeRawItemAsync_ReadsTheBlobEntity()
     {
-        var context = await CaptureContextAsync(async () => await _blob.AsyncReadBlobItems.Get("p1").GetItemAsync());
+        var context = await CaptureContextAsync(async () => await _blob.ProjectionE2eIoItems.Get("p1").GetItemAsync());
         _blobs.RetrievedKeys.Clear();
-        var item = await context.DeserializeRawItemAsync<AsyncReadBlobItem>(_options);
+        var item = await context.DeserializeRawItemAsync<ProjectionE2eIoItem>(_options);
         AssertBlobWasRead(item);
     }
     [Fact]

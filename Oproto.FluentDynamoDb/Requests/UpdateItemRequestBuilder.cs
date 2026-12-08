@@ -531,14 +531,14 @@ public class UpdateItemRequestBuilder<TEntity> :
             if (attributeValue.NULL == true)
                 continue;
 
-            var isByteArray = attributeValue.B != null;
-            if (!isByteArray && string.IsNullOrEmpty(attributeValue.S))
+            var binaryValue = attributeValue.B;
+            if (binaryValue == null && string.IsNullOrEmpty(attributeValue.S))
                 continue;
 
             try
             {
-                var plaintext = isByteArray
-                    ? attributeValue.B.ToArray()
+                var plaintext = binaryValue != null
+                    ? binaryValue.ToArray()
                     : System.Text.Encoding.UTF8.GetBytes(attributeValue.S);
 
                 // Create encryption context
