@@ -24,7 +24,8 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <item><description><c>FromStreamImage(StreamRecord, bool)</c> - Helper to extract NewImage or OldImage from a stream record</description></item>
 /// <item><description>For an entity with an <c>[Encrypted]</c> property, <c>FromDynamoDbStreamAsync(item, fieldEncryptor, cancellationToken)</c> and
 /// <c>FromStreamImageAsync(streamRecord, useNewImage, fieldEncryptor, cancellationToken)</c> decrypt the property. The synchronous methods of such an entity throw
-/// <see cref="NotSupportedException"/>, and the <c>Process&lt;T&gt;()</c> pipeline does not decrypt.</description></item>
+/// <see cref="NotSupportedException"/>. The <c>Process&lt;T&gt;()</c> pipeline of the Streams package uses the asynchronous methods and decrypts with the encryptor
+/// that <c>WithFieldEncryptor</c> sets.</description></item>
 /// </list>
 /// <para>
 /// The stream mapper reads each property from the attribute member that the entity mapper writes it to, with the same

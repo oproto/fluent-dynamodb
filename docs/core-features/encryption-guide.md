@@ -473,6 +473,10 @@ await table.Customers.Get("c-1").GetItemAsync();
 var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
 ```
 
+## Stream Records
+
+The `Process<T>()` pipeline of `Oproto.FluentDynamoDb.Streams` reads an entity with `[Encrypted]` properties through the generated `FromStreamImageAsync` and `FromDynamoDbStreamAsync` when you give it the encryptor with `WithFieldEncryptor(IFieldEncryptor)` (on the processor, on the discriminator builder, or on one `For<T>()` registration). Without an encryptor, the first record fails with a `StreamDeserializationException` that asks for `WithFieldEncryptor`. See [Stream Conversion](../advanced-topics/StreamConversion.md#the-process-pipeline).
+
 ## How Encryption Works in Update Expressions
 
 ### Architecture Overview

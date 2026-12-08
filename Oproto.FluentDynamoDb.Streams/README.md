@@ -64,6 +64,25 @@ var processor = new MultiEntityStreamProcessor()
 await processor.ProcessAsync(dynamoEvent);
 ```
 
+## Encrypted Properties
+
+An entity with `[Encrypted]` properties and `[GenerateStreamConversion]` is read through its asynchronous mapper methods. Give the pipeline the encryptor of the table with `WithFieldEncryptor`:
+
+```csharp
+await record.Process<Customer>()
+    .WithFieldEncryptor(fieldEncryptor)
+    .OnInsert(async (_, customer) => await Handle(customer))
+    .ProcessAsync();
+
+await record.Process()
+    .WithDiscriminator("entity_type")
+    .WithFieldEncryptor(fieldEncryptor)   // default for every For<T>(); a registration can call its own
+    .For<Customer>("CUSTOMER").OnInsert(async (_, customer) => await Handle(customer))
+    .ProcessAsync();
+```
+
+Without an encryptor, processing such an entity throws a `StreamDeserializationException` whose message says to call `WithFieldEncryptor(IFieldEncryptor)`.
+
 ## Links
 
 - 📚 **Documentation**: [fluentdynamodb.dev](https://fluentdynamodb.dev/)

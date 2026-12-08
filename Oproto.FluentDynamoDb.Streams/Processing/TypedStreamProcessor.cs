@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Streams.Exceptions;
 using LambdaAttributeValue = Amazon.Lambda.DynamoDBEvents.DynamoDBEvent.AttributeValue;
 
@@ -32,6 +33,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
     private readonly List<Func<TEntity, TEntity?, Task>> _deleteHandlers;
     private readonly List<Func<TEntity, TEntity?, Task>> _ttlDeleteHandlers;
     private readonly List<Func<TEntity, TEntity?, Task>> _nonTtlDeleteHandlers;
+    private readonly IFieldEncryptor? _fieldEncryptor;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TypedStreamProcessor{TEntity}"/> class.
@@ -60,7 +62,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
         List<Func<TEntity, TEntity, Task>> updateHandlers,
         List<Func<TEntity, TEntity?, Task>> deleteHandlers,
         List<Func<TEntity, TEntity?, Task>> ttlDeleteHandlers,
-        List<Func<TEntity, TEntity?, Task>> nonTtlDeleteHandlers)
+        List<Func<TEntity, TEntity?, Task>> nonTtlDeleteHandlers,
+        IFieldEncryptor? fieldEncryptor)
     {
         _record = record;
         _entityFilters = entityFilters;
@@ -70,6 +73,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
         _deleteHandlers = deleteHandlers;
         _ttlDeleteHandlers = ttlDeleteHandlers;
         _nonTtlDeleteHandlers = nonTtlDeleteHandlers;
+        _fieldEncryptor = fieldEncryptor;
     }
 
     /// <summary>
@@ -124,7 +128,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             _deleteHandlers,
             _ttlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -186,7 +191,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             _deleteHandlers,
             _ttlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -237,7 +243,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             _deleteHandlers,
             _ttlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -291,7 +298,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             newUpdateHandlers,
             _deleteHandlers,
             _ttlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -346,7 +354,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             newDeleteHandlers,
             _ttlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -406,7 +415,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             _deleteHandlers,
             newTtlDeleteHandlers,
-            _nonTtlDeleteHandlers);
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
     /// <summary>
@@ -462,9 +472,54 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _updateHandlers,
             _deleteHandlers,
             _ttlDeleteHandlers,
-            newNonTtlDeleteHandlers);
+            newNonTtlDeleteHandlers,
+            _fieldEncryptor);
     }
 
+    /// <summary>
+    /// Sets the field encryptor that decrypts the <c>[Encrypted]</c> properties of the entity.
+    /// </summary>
+    /// <param name="fieldEncryptor">The encryptor that decrypts the encrypted properties of the stream images.</param>
+    /// <returns>A new <see cref="TypedStreamProcessor{TEntity}"/> instance with the encryptor set.</returns>
+    /// <remarks>
+    /// <para>
+    /// An entity with <c>[Encrypted]</c> properties and <c>[GenerateStreamConversion]</c> has the asynchronous mapper methods
+    /// <c>FromStreamImageAsync</c> and <c>FromDynamoDbStreamAsync</c>. The processor prefers them over the synchronous methods and
+    /// passes this encryptor. Without an encryptor, processing such an entity throws a <see cref="StreamDeserializationException"/>
+    /// whose message asks for <c>WithFieldEncryptor</c>.
+    /// </para>
+    /// <para>
+    /// An entity without encrypted properties is read as before and the encryptor is not used. The encryption context id
+    /// is the ambient <c>DynamoDbOperationContext.EncryptionContextId</c>.
+    /// This method returns a new processor instance, preserving immutability.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// await record.Process&lt;Vault&gt;()
+    ///     .WithFieldEncryptor(options.FieldEncryptor!)
+    ///     .OnInsert(async (_, vault) => await Handle(vault))
+    ///     .ProcessAsync();
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldEncryptor"/> is null.</exception>
+    public TypedStreamProcessor<TEntity> WithFieldEncryptor(IFieldEncryptor fieldEncryptor)
+    {
+        if (fieldEncryptor == null)
+        {
+            throw new ArgumentNullException(nameof(fieldEncryptor));
+        }
+        return new TypedStreamProcessor<TEntity>(
+            _record,
+            _entityFilters,
+            _keyFilters,
+            _insertHandlers,
+            _updateHandlers,
+            _deleteHandlers,
+            _ttlDeleteHandlers,
+            _nonTtlDeleteHandlers,
+            fieldEncryptor);
+    }
     /// <summary>
     /// Executes the configured filters and event handlers for the stream record.
     /// </summary>
@@ -473,7 +528,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
     /// <para>
     /// The processing pipeline follows this order:
     /// 1. Evaluate WhereKey filters (before deserialization)
-    /// 2. Deserialize the entity using FromDynamoDbStream or FromStreamImage
+    /// 2. Deserialize the entity using FromStreamImageAsync or FromDynamoDbStreamAsync (an entity with [Encrypted] properties, decrypted
+    ///    with the encryptor of <see cref="WithFieldEncryptor"/>), otherwise FromStreamImage or FromDynamoDbStream
     /// 3. Evaluate Where filters (after deserialization)
     /// 4. Determine event type from record.EventName
     /// 5. Execute appropriate handlers based on event type
@@ -522,29 +578,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
 
         var eventName = _record.EventName;
 
-        // Use reflection to find FromDynamoDbStream or FromStreamImage method
         var entityType = typeof(TEntity);
-        var fromStreamImageMethod = entityType.GetMethod(
-            "FromStreamImage",
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-            null,
-            new[] { typeof(DynamoDBEvent.StreamRecord), typeof(bool) },
-            null);
-
-        var fromDynamoDbStreamMethod = entityType.GetMethod(
-            "FromDynamoDbStream",
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-            null,
-            new[] { typeof(Dictionary<string, LambdaAttributeValue>) },
-            null);
-
-        if (fromStreamImageMethod == null && fromDynamoDbStreamMethod == null)
-        {
-            throw new InvalidOperationException(
-                $"Entity type {entityType.Name} must have a static FromDynamoDbStream or FromStreamImage method. " +
-                "Apply [GenerateStreamConversion] attribute to generate these methods.");
-        }
-
+        var reader = new StreamEntityReader<TEntity>();
         // Deserialize based on event type
         try
         {
@@ -553,7 +588,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // INSERT: only NewImage is available
                 if (_record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = DeserializeEntity(_record.Dynamodb.NewImage, fromDynamoDbStreamMethod, fromStreamImageMethod, true);
+                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
             else if (eventName == "MODIFY")
@@ -561,11 +596,11 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // MODIFY: both OldImage and NewImage are available
                 if (_record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = DeserializeEntity(_record.Dynamodb.OldImage, fromDynamoDbStreamMethod, fromStreamImageMethod, false);
+                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
                 }
                 if (_record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = DeserializeEntity(_record.Dynamodb.NewImage, fromDynamoDbStreamMethod, fromStreamImageMethod, true);
+                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
             else if (eventName == "REMOVE")
@@ -573,7 +608,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // REMOVE: only OldImage is available
                 if (_record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = DeserializeEntity(_record.Dynamodb.OldImage, fromDynamoDbStreamMethod, fromStreamImageMethod, false);
+                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
         }
@@ -653,29 +688,6 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// Deserializes an entity from a Lambda AttributeValue dictionary.
-    /// </summary>
-    private TEntity? DeserializeEntity(
-        Dictionary<string, LambdaAttributeValue> image,
-        System.Reflection.MethodInfo? fromDynamoDbStreamMethod,
-        System.Reflection.MethodInfo? fromStreamImageMethod,
-        bool useNewImage)
-    {
-        if (fromStreamImageMethod != null)
-        {
-            // Use FromStreamImage if available
-            return (TEntity?)fromStreamImageMethod.Invoke(null, new object[] { _record.Dynamodb, useNewImage });
-        }
-        else if (fromDynamoDbStreamMethod != null)
-        {
-            // Use FromDynamoDbStream
-            return (TEntity?)fromDynamoDbStreamMethod.Invoke(null, new object[] { image });
-        }
-
-        return null;
     }
 
     /// <summary>

@@ -135,9 +135,46 @@ var user = await User.FromDynamoDbStreamAsync(record.Dynamodb.NewImage, fieldEnc
 - The encrypted property is stored as the ciphertext in `B`. The method decrypts it with the key alias and cache time of the property, and reads the plaintext in the invariant text form of the entity mapper.
 - The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, set in the same async flow before the call.
 - An image that holds the encrypted attribute needs an encryptor. Without one, the method throws `InvalidOperationException`.
-- The synchronous `FromDynamoDbStream` and `FromStreamImage` of such an entity exist, because the `Process<T>()` pipeline looks for them, but they throw `NotSupportedException` that names the asynchronous method.
+- The synchronous `FromDynamoDbStream` and `FromStreamImage` of such an entity throw `NotSupportedException` that names the asynchronous method.
 
-The `Process<T>()` pipeline of the Streams package does not decrypt. For an entity with encrypted properties, call `FromStreamImageAsync` yourself.
+### The Process Pipeline
+
+The `Process<T>()` pipeline of the Streams package prefers `FromStreamImageAsync`, then `FromDynamoDbStreamAsync`, and only then the synchronous methods. Call `WithFieldEncryptor` with the encryptor of the table: on the processor of `Process<T>()`, on the `DiscriminatorStreamProcessorBuilder` (the default for every `For<T>()`), or on one `For<T>()` registration (it wins over the builder). An entity without encrypted properties is read as before and the encryptor is not used. `WithFieldEncryptor` keeps the filters and handlers that are already registered, so the order of the calls does not matter.
+
+```csharp
+using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Streams.Extensions;
+
+[DynamoDbTable("StreamSecrets", DiscriminatorProperty = "entity_type", DiscriminatorValue = "SECRET")]
+[GenerateStreamConversion]
+public partial class StreamSecret
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("secret")] public string Secret { get; set; } = string.Empty;
+}
+
+public static class SecretStreamHandler
+{
+    public static async Task HandleAsync(DynamoDBEvent.DynamodbStreamRecord record, IFieldEncryptor fieldEncryptor)
+    {
+        // One entity type
+        await record.Process<StreamSecret>()
+            .WithFieldEncryptor(fieldEncryptor)
+            .OnInsert((_, secret) => Task.CompletedTask)
+            .ProcessAsync();
+
+        // Several entity types, routed by the discriminator
+        await record.Process()
+            .WithDiscriminator("entity_type")
+            .WithFieldEncryptor(fieldEncryptor)
+            .For<StreamSecret>("SECRET").OnInsert((_, secret) => Task.CompletedTask)
+            .ProcessAsync();
+    }
+}
+```
+
+The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, set in the same async flow before `ProcessAsync`. Without an encryptor, the first record of such an entity fails with a `StreamDeserializationException` whose message says to call `WithFieldEncryptor(IFieldEncryptor)`, also for a record whose image has no encrypted attribute. The generated `table.OnStream(record)` returns the same builder, so `table.OnStream(record).WithFieldEncryptor(encryptor)` works too.
 
 ## Discriminators
 

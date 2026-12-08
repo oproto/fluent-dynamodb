@@ -1197,11 +1197,15 @@ StreamOrder? fromImage = StreamOrder.FromDynamoDbStream(streamRecord.NewImage); 
 // An [Encrypted] property: asynchronous methods (the counterpart of FromDynamoDbAsync), decrypt with IFieldEncryptor
 StreamSecret? secret = await StreamSecret.FromStreamImageAsync(streamRecord, useNewImage: true, fieldEncryptor);
 StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(streamRecord.NewImage, fieldEncryptor);
-// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) exist for Process<T>() and throw NotSupportedException
+// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) throw NotSupportedException; Process<T>() prefers the async methods
+
+// The Process<T>() pipeline decrypts with WithFieldEncryptor (processor, DiscriminatorStreamProcessorBuilder or one For<T>() registration)
+DynamoDBEvent.DynamodbStreamRecord dynamoRecord = new() { EventName = "INSERT", Dynamodb = streamRecord };
+await dynamoRecord.Process<StreamSecret>().WithFieldEncryptor(fieldEncryptor).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
 ```
 
 - The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
-- The `Process<T>()` pipeline does not decrypt: for an entity with `[Encrypted]` properties call `FromStreamImageAsync` in the handler.
+- `Process<T>()`, `Process().WithDiscriminator(...).For<T>()` and `table.OnStream(record)` read an entity with `[Encrypted]` properties through the async methods when `WithFieldEncryptor(IFieldEncryptor)` is called on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder). Without it, the first record fails with a `StreamDeserializationException` that says to call `WithFieldEncryptor`.
 - An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`).
 - Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` `byte[]` or collection. See `docs/advanced-topics/StreamConversion.md`.
 
