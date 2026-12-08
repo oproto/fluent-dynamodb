@@ -915,7 +915,10 @@ public class UpdateItemRequestBuilderTests
             () => builder.ToDynamoDbResponseAsync());
 
         exception.Message.Should().Contain("SensitiveField");
-        exception.InnerException?.Message.Should().Contain("KMS error");
+        // Issue #349: the exception of an encryptor can hold the plaintext, so neither its message nor the exception itself is kept
+        exception.InnerException.Should().BeNull();
+        exception.Message.Should().NotContain("KMS error");
+        exception.Message.Should().Contain("(Exception)");
     }
 
     [Fact]

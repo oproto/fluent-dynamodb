@@ -84,6 +84,52 @@ public class SensitiveMappingExceptionTests
         ex.Data.Count.Should().Be(0);
         ex.ToString().Should().NotContain("SECRET");
     }
+    // Issue #349: a cancelled decrypt keeps its type, so that a caller that tests for OperationCanceledException still matches,
+    // and the same token, but not its message, its Data or its inner exceptions.
+    [Fact]
+    public void DecryptionFailed_ForACancellation_KeepsTheTypeAndDropsTheContent()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var cause = new OperationCanceledException($"cancelled {Secret}", new InvalidOperationException(Secret), source.Token);
+        cause.Data["plaintext"] = Secret;
+        var ex = DynamoDbMappingException.DecryptionFailed("BirthDate", cause);
+        ex.Should().BeAssignableTo<OperationCanceledException>();
+        ((OperationCanceledException)ex).CancellationToken.Should().Be(source.Token);
+        ex.Message.Should().Contain("'BirthDate'").And.Contain("cancelled");
+        ex.InnerException.Should().BeNull();
+        ex.Data.Count.Should().Be(0);
+        (ex.Message + ex.ToString()).Should().NotContain("SECRET").And.NotContain("12/28/1990").And.NotContain("9f3");
+    }
+    // Issue #349: a failed encrypt names the property and the type of the exception of the encryptor, as a failed decrypt does.
+    [Fact]
+    public void EncryptionFailed_NamesThePropertyAndTheTypeOnly()
+    {
+        var cause = new AggregateException($"encrypting {Secret}", new InvalidOperationException(Secret));
+        cause.Data["plaintext"] = Secret;
+        var ex = DynamoDbMappingException.EncryptionFailed("BirthDate", cause);
+        ex.Should().BeOfType<FieldEncryptionException>();
+        ex.Message.Should().Be("Encryption of 'BirthDate' failed (AggregateException). The cause message is not shown because the property is [Encrypted].");
+        ex.InnerException.Should().BeNull();
+        ex.Data.Count.Should().Be(0);
+        ex.ToString().Should().NotContain("SECRET");
+    }
+    // Issue #349: a cancelled encrypt stays an OperationCanceledException without the content.
+    [Fact]
+    public void EncryptionFailed_ForACancellation_KeepsTheTypeAndDropsTheContent()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var cause = new OperationCanceledException($"cancelled {Secret}", new InvalidOperationException(Secret), source.Token);
+        cause.Data["plaintext"] = Secret;
+        var ex = DynamoDbMappingException.EncryptionFailed("BirthDate", cause);
+        ex.Should().BeAssignableTo<OperationCanceledException>();
+        ((OperationCanceledException)ex).CancellationToken.Should().Be(source.Token);
+        ex.Message.Should().Contain("'BirthDate'");
+        ex.InnerException.Should().BeNull();
+        ex.Data.Count.Should().Be(0);
+        ex.ToString().Should().NotContain("SECRET");
+    }
     [Fact]
     public void PropertyConversionFailed_IsUnchangedForAPropertyThatIsNotSensitive()
     {

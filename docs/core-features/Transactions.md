@@ -950,7 +950,7 @@ catch (InvalidOperationException ex)
 }
 catch (Oproto.FluentDynamoDb.Mapping.FieldEncryptionException ex)
 {
-    // "Transaction execution failed due to field encryption error: [details]"
+    // "Transaction execution failed due to field encryption error: Failed to encrypt property 'SocialSecurityNumber' ... (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted]. ..."
 }
 ```
 

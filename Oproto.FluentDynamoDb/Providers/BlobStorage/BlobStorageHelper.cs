@@ -73,7 +73,18 @@ internal static class BlobStorageHelper
             var attributeName = dynamoDbAttr?.AttributeName ?? property.Name;
             
             // Serialize the value to a stream
-            var dataStream = SerializeToStream(pendingValue, options);
+            // A property marked [Sensitive] or [Encrypted] has a reference key that is its stored value, and the exception of a
+            // serializer can quote the content (issue #349)
+            var isSensitive = IsSensitiveProperty(property);
+            Stream dataStream;
+            try
+            {
+                dataStream = SerializeToStream(pendingValue, options);
+            }
+            catch (Exception ex) when (isSensitive)
+            {
+                throw SensitiveBlobFailure.Serialize(property.Name, ex);
+            }
             
             blobProperties.Add(new BlobPropertyContext
             {
@@ -81,7 +92,8 @@ internal static class BlobStorageHelper
                 AttributeName = attributeName,
                 Data = dataStream,
                 ContentType = DetermineContentType(pendingValue, property),
-                ExistingReferenceKey = existingReferenceKey
+                ExistingReferenceKey = existingReferenceKey,
+                IsSensitive = isSensitive
             });
         }
         
@@ -94,8 +106,11 @@ internal static class BlobStorageHelper
     /// </summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="entity">The entity instance.</param>
+    /// <param name="sensitiveReferenceKeys">Receives the reference keys of the properties marked <c>[Sensitive]</c> or <c>[Encrypted]</c>, when it is not null.</param>
     /// <returns>A list of reference keys for blobs associated with the entity.</returns>
-    public static List<string> ExtractBlobReferenceKeys<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TEntity>(TEntity entity)
+    public static List<string> ExtractBlobReferenceKeys<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TEntity>(
+        TEntity entity,
+        ISet<string>? sensitiveReferenceKeys = null)
         where TEntity : class
     {
         var referenceKeys = new List<string>();
@@ -125,6 +140,10 @@ internal static class BlobStorageHelper
             if (!string.IsNullOrEmpty(referenceKey))
             {
                 referenceKeys.Add(referenceKey);
+                if (IsSensitiveProperty(property))
+                {
+                    sensitiveReferenceKeys?.Add(referenceKey);
+                }
             }
         }
         
@@ -136,9 +155,11 @@ internal static class BlobStorageHelper
     /// </summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="item">The DynamoDB item attributes.</param>
+    /// <param name="sensitiveReferenceKeys">Receives the reference keys of the properties marked <c>[Sensitive]</c> or <c>[Encrypted]</c>, when it is not null.</param>
     /// <returns>A list of reference keys for blobs associated with the entity.</returns>
     public static List<string> ExtractBlobReferenceKeysFromItem<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TEntity>(
-        Dictionary<string, AttributeValue> item)
+        Dictionary<string, AttributeValue> item,
+        ISet<string>? sensitiveReferenceKeys = null)
         where TEntity : class
     {
         var referenceKeys = new List<string>();
@@ -165,6 +186,10 @@ internal static class BlobStorageHelper
                 !string.IsNullOrEmpty(attrValue.S))
             {
                 referenceKeys.Add(attrValue.S);
+                if (IsSensitiveProperty(property))
+                {
+                    sensitiveReferenceKeys?.Add(attrValue.S);
+                }
             }
         }
         
@@ -363,6 +388,7 @@ internal static class BlobStorageHelper
     /// <param name="options">The FluentDynamoDb options.</param>
     /// <param name="executeOperation">The function to execute the DynamoDB operation.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="sensitiveReferenceKeys">The keys among <paramref name="referenceKeys"/> that belong to a property marked <c>[Sensitive]</c> or <c>[Encrypted]</c>.</param>
     /// <returns>The result of the DynamoDB operation.</returns>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the entity has [BlobStorage] properties but no blob storage provider is configured.
@@ -371,7 +397,8 @@ internal static class BlobStorageHelper
         IReadOnlyList<string> referenceKeys,
         FluentDynamoDbOptions options,
         Func<Task<TResult>> executeOperation,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? sensitiveReferenceKeys = null)
         where TEntity : class
     {
         // Validate configuration if there are blob reference keys
@@ -390,7 +417,8 @@ internal static class BlobStorageHelper
         var context = new BlobDeleteContext
         {
             EntityType = typeof(TEntity).Name,
-            ReferenceKeys = referenceKeys
+            ReferenceKeys = referenceKeys,
+            SensitiveReferenceKeys = sensitiveReferenceKeys is { Count: > 0 } ? sensitiveReferenceKeys : null
         };
         
         // Step 1: Prepare for blob cleanup
@@ -417,6 +445,15 @@ internal static class BlobStorageHelper
         return entityType.GetProperties()
             .Any(p => p.PropertyType.IsGenericType && 
                       p.PropertyType.GetGenericTypeDefinition() == typeof(BlobData<>));
+    }
+
+    /// <summary>
+    /// Whether the property is marked <c>[Sensitive]</c> or <c>[Encrypted]</c>: its reference key is its stored value (issue #349).
+    /// </summary>
+    private static bool IsSensitiveProperty(System.Reflection.PropertyInfo property)
+    {
+        return property.IsDefined(typeof(Attributes.SensitiveAttribute), false)
+            || property.IsDefined(typeof(Attributes.EncryptedAttribute), false);
     }
 
     private static Stream SerializeToStream(object value, FluentDynamoDbOptions options)

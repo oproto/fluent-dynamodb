@@ -53,6 +53,22 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-07]
+
+### Corrected Behavior: failures of `[Sensitive]` and `[Encrypted]` properties no longer carry the value
+
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/advanced-topics/AdvancedTypes.md`, `docs/advanced-topics/StreamConversion.md`, `docs/core-features/Transactions.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`
+
+- The statement that no diagnostic output of `IDynamoDbLogger` holds a sensitive value now also holds for a cancelled decrypt (an `OperationCanceledException` that names the property), a property setter that throws while a decrypted value is assigned (a `FormatException` that names the property and the type), a failed `IFieldEncryptor.EncryptAsync` (a `FieldEncryptionException` that names the property and the type of the cause, no inner exception) and the sort key of a related child item whose own sort key is sensitive.
+- For a `[Sensitive]` or `[Encrypted]` blob, and a blob under a `[Sensitive]` partition or sort key, the upload, cleanup, delete and generated write paths log `[redacted]` in place of the reference key and the type name of the cause in place of its message. `BlobStorageException.ReferenceKey` is `null`.
+- The stream mapper throws a `FormatException` (not a `DynamoDbMappingException`) for a `[Sensitive]` property whose stored value does not parse with its `Format`.
+- A failed `IFieldEncryptor.EncryptAsync` on a write is an `Oproto.FluentDynamoDb.Mapping.FieldEncryptionException` with no inner exception (`PutAsync` wraps it in a `DynamoDbMappingException`), not the `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. The error-handling sections of `Oproto.FluentDynamoDb.Encryption.Kms/README.md` and `docs/advanced-topics/FieldLevelSecurity.md` showed `catch (DynamoDbMappingException ex) when (ex.InnerException is Kms.FieldEncryptionException)` (README) and `catch (Kms.FieldEncryptionException)` around `Put(...).PutAsync()` (page). The Kms exception is now shown only where the encryptor is called directly.
+
+### Corrected Behavior: existence and null checks on an `[Encrypted]` property
+
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/LinqExpressions.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/core-features/ProjectionModels.md`, `.kiro/steering/fluentdynamodb.md`
+
+- `AttributeExists()`, `AttributeNotExists()` and a comparison with `null` are allowed only on the `[Encrypted]` property itself (`x.Ssn`, `x.Profile.TaxId`), not on a member or element of it (`x.Ssn.Length.AttributeNotExists()`, `x.Where.SpatialIndex == null`, `x.Tags[0] == null`). Those throw `UnsupportedExpressionException`, because the attribute is stored as one block of ciphertext and DynamoDB has no member inside it. The pages used to say that the three checks are allowed on an encrypted property without that limit.
+
 ### Newly Documented: names of accessor and index properties
 **Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`
 - The accessor property name (`[GenerateEntityProperty(Name = ...)]` or the class name with an `s`) and the index property name must differ from the fixed members of the generated table class and from each other. A clash is error DYNDB146.

@@ -246,6 +246,9 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         // null after resolution. This prevents MapperGenerator from generating code for
         // unresolvable bare [RelatedEntity] relationships (Requirement 5.4).
         ExcludeFailedRelationships(entitiesByTable);
+        // Related child sort keys: the mapper of a parent reads the sort key of its children, so a key that a child hides
+        // (issue #349) is hidden in the parent's logs and exception items too.
+        RelatedKeySensitivityPass.Resolve(entitiesByTable);
 
         // Re-validate resolved relationships: for entities that had bare [RelatedEntity]
         // patterns resolved, run validation to catch ambiguous or conflicting patterns

@@ -72,4 +72,13 @@ internal class RelationshipModel
     /// Used for recursive composite entity assembly.
     /// </summary>
     public RelationshipModel[] ChildEntityRelationships { get; set; } = Array.Empty<RelationshipModel>();
+
+    /// <summary>
+    /// Gets or sets the DynamoDB attribute names of the partition key and sort key properties that the child entity, or a
+    /// descendant of the child, declares as <c>[Sensitive]</c> or <c>[Encrypted]</c>. The generated mapper of the parent
+    /// reads the sort key of a related child item, so the sort key attribute that the parent shares with the child must not
+    /// be logged or carried in an exception item when the child hides it (issue #349). Filled by
+    /// <c>RelatedKeySensitivityPass</c>; empty when the child is not an entity of the table or hides no key.
+    /// </summary>
+    public string[] ChildSensitiveKeyAttributeNames { get; set; } = Array.Empty<string>();
 }

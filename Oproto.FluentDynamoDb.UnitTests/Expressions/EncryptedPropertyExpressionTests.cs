@@ -353,6 +353,51 @@ public class EncryptedPropertyExpressionTests
             "Ssn");
     }
 
+    // ---------------------------------------------------------------- #318: existence below an encrypted member, every builder context
+    [Fact]
+    public void ExistenceBelowAnEncryptedProperty_IsRejectedInEveryBuilderContext()
+    {
+        var table = Table();
+        var entity = new EeEntity { Pk = "a", Sk = "b" };
+        ShouldBeRejected(() => table.Scan<EeEntity>().WithFilter(x => x.Ssn!.Length.AttributeNotExists()).ToScanRequest(), "Ssn");
+        ShouldBeRejected(() => table.Put(entity).Where(x => x.Ssn!.Length.AttributeNotExists()), "Ssn");
+        ShouldBeRejected(() => table.Put(entity).Where(x => x.Profile!.TaxId!.Length.AttributeNotExists()), "Profile.TaxId");
+        ShouldBeRejected(() => table.Update<EeEntity>().WithKey("pk", "a").Where(x => x.Ssn!.Length.AttributeNotExists()).ToUpdateItemRequest(), "Ssn");
+        ShouldBeRejected(() => table.Delete<EeEntity>().WithKey("pk", "a").Where(x => x.Pin!.Value.AttributeExists()).ToDeleteItemRequest(), "Pin");
+        ShouldBeRejected(() => table.ConditionCheck<EeEntity>().WithKey("pk", "a").Where(x => x.Ssn!.Length.AttributeNotExists()), "Ssn");
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length.AttributeExists()).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.EeEntitys.Query(x => x.Pk == "a", x => x.Ssn!.Length.AttributeNotExists()).ToQueryRequest(), "Ssn");
+#pragma warning disable CS0472 // an int is compared with null on purpose: the expression tree is what is tested
+        ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length == null).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(() => table.Put(entity).Where(x => x.Pin!.Value == null), "Pin");
+#pragma warning restore CS0472
+        ShouldBeRejected(() => table.Query<EeSummary>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length.AttributeNotExists()).ToQueryRequest(), "Ssn");
+        ShouldBeRejected(
+            () => DynamoDbTransactions.Write.Add(table.Put(entity).Where(x => x.Ssn!.Length.AttributeNotExists())), "Ssn");
+        _client.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ExistenceBelowAnEncryptedKey_IsRejectedInAKeyCondition()
+    {
+        var table = new EeKeyedTable(_client, "ee-keyed", options: null);
+        ShouldBeRejected(() => table.Query<EeKeyedEntity>().Where(x => x.Pk.Length.AttributeNotExists()).ToQueryRequest(), "Pk");
+        ShouldBeRejected(() => table.EeKeyedEntitys.Query(x => x.Pk.Length.AttributeExists()).ToQueryRequest(), "Pk");
+        _client.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RejectedExistenceBelowAnEncryptedProperty_LeavesNothingInAReusedBuilder()
+    {
+        var table = Table();
+        var query = table.Query<EeEntity>().Where(x => x.Pk == "a");
+        Record.Exception(() => query.WithFilter(x => x.Name == "first" && x.Ssn!.Length.AttributeNotExists()))
+            .Should().BeOfType<UnsupportedExpressionException>();
+        var request = query.WithFilter(x => x.Age > 30).ToQueryRequest();
+        request.ExpressionAttributeValues.Values.Should().NotContain(v => v.S == "first");
+        request.FilterExpression.Should().NotContain("ssn");
+    }
+
     // ---------------------------------------------------------------- key conditions
 
     [Fact]

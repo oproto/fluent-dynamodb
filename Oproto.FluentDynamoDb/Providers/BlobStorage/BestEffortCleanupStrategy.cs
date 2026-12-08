@@ -80,20 +80,23 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
                     LogEventIds.BlobUploadSuccess,
                     "Uploaded blob for property {PropertyName}. Key: {ReferenceKey}",
                     prop.PropertyName,
-                    key);
+                    prop.IsSensitive ? SensitiveBlobFailure.Redacted : key);
             }
             catch (Exception ex)
             {
+                // The reference key of a sensitive blob is its stored value, and the exception of the provider can quote the key
+                // and the content: for a sensitive property the log and the exception hold the property and the type of the cause
+                var failure = prop.IsSensitive ? SensitiveBlobFailure.Upload(prop.PropertyName, ex) : null;
                 _logger?.LogError(
                     LogEventIds.BlobUploadFailed,
-                    ex,
+                    failure ?? ex,
                     "Failed to upload blob for property {PropertyName}",
                     prop.PropertyName);
 
                 // Clean up any blobs we already uploaded before re-throwing
-                await CleanupUploadedBlobsAsync(referenceKeys, cancellationToken).ConfigureAwait(false);
+                await CleanupUploadedBlobsAsync(referenceKeys, SensitivePropertyNames(context), cancellationToken).ConfigureAwait(false);
 
-                throw new BlobStorageException(
+                throw failure ?? new BlobStorageException(
                     $"Failed to upload blob for property '{prop.PropertyName}'",
                     prop.ExistingReferenceKey,
                     ex);
@@ -138,7 +141,7 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
             "Attempting to clean up {Count} orphaned blob(s) after DynamoDB write failure",
             context.UploadedReferenceKeys.Count);
 
-        await CleanupUploadedBlobsAsync(context.UploadedReferenceKeys, cancellationToken).ConfigureAwait(false);
+        await CleanupUploadedBlobsAsync(context.UploadedReferenceKeys, SensitivePropertyNames(context), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -166,6 +169,9 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
 
         foreach (var referenceKey in context.ReferenceKeys)
         {
+            // A key of a sensitive property is its stored value, so it is not logged (issue #349)
+            var isSensitive = context.SensitiveReferenceKeys?.Contains(referenceKey) == true;
+            var loggedKey = isSensitive ? SensitiveBlobFailure.Redacted : referenceKey;
             try
             {
                 await _provider.DeleteAsync(referenceKey, cancellationToken).ConfigureAwait(false);
@@ -173,26 +179,37 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
                 _logger?.LogDebug(
                     LogEventIds.BlobDeleteSuccess,
                     "Deleted blob after entity deletion. Key: {ReferenceKey}",
-                    referenceKey);
+                    loggedKey);
             }
             catch (Exception ex)
             {
                 _logger?.LogWarning(
                     LogEventIds.BlobDeleteFailed,
                     "Failed to delete blob after entity deletion. Key: {ReferenceKey}, Error: {Error}",
-                    referenceKey,
-                    ex.Message);
+                    loggedKey,
+                    isSensitive ? ex.GetType().Name : ex.Message);
                 // Continue without throwing - best effort cleanup
             }
         }
     }
 
+    private static HashSet<string> SensitivePropertyNames(BlobWriteContext context)
+    {
+        return new HashSet<string>(
+            context.BlobProperties.Where(p => p.IsSensitive).Select(p => p.PropertyName),
+            StringComparer.Ordinal);
+    }
+
     private async Task CleanupUploadedBlobsAsync(
         IReadOnlyDictionary<string, string> referenceKeys,
+        ISet<string> sensitivePropertyNames,
         CancellationToken cancellationToken)
     {
         foreach (var (propertyName, referenceKey) in referenceKeys)
         {
+            // The key of a sensitive property is its stored value, and the exception of the provider can quote it (issue #349)
+            var isSensitive = sensitivePropertyNames.Contains(propertyName);
+            var loggedKey = isSensitive ? SensitiveBlobFailure.Redacted : referenceKey;
             try
             {
                 await _provider.DeleteAsync(referenceKey, cancellationToken).ConfigureAwait(false);
@@ -201,7 +218,7 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
                     LogEventIds.BlobCleanupSuccess,
                     "Cleaned up orphaned blob after DynamoDB write failure. Property: {PropertyName}, Key: {ReferenceKey}",
                     propertyName,
-                    referenceKey);
+                    loggedKey);
             }
             catch (Exception cleanupEx)
             {
@@ -209,8 +226,8 @@ public sealed class BestEffortCleanupStrategy : IBlobStorageStrategy
                     LogEventIds.BlobCleanupFailed,
                     "Failed to clean up orphaned blob after DynamoDB write failure. Property: {PropertyName}, Key: {ReferenceKey}, Error: {Error}",
                     propertyName,
-                    referenceKey,
-                    cleanupEx.Message);
+                    loggedKey,
+                    isSensitive ? cleanupEx.GetType().Name : cleanupEx.Message);
                 // Continue without throwing - best effort cleanup
             }
         }

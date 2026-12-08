@@ -111,7 +111,8 @@ public class ExpressionContext
 
     /// <summary>
     /// Set by <see cref="ExpressionTranslator"/> while it visits a property that may be <c>[Encrypted]</c> in a place where
-    /// no value of the property reaches the expression (an existence check, a comparison with null).
+    /// no value of the property reaches the expression (an existence check or a comparison with null on the encrypted property
+    /// itself, never on a member or element below it).
     /// Everywhere else a reference to an encrypted property throws.
     /// </summary>
     internal bool AllowEncryptedPropertyRead { get; set; }

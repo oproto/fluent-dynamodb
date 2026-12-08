@@ -1661,6 +1661,26 @@ internal static partial class PropertyMappingEmitter
     }
 
     /// <summary>
+    /// Whether the text of a key property of the entity must not reach an exception or a log: the key is itself
+    /// <c>[Sensitive]</c> or <c>[Encrypted]</c>, or it is a <c>[Computed]</c> key with a source property or an
+    /// <c>[Extracted]</c> component that is, because the key text holds that value. The same rule as the key helpers of
+    /// <c>KeysGenerator</c> (issues #344 and #349).
+    /// </summary>
+    internal static bool HidesKeyText(EntityModel entity, PropertyModel key)
+    {
+        if (HidesValue(key))
+        {
+            return true;
+        }
+        if (entity.Properties.Any(p => p.ExtractedKey != null && p.ExtractedKey.SourceProperty == key.PropertyName && HidesValue(p)))
+        {
+            return true;
+        }
+        var sources = key.ComputedKey?.SourceProperties;
+        return sources != null && sources.Any(name => entity.Properties.Any(p => p.PropertyName == name && HidesValue(p)));
+    }
+
+    /// <summary>
     /// The factory of <c>DynamoDbMappingException</c> for the conversion failure of a property: the one that redacts the
     /// stored value for a sensitive property, <c>PropertyConversionFailed</c> for any other. The encrypted read does not use
     /// it, because it throws its own sanitized exception and the failure of the encryptor must stay visible.
@@ -1738,7 +1758,9 @@ internal static partial class PropertyMappingEmitter
     /// Emits the call of <c>IFieldEncryptor.DecryptAsync</c> and the assignment of its result to <paramref name="resultVariable"/>.
     /// A failure of the encryptor is replaced by <c>DynamoDbMappingException.DecryptionFailed</c>: the exception of an
     /// encryptor can hold the decrypted text in its message, <c>Data</c> or inner exceptions, so it is not kept, and the
-    /// replacement names the property and the type of the exception only (issue #344). A cancellation passes unchanged.
+    /// replacement names the property and the type of the exception only (issue #344). A cancellation is replaced too
+    /// (issue #349): <c>DecryptionFailed</c> returns an <c>OperationCanceledException</c> with the same token and no cause
+    /// message, <c>Data</c> or inner exception, so a caller that tests for a cancellation still matches.
     /// </summary>
     /// <param name="sb">The builder.</param>
     /// <param name="propertyName">The name of the property.</param>
@@ -1760,7 +1782,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}        {contextExpression},");
         sb.AppendLine($"{indentation}        {cancellationExpression}).ConfigureAwait(false);");
         sb.AppendLine($"{indentation}}}");
-        sb.AppendLine($"{indentation}catch (Exception decryptionFailure) when (decryptionFailure is not OperationCanceledException)");
+        sb.AppendLine($"{indentation}catch (Exception decryptionFailure)");
         sb.AppendLine($"{indentation}{{");
         sb.AppendLine($"{indentation}    throw DynamoDbMappingException.DecryptionFailed(\"{propertyName}\", decryptionFailure);");
         sb.AppendLine($"{indentation}}}");
@@ -1779,8 +1801,13 @@ internal static partial class PropertyMappingEmitter
         var propertyName = property.PropertyName;
         if (ScalarConversionEmitter.IsByteArray(GetBaseType(property.PropertyType)))
         {
-            sb.AppendLine(indentation + ScalarConversionEmitter.EncryptedBytesRead(
-                $"entity.{EscapePropertyName(propertyName)}", $"{propertyName}Plaintext"));
+            // The setter of the property gets the decrypted bytes: an exception that it throws can hold them (issue #349)
+            foreach (var line in ScalarConversionEmitter.SanitizedAssignmentLines(
+                ScalarConversionEmitter.EncryptedBytesRead($"entity.{EscapePropertyName(propertyName)}", $"{propertyName}Plaintext"),
+                propertyName, GetTypeForMetadata(property.PropertyType)))
+            {
+                sb.AppendLine(indentation + line);
+            }
             return;
         }
         sb.AppendLine($"{indentation}var {propertyName}String = System.Text.Encoding.UTF8.GetString({propertyName}Plaintext);");
@@ -1790,6 +1817,8 @@ internal static partial class PropertyMappingEmitter
     /// Emits the statements that read the decrypted text in <c>{propertyName}String</c> into the property of
     /// <c>entity</c>. A text that is not valid for the type throws a <see cref="FormatException"/> that names the property
     /// and the type and does not hold the text (issue #344, see <see cref="ScalarConversionEmitter.EncryptedTextReadLines"/>).
+    /// The assignment to the property is guarded too: an exception that the setter throws can hold the value that it was given,
+    /// so it is replaced by the sanitized exception (issue #349).
     /// Every encrypted read of the entity mapper, the multi-item mapper and the stream mapper emits it.
     /// </summary>
     /// <param name="sb">The builder.</param>
@@ -1805,7 +1834,8 @@ internal static partial class PropertyMappingEmitter
             propertyName,
             $"entity.{EscapePropertyName(propertyName)}",
             $"{propertyName}Parsed",
-            property.IsEnum);
+            property.IsEnum,
+            GetTypeForMetadata(property.PropertyType));
         foreach (var line in lines)
         {
             sb.AppendLine(indentation + line);
