@@ -51,3 +51,18 @@ public partial class StreamSecret
     [DynamoDbAttribute("secret")]
     public string Secret { get; set; } = string.Empty;
 }
+/// <summary>
+/// Entity with an <c>[Encrypted] byte[]</c> (issue #365): the stream mapper decrypts the raw bytes, and an update
+/// expression assigns a byte array that is encrypted like Put does.
+/// </summary>
+[DynamoDbTable("streamSignatures")]
+[GenerateStreamConversion]
+public partial class StreamSignature
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("signature")]
+    public byte[]? Signature { get; set; }
+}

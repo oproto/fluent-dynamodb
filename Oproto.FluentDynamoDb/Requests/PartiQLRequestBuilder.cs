@@ -2,6 +2,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Hydration;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Mapping;
 using System.Globalization;
@@ -216,10 +217,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 #pragma warning restore CS8601
             }
 
-            return response.Items
-                .Where(TEntity.MatchesEntity)
-                .Select(item => TEntity.FromDynamoDb<TEntity>(item, _options))
-                .ToList();
+            // An entity with [Encrypted] or [BlobStorage] properties is read with its async hydrator.
+            var entities = new List<TEntity>();
+            foreach (var item in response.Items.Where(TEntity.MatchesEntity))
+            {
+                entities.Add(await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false));
+            }
+            return entities;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

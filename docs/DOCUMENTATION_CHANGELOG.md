@@ -52,6 +52,23 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-07]
+### Corrected Behavior: `[Encrypted] byte[]` is supported in update expressions and in the stream mapper
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/ExpressionBasedUpdates.md`, `docs/core-features/LinqExpressions.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `.kiro/steering/fluentdynamodb.md`
+- The pages said that an update expression cannot assign an `[Encrypted]` `byte[]` and that the stream mapper does not read one. An update assigns the bytes and encrypts them like `Put` (ciphertext in `B`, an empty array encrypted as zero bytes, `null` sent as `NULL`), and `FromStreamImageAsync` and `FromDynamoDbStreamAsync` decrypt it to the original bytes. Only an `[Encrypted]` collection is still rejected in an update expression and still reported with `DYNDB131`.
+
+## [2026-12-07]
+### Corrected Behavior: `Process<T>()` decrypts with `WithFieldEncryptor`
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/core-features/encryption-guide.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Streams/README.md`, XML documentation of `GenerateStreamConversionAttribute`
+- The pages said that the `Process<T>()` pipeline does not decrypt and that the handler must call `FromStreamImageAsync`. The pipeline decrypts an entity with `[Encrypted]` properties when the encryptor is given with `WithFieldEncryptor(IFieldEncryptor)` on `Process<T>()`, on the discriminator builder (`Process().WithDiscriminator(...)`, `table.OnStream(record)`) or on a `For<T>()` registration.
+- Without an encryptor the pipeline throws a `StreamDeserializationException` whose message asks for `WithFieldEncryptor`.
+
+## [2026-12-07]
+### Corrected Behavior: batch get, transaction get, PartiQL and the operation context read `[Encrypted]` and `[BlobStorage]` entities
+**Affected pages:** `docs/core-features/BatchOperations.md`, `docs/core-features/Transactions.md`, `docs/advanced-topics/PartiQL.md`, `docs/core-features/encryption-guide.md`
+- The encryption guide said that batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity. They can: `ExecuteAndMapAsync` and `ToListAsync()` read it with no change in user code, and the response types have async twins (`GetItemAsync<T>`, `GetItemsAsync<T>`, `GetItemsRangeAsync<T>`, `CompoundEntityResult.GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>`, `OperationContextData.DeserializeRawItemAsync<T>(options)` and the other three `Deserialize*Async` methods).
+- The sync methods stay for entities without `[Encrypted]` or `[BlobStorage]` properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin.
 ## [2026-12-07]
 
 ### Corrected Behavior: failures of `[Sensitive]` and `[Encrypted]` properties no longer carry the value

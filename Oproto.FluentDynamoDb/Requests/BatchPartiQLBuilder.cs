@@ -54,6 +54,8 @@ public class BatchPartiQLBuilder
     private IAmazonDynamoDB? _client;
     private IAmazonDynamoDB? _explicitClient;
     private FluentDynamoDbOptions? _options;
+    // The options of the table of each added statement, in the order of _statements
+    private readonly List<FluentDynamoDbOptions?> _statementOptions = new();
     private IDynamoDbLogger _logger = NoOpLogger.Instance;
 
     /// <summary>
@@ -73,8 +75,10 @@ public class BatchPartiQLBuilder
         ArgumentNullException.ThrowIfNull(builder);
         InferClientIfNeeded(builder);
 
-        // Capture options from first builder that has them
+        // Capture options from first builder that has them (the fallback), and the options of each builder
+        // so that a result is read with the encryptor and blob provider of its own table
         _options ??= builder.Options;
+        _statementOptions.Add(builder.Options);
 
         var request = builder.ToRequest();
         _statements.Add(new BatchStatementRequest
@@ -195,7 +199,7 @@ public class BatchPartiQLBuilder
                     _statements.Count);
             }
 
-            return new BatchPartiQLResponse(response, _options);
+            return new BatchPartiQLResponse(response, _options, _statementOptions.ToList());
         }
         catch (Exception ex)
         {
@@ -223,7 +227,7 @@ public class BatchPartiQLBuilder
         where T1 : class, IDynamoDbEntity
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return response.GetItem<T1>(0);
+        return await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -236,7 +240,7 @@ public class BatchPartiQLBuilder
         where T2 : class, IDynamoDbEntity
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (response.GetItem<T1>(0), response.GetItem<T2>(1));
+        return (await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -251,9 +255,9 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -270,10 +274,10 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -291,11 +295,11 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -314,12 +318,12 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -339,13 +343,13 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5),
-            response.GetItem<T7>(6)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -366,14 +370,14 @@ public class BatchPartiQLBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0),
-            response.GetItem<T2>(1),
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5),
-            response.GetItem<T7>(6),
-            response.GetItem<T8>(7)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T8>(7, cancellationToken).ConfigureAwait(false)
         );
     }
 

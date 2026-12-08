@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Streams.Exceptions;
 using LambdaAttributeValue = Amazon.Lambda.DynamoDBEvents.DynamoDBEvent.AttributeValue;
 
@@ -23,6 +24,15 @@ public abstract class TypeHandlerRegistration
     /// <param name="record">The DynamoDB stream record to process.</param>
     /// <returns>A task representing the asynchronous processing operation.</returns>
     public abstract Task ProcessAsync(DynamoDBEvent.DynamodbStreamRecord record);
+
+    /// <summary>
+    /// Sets the field encryptor of the discriminator builder as the default for this registration.
+    /// A registration that has its own encryptor keeps it.
+    /// </summary>
+    /// <param name="fieldEncryptor">The default encryptor, or null when the builder has none.</param>
+    internal virtual void UseDefaultFieldEncryptor(IFieldEncryptor? fieldEncryptor)
+    {
+    }
 }
 
 /// <summary>
@@ -45,6 +55,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
     private readonly List<Func<TEntity, TEntity?, Task>> _deleteHandlers = new();
     private readonly List<Func<TEntity, TEntity?, Task>> _ttlDeleteHandlers = new();
     private readonly List<Func<TEntity, TEntity?, Task>> _nonTtlDeleteHandlers = new();
+    private IFieldEncryptor? _fieldEncryptor;
 
     /// <summary>
     /// Initializes a new instance with an optional parent builder for fluent chaining.
@@ -115,6 +126,44 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
 
         _keyFilters.Add(predicate);
         return this;
+    }
+
+    /// <summary>
+    /// Sets the field encryptor that decrypts the <c>[Encrypted]</c> properties of the entity.
+    /// </summary>
+    /// <param name="fieldEncryptor">The encryptor that decrypts the encrypted properties of the stream images.</param>
+    /// <returns>This registration instance for fluent chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// An entity with <c>[Encrypted]</c> properties and <c>[GenerateStreamConversion]</c> has the asynchronous mapper methods
+    /// <c>FromStreamImageAsync</c> and <c>FromDynamoDbStreamAsync</c>. The registration prefers them over the synchronous methods and
+    /// passes this encryptor. It wins over the encryptor of <see cref="DiscriminatorStreamProcessorBuilder.WithFieldEncryptor"/>,
+    /// which is the default for every registration. Without an encryptor, processing such an entity throws a
+    /// <see cref="StreamDeserializationException"/> whose message asks for <c>WithFieldEncryptor</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// .For&lt;VaultEntity&gt;("Vault")
+    ///     .WithFieldEncryptor(options.FieldEncryptor!)
+    ///     .OnInsert(async (_, vault) => await ProcessVault(vault))
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldEncryptor"/> is null.</exception>
+    public TypeHandlerRegistration<TEntity> WithFieldEncryptor(IFieldEncryptor fieldEncryptor)
+    {
+        if (fieldEncryptor == null)
+        {
+            throw new ArgumentNullException(nameof(fieldEncryptor));
+        }
+        _fieldEncryptor = fieldEncryptor;
+        return this;
+    }
+
+    /// <inheritdoc />
+    internal override void UseDefaultFieldEncryptor(IFieldEncryptor? fieldEncryptor)
+    {
+        _fieldEncryptor ??= fieldEncryptor;
     }
 
     /// <summary>
@@ -292,7 +341,8 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
     /// <para>
     /// The processing pipeline follows this order:
     /// 1. Evaluate WhereKey filters (before deserialization)
-    /// 2. Deserialize the entity using FromDynamoDbStream or FromStreamImage
+    /// 2. Deserialize the entity using FromStreamImageAsync or FromDynamoDbStreamAsync (an entity with [Encrypted] properties, decrypted
+    ///    with the encryptor of <see cref="WithFieldEncryptor"/>), otherwise FromStreamImage or FromDynamoDbStream
     /// 3. Evaluate Where filters (after deserialization)
     /// 4. Determine event type from record.EventName
     /// 5. Execute appropriate handlers based on event type
@@ -334,29 +384,8 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
 
         var eventName = record.EventName;
 
-        // Use reflection to find FromDynamoDbStream or FromStreamImage method
         var entityType = typeof(TEntity);
-        var fromStreamImageMethod = entityType.GetMethod(
-            "FromStreamImage",
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-            null,
-            new[] { typeof(DynamoDBEvent.StreamRecord), typeof(bool) },
-            null);
-
-        var fromDynamoDbStreamMethod = entityType.GetMethod(
-            "FromDynamoDbStream",
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-            null,
-            new[] { typeof(Dictionary<string, LambdaAttributeValue>) },
-            null);
-
-        if (fromStreamImageMethod == null && fromDynamoDbStreamMethod == null)
-        {
-            throw new InvalidOperationException(
-                $"Entity type {entityType.Name} must have a static FromDynamoDbStream or FromStreamImage method. " +
-                "Apply [GenerateStreamConversion] attribute to generate these methods.");
-        }
-
+        var reader = new StreamEntityReader<TEntity>();
         // Deserialize based on event type
         try
         {
@@ -365,7 +394,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // INSERT: only NewImage is available
                 if (record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = DeserializeEntity(record, record.Dynamodb.NewImage, fromDynamoDbStreamMethod, fromStreamImageMethod, true);
+                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
             else if (eventName == "MODIFY")
@@ -373,11 +402,11 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // MODIFY: both OldImage and NewImage are available
                 if (record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = DeserializeEntity(record, record.Dynamodb.OldImage, fromDynamoDbStreamMethod, fromStreamImageMethod, false);
+                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
                 }
                 if (record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = DeserializeEntity(record, record.Dynamodb.NewImage, fromDynamoDbStreamMethod, fromStreamImageMethod, true);
+                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
             else if (eventName == "REMOVE")
@@ -385,7 +414,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // REMOVE: only OldImage is available
                 if (record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = DeserializeEntity(record, record.Dynamodb.OldImage, fromDynamoDbStreamMethod, fromStreamImageMethod, false);
+                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
                 }
             }
         }
@@ -464,30 +493,6 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// Deserializes an entity from a Lambda AttributeValue dictionary.
-    /// </summary>
-    private TEntity? DeserializeEntity(
-        DynamoDBEvent.DynamodbStreamRecord record,
-        Dictionary<string, LambdaAttributeValue> image,
-        System.Reflection.MethodInfo? fromDynamoDbStreamMethod,
-        System.Reflection.MethodInfo? fromStreamImageMethod,
-        bool useNewImage)
-    {
-        if (fromStreamImageMethod != null)
-        {
-            // Use FromStreamImage if available
-            return (TEntity?)fromStreamImageMethod.Invoke(null, new object[] { record.Dynamodb, useNewImage });
-        }
-        else if (fromDynamoDbStreamMethod != null)
-        {
-            // Use FromDynamoDbStream
-            return (TEntity?)fromDynamoDbStreamMethod.Invoke(null, new object[] { image });
-        }
-
-        return null;
     }
 
     /// <summary>

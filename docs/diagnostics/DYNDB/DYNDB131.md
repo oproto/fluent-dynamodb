@@ -28,7 +28,7 @@ The reason in the message is one of:
 | A collection of this type has no stream conversion | `string[]`, `IReadOnlyDictionary<,>` |
 | A format string on a property of this type has no stream conversion | `bool` or `byte[]` with `Format` |
 | A format string on an enum is written as formatted text that has no stream conversion | an enum with `Format = "D"`, `"X"` or another format |
-| `[Encrypted]` is read for a string, number, bool, date and time, `TimeSpan`, `char`, `Guid`, `Ulid` and enum property only | `[Encrypted]` `byte[]` or collection |
+| `[Encrypted]` is read for a string, number, bool, date and time, `TimeSpan`, `char`, `Guid`, `Ulid`, enum and `byte[]` property only | `[Encrypted]` collection |
 | `[TimeToLive]` is read for a `DateTime` or `DateTimeOffset` property only | `[TimeToLive]` on another type |
 | The dynamic fields are captured from the SDK attribute values | `[EnableDynamicFields]` (reported on the entity as `DynamicFields`) |
 

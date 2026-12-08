@@ -922,6 +922,17 @@ await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(old
 var response = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
 ```
 
+A response read by index. An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async twins, which use the encryptor and blob provider of the table that each item was requested from. The sync `GetItem<T>()` names the twin in its exception.
+
+```csharp
+var batchResponse = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();
+var first = await batchResponse.GetItemAsync<User>(0);
+var some = await batchResponse.GetItemsAsync<User>(new[] { 0, 1 });
+var range = await batchResponse.GetItemsRangeAsync<User>(0, 1);
+var partiQlResponse = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
+var fromPartiQl = await partiQlResponse.GetItemAsync<User>(0);
+```
+
 ## Transactions
 
 ```csharp
@@ -939,6 +950,13 @@ var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(t
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
 ```
 
+The transaction response has the same async twins: `GetItemAsync<T>(i)`, `GetItemsAsync<T>(indices)` and `GetItemsRangeAsync<T>(start, end)`.
+
+```csharp
+var transactionResponse = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).ExecuteAsync();
+var decrypted = await transactionResponse.GetItemAsync<User>(0);
+```
+
 ## PartiQL
 
 ```csharp
@@ -946,6 +964,15 @@ var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?",
 await table.ExecutePartiQL("INSERT INTO Users VALUE {'pk': ?, 'name': ?}", userId, name).ExecuteAsync();
 await table.ExecutePartiQL("UPDATE Users SET name = ? WHERE pk = ?", newName, userId).ExecuteAsync();
 await table.ExecutePartiQL("DELETE FROM Users WHERE pk = ?", userId).ExecuteAsync();
+```
+
+`ToListAsync()` decrypts `[Encrypted]` properties and loads `[BlobStorage]` properties. A compound result and the operation context have async twins for the same entities; the sync `GetEntities<T>()` is for plain entities. The operation context twins take the options that carry the encryptor and blob provider: `DeserializeRawItemAsync`, `DeserializeRawItemsAsync`, `DeserializePreOperationValueAsync` and `DeserializePostOperationValueAsync`.
+
+```csharp
+var compound = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToCompoundEntityAsync();
+var compoundUsers = await compound.GetEntitiesAsync<User>();
+var firstUser = await compound.GetFirstEntityAsync<User>();
+var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);
 ```
 
 ## Raw SDK Access
@@ -969,7 +996,7 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 | Get (FluentResults) | `.GetItemAsyncResult()` | `GetAsyncResult()` |
 | Delete (FluentResults) | `.DeleteAsyncResult()` | `DeleteAsyncResult()` |
 | Query/Scan | `.ToListAsync()` | - |
-| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()` |
+| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()`, `response.GetItemAsync<T>(i)` |
 | PartiQL | `.ToListAsync()`, `.ExecuteAsync()` | - |
 | Composite Entity | `.ToCompositeEntityAsync()` | `.ToCompositeEntityListAsync()` |
 
@@ -1146,7 +1173,7 @@ var items = await table.Items.Query(x => x.Key == key)
 
 ## Encrypted Properties in Expressions
 
-A lambda that uses an `[Encrypted]` property for anything except `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null` on the property itself throws `UnsupportedExpressionException` when it is built, in key conditions, `WithFilter()` and `Where()` conditions, on entities, projections, KeysOnly records and nested map members. The attribute is ciphertext that differs on every write, so it never matches, and the value would be sent as plaintext. This covers `==`, `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo`, `Size()` (also with a `null` argument), another property on the other side (`x.Ssn == x.Name`), a member or element of the property (also inside an existence check or a null comparison: `x.Ssn.Length.AttributeNotExists()`, `x.Tags[0] == null`), and a bare `bool`. In update expressions, a collection or byte array assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`) and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw too: only a single string value is encrypted. A rejected lambda leaves nothing in the builder. Format-string and `WithValue()` expressions are not checked: they do not know their attribute. To find items by an encrypted value, compare after the read, or query a separate non-encrypted attribute such as an HMAC of the value. `table.Encrypt()` and `table.EncryptValue()` do not exist.
+A lambda that uses an `[Encrypted]` property for anything except `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null` on the property itself throws `UnsupportedExpressionException` when it is built, in key conditions, `WithFilter()` and `Where()` conditions, on entities, projections, KeysOnly records and nested map members. The attribute is ciphertext that differs on every write, so it never matches, and the value would be sent as plaintext. This covers `==`, `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo`, `Size()` (also with a `null` argument), another property on the other side (`x.Ssn == x.Name`), a member or element of the property (also inside an existence check or a null comparison: `x.Ssn.Length.AttributeNotExists()`, `x.Tags[0] == null`), and a bare `bool`. In update expressions, a collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`) and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw too: only a single value is encrypted. A `byte[]` assigned to an `[Encrypted]` `byte[]` is encrypted as its raw bytes and stored as `B`, like `Put`. A rejected lambda leaves nothing in the builder. Format-string and `WithValue()` expressions are not checked: they do not know their attribute. To find items by an encrypted value, compare after the read, or query a separate non-encrypted attribute such as an HMAC of the value. `table.Encrypt()` and `table.EncryptValue()` do not exist.
 
 ```csharp skip
 .WithFilter(x => x.Ssn == ssn)              // ❌ throws: 'Ssn' is [Encrypted]
@@ -1187,14 +1214,18 @@ StreamOrder? fromImage = StreamOrder.FromDynamoDbStream(streamRecord.NewImage); 
 // An [Encrypted] property: asynchronous methods (the counterpart of FromDynamoDbAsync), decrypt with IFieldEncryptor
 StreamSecret? secret = await StreamSecret.FromStreamImageAsync(streamRecord, useNewImage: true, fieldEncryptor);
 StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(streamRecord.NewImage, fieldEncryptor);
-// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) exist for Process<T>() and throw NotSupportedException
+// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) throw NotSupportedException; Process<T>() prefers the async methods
+
+// The Process<T>() pipeline decrypts with WithFieldEncryptor (processor, DiscriminatorStreamProcessorBuilder or one For<T>() registration)
+DynamoDBEvent.DynamodbStreamRecord dynamoRecord = new() { EventName = "INSERT", Dynamodb = streamRecord };
+await dynamoRecord.Process<StreamSecret>().WithFieldEncryptor(fieldEncryptor).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
 ```
 
 - The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
-- The `Process<T>()` pipeline does not decrypt: for an entity with `[Encrypted]` properties call `FromStreamImageAsync` in the handler.
+- `Process<T>()`, `Process().WithDiscriminator(...).For<T>()` and `table.OnStream(record)` read an entity with `[Encrypted]` properties through the async methods when `WithFieldEncryptor(IFieldEncryptor)` is called on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder). Without it, the first record fails with a `StreamDeserializationException` that says to call `WithFieldEncryptor`.
 - A failed or cancelled decrypt, a text that does not parse and a property setter that throws give a `FormatException` or `OperationCanceledException` that names the property and the type only, with no inner exception and no `Data`; the same holds for a `[Sensitive]` property.
 - An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`).
-- Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` `byte[]` or collection. See `docs/advanced-topics/StreamConversion.md`.
+- Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` collection. See `docs/advanced-topics/StreamConversion.md`.
 
 ## Common Patterns
 

@@ -54,7 +54,7 @@ public class BatchTransactionPartiQLEncryptionContextTests
 
     // ----- Read side -----
 
-    [Fact(Skip = "#270: batch get, transaction get and PartiQL map through the sync FromDynamoDb, which throws NotSupportedException for [Encrypted] entities before any decrypt. Enable when #270 is fixed; the ambient id is already carried by these terminals (#276).")]
+    [Fact]
     public async Task BatchGetExecuteAndMapAsync_DeliversAmbientEncryptionContextIdToTheEncryptor()
     {
         SetAmbientId();
@@ -73,7 +73,7 @@ public class BatchTransactionPartiQLEncryptionContextTests
         AssertDecryptsSawTheAmbientId();
     }
 
-    [Fact(Skip = "#270: batch get, transaction get and PartiQL map through the sync FromDynamoDb, which throws NotSupportedException for [Encrypted] entities before any decrypt. Enable when #270 is fixed; the ambient id is already carried by these terminals (#276).")]
+    [Fact]
     public async Task TransactionGetExecuteAndMapAsync_DeliversAmbientEncryptionContextIdToTheEncryptor()
     {
         SetAmbientId();
@@ -89,7 +89,7 @@ public class BatchTransactionPartiQLEncryptionContextTests
         AssertDecryptsSawTheAmbientId();
     }
 
-    [Fact(Skip = "#270: batch get, transaction get and PartiQL map through the sync FromDynamoDb, which throws NotSupportedException for [Encrypted] entities before any decrypt. Enable when #270 is fixed; the ambient id is already carried by these terminals (#276).")]
+    [Fact]
     public async Task PartiQLToListAsync_DeliversAmbientEncryptionContextIdToTheEncryptor()
     {
         SetAmbientId();
@@ -102,7 +102,7 @@ public class BatchTransactionPartiQLEncryptionContextTests
         AssertDecryptsSawTheAmbientId();
     }
 
-    [Fact(Skip = "#270: batch get, transaction get and PartiQL map through the sync FromDynamoDb, which throws NotSupportedException for [Encrypted] entities before any decrypt. Enable when #270 is fixed; the ambient id is already carried by these terminals (#276).")]
+    [Fact]
     public async Task BatchPartiQLExecuteAndMapAsync_DeliversAmbientEncryptionContextIdToTheEncryptor()
     {
         SetAmbientId();

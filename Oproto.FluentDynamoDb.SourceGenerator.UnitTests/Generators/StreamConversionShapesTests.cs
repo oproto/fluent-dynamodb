@@ -440,6 +440,14 @@ namespace {Namespace}
         [Encrypted][DynamoDbAttribute(""id"")] public Guid Id {{ get; set; }}
         [Encrypted][DynamoDbAttribute(""flag"")] public bool Flag {{ get; set; }}
     }}
+    // Issue #365: an encrypted byte[] is read as the decrypted bytes
+    [DynamoDbTable(""signed"")]
+    [GenerateStreamConversion]
+    public partial class Signed
+    {{
+        [PartitionKey][DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [Encrypted][DynamoDbAttribute(""sig"")] public byte[]? Sig {{ get; set; }}
+    }}
 }}"));
 
     [Fact]
@@ -547,6 +555,53 @@ namespace {Namespace}
         read.Should().Throw<NotSupportedException>().WithMessage("*FromDynamoDbStreamAsync*IFieldEncryptor*");
     }
 
+    // ---- Issue #365: [Encrypted] byte[] ----------------------------------------------------------------------
+    private static readonly byte[] InvalidUtf8 = { 0xFF, 0xFE, 0x00, 0x80 };
+    [Fact]
+    public void Compile_AnEncryptedByteArray_IsNotReportedWithDyndb131()
+    {
+        Compilation.Value.GeneratorDiagnostics.Where(d => d.Id == "DYNDB131").Should().BeEmpty();
+        Compilation.Value.GeneratedSources["SignedStreamMapper.g.cs"].Should().Contain("FromDynamoDbStreamAsync");
+    }
+    [Fact]
+    public void FromDynamoDbStreamAsync_DecryptsAnEncryptedByteArray_AsRawBytes()
+    {
+        var type = TypeOf(Compilation.Value.RequireAssembly(), Namespace, "Signed");
+        var encryptor = new RecordingEncryptor();
+        var signed = Activator.CreateInstance(type)!;
+        Set(signed, "Pk", "p");
+        Set(signed, "Sig", InvalidUtf8);
+        var item = ToItemAsync(type, signed, encryptor);
+        item["sig"].B.Should().NotBeNull("an encrypted byte[] is stored as binary ciphertext");
+        item["sig"].B.ToArray().Should().NotEqual(InvalidUtf8);
+        encryptor.Decrypts.Clear();
+        var entity = ReadStreamAsync(type, ToLambdaImage(item), encryptor)!;
+        ((byte[])Get(entity, "Sig")!).Should().Equal(InvalidUtf8, "the decrypted bytes are not text");
+        encryptor.Decrypts.Should().ContainSingle().Which.FieldName.Should().Be("Sig");
+    }
+    [Fact]
+    public void FromDynamoDbStreamAsync_EncryptedByteArray_MissingOrNull_LeavesThePropertyNull()
+    {
+        var type = TypeOf(Compilation.Value.RequireAssembly(), Namespace, "Signed");
+        var encryptor = new RecordingEncryptor();
+        var missing = new Dictionary<string, DynamoDBEvent.AttributeValue> { ["pk"] = new() { S = "p" } };
+        var nulled = new Dictionary<string, DynamoDBEvent.AttributeValue>
+        {
+            ["pk"] = new() { S = "p" },
+            ["sig"] = new() { NULL = true },
+        };
+        Get(ReadStreamAsync(type, missing, encryptor)!, "Sig").Should().BeNull();
+        Get(ReadStreamAsync(type, nulled, encryptor)!, "Sig").Should().BeNull();
+        encryptor.Decrypts.Should().BeEmpty();
+    }
+    [Fact]
+    public void FromDynamoDbStream_OfAnEntityWithEncryptedBytes_SaysThatItNeedsTheAsyncMethod()
+    {
+        var type = TypeOf(Compilation.Value.RequireAssembly(), Namespace, "Signed");
+        var image = new Dictionary<string, DynamoDBEvent.AttributeValue> { ["pk"] = new() { S = "p" } };
+        Action read = () => ReadStream(type, image);
+        read.Should().Throw<NotSupportedException>().WithMessage("*FromDynamoDbStreamAsync*IFieldEncryptor*");
+    }
     [Fact]
     public void FromStreamImageAsync_SelectsTheOldAndTheNewImage()
     {

@@ -237,7 +237,7 @@ namespace {NextNamespace("BaKey")}
     }
 
     [Fact]
-    public void StreamMapper_ReadsAPlainByteArray_AndReportsAnEncryptedOne()
+    public void StreamMapper_ReadsAPlainByteArray_AndDecryptsAnEncryptedOne()
     {
         var cases = new[]
         {
@@ -247,8 +247,10 @@ namespace {NextNamespace("BaKey")}
         var compilation = StreamCompilation.Compile(StreamCompilation.BuildSource(NextNamespace("BaStream"), cases));
         compilation.GeneratorDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
         compilation.CompileErrors.Select(d => d.ToString()).Should().BeEmpty();
-        compilation.DiagnosticsFor("DYNDB131", StreamCompilation.ClassName(1)).Should().ContainSingle();
+        compilation.DiagnosticsFor("DYNDB131", StreamCompilation.ClassName(1)).Should().BeEmpty("an [Encrypted] byte[] is decrypted as its raw bytes (#365)");
         compilation.DiagnosticsFor("DYNDB131", StreamCompilation.ClassName(0)).Should().BeEmpty();
+        compilation.GeneratedSources[StreamCompilation.ClassName(1) + "StreamMapper.g.cs"]
+            .Should().Contain("FromDynamoDbStreamAsync");
     }
 
     private const System.Reflection.BindingFlags PublicStatic = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;

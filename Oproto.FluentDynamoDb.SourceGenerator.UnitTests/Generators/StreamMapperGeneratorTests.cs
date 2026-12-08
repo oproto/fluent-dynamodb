@@ -280,19 +280,37 @@ public class StreamMapperGeneratorTests
         result.Should().NotContain("Gold.Color.Parse");
     }
 
+    // #365: an encrypted byte[] is the decrypted bytes as they are (#279), read by the asynchronous method
     [Fact]
-    public void EncryptedByteArray_IsReportedAndTheEntityKeepsTheSynchronousMethod()
+    public void EncryptedByteArray_IsDecryptedByTheAsynchronousMethodAsRawBytes()
     {
         var entity = EntityWith(Prop("byte[]", p => p.Security = new SecurityInfo { IsEncrypted = true }));
         var diagnostics = new List<Diagnostic>();
-
         var result = StreamMapperGenerator.GenerateStreamConversion(entity, diagnostics);
-
-        diagnostics.Should().ContainSingle().Which.GetMessage().Should().Contain("[Encrypted]");
-        result.Should().Contain("public static ShapeEntity? FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item)");
-        result.Should().NotContain("FromDynamoDbStreamAsync", "no property is decrypted, so there is nothing to await");
+        diagnostics.Should().BeEmpty();
+        result.Should().Contain("public static async Task<ShapeEntity?> FromDynamoDbStreamAsync(");
+        result.Should().Contain("public static Task<ShapeEntity?> FromStreamImageAsync(");
+        result.Should().Contain("fieldEncryptor.DecryptAsync(");
+        result.Should().Contain("entity.Probe = ProbePlaintext;");
+        result.Should().NotContain("Encoding.UTF8.GetString(ProbePlaintext)", "the bytes are not text");
+        result.Should().Contain("throw new NotSupportedException(", "the synchronous methods of an entity that needs a decryptor are stubs");
     }
-
+    [Fact]
+    public void EncryptedCollection_IsStillReportedWithDyndb131AndNotRead()
+    {
+        var entity = EntityWith(Prop("System.Collections.Generic.List<string>", p =>
+        {
+            p.IsCollection = true;
+            p.Security = new SecurityInfo { IsEncrypted = true };
+        }));
+        var diagnostics = new List<Diagnostic>();
+        var result = StreamMapperGenerator.GenerateStreamConversion(entity, diagnostics);
+        var diagnostic = diagnostics.Should().ContainSingle().Which;
+        diagnostic.Id.Should().Be("DYNDB131");
+        diagnostic.GetMessage().Should().Contain("[Encrypted]").And.Contain("byte[]");
+        result.Should().Contain("// Probe is not read by the stream mapper");
+        result.Should().NotContain("entity.Probe =");
+    }
     [Fact]
     public void ConstantKey_IsNotAssignedAndNotReported()
     {

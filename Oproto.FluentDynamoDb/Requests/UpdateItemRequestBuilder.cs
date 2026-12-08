@@ -526,14 +526,20 @@ public class UpdateItemRequestBuilder<TEntity> :
             if (!request.ExpressionAttributeValues.TryGetValue(param.ParameterName, out var attributeValue))
                 continue;
 
-            // Skip null or empty values - they don't need encryption
-            if (attributeValue.NULL == true || string.IsNullOrEmpty(attributeValue.S))
+            // A null needs no encryption. A byte array (B) is encrypted as its raw bytes, an empty one included, as
+            // Put does for an [Encrypted] byte[] (issue #365). A string is encrypted as UTF-8 text unless it is empty.
+            if (attributeValue.NULL == true)
+                continue;
+
+            var binaryValue = attributeValue.B;
+            if (binaryValue == null && string.IsNullOrEmpty(attributeValue.S))
                 continue;
 
             try
             {
-                // Extract plaintext (assuming string value for now)
-                var plaintext = System.Text.Encoding.UTF8.GetBytes(attributeValue.S);
+                var plaintext = binaryValue != null
+                    ? binaryValue.ToArray()
+                    : System.Text.Encoding.UTF8.GetBytes(attributeValue.S);
 
                 // Create encryption context
                 var encryptionContext = new FieldEncryptionContext

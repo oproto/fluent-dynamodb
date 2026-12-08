@@ -1,6 +1,7 @@
 using Amazon.DynamoDBv2.Model;
 using Amazon.Runtime;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Hydration;
 using Oproto.FluentDynamoDb.Mapping;
 
 namespace Oproto.FluentDynamoDb.Context;
@@ -141,7 +142,7 @@ public class OperationContextData
         {
             if (RawItem == null || !T.MatchesEntity(RawItem))
                 return null;
-            
+            EntityReadMapper.ThrowIfRequiresAsync<T>(null, nameof(OperationContextData), nameof(DeserializeRawItem), nameof(DeserializeRawItemAsync));
             return T.FromDynamoDb<T>(RawItem);
         }
         catch (Exception ex)
@@ -164,9 +165,12 @@ public class OperationContextData
         {
             if (RawItems == null)
                 return new List<T>();
-            
-            return RawItems
-                .Where(T.MatchesEntity)
+            var matching = RawItems.Where(T.MatchesEntity).ToList();
+            if (matching.Count > 0)
+            {
+                EntityReadMapper.ThrowIfRequiresAsync<T>(null, nameof(OperationContextData), nameof(DeserializeRawItems), nameof(DeserializeRawItemsAsync));
+            }
+            return matching
                 .Select(item => T.FromDynamoDb<T>(item))
                 .ToList();
         }
@@ -190,7 +194,7 @@ public class OperationContextData
         {
             if (PreOperationValues == null || !T.MatchesEntity(PreOperationValues))
                 return null;
-            
+            EntityReadMapper.ThrowIfRequiresAsync<T>(null, nameof(OperationContextData), nameof(DeserializePreOperationValue), nameof(DeserializePreOperationValueAsync));
             return T.FromDynamoDb<T>(PreOperationValues);
         }
         catch (Exception ex)
@@ -213,10 +217,127 @@ public class OperationContextData
         {
             if (PostOperationValues == null || !T.MatchesEntity(PostOperationValues))
                 return null;
-            
+            EntityReadMapper.ThrowIfRequiresAsync<T>(null, nameof(OperationContextData), nameof(DeserializePostOperationValue), nameof(DeserializePostOperationValueAsync));
             return T.FromDynamoDb<T>(PostOperationValues);
         }
         catch (Exception ex)
+        {
+            throw new DynamoDbMappingException(
+                $"Failed to deserialize post-operation values to {typeof(T).Name}. Error: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes the RawItem to a strongly-typed entity. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties: it reads the item with the async hydrator, which
+    /// decrypts the properties with the <see cref="FluentDynamoDbOptions.FieldEncryptor"/> and loads the blobs
+    /// with the <see cref="FluentDynamoDbOptions.BlobStorageProvider"/> of <paramref name="options"/>. For other
+    /// entities it returns what <see cref="DeserializeRawItem{T}"/> returns.
+    /// </summary>
+    /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
+    /// <param name="options">The options that carry the field encryptor and the blob storage provider, usually those of the table.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The deserialized entity, or null if RawItem is null or doesn't match.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is null.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    public async Task<T?> DeserializeRawItemAsync<T>(FluentDynamoDbOptions options, CancellationToken cancellationToken = default)
+        where T : class, IDynamoDbEntity
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            if (RawItem == null || !T.MatchesEntity(RawItem))
+                return null;
+            return await EntityReadMapper.MapAsync<T>(RawItem, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new DynamoDbMappingException(
+                $"Failed to deserialize raw item to {typeof(T).Name}. Error: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes the RawItems collection to strongly-typed entities. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see <see cref="DeserializeRawItemAsync{T}"/>).
+    /// Filters out items that don't match the entity type.
+    /// </summary>
+    /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
+    /// <param name="options">The options that carry the field encryptor and the blob storage provider, usually those of the table.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>A list of deserialized entities. Returns empty list if RawItems is null.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is null.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails for any item.</exception>
+    public async Task<List<T>> DeserializeRawItemsAsync<T>(FluentDynamoDbOptions options, CancellationToken cancellationToken = default)
+        where T : class, IDynamoDbEntity
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            var entities = new List<T>();
+            if (RawItems == null)
+                return entities;
+            foreach (var item in RawItems.Where(T.MatchesEntity))
+            {
+                entities.Add(await EntityReadMapper.MapAsync<T>(item, options, cancellationToken).ConfigureAwait(false));
+            }
+            return entities;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new DynamoDbMappingException(
+                $"Failed to deserialize raw items to {typeof(T).Name}. Error: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes the PreOperationValues to a strongly-typed entity. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see <see cref="DeserializeRawItemAsync{T}"/>).
+    /// </summary>
+    /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
+    /// <param name="options">The options that carry the field encryptor and the blob storage provider, usually those of the table.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The deserialized entity, or null if PreOperationValues is null or doesn't match.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is null.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    public async Task<T?> DeserializePreOperationValueAsync<T>(FluentDynamoDbOptions options, CancellationToken cancellationToken = default)
+        where T : class, IDynamoDbEntity
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            if (PreOperationValues == null || !T.MatchesEntity(PreOperationValues))
+                return null;
+            return await EntityReadMapper.MapAsync<T>(PreOperationValues, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new DynamoDbMappingException(
+                $"Failed to deserialize pre-operation values to {typeof(T).Name}. Error: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes the PostOperationValues to a strongly-typed entity. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see <see cref="DeserializeRawItemAsync{T}"/>).
+    /// </summary>
+    /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
+    /// <param name="options">The options that carry the field encryptor and the blob storage provider, usually those of the table.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The deserialized entity, or null if PostOperationValues is null or doesn't match.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is null.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    public async Task<T?> DeserializePostOperationValueAsync<T>(FluentDynamoDbOptions options, CancellationToken cancellationToken = default)
+        where T : class, IDynamoDbEntity
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            if (PostOperationValues == null || !T.MatchesEntity(PostOperationValues))
+                return null;
+            return await EntityReadMapper.MapAsync<T>(PostOperationValues, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new DynamoDbMappingException(
                 $"Failed to deserialize post-operation values to {typeof(T).Name}. Error: {ex.Message}", ex);

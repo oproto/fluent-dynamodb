@@ -172,7 +172,7 @@ DynamoDbOperationContext.EncryptionContextId = "my-app-v1";
 var table = new UsersTable(client, "users", options);
 ```
 
-The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity at all ([#270](https://github.com/oproto/fluent-dynamodb/issues/270)).
+The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get, PartiQL and `OperationContextData.Deserialize*Async` carry it as well, when you read through their [async methods](#reading-encrypted-entities-through-batch-get-transaction-get-and-partiql).
 
 **Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls and into child tasks (`Task.Run`), which start with the id of the flow that created them
@@ -270,9 +270,18 @@ public partial class SignedDocument
     [DynamoDbAttribute("signature_bytes")]
     public byte[]? Signature { get; set; }
 }
+
+// An update expression assigns the bytes and encrypts them as Put does
+var documentId = "doc-1";
+byte[] newSignature = { 0xFF, 0xFE, 0x00, 0x80 };
+await table.SignedDocuments.Update(documentId)
+    .Set(x => new SignedDocumentUpdateModel { Signature = newSignature })
+    .UpdateAsync();
 ```
 
-An update expression cannot assign an `[Encrypted]` `byte[]` (it throws `UnsupportedExpressionException`, see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)). Write the whole item with `Put`.
+An update expression that assigns a `byte[]` to an `[Encrypted]` `byte[]` property encrypts the raw bytes and sends the ciphertext as a Binary (B) attribute, the same value a `Put` stores. An empty array is encrypted as zero bytes, and `null` sets the attribute to DynamoDB `NULL` without calling the encryptor. The same holds for an update in a transaction. Other collections are rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)).
+
+The stream mapper of `[GenerateStreamConversion]` reads the property too: `FromStreamImageAsync` and `FromDynamoDbStreamAsync` decrypt it to the original bytes (see [Stream Conversion](../advanced-topics/StreamConversion.md#encrypted-properties)).
 
 ### Items Written by an Older Version
 
@@ -400,7 +409,7 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 
 The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.
 
-The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). An update expression throws `UnsupportedExpressionException` when it gives an `[Encrypted]` property a collection or a byte array (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and for `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`. Only a single string value is encrypted, so the elements would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON. Arithmetic and `Add` on an encrypted number build, but DynamoDB rejects it at run time because the stored value is ciphertext.
+The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). An update expression throws `UnsupportedExpressionException` when it gives an `[Encrypted]` property a collection (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and for `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`. Only a single value is encrypted (a string, a number, a `bool` or a `byte[]`), so the elements would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON. Arithmetic and `Add` on an encrypted number build, but DynamoDB rejects it at run time because the stored value is ciphertext.
 
 ### Format strings and manual values are not checked
 
@@ -449,6 +458,34 @@ var lookup = SsnLookup(ssn, hmacKey);
 var matches = await table.SsnLookupIndex.Query<Customer>(x => x.SsnLookup == lookup).ToListAsync();
 ```
 
+## Reading Encrypted Entities Through Batch Get, Transaction Get and PartiQL
+
+`Get`, `Query` and `Scan` decrypt an entity as part of the read. Batch get, transaction get, PartiQL and the operation context map items that you already hold, and an entity with `[Encrypted]` (or `[BlobStorage]`) properties needs an async mapper for that. Each of these has an async twin that decrypts with the table's `IFieldEncryptor`, with the ambient `DynamoDbOperationContext.EncryptionContextId` set in the flow that calls it:
+
+| Reader | Sync method (plain entities) | Async twin (encrypted and blob entities) |
+|--------|------------------------------|------------------------------------------|
+| `BatchGetResponse`, `TransactionGetResponse` | `GetItem<T>(index)`, `GetItems<T>(...)`, `GetItemsRange<T>(start, end)` | `GetItemAsync<T>`, `GetItemsAsync<T>`, `GetItemsRangeAsync<T>` |
+| `BatchPartiQLResponse` | `GetItem<T>(index)`, `GetItems<T>(index)` | `GetItemAsync<T>`, `GetItemsAsync<T>` |
+| `CompoundEntityResult` | `GetEntities<T>()`, `GetFirstEntity<T>()` | `GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>` |
+| `OperationContextData` | `DeserializeRawItem<T>()`, `DeserializeRawItems<T>()`, `DeserializePreOperationValue<T>()`, `DeserializePostOperationValue<T>()` | `DeserializeRawItemAsync<T>(options)`, `DeserializeRawItemsAsync<T>(options)`, `DeserializePreOperationValueAsync<T>(options)`, `DeserializePostOperationValueAsync<T>(options)` |
+
+`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin. A batch get, transaction get or batch PartiQL that mixes tables reads each item with the encryptor and blob provider of the table that requested it.
+
+```csharp
+var response = await DynamoDbBatch.Get
+    .Add(table.Customers.Get("c-1"))
+    .Add(table.Customers.Get("c-2"))
+    .ExecuteAsync();
+var first = await response.GetItemAsync<Customer>(0);
+// The raw item of the last operation, mapped with the options of the table
+await table.Customers.Get("c-1").GetItemAsync();
+var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
+```
+
+## Stream Records
+
+The `Process<T>()` pipeline of `Oproto.FluentDynamoDb.Streams` reads an entity with `[Encrypted]` properties through the generated `FromStreamImageAsync` and `FromDynamoDbStreamAsync` when you give it the encryptor with `WithFieldEncryptor(IFieldEncryptor)` (on the processor, on the discriminator builder, or on one `For<T>()` registration). Without an encryptor, the first record fails with a `StreamDeserializationException` that asks for `WithFieldEncryptor`. See [Stream Conversion](../advanced-topics/StreamConversion.md#the-process-pipeline).
+
 ## How Encryption Works in Update Expressions
 
 ### Architecture Overview
@@ -490,7 +527,7 @@ await table.Users.Update(userId)
 
 ### Supported Operations
 
-Encryption works when an update expression assigns a single string, number or boolean value. A collection or byte array is rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)):
+Encryption works when an update expression assigns a single string, number, boolean or `byte[]` value. A collection is rejected (see [Encrypted Properties in Expressions](#encrypted-properties-in-expressions)):
 
 ```csharp fixture=encryption-guide
 // Simple SET

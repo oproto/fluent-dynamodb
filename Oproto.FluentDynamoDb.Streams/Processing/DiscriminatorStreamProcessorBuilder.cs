@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
 
 namespace Oproto.FluentDynamoDb.Streams.Processing;
 
@@ -55,6 +56,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     private readonly Dictionary<string, TypeHandlerRegistration> _handlers = new();
     private Func<DynamoDBEvent.DynamodbStreamRecord, Task>? _unknownTypeHandler;
     private Func<Type, DiscriminatorInfo?>? _registryLookup;
+    private IFieldEncryptor? _fieldEncryptor;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscriminatorStreamProcessorBuilder"/> class.
@@ -232,6 +234,37 @@ public sealed class DiscriminatorStreamProcessorBuilder
     }
 
     /// <summary>
+    /// Sets the field encryptor that decrypts the <c>[Encrypted]</c> properties of the entities in the stream images.
+    /// </summary>
+    /// <param name="fieldEncryptor">The encryptor that decrypts the encrypted properties of the stream images.</param>
+    /// <returns>This builder instance for fluent chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// The encryptor is the default for every <c>For&lt;TEntity&gt;</c> registration, whatever the order of the calls.
+    /// A registration that calls <see cref="TypeHandlerRegistration{TEntity}.WithFieldEncryptor"/> keeps its own encryptor.
+    /// An entity with <c>[Encrypted]</c> properties is read with <c>FromStreamImageAsync</c> or <c>FromDynamoDbStreamAsync</c>;
+    /// without an encryptor, processing such an entity throws a <see cref="Exceptions.StreamDeserializationException"/>
+    /// whose message asks for <c>WithFieldEncryptor</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// await record.Process()
+    ///     .WithDiscriminator("EntityType")
+    ///     .WithFieldEncryptor(options.FieldEncryptor!)
+    ///     .For&lt;VaultEntity&gt;("Vault")
+    ///         .OnInsert(async (_, vault) => await ProcessVault(vault))
+    ///     .ProcessAsync();
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldEncryptor"/> is null.</exception>
+    public DiscriminatorStreamProcessorBuilder WithFieldEncryptor(IFieldEncryptor fieldEncryptor)
+    {
+        _fieldEncryptor = fieldEncryptor ?? throw new ArgumentNullException(nameof(fieldEncryptor));
+        return this;
+    }
+
+    /// <summary>
     /// Registers a handler for stream records with unrecognized discriminator values.
     /// </summary>
     /// <param name="handler">
@@ -332,6 +365,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
         // Step 3: Delegate to TypeHandlerRegistration.ProcessAsync if match found
         if (matchedHandler != null)
         {
+            matchedHandler.UseDefaultFieldEncryptor(_fieldEncryptor);
             await matchedHandler.ProcessAsync(_record).ConfigureAwait(false);
             return;
         }

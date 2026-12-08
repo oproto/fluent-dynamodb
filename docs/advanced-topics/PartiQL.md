@@ -292,6 +292,39 @@ public partial class OrderNote
 }
 ```
 
+## Encrypted and Blob Entities
+
+An entity with `[Encrypted]` or `[BlobStorage]` properties is read through PartiQL with the table's field encryptor and blob storage provider. `ToListAsync()` and `ExecuteAndMapAsync` do this with no change in your code. For a compound result or a batch response, use the async twins:
+
+```csharp
+// ToListAsync decrypts and loads blobs
+var users = await table.ExecutePartiQL<User>(
+    "SELECT * FROM Users WHERE pk = {0}",
+    "USER#123")
+    .ToListAsync();
+// Compound result
+var result = await table.ExecutePartiQL<User>(
+    "SELECT * FROM Users WHERE pk = {0}",
+    "USER#123")
+    .ToCompoundEntityAsync();
+var compoundUsers = await result.GetEntitiesAsync<User>();
+var firstUser = await result.GetFirstEntityAsync<User>();
+// Batch response
+var response = await DynamoDbBatch.PartiQL
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
+    .ExecuteAsync();
+var batchUser = await response.GetItemAsync<User>(0);
+```
+
+| Sync method | Async twin |
+|-------------|------------|
+| `CompoundEntityResult.GetEntities<T>()` | `GetEntitiesAsync<T>(cancellationToken)` |
+| `CompoundEntityResult.GetFirstEntity<T>()` | `GetFirstEntityAsync<T>(cancellationToken)` |
+| `BatchPartiQLResponse.GetItem<T>(index)` | `GetItemAsync<T>(index, cancellationToken)` |
+| `BatchPartiQLResponse.GetItems<T>(index)` | `GetItemsAsync<T>(index, cancellationToken)` |
+
+The sync methods still serve entities without encrypted or blob properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin. A batch PartiQL response reads each result with the options of the table of its statement.
+
 ## PartiQL vs Query/Scan
 
 | Feature | PartiQL | Query/Scan Builders |

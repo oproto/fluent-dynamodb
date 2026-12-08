@@ -3,6 +3,8 @@ using Amazon.Lambda.DynamoDBEvents;
 using NSubstitute;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+using Oproto.FluentDynamoDb.Streams.Extensions;
 using Oproto.FluentDynamoDb.Streams.Processing;
 
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.SingleEntityTables;
@@ -35,9 +37,29 @@ public class StreamConversionApiSurface
         secret = await StreamSecret.FromStreamImageAsync(record, useNewImage: true, encryptor);
         secret = await StreamSecret.FromStreamImageAsync(record, useNewImage: false, fieldEncryptor: null, cancellationToken: CancellationToken.None);
 
-        // === The synchronous methods of that entity exist for Process<T>() and throw NotSupportedException ===
+        // === [Encrypted] byte[]: the stream mapper decrypts the raw bytes (#365), an update expression encrypts them ===
+        StreamSignature? signature = await StreamSignature.FromDynamoDbStreamAsync(image, encryptor);
+        signature = await StreamSignature.FromStreamImageAsync(record, useNewImage: true, encryptor);
+        var signatureTable = new StreamSignaturesTable(Substitute.For<IAmazonDynamoDB>(), "streamSignatures", options: null);
+        byte[] signatureBytes = { 0xFF, 0xFE };
+        await signatureTable.StreamSignatures.Update("p1")
+            .Set(x => new StreamSignatureUpdateModel { Signature = signatureBytes })
+            .UpdateAsync();
+
+        // === The synchronous methods of that entity throw NotSupportedException; Process<T>() prefers the asynchronous ones ===
         Func<StreamSecret?> sync = () => StreamSecret.FromDynamoDbStream(image);
         Func<StreamSecret?> syncImage = () => StreamSecret.FromStreamImage(record, true);
+
+        // === The stream pipeline decrypts with WithFieldEncryptor ===
+        var streamRecord = new DynamoDBEvent.DynamodbStreamRecord { EventName = "INSERT", Dynamodb = record };
+        TypedStreamProcessor<StreamSecret> processor = new TypedStreamProcessor<StreamSecret>(streamRecord).WithFieldEncryptor(encryptor);
+        await streamRecord.Process<StreamSecret>()
+            .WithFieldEncryptor(encryptor)
+            .OnInsert((_, entity) => Task.CompletedTask)
+            .ProcessAsync();
+        DiscriminatorStreamProcessorBuilder discriminated = streamRecord.Process().WithDiscriminator("entity_type").WithFieldEncryptor(encryptor);
+        TypeHandlerRegistration<StreamSecret> registration = discriminated.For<StreamSecret>("SECRET").WithFieldEncryptor(encryptor);
+        DiscriminatorStreamProcessorBuilder registered = registration.OnInsert((_, entity) => Task.CompletedTask);
 
         // === Generated table routing, with a discriminator ===
         var table = new StreamOrdersTable(Substitute.For<IAmazonDynamoDB>(), "streamOrders", options: null);
