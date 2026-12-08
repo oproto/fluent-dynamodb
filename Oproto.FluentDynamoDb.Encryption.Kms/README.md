@@ -190,7 +190,8 @@ DynamoDbOperationContext.EncryptionContextId = httpContext.GetTenantId();
 await customerTable.Customers.PutAsync(data);
 await customerTable.Customers.GetAsync("key");
 
-// Context automatically cleared when request completes
+// Nothing clears the id. It is stored in an AsyncLocal, so it is visible in this async flow and in
+// the flows started from it, and it ends with the flow. DynamoDbOperationContext.Clear() resets it earlier.
 ```
 
 **Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
@@ -336,7 +337,7 @@ catch (DynamoDbMappingException ex)
 
 If you need the underlying KMS error of a write, log it in an `IFieldEncryptor` wrapper that catches the exception of `EncryptAsync`.
 
-On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](../docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in an `IFieldEncryptor` wrapper that catches the exception of `DecryptAsync`. An `IKmsKeyResolver` runs before the decrypt call and sees only its own failures.
+On a read, the mapper does not keep the exception of the encryptor. The `DynamoDbMappingException` ends in a `FormatException` that names the property and the type of the exception, because the message of an encryptor exception can hold decrypted text. See [Encryption Guide](https://github.com/oproto/fluent-dynamodb/blob/main/docs/core-features/encryption-guide.md#the-text-of-an-encrypted-value). If you need the underlying error, log it in an `IFieldEncryptor` wrapper that catches the exception of `DecryptAsync`. An `IKmsKeyResolver` runs before the decrypt call and sees only its own failures.
 
 ### Common Errors
 
@@ -420,19 +421,13 @@ Every encryption calls KMS to generate a data key, and every decryption calls KM
 
 ### Latency
 
-Encryption adds latency:
-
-- Encryption: ~50-100ms (KMS API call)
-- Decryption: Similar to encryption
+The KMS calls dominate the cost of encryption. Each encrypted property of an item adds a KMS call to the write (`GenerateDataKey`) and to the read (`Decrypt`), so the added time depends on the region of the key, the network between your code and KMS, and KMS throttling. The keyring cache (see [Keyring Caching](#keyring-caching)) does not reduce the number of KMS calls. Measure the latency in your own environment.
 
 **Recommendation:** Keep encrypted properties out of list views and projections that do not need them.
 
 ### Throughput
 
-Encryption is CPU-bound:
-
-- AES-256-GCM: ~1-5 microseconds per KB
-- Minimal impact on throughput for typical field sizes
+KMS limits the request rate per account and region, so many concurrent reads and writes of encrypted items can be throttled. The local AES-256-GCM work depends on the size of the field.
 
 **Recommendation:** Only encrypt truly sensitive fields.
 
@@ -464,7 +459,7 @@ The `AWS.Cryptography.EncryptionSDK` package has transitive dependencies that ma
 
 3. **Alternative for AOT-Critical Scenarios**: If full AOT compatibility is required, consider using AWS KMS directly with `AWSSDK.KeyManagementService` and implementing envelope encryption manually.
 
-For detailed AOT compatibility information, see [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md).
+For detailed AOT compatibility information, see [IMPLEMENTATION_STATUS.md](https://github.com/oproto/fluent-dynamodb/blob/main/Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md).
 
 ## Security Best Practices
 
@@ -615,11 +610,11 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
 
 ## See Also
 
-- **[Field-Level Security Guide](../docs/advanced-topics/FieldLevelSecurity.md)** - Complete security guide
-- **[Encryption Guide](../docs/core-features/encryption-guide.md)** - How encrypted values are stored, read and migrated
-- **[Attribute Reference](../docs/reference/AttributeReference.md)** - Attribute documentation
-- **[Advanced Types](../docs/advanced-topics/AdvancedTypes.md)** - Blob storage integration
-- **[Error Handling](../docs/reference/ErrorHandling.md)** - Exception handling
+- **[Field-Level Security Guide](https://github.com/oproto/fluent-dynamodb/blob/main/docs/advanced-topics/FieldLevelSecurity.md)** - Complete security guide
+- **[Encryption Guide](https://github.com/oproto/fluent-dynamodb/blob/main/docs/core-features/encryption-guide.md)** - How encrypted values are stored, read and migrated
+- **[Attribute Reference](https://github.com/oproto/fluent-dynamodb/blob/main/docs/reference/AttributeReference.md)** - Attribute documentation
+- **[Advanced Types](https://github.com/oproto/fluent-dynamodb/blob/main/docs/advanced-topics/AdvancedTypes.md)** - Blob storage integration
+- **[Error Handling](https://github.com/oproto/fluent-dynamodb/blob/main/docs/reference/ErrorHandling.md)** - Exception handling
 
 ## Links
 

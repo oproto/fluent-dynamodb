@@ -55,6 +55,18 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-08]
 
+### Corrected Behavior: Kms package README and implementation status
+
+**Affected pages:** `Oproto.FluentDynamoDb.Encryption.Kms/README.md` (the NuGet page), `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
+
+- Encryption and decryption latency and throughput have no figures. The KMS calls dominate; the added time depends on the region of the key, the network and KMS throttling. The keyring cache saves keyring objects, not KMS calls.
+- The encryption context id set through `DynamoDbOperationContext.EncryptionContextId` is not cleared when a request completes. It lives in an `AsyncLocal`, is visible in the async flow that set it and in the flows started from it, and ends with that flow. `DynamoDbOperationContext.Clear()` resets it earlier.
+- The links from the README to `docs/` pages and to `IMPLEMENTATION_STATUS.md` are absolute GitHub URLs on `main`, because relative links do not resolve on nuget.org.
+- `IKmsKeyResolver` is not unchanged: `ResolveKeyId` became `ResolveKeyIdAsync(contextId, keyAlias = null, cancellationToken = default)`. `FieldEncryptionContext` and `FieldEncryptionException` gained `KeyAlias`. `IFieldEncryptor` keeps its members.
+- Five property-based tests (round trip, ciphertext shape, context preservation and mismatch, tenant isolation of ciphertext) need AWS KMS access and are skipped. The statement that all property-based tests pass is corrected.
+
+## [2026-12-08]
+
 ### New Feature Documentation: analyzer `DYNDB147` for the sync read of an `[Encrypted]` or `[BlobStorage]` entity
 
 **Affected pages:** `docs/diagnostics/DYNDB/DYNDB147.md`, `docs/diagnostics/README.md`, `docs/core-features/encryption-guide.md`, `docs/core-features/BatchOperations.md`, `docs/core-features/Transactions.md`, `docs/advanced-topics/PartiQL.md`
