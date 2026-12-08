@@ -30,6 +30,11 @@ public class EncryptionFailurePathLeakTests : IntegrationTestBase
 {
     private const string Secret = "SECRET-12/28/1990-9f3";
     private static readonly string[] Markers = { Secret, "SECRET-", "12/28/1990", "9f3" };
+    // The ids that the test itself generates (the table name of IntegrationTestBase and the "fp-" and "put-" keys) are random
+    // hex GUIDs, and a GUID contains the marker fragment "9f3" by chance (about 0.7%). They are replaced by a fixed text before
+    // the strings are searched, so that the fragment does not match them. Nothing else is excluded.
+    private static readonly System.Text.RegularExpressions.Regex TestGeneratedId = new(
+        @"(?:test_EncryptionFailurePathLeakTests_|fp-|put-)[0-9a-f]{32}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly string[] Cultures = { "en-US", "de-DE" };
     private static readonly string[] SetterProperties = { "EncText", "EncTextAgg", "SenText", "SenTextMapping" };
     private static readonly string[] EncryptorFailures = { "Aggregate", "InvalidOperation", "Cancelled" };
@@ -373,7 +378,11 @@ public class EncryptionFailurePathLeakTests : IntegrationTestBase
             }
         }
         var leaks = strings
-            .Where(entry => Markers.Any(marker => entry.Text.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            .Where(entry =>
+            {
+                var text = TestGeneratedId.Replace(entry.Text, "<test-generated-id>");
+                return Markers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase));
+            })
             .Select(entry => $"{entry.Where}: {Shorten(entry.Text)}")
             .ToList();
         leaks.Should().BeEmpty(
