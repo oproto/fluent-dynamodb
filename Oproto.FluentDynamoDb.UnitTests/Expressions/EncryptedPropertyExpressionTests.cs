@@ -367,8 +367,10 @@ public class EncryptedPropertyExpressionTests
         ShouldBeRejected(() => table.ConditionCheck<EeEntity>().WithKey("pk", "a").Where(x => x.Ssn!.Length.AttributeNotExists()), "Ssn");
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length.AttributeExists()).ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.EeEntitys.Query(x => x.Pk == "a", x => x.Ssn!.Length.AttributeNotExists()).ToQueryRequest(), "Ssn");
+#pragma warning disable CS0472 // an int is compared with null on purpose: the expression tree is what is tested
         ShouldBeRejected(() => table.Query<EeEntity>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length == null).ToQueryRequest(), "Ssn");
         ShouldBeRejected(() => table.Put(entity).Where(x => x.Pin!.Value == null), "Pin");
+#pragma warning restore CS0472
         ShouldBeRejected(() => table.Query<EeSummary>().Where(x => x.Pk == "a").WithFilter(x => x.Ssn!.Length.AttributeNotExists()).ToQueryRequest(), "Ssn");
         ShouldBeRejected(
             () => DynamoDbTransactions.Write.Add(table.Put(entity).Where(x => x.Ssn!.Length.AttributeNotExists())), "Ssn");

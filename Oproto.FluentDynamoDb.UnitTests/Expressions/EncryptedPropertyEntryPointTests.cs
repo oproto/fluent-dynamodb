@@ -304,6 +304,8 @@ public class EncryptedPropertyEntryPointTests
         error.Message.Should().Contain("not on a member or element of it");
     }
 
+    // The lambdas compare a non-nullable int with null on purpose: the expression tree is what is tested
+#pragma warning disable CS0472
     [Fact]
     public void NullComparison_BelowAnEncryptedProperty_IsRejected()
     {
@@ -316,6 +318,7 @@ public class EncryptedPropertyEntryPointTests
         ProjectionFilterRejected(x => null != x.Ssn!.Length);
     }
 
+#pragma warning restore CS0472
     [Fact]
     public void ExistenceAndNull_AtTheEncryptedMember_StayAllowed()
     {
