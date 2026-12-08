@@ -77,6 +77,7 @@ public class BatchPartiQLResponse
     /// }
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
         => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
     // The options of the table the statement at the index was built from
@@ -183,6 +184,7 @@ public class BatchPartiQLResponse
     /// var users = response.GetItems&lt;User&gt;(0);
     /// </code>
     /// </example>
+    [SynchronousEntityRead]
     public List<TEntity> GetItems<TEntity>(int index) where TEntity : class, IDynamoDbEntity
     {
         var item = GetItemCore<TEntity>(index, nameof(GetItems), nameof(GetItemsAsync));

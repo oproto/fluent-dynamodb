@@ -138,6 +138,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         AssertBlobWasRead(await response.GetItemAsync<ProjectionE2eIoItem>(0));
     }
     // ----- Sync methods name the twin -----
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task SyncGetItem_OnTheEncryptedEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
@@ -148,6 +149,8 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         transaction.Invoking(r => r.GetItem<AsyncReadEncItem>(0)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task SyncGetItem_OnTheBlobEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
@@ -158,6 +161,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         transaction.Invoking(r => r.GetItem<ProjectionE2eIoItem>(0)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<ProjectionE2eIoItem>");
     }
+#pragma warning restore DYNDB147
     // ----- PartiQL -----
     [Fact]
     public async Task PartiQL_ToListAsync_ReadsTheEncryptedEntity()
@@ -171,6 +175,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         var items = await _blob.ExecutePartiQL<ProjectionE2eIoItem>(PartiQLFor(_blobTableName), "p1").ToListAsync();
         AssertBlobWasRead(items.Should().ContainSingle().Which);
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task PartiQL_ToCompoundEntityAsync_GetEntitiesAsync_ReadsTheEncryptedEntity()
     {
@@ -180,6 +185,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         result.Invoking(r => r.GetEntities<AsyncReadEncItem>()).Should().Throw<NotSupportedException>()
             .Which.Message.Should().Contain("CompoundEntityResult.GetEntitiesAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
     [Fact]
     public async Task PartiQL_ToCompoundEntityAsync_GetEntitiesAsync_ReadsTheBlobEntity()
     {
@@ -202,6 +208,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
             .ExecuteAndMapAsync<ProjectionE2eIoItem>();
         AssertBlobWasRead(item);
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task BatchPartiQL_ResponseGetItemAsync_ReadsTheEncryptedEntity()
     {
@@ -212,6 +219,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         response.Invoking(r => r.GetItem<AsyncReadEncItem>(0)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("BatchPartiQLResponse.GetItemAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
     // ----- Mixed options: each item is read with the options of its own table -----
 
     [Fact]
@@ -253,6 +261,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         _encryptor.DecryptCalls.Should().ContainSingle();
     }
 
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task BatchGet_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
     {
@@ -264,6 +273,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
             .Which.Message.Should().Contain("BatchGetResponse.GetItemAsync<AsyncReadEncItem>");
         response.GetItem<AsyncReadPlainItem>(0)!.Label.Should().Be("plain");
     }
+#pragma warning restore DYNDB147
 
     [Fact]
     public async Task TransactionGet_PlainTableFirst_ReadsTheEncryptedEntityWithItsOwnEncryptor()
@@ -287,6 +297,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         AssertBlobWasRead(blob);
     }
 
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task TransactionGet_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
     {
@@ -297,6 +308,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         response.Invoking(r => r.GetItem<AsyncReadEncItem>(1)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("TransactionGetResponse.GetItemAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
 
     [Fact]
     public async Task BatchPartiQL_PlainTableFirst_ReadsTheEncryptedEntityWithItsOwnEncryptor()
@@ -320,6 +332,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         AssertBlobWasRead(blob);
     }
 
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task BatchPartiQL_PlainTableFirst_SyncGetItemOnTheEncryptedEntity_NamesTheTwin()
     {
@@ -330,6 +343,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         response.Invoking(r => r.GetItem<AsyncReadEncItem>(1)).Should().Throw<DynamoDbMappingException>()
             .Which.Message.Should().Contain("BatchPartiQLResponse.GetItemAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
 
     // ----- Operation context -----
     // The context is an AsyncLocal: a value assigned inside an awaited call does not flow back to the test method,
@@ -352,6 +366,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
             DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
         }
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task OperationContext_DeserializeRawItemAsync_ReadsTheEncryptedEntity()
     {
@@ -362,6 +377,7 @@ public class AsyncReadPathsIntegrationTests : IntegrationTestBase
         var act = () => context.DeserializeRawItem<AsyncReadEncItem>();
         act.Should().Throw<DynamoDbMappingException>().Which.Message.Should().Contain("DeserializeRawItemAsync<AsyncReadEncItem>");
     }
+#pragma warning restore DYNDB147
     [Fact]
     public async Task OperationContext_DeserializeRawItemAsync_ReadsTheBlobEntity()
     {

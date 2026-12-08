@@ -647,7 +647,7 @@ var range = await response.GetItemsRangeAsync<User>(0, 1);
 | `GetItems<T>(params int[] indices)` | `GetItemsAsync<T>(indices, cancellationToken)` |
 | `GetItemsRange<T>(start, end)` | `GetItemsRangeAsync<T>(start, end, cancellationToken)` |
 
-The sync methods still serve entities without encrypted or blob properties. Called for an entity that needs the async twin, a sync method throws `DynamoDbMappingException` and its message names the twin to call. The ambient `DynamoDbOperationContext.EncryptionContextId` is read when the async method runs, so set it in the flow that calls `GetItemAsync`.
+The sync methods still serve entities without encrypted or blob properties. Called for an entity that needs the async twin, a sync method throws `DynamoDbMappingException` and its message names the twin to call. The ambient `DynamoDbOperationContext.EncryptionContextId` is read when the async method runs, so set it in the flow that calls `GetItemAsync`. The analyzer `DYNDB147` reports a call of a sync method with such an entity at build time and names the twin: see [DYNDB147](../diagnostics/DYNDB/DYNDB147.md).
 
 ## Performance Considerations
 

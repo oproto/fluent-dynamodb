@@ -136,6 +136,7 @@ public class OperationContextData
     /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
     /// <returns>The deserialized entity, or null if RawItem is null or doesn't match.</returns>
     /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    [SynchronousEntityRead]
     public T? DeserializeRawItem<T>() where T : class, IDynamoDbEntity
     {
         try
@@ -159,6 +160,7 @@ public class OperationContextData
     /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
     /// <returns>A list of deserialized entities. Returns empty list if RawItems is null.</returns>
     /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails for any item.</exception>
+    [SynchronousEntityRead]
     public List<T> DeserializeRawItems<T>() where T : class, IDynamoDbEntity
     {
         try
@@ -188,6 +190,7 @@ public class OperationContextData
     /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
     /// <returns>The deserialized entity, or null if PreOperationValues is null or doesn't match.</returns>
     /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    [SynchronousEntityRead]
     public T? DeserializePreOperationValue<T>() where T : class, IDynamoDbEntity
     {
         try
@@ -211,6 +214,7 @@ public class OperationContextData
     /// <typeparam name="T">The entity type to deserialize to. Must implement IDynamoDbEntity.</typeparam>
     /// <returns>The deserialized entity, or null if PostOperationValues is null or doesn't match.</returns>
     /// <exception cref="DynamoDbMappingException">Thrown if deserialization fails.</exception>
+    [SynchronousEntityRead]
     public T? DeserializePostOperationValue<T>() where T : class, IDynamoDbEntity
     {
         try

@@ -23,16 +23,16 @@ Field-level encryption using AWS Encryption SDK with KMS keyring support is **co
 - **Error Wrapping**: All SDK exceptions wrapped with context information
 - **Clear Error Messages**: Specific messages for access denied, key not found, and decryption failures
 
-### Backward Compatibility ✅
-- **IFieldEncryptor**: Interface unchanged
-- **IKmsKeyResolver**: Interface unchanged
-- **FieldEncryptionContext**: Class unchanged
-- **FieldEncryptionException**: Exception class unchanged
+### Public API Changes
+- **IFieldEncryptor**: Members unchanged (`EncryptAsync`, `DecryptAsync`); the interface is in the `Oproto.FluentDynamoDb.Providers.Encryption` namespace
+- **IKmsKeyResolver**: `ResolveKeyId` became `ResolveKeyIdAsync(string? contextId, string? keyAlias = null, CancellationToken cancellationToken = default)`, which returns `Task<string>`. An implementation written for the earlier interface must be changed
+- **FieldEncryptionContext**: Gained the optional `KeyAlias` property; the other members are unchanged
+- **FieldEncryptionException**: Gained the `KeyAlias` property and constructors with a `keyAlias` parameter; the earlier constructors remain
 
-### Testing ✅
-- **Property-Based Tests**: Round-trip consistency, encryption context preservation, tenant isolation, null key rejection, error wrapping
+### Testing
+- **Property-Based Tests**: Key resolution priority, cache key partitioning by context id, null and invalid key rejection, error wrapping. Round-trip consistency, ciphertext shape, encryption context preservation and tenant isolation of ciphertext need AWS KMS access and are marked `Skip = "Requires AWS KMS access"`
 - **Unit Tests**: Constructor, key resolution, error handling, configuration
-- **Backward Compatibility Tests**: Interface and class signature verification
+- **Public API Surface Tests**: Interface and class signature verification
 
 ## Known Limitations
 
@@ -105,5 +105,5 @@ The pluggable data key cache feature (IDataKeyCache) was removed from this imple
 
 ✅ **Project builds successfully** with no compilation errors
 ✅ **All unit tests passing**
-✅ **All property-based tests passing**
+✅ **All property-based tests that do not need AWS KMS access passing**
 ✅ **No trim analyzer warnings**

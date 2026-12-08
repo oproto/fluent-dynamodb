@@ -922,7 +922,7 @@ await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(old
 var response = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
 ```
 
-A response read by index. An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async twins, which use the encryptor and blob provider of the table that each item was requested from. The sync `GetItem<T>()` names the twin in its exception.
+A response read by index. An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async twins, which use the encryptor and blob provider of the table that each item was requested from. The sync `GetItem<T>()` names the twin in its exception. The analyzer `DYNDB147` (warning) reports such a sync call at build time and names the twin; it covers the sync accessors of the batch, transaction, PartiQL, compound and operation context readers, and not a call through a generic `T`.
 
 ```csharp
 var batchResponse = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();

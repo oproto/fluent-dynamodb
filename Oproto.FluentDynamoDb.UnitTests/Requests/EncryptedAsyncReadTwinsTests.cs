@@ -138,6 +138,7 @@ public class EncryptedAsyncReadTwinsTests
         var act = async () => await response.GetItemAsync<CtxIdItem>(3);
         await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task BatchGetResponse_GetItem_OnAnEncryptedEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
@@ -153,6 +154,7 @@ public class EncryptedAsyncReadTwinsTests
             "BatchGetResponse.GetItemsRange<CtxIdItem>", "BatchGetResponse.GetItemsRangeAsync<CtxIdItem>");
         _encryptor.DecryptCalls.Should().BeEmpty();
     }
+#pragma warning restore DYNDB147
     // ----- TransactionGetResponse -----
     [Fact]
     public async Task TransactionGetResponse_GetItemAsync_DecryptsAnEncryptedEntity()
@@ -171,6 +173,7 @@ public class EncryptedAsyncReadTwinsTests
         (await response.GetItemsRangeAsync<CtxIdItem>(0, 1)).Select(i => i!.Pk).Should().Equal("p1", "p2");
         _encryptor.DecryptCalls.Should().HaveCount(4);
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task TransactionGetResponse_GetItem_OnAnEncryptedEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
@@ -185,6 +188,7 @@ public class EncryptedAsyncReadTwinsTests
         AssertNamesTheTwin(range.Should().Throw<DynamoDbMappingException>().Which,
             "TransactionGetResponse.GetItemsRange<CtxIdItem>", "TransactionGetResponse.GetItemsRangeAsync<CtxIdItem>");
     }
+#pragma warning restore DYNDB147
     // ----- BatchPartiQLResponse -----
     [Fact]
     public async Task BatchPartiQLResponse_GetItemAsync_AndGetItemsAsync_DecryptAnEncryptedEntity()
@@ -196,6 +200,7 @@ public class EncryptedAsyncReadTwinsTests
         var items = await response.GetItemsAsync<CtxIdItem>(0);
         items.Should().ContainSingle().Which.Ssn.Should().Be("plain");
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task BatchPartiQLResponse_GetItem_OnAnEncryptedEntity_ThrowsAMappingExceptionThatNamesGetItemAsync()
     {
@@ -207,6 +212,7 @@ public class EncryptedAsyncReadTwinsTests
         AssertNamesTheTwin(many.Should().Throw<DynamoDbMappingException>().Which,
             "BatchPartiQLResponse.GetItems<CtxIdItem>", "BatchPartiQLResponse.GetItemsAsync<CtxIdItem>");
     }
+#pragma warning restore DYNDB147
     // ----- CompoundEntityResult -----
     [Fact]
     public async Task CompoundEntityResult_GetEntitiesAsync_AndGetFirstEntityAsync_DecryptAnEncryptedEntity()
@@ -219,6 +225,7 @@ public class EncryptedAsyncReadTwinsTests
         first!.Pk.Should().Be("p1");
         first.Ssn.Should().Be("plain");
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public async Task CompoundEntityResult_GetEntities_OnAnEncryptedEntity_ThrowsANotSupportedExceptionThatNamesGetEntitiesAsync()
     {
@@ -231,6 +238,7 @@ public class EncryptedAsyncReadTwinsTests
         first.Should().Throw<NotSupportedException>().Which.Message.Should()
             .Contain("CompoundEntityResult.GetFirstEntity<CtxIdItem>").And.Contain("CompoundEntityResult.GetFirstEntityAsync<CtxIdItem>");
     }
+#pragma warning restore DYNDB147
     // ----- OperationContextData -----
     private OperationContextData ContextWithCipherItems() => new()
     {
@@ -259,6 +267,7 @@ public class EncryptedAsyncReadTwinsTests
         (await context.DeserializePreOperationValueAsync<CtxIdItem>(_options)).Should().BeNull();
         (await context.DeserializePostOperationValueAsync<CtxIdItem>(_options)).Should().BeNull();
     }
+#pragma warning disable DYNDB147 // the test asserts the run-time exception of the sync accessor
     [Fact]
     public void OperationContextData_SyncMethods_OnAnEncryptedEntity_ThrowAMappingExceptionThatNamesTheAsyncTwin()
     {
@@ -277,6 +286,7 @@ public class EncryptedAsyncReadTwinsTests
             thrown.Message.Should().StartWith("Failed to deserialize");
         }
     }
+#pragma warning restore DYNDB147
     [Fact]
     public async Task OperationContextData_AsyncTwins_NullOptions_Throw()
     {
