@@ -172,7 +172,7 @@ DynamoDbOperationContext.EncryptionContextId = "my-app-v1";
 var table = new UsersTable(client, "users", options);
 ```
 
-The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity at all ([#270](https://github.com/oproto/fluent-dynamodb/issues/270)).
+The ambient id reaches the encryptor on a put, an update, an entity read (`Get`, `Query`, `Scan` and the composite entity terminals) and when a query returns a [projection](#encrypted-properties-in-projections). Batch get, transaction get, PartiQL and `OperationContextData.Deserialize*Async` carry it as well, when you read through their [async methods](#reading-encrypted-entities-through-batch-get-transaction-get-and-partiql).
 
 **Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
 - Flows through async/await calls and into child tasks (`Task.Run`), which start with the id of the flow that created them
@@ -447,6 +447,30 @@ await table.Customers.PutAsync(customer);
 // Read: query the index by the lookup value. The plaintext SSN is never sent.
 var lookup = SsnLookup(ssn, hmacKey);
 var matches = await table.SsnLookupIndex.Query<Customer>(x => x.SsnLookup == lookup).ToListAsync();
+```
+
+## Reading Encrypted Entities Through Batch Get, Transaction Get and PartiQL
+
+`Get`, `Query` and `Scan` decrypt an entity as part of the read. Batch get, transaction get, PartiQL and the operation context map items that you already hold, and an entity with `[Encrypted]` (or `[BlobStorage]`) properties needs an async mapper for that. Each of these has an async twin that decrypts with the table's `IFieldEncryptor`, with the ambient `DynamoDbOperationContext.EncryptionContextId` set in the flow that calls it:
+
+| Reader | Sync method (plain entities) | Async twin (encrypted and blob entities) |
+|--------|------------------------------|------------------------------------------|
+| `BatchGetResponse`, `TransactionGetResponse` | `GetItem<T>(index)`, `GetItems<T>(...)`, `GetItemsRange<T>(start, end)` | `GetItemAsync<T>`, `GetItemsAsync<T>`, `GetItemsRangeAsync<T>` |
+| `BatchPartiQLResponse` | `GetItem<T>(index)`, `GetItems<T>(index)` | `GetItemAsync<T>`, `GetItemsAsync<T>` |
+| `CompoundEntityResult` | `GetEntities<T>()`, `GetFirstEntity<T>()` | `GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>` |
+| `OperationContextData` | `DeserializeRawItem<T>()`, `DeserializeRawItems<T>()`, `DeserializePreOperationValue<T>()`, `DeserializePostOperationValue<T>()` | `DeserializeRawItemAsync<T>(options)`, `DeserializeRawItemsAsync<T>(options)`, `DeserializePreOperationValueAsync<T>(options)`, `DeserializePostOperationValueAsync<T>(options)` |
+
+`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin.
+
+```csharp
+var response = await DynamoDbBatch.Get
+    .Add(table.Customers.Get("c-1"))
+    .Add(table.Customers.Get("c-2"))
+    .ExecuteAsync();
+var first = await response.GetItemAsync<Customer>(0);
+// The raw item of the last operation, mapped with the options of the table
+await table.Customers.Get("c-1").GetItemAsync();
+var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
 ```
 
 ## How Encryption Works in Update Expressions

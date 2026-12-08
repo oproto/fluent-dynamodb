@@ -612,6 +612,43 @@ catch (InvalidOperationException ex)
 ```
 
 
+### Reading Encrypted and Blob Entities
+
+An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async methods of the response. They decrypt with the table's `IFieldEncryptor` and load blobs with the table's blob storage provider. `ExecuteAndMapAsync` already uses them, so it needs no change.
+
+```csharp fixture=batch-transactions
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string SocialSecurityNumber { get; set; } = string.Empty;
+}
+// ExecuteAndMapAsync decrypts the entity
+var (first, second) = await DynamoDbBatch.Get
+    .Add(userTable.Get("user123"))
+    .Add(userTable.Get("user456"))
+    .ExecuteAndMapAsync<User, User>();
+// Or read from the response by index
+var response = await DynamoDbBatch.Get
+    .Add(userTable.Get("user123"))
+    .Add(userTable.Get("user456"))
+    .ExecuteAsync();
+var decrypted = await response.GetItemAsync<User>(0);
+var range = await response.GetItemsRangeAsync<User>(0, 1);
+```
+
+| Sync method | Async twin |
+|-------------|------------|
+| `GetItem<T>(index)` | `GetItemAsync<T>(index, cancellationToken)` |
+| `GetItems<T>(params int[] indices)` | `GetItemsAsync<T>(indices, cancellationToken)` |
+| `GetItemsRange<T>(start, end)` | `GetItemsRangeAsync<T>(start, end, cancellationToken)` |
+
+The sync methods still serve entities without encrypted or blob properties. Called for an entity that needs the async twin, a sync method throws `DynamoDbMappingException` and its message names the twin to call. The ambient `DynamoDbOperationContext.EncryptionContextId` is read when the async method runs, so set it in the flow that calls `GetItemAsync`.
+
 ## Performance Considerations
 
 ### Chunking Large Batches

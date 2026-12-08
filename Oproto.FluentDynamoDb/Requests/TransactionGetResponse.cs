@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Hydration;
 using Oproto.FluentDynamoDb.Mapping;
 
 namespace Oproto.FluentDynamoDb.Requests;
@@ -67,22 +68,21 @@ public class TransactionGetResponse
     /// </code>
     /// </example>
     public TEntity? GetItem<TEntity>(int index) where TEntity : class, IDynamoDbEntity
-    {
-        if (index < 0 || index >= _items.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(index), 
-                $"Index {index} is out of range. Response contains {_items.Count} items.");
-        }
+        => GetItemCore<TEntity>(index, nameof(GetItem), nameof(GetItemAsync));
 
-        var item = _items[index];
-        if (item == null || item.Count == 0)
+    private TEntity? GetItemCore<TEntity>(int index, string syncMethod, string asyncMethod)
+        where TEntity : class, IDynamoDbEntity
+    {
+        var item = ItemAt(index);
+        if (item == null)
         {
             return null;
         }
 
         try
         {
+            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(TransactionGetResponse), syncMethod, asyncMethod);
+
             // Call the static abstract FromDynamoDb method directly (AOT-safe)
             return TEntity.FromDynamoDb<TEntity>(item, _options);
         }
@@ -92,15 +92,73 @@ public class TransactionGetResponse
         }
         catch (Exception ex)
         {
-            throw new DynamoDbMappingException(
-                $"Failed to deserialize item at index {index} to type {typeof(TEntity).Name}.",
-                typeof(TEntity),
-                MappingOperation.FromDynamoDb,
-                item,
-                innerException: ex)
-                .WithContext("Index", index);
+            throw MappingFailure<TEntity>(index, item, ex);
         }
     }
+
+    /// <summary>
+    /// Deserializes a single item at the specified index. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties: it reads the item with the async hydrator, which
+    /// decrypts the properties with the configured <see cref="Providers.Encryption.IFieldEncryptor"/> and loads
+    /// the blobs with the configured blob storage provider. For other entities it returns what
+    /// <see cref="GetItem{TEntity}(int)"/> returns.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type to deserialize to.</typeparam>
+    /// <param name="index">The zero-based index of the item.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The deserialized entity, or null if the item is missing or empty.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when index is out of range.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown when deserialization fails.</exception>
+    /// <example>
+    /// <code>
+    /// var user = await response.GetItemAsync&lt;User&gt;(0);
+    /// </code>
+    /// </example>
+    public async Task<TEntity?> GetItemAsync<TEntity>(int index, CancellationToken cancellationToken = default)
+        where TEntity : class, IDynamoDbEntity
+    {
+        var item = ItemAt(index);
+        if (item == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DynamoDbMappingException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw MappingFailure<TEntity>(index, item, ex);
+        }
+    }
+
+    private Dictionary<string, AttributeValue>? ItemAt(int index)
+    {
+        if (index < 0 || index >= _items.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(index),
+                $"Index {index} is out of range. Response contains {_items.Count} items.");
+        }
+
+        var item = _items[index];
+        return item == null || item.Count == 0 ? null : item;
+    }
+
+    private static DynamoDbMappingException MappingFailure<TEntity>(
+        int index, Dictionary<string, AttributeValue> item, Exception ex)
+        => new DynamoDbMappingException(
+            $"Failed to deserialize item at index {index} to type {typeof(TEntity).Name}.",
+            typeof(TEntity),
+            MappingOperation.FromDynamoDb,
+            item,
+            innerException: ex)
+            .WithContext("Index", index);
 
     /// <summary>
     /// Deserializes multiple items of the same type at the specified indices.
@@ -126,7 +184,7 @@ public class TransactionGetResponse
             return new List<TEntity?>();
         }
 
-        return indices.Select(i => GetItem<TEntity>(i)).ToList();
+        return indices.Select(i => GetItemCore<TEntity>(i, nameof(GetItems), nameof(GetItemsAsync))).ToList();
     }
 
     /// <summary>
@@ -163,7 +221,69 @@ public class TransactionGetResponse
         var result = new List<TEntity?>();
         for (int i = startIndex; i <= endIndex; i++)
         {
-            result.Add(GetItem<TEntity>(i));
+            result.Add(GetItemCore<TEntity>(i, nameof(GetItemsRange), nameof(GetItemsRangeAsync)));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Deserializes multiple items of the same type at the specified indices. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see <see cref="GetItemAsync{TEntity}(int, CancellationToken)"/>).
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type to deserialize to.</typeparam>
+    /// <param name="indices">The zero-based indices of the items to retrieve.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>A list of deserialized entities (nulls for missing items).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when any index is out of range.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown when deserialization fails for any item.</exception>
+    public async Task<List<TEntity?>> GetItemsAsync<TEntity>(IEnumerable<int> indices, CancellationToken cancellationToken = default)
+        where TEntity : class, IDynamoDbEntity
+    {
+        var result = new List<TEntity?>();
+        if (indices == null)
+        {
+            return result;
+        }
+
+        foreach (var index in indices)
+        {
+            result.Add(await GetItemAsync<TEntity>(index, cancellationToken).ConfigureAwait(false));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Deserializes a contiguous range of items of the same type. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see <see cref="GetItemAsync{TEntity}(int, CancellationToken)"/>).
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type to deserialize to.</typeparam>
+    /// <param name="startIndex">The zero-based start index (inclusive).</param>
+    /// <param name="endIndex">The zero-based end index (inclusive).</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>A list of deserialized entities (nulls for missing items).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when indices are out of range or invalid.</exception>
+    /// <exception cref="DynamoDbMappingException">Thrown when deserialization fails for any item.</exception>
+    public async Task<List<TEntity?>> GetItemsRangeAsync<TEntity>(int startIndex, int endIndex, CancellationToken cancellationToken = default)
+        where TEntity : class, IDynamoDbEntity
+    {
+        if (startIndex < 0 || startIndex >= _items.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(startIndex),
+                $"Start index {startIndex} is out of range. Response contains {_items.Count} items.");
+        }
+
+        if (endIndex < startIndex || endIndex >= _items.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(endIndex),
+                $"End index {endIndex} is invalid. Must be >= {startIndex} and < {_items.Count}.");
+        }
+
+        var result = new List<TEntity?>();
+        for (int i = startIndex; i <= endIndex; i++)
+        {
+            result.Add(await GetItemAsync<TEntity>(i, cancellationToken).ConfigureAwait(false));
         }
         return result;
     }

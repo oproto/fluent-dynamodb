@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-07]
+### Corrected Behavior: batch get, transaction get, PartiQL and the operation context read `[Encrypted]` and `[BlobStorage]` entities
+**Affected pages:** `docs/core-features/BatchOperations.md`, `docs/core-features/Transactions.md`, `docs/advanced-topics/PartiQL.md`, `docs/core-features/encryption-guide.md`
+- The encryption guide said that batch get, transaction get and PartiQL cannot read an `[Encrypted]` entity. They can: `ExecuteAndMapAsync` and `ToListAsync()` read it with no change in user code, and the response types have async twins (`GetItemAsync<T>`, `GetItemsAsync<T>`, `GetItemsRangeAsync<T>`, `CompoundEntityResult.GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>`, `OperationContextData.DeserializeRawItemAsync<T>(options)` and the other three `Deserialize*Async` methods).
+- The sync methods stay for entities without `[Encrypted]` or `[BlobStorage]` properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin.
 ## [2026-12-07]
 ### Newly Documented: names of accessor and index properties
 **Affected pages:** `docs/advanced-topics/TableGenerationCustomization.md`, `docs/diagnostics/DYNDB/DYNDB146.md`

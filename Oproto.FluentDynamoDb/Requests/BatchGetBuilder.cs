@@ -312,7 +312,7 @@ public class BatchGetBuilder
         where T1 : class, IDynamoDbEntity
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return response.GetItem<T1>(0);
+        return await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -339,7 +339,7 @@ public class BatchGetBuilder
         where T2 : class, IDynamoDbEntity
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (response.GetItem<T1>(0), response.GetItem<T2>(1));
+        return (await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -370,9 +370,9 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -390,10 +390,10 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -412,11 +412,11 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -436,12 +436,12 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -462,13 +462,13 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5),
-            response.GetItem<T7>(6)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false)
         );
     }
 
@@ -490,14 +490,14 @@ public class BatchGetBuilder
     {
         var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
         return (
-            response.GetItem<T1>(0), 
-            response.GetItem<T2>(1), 
-            response.GetItem<T3>(2),
-            response.GetItem<T4>(3),
-            response.GetItem<T5>(4),
-            response.GetItem<T6>(5),
-            response.GetItem<T7>(6),
-            response.GetItem<T8>(7)
+            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false),
+            await response.GetItemAsync<T8>(7, cancellationToken).ConfigureAwait(false)
         );
     }
 }

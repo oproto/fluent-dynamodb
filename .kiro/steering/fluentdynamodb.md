@@ -915,6 +915,10 @@ IProjectionModel<T>   IDynamoDbEntity ◄── full entities, all write builder
 var response = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();
 var (user, order) = await DynamoDbBatch.Get.Add(table.Users.Get(userId)).Add(table.Orders.Get(customerId, orderId)).ExecuteAndMapAsync<User, Order>();
 
+// Response by index; entities with [Encrypted] or [BlobStorage] properties are read with the async twins (the sync GetItem names them in its exception)
+var first = await response.GetItemAsync<User>(0);
+var some = await response.GetItemsAsync<User>(new[] { 0, 1 });
+var range = await response.GetItemsRangeAsync<User>(0, 1);
 // Batch Write
 await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(oldUserId)).ExecuteAsync();
 
@@ -935,6 +939,8 @@ await DynamoDbTransactions.Write
 // Transaction Get
 var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(table.Accounts.Get(accountId)).ExecuteAsync();
 
+// Same async twins on the response: GetItemAsync<T>(i), GetItemsAsync<T>(indices), GetItemsRangeAsync<T>(start, end)
+var decrypted = await response.GetItemAsync<User>(0);
 // Idempotency
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
 ```
@@ -942,7 +948,11 @@ await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestT
 ## PartiQL
 
 ```csharp
-var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToListAsync();
+var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToListAsync();   // decrypts [Encrypted] and loads [BlobStorage]
+var compound = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToCompoundEntityAsync();
+var compoundUsers = await compound.GetEntitiesAsync<User>();   // GetFirstEntityAsync<T>() too; sync GetEntities<T>() is for plain entities
+// Operation context: the async twins take the options that carry the encryptor and blob provider
+var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);   // also ...RawItemsAsync, ...PreOperationValueAsync, ...PostOperationValueAsync
 await table.ExecutePartiQL("INSERT INTO Users VALUE {'pk': ?, 'name': ?}", userId, name).ExecuteAsync();
 await table.ExecutePartiQL("UPDATE Users SET name = ? WHERE pk = ?", newName, userId).ExecuteAsync();
 await table.ExecutePartiQL("DELETE FROM Users WHERE pk = ?", userId).ExecuteAsync();
@@ -969,7 +979,7 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 | Get (FluentResults) | `.GetItemAsyncResult()` | `GetAsyncResult()` |
 | Delete (FluentResults) | `.DeleteAsyncResult()` | `DeleteAsyncResult()` |
 | Query/Scan | `.ToListAsync()` | - |
-| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()` |
+| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()`, `response.GetItemAsync<T>(i)` |
 | PartiQL | `.ToListAsync()`, `.ExecuteAsync()` | - |
 | Composite Entity | `.ToCompositeEntityAsync()` | `.ToCompositeEntityListAsync()` |
 

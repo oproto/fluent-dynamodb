@@ -1,5 +1,7 @@
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Hydration;
+using Oproto.FluentDynamoDb.Mapping;
 
 namespace Oproto.FluentDynamoDb.Requests;
 
@@ -65,10 +67,38 @@ public class CompoundEntityResult
     /// </example>
     public List<TEntity> GetEntities<TEntity>() where TEntity : class, IDynamoDbEntity
     {
-        return _items
-            .Where(TEntity.MatchesEntity)
+        var matching = _items.Where(TEntity.MatchesEntity).ToList();
+        if (matching.Count > 0)
+        {
+            EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(CompoundEntityResult), nameof(GetEntities), nameof(GetEntitiesAsync), wrapInMappingException: false);
+        }
+        return matching
             .Select(item => TEntity.FromDynamoDb<TEntity>(item, _options))
             .ToList();
+    }
+    /// <summary>
+    /// Gets all entities of the specified type from the result. Use this method for an entity with
+    /// <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties: it reads each item with the async hydrator, which
+    /// decrypts the properties with the configured field encryptor and loads the blobs with the configured blob
+    /// storage provider. For other entities it returns what <see cref="GetEntities{TEntity}"/> returns.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type to filter and hydrate.</typeparam>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>A list of hydrated entities of the specified type.</returns>
+    /// <example>
+    /// <code>
+    /// var orders = await result.GetEntitiesAsync&lt;Order&gt;();
+    /// </code>
+    /// </example>
+    public async Task<List<TEntity>> GetEntitiesAsync<TEntity>(CancellationToken cancellationToken = default)
+        where TEntity : class, IDynamoDbEntity
+    {
+        var entities = new List<TEntity>();
+        foreach (var item in _items.Where(TEntity.MatchesEntity))
+        {
+            entities.Add(await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false));
+        }
+        return entities;
     }
 
     /// <summary>
@@ -85,7 +115,35 @@ public class CompoundEntityResult
     public TEntity? GetFirstEntity<TEntity>() where TEntity : class, IDynamoDbEntity
     {
         var item = _items.FirstOrDefault(TEntity.MatchesEntity);
-        return item != null ? TEntity.FromDynamoDb<TEntity>(item, _options) : null;
+        if (item == null)
+        {
+            return null;
+        }
+        EntityReadMapper.ThrowIfRequiresAsync<TEntity>(_options, nameof(CompoundEntityResult), nameof(GetFirstEntity), nameof(GetFirstEntityAsync), wrapInMappingException: false);
+        return TEntity.FromDynamoDb<TEntity>(item, _options);
+    }
+    /// <summary>
+    /// Gets the first entity of the specified type from the result, or null if not found. Use this method for an
+    /// entity with <c>[Encrypted]</c> or <c>[BlobStorage]</c> properties (see
+    /// <see cref="GetEntitiesAsync{TEntity}(CancellationToken)"/>).
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type to filter and hydrate.</typeparam>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The first hydrated entity of the specified type, or null if not found.</returns>
+    /// <example>
+    /// <code>
+    /// var order = await result.GetFirstEntityAsync&lt;Order&gt;();
+    /// </code>
+    /// </example>
+    public async Task<TEntity?> GetFirstEntityAsync<TEntity>(CancellationToken cancellationToken = default)
+        where TEntity : class, IDynamoDbEntity
+    {
+        var item = _items.FirstOrDefault(TEntity.MatchesEntity);
+        if (item == null)
+        {
+            return null;
+        }
+        return await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
