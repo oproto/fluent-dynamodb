@@ -1182,7 +1182,7 @@ A lambda that uses an `[Encrypted]` property for anything except `AttributeExist
 
 ## Stream Conversion (Lambda DynamoDB Streams)
 
-`[GenerateStreamConversion]` generates a mapper from the Lambda `DynamoDBEvent.AttributeValue` image of a stream record to the entity. It needs the `Amazon.Lambda.DynamoDBEvents` package (SEC002 otherwise). Scalars, nullable forms, enums, `List<T>`, `HashSet<T>` and `Dictionary<string, string>` are read with the same invariant text as the entity mapper. A property the stream mapper cannot read gets the warning DYNDB131, a comment in the generated code, and keeps its default value. `[RelatedEntity]` properties are left out without a diagnostic (a stream record is one item). The key properties keep the stored text (`USER#123`), as after a `Get`.
+`[GenerateStreamConversion]` generates a mapper from the Lambda `DynamoDBEvent.AttributeValue` image of a stream record to the entity. It needs the `Amazon.Lambda.DynamoDBEvents` package (SEC002 otherwise). Scalars, nullable forms, enums, `List<T>`, `HashSet<T>` and `Dictionary<string, string>` are read with the same invariant text as the entity mapper. A nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>` of another `T`, a `[JsonBlob]`, a `GeoLocation` and the dynamic fields are read with the code of the entity mapper (the generated code converts those attributes to the SDK `AttributeValue`). A property the stream mapper cannot read gets the warning DYNDB131, a comment in the generated code, and keeps its default value. `[RelatedEntity]` properties are left out without a diagnostic (a stream record is one item). The key properties keep the stored text (`USER#123`), as after a `Get`.
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
@@ -1204,6 +1204,21 @@ public partial class StreamSecret
     [Encrypted] [DynamoDbAttribute("secret")] public string Secret { get; set; } = string.Empty;
 }
 
+[DynamoDbEntity]
+public partial class StreamAddress
+{
+    [DynamoDbAttribute("street")] public string Street { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("StreamShops")]
+[GenerateStreamConversion]
+public partial class StreamShop
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbMap] [DynamoDbAttribute("address")] public StreamAddress Address { get; set; } = new();
+    [DynamoDbAttribute("visits")] public Dictionary<string, int> Visits { get; set; } = new();
+}
+
 DynamoDBEvent.StreamRecord streamRecord = new();
 IFieldEncryptor fieldEncryptor = null!;
 
@@ -1219,13 +1234,20 @@ StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(strea
 // The Process<T>() pipeline decrypts with WithFieldEncryptor (processor, DiscriminatorStreamProcessorBuilder or one For<T>() registration)
 DynamoDBEvent.DynamodbStreamRecord dynamoRecord = new() { EventName = "INSERT", Dynamodb = streamRecord };
 await dynamoRecord.Process<StreamSecret>().WithFieldEncryptor(fieldEncryptor).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
+
+// A nested entity, a list of nested entities, a Dictionary<string, T>, a [JsonBlob] or a GeoLocation: a second form of each method takes the options of the table
+FluentDynamoDbOptions options = new();
+StreamShop? shop = StreamShop.FromStreamImage(streamRecord, useNewImage: true, options);
+StreamShop? shopFromImage = StreamShop.FromDynamoDbStream(streamRecord.NewImage, options);
+await dynamoRecord.Process<StreamShop>().WithOptions(options).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
 ```
 
 - The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
 - `Process<T>()`, `Process().WithDiscriminator(...).For<T>()` and `table.OnStream(record)` read an entity with `[Encrypted]` properties through the async methods when `WithFieldEncryptor(IFieldEncryptor)` is called on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder). Without it, the first record fails with a `StreamDeserializationException` that says to call `WithFieldEncryptor`.
 - A failed or cancelled decrypt, a text that does not parse and a property setter that throws give a `FormatException` or `OperationCanceledException` that names the property and the type only, with no inner exception and no `Data`; the same holds for a `[Sensitive]` property.
 - An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`).
-- Not read, with DYNDB131: `[JsonBlob]`, `[BlobStorage]`, `GeoLocation`, nested `[DynamoDbMap]` types, `Dictionary<string, T>` with another `T` than `string`, enum and nested-type lists, `[EnableDynamicFields]`, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` collection. See `docs/advanced-topics/StreamConversion.md`.
+- An entity with a nested entity, a list of nested entities, a `Dictionary<string, T>`, a `[JsonBlob]` or a `GeoLocation` has a second form of each mapper method that takes `FluentDynamoDbOptions` (`FromDynamoDbStream(image, options)`, `FromStreamImage(record, useNewImage, options)`, `FromDynamoDbStreamAsync(image, fieldEncryptor, options, ct)`, `FromStreamImageAsync(record, useNewImage, fieldEncryptor, options, ct)`). A `[JsonBlob]` needs the JSON serializer of the options: without options, an image that holds it throws `InvalidOperationException`. `WithOptions(FluentDynamoDbOptions)` on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder) passes the options in the pipeline. A nested value that does not convert throws `DynamoDbMappingException`; a `[Sensitive]` value is not part of it.
+- Not read, with DYNDB131: `[BlobStorage]`, a `GeoLocation` without the geospatial package, enum and nested-type lists, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` collection. See `docs/advanced-topics/StreamConversion.md`.
 
 ## Common Patterns
 

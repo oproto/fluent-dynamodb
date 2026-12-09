@@ -61,6 +61,19 @@ public class StreamConversionApiSurface
         TypeHandlerRegistration<StreamSecret> registration = discriminated.For<StreamSecret>("SECRET").WithFieldEncryptor(encryptor);
         DiscriminatorStreamProcessorBuilder registered = registration.OnInsert((_, entity) => Task.CompletedTask);
 
+        // === Nested entities, lists of nested entities, dictionaries and a [JsonBlob] are read with the options of the table (#341) ===
+        var options = new FluentDynamoDbOptions();
+        StreamNestedItem? nested = StreamNestedItem.FromDynamoDbStream(image);
+        nested = StreamNestedItem.FromDynamoDbStream(image, options);
+        nested = StreamNestedItem.FromStreamImage(record, useNewImage: true);
+        nested = StreamNestedItem.FromStreamImage(record, useNewImage: false, options);
+        await streamRecord.Process<StreamNestedItem>()
+            .WithOptions(options)
+            .OnInsert((_, entity) => Task.CompletedTask)
+            .ProcessAsync();
+        TypedStreamProcessor<StreamNestedItem> optionsProcessor = new TypedStreamProcessor<StreamNestedItem>(streamRecord).WithOptions(options);
+        DiscriminatorStreamProcessorBuilder optionsBuilder = streamRecord.Process().WithDiscriminator("entity_type").WithOptions(options);
+        TypeHandlerRegistration<StreamNestedItem> optionsRegistration = optionsBuilder.For<StreamNestedItem>("NESTED").WithOptions(options);
         // === Generated table routing, with a discriminator ===
         var table = new StreamOrdersTable(Substitute.For<IAmazonDynamoDB>(), "streamOrders", options: null);
         DiscriminatorStreamProcessorBuilder builder = table.OnStream(new DynamoDBEvent.DynamodbStreamRecord { Dynamodb = record });

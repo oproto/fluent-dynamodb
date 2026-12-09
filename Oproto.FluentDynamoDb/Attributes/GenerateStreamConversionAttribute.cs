@@ -39,8 +39,11 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <item><description>AOT-compatible code generation</description></item>
 /// </list>
 /// <para>
-/// A property that needs the table options, a blob provider or the SDK attribute value (<c>[JsonBlob]</c>, <c>[BlobStorage]</c>,
-/// nested entities, <c>GeoLocation</c>, other maps) is not read, and the generator reports it with the warning <c>DYNDB131</c>.
+/// Nested entities, lists of nested entities, <c>Dictionary&lt;string, T&gt;</c>, <c>[JsonBlob]</c>, <c>GeoLocation</c> and the
+/// dynamic fields are read with the code of the entity mapper. An entity with such a property (except dynamic fields) has
+/// mapper overloads that take the <c>FluentDynamoDbOptions</c> of the table (the JSON serializer of a JSON blob).
+/// A property that needs a blob provider (<c>[BlobStorage]</c>) is not read, and the generator reports it with the warning
+/// <c>DYNDB131</c>.
 /// </para>
 /// </remarks>
 /// <example>

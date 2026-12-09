@@ -35,6 +35,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
     private readonly List<Func<TEntity, TEntity?, Task>> _ttlDeleteHandlers;
     private readonly List<Func<TEntity, TEntity?, Task>> _nonTtlDeleteHandlers;
     private readonly IFieldEncryptor? _fieldEncryptor;
+    private readonly FluentDynamoDbOptions? _options;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TypedStreamProcessor{TEntity}"/> class.
@@ -64,7 +65,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
         List<Func<TEntity, TEntity?, Task>> deleteHandlers,
         List<Func<TEntity, TEntity?, Task>> ttlDeleteHandlers,
         List<Func<TEntity, TEntity?, Task>> nonTtlDeleteHandlers,
-        IFieldEncryptor? fieldEncryptor)
+        IFieldEncryptor? fieldEncryptor,
+        FluentDynamoDbOptions? options)
     {
         _record = record;
         _entityFilters = entityFilters;
@@ -75,6 +77,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
         _ttlDeleteHandlers = ttlDeleteHandlers;
         _nonTtlDeleteHandlers = nonTtlDeleteHandlers;
         _fieldEncryptor = fieldEncryptor;
+        _options = options;
     }
 
     /// <summary>
@@ -130,7 +133,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -193,7 +197,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -245,7 +250,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -300,7 +306,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -356,7 +363,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             newDeleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -417,7 +425,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             newTtlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -474,7 +483,8 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             newNonTtlDeleteHandlers,
-            _fieldEncryptor);
+            _fieldEncryptor,
+            _options);
     }
 
     /// <summary>
@@ -519,7 +529,53 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
             _deleteHandlers,
             _ttlDeleteHandlers,
             _nonTtlDeleteHandlers,
-            fieldEncryptor);
+            fieldEncryptor,
+            _options);
+    }
+
+    /// <summary>
+    /// Sets the options of the table that the stream mapper of the entity reads with.
+    /// </summary>
+    /// <param name="options">The options of the table: the JSON serializer of a <c>[JsonBlob]</c> property and the logger.</param>
+    /// <returns>A new <see cref="TypedStreamProcessor{TEntity}"/> instance with the options set.</returns>
+    /// <remarks>
+    /// <para>
+    /// An entity with a nested <c>[DynamoDbMap]</c> entity, a list of nested entities, a <c>Dictionary&lt;string, T&gt;</c>, a
+    /// <c>[JsonBlob]</c> or a <c>GeoLocation</c> and <c>[GenerateStreamConversion]</c> has mapper overloads that take the
+    /// options. The processor passes these options to them. Without options, a <c>[JsonBlob]</c> in the image fails with an
+    /// <see cref="InvalidOperationException"/> (wrapped in a <see cref="StreamDeserializationException"/>) that asks for a JSON serializer.
+    /// </para>
+    /// <para>
+    /// An entity that has no mapper overload with options is read as before and the options are not used.
+    /// This method returns a new processor instance, preserving immutability.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// await record.Process&lt;Shop&gt;()
+    ///     .WithOptions(table.GetOptions()!)
+    ///     .OnInsert(async (_, shop) => await Handle(shop))
+    ///     .ProcessAsync();
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public TypedStreamProcessor<TEntity> WithOptions(FluentDynamoDbOptions options)
+    {
+        if (options == null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+        return new TypedStreamProcessor<TEntity>(
+            _record,
+            _entityFilters,
+            _keyFilters,
+            _insertHandlers,
+            _updateHandlers,
+            _deleteHandlers,
+            _ttlDeleteHandlers,
+            _nonTtlDeleteHandlers,
+            _fieldEncryptor,
+            options);
     }
     /// <summary>
     /// Executes the configured filters and event handlers for the stream record.
@@ -589,7 +645,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // INSERT: only NewImage is available
                 if (_record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
+                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
             else if (eventName == "MODIFY")
@@ -597,11 +653,11 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // MODIFY: both OldImage and NewImage are available
                 if (_record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
+                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
                 if (_record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
+                    newEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.NewImage, true, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
             else if (eventName == "REMOVE")
@@ -609,7 +665,7 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
                 // REMOVE: only OldImage is available
                 if (_record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
+                    oldEntity = await reader.ReadAsync(_record.Dynamodb, _record.Dynamodb.OldImage, false, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
         }
@@ -713,7 +769,9 @@ public sealed class TypedStreamProcessor<[DynamicallyAccessedMembers(Dynamically
 /// The asynchronous methods (<c>FromStreamImageAsync</c>, <c>FromDynamoDbStreamAsync</c>) exist exactly when the entity has an
 /// <c>[Encrypted]</c> property, and they are preferred over the synchronous methods (<c>FromStreamImage</c>,
 /// <c>FromDynamoDbStream</c>), which throw for such an entity. An entity with an asynchronous method needs an
-/// <see cref="IFieldEncryptor"/>.
+/// <see cref="IFieldEncryptor"/>. An entity that has a property which the entity mapper reads with the SDK attribute value
+/// (a nested entity, a JSON blob) has each method in a second form that takes the <see cref="FluentDynamoDbOptions"/> of the
+/// table; the reader prefers that form and passes the options, or null when none is configured.
 /// </remarks>
 internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TEntity>
     where TEntity : class
@@ -724,6 +782,10 @@ internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(Dynamically
     private readonly MethodInfo? _fromDynamoDbStreamAsync;
     private readonly MethodInfo? _fromStreamImage;
     private readonly MethodInfo? _fromDynamoDbStream;
+    private readonly bool _fromStreamImageAsyncTakesOptions;
+    private readonly bool _fromDynamoDbStreamAsyncTakesOptions;
+    private readonly bool _fromStreamImageTakesOptions;
+    private readonly bool _fromDynamoDbStreamTakesOptions;
 
     /// <summary>
     /// Finds the mapper methods of <typeparamref name="TEntity"/>.
@@ -732,30 +794,26 @@ internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(Dynamically
     public StreamEntityReader()
     {
         var entityType = typeof(TEntity);
-        _fromStreamImageAsync = entityType.GetMethod(
-            "FromStreamImageAsync",
-            PublicStatic,
-            null,
-            new[] { typeof(DynamoDBEvent.StreamRecord), typeof(bool), typeof(IFieldEncryptor), typeof(CancellationToken) },
-            null);
-        _fromDynamoDbStreamAsync = entityType.GetMethod(
-            "FromDynamoDbStreamAsync",
-            PublicStatic,
-            null,
-            new[] { typeof(Dictionary<string, LambdaAttributeValue>), typeof(IFieldEncryptor), typeof(CancellationToken) },
-            null);
-        _fromStreamImage = entityType.GetMethod(
-            "FromStreamImage",
-            PublicStatic,
-            null,
-            new[] { typeof(DynamoDBEvent.StreamRecord), typeof(bool) },
-            null);
-        _fromDynamoDbStream = entityType.GetMethod(
-            "FromDynamoDbStream",
-            PublicStatic,
-            null,
-            new[] { typeof(Dictionary<string, LambdaAttributeValue>) },
-            null);
+        var image = typeof(Dictionary<string, LambdaAttributeValue>);
+        var record = typeof(DynamoDBEvent.StreamRecord);
+        var encryptor = typeof(IFieldEncryptor);
+        var options = typeof(FluentDynamoDbOptions);
+        var token = typeof(CancellationToken);
+
+        // The form with options is preferred: the mapper of an entity with a JSON blob needs the serializer of the options
+        _fromStreamImageAsync = entityType.GetMethod("FromStreamImageAsync", PublicStatic, null, new[] { record, typeof(bool), encryptor, options, token }, null);
+        _fromStreamImageAsyncTakesOptions = _fromStreamImageAsync != null;
+        _fromStreamImageAsync ??= entityType.GetMethod("FromStreamImageAsync", PublicStatic, null, new[] { record, typeof(bool), encryptor, token }, null);
+        _fromDynamoDbStreamAsync = entityType.GetMethod("FromDynamoDbStreamAsync", PublicStatic, null, new[] { image, encryptor, options, token }, null);
+        _fromDynamoDbStreamAsyncTakesOptions = _fromDynamoDbStreamAsync != null;
+        _fromDynamoDbStreamAsync ??= entityType.GetMethod("FromDynamoDbStreamAsync", PublicStatic, null, new[] { image, encryptor, token }, null);
+
+        _fromStreamImage = entityType.GetMethod("FromStreamImage", PublicStatic, null, new[] { record, typeof(bool), options }, null);
+        _fromStreamImageTakesOptions = _fromStreamImage != null;
+        _fromStreamImage ??= entityType.GetMethod("FromStreamImage", PublicStatic, null, new[] { record, typeof(bool) }, null);
+        _fromDynamoDbStream = entityType.GetMethod("FromDynamoDbStream", PublicStatic, null, new[] { image, options }, null);
+        _fromDynamoDbStreamTakesOptions = _fromDynamoDbStream != null;
+        _fromDynamoDbStream ??= entityType.GetMethod("FromDynamoDbStream", PublicStatic, null, new[] { image }, null);
 
         if (_fromStreamImageAsync == null && _fromDynamoDbStreamAsync == null
             && _fromStreamImage == null && _fromDynamoDbStream == null)
@@ -773,6 +831,7 @@ internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(Dynamically
     /// <param name="image">The image to read (the new image when <paramref name="useNewImage"/> is true, otherwise the old image).</param>
     /// <param name="useNewImage">True when <paramref name="image"/> is the new image.</param>
     /// <param name="fieldEncryptor">The encryptor for an entity with <c>[Encrypted]</c> properties; null when none is configured.</param>
+    /// <param name="options">The options of the table for an entity whose mapper takes them; null when none is configured.</param>
     /// <exception cref="StreamDeserializationException">
     /// The entity has asynchronous mapper methods (it has <c>[Encrypted]</c> properties) and <paramref name="fieldEncryptor"/> is null.
     /// </exception>
@@ -780,7 +839,8 @@ internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(Dynamically
         DynamoDBEvent.StreamRecord streamRecord,
         Dictionary<string, LambdaAttributeValue> image,
         bool useNewImage,
-        IFieldEncryptor? fieldEncryptor)
+        IFieldEncryptor? fieldEncryptor,
+        FluentDynamoDbOptions? options = null)
     {
         if (_fromStreamImageAsync != null || _fromDynamoDbStreamAsync != null)
         {
@@ -794,17 +854,35 @@ internal sealed class StreamEntityReader<[DynamicallyAccessedMembers(Dynamically
                 throw new StreamDeserializationException(message, entityType, new InvalidOperationException(message));
             }
 
+            object?[] arguments;
+            if (_fromStreamImageAsync != null)
+            {
+                arguments = _fromStreamImageAsyncTakesOptions
+                    ? new object?[] { streamRecord, useNewImage, fieldEncryptor, options, CancellationToken.None }
+                    : new object?[] { streamRecord, useNewImage, fieldEncryptor, CancellationToken.None };
+            }
+            else
+            {
+                arguments = _fromDynamoDbStreamAsyncTakesOptions
+                    ? new object?[] { image, fieldEncryptor, options, CancellationToken.None }
+                    : new object?[] { image, fieldEncryptor, CancellationToken.None };
+            }
+
             var task = _fromStreamImageAsync != null
-                ? _fromStreamImageAsync.Invoke(null, new object[] { streamRecord, useNewImage, fieldEncryptor, CancellationToken.None })
-                : _fromDynamoDbStreamAsync!.Invoke(null, new object[] { image, fieldEncryptor, CancellationToken.None });
+                ? _fromStreamImageAsync.Invoke(null, arguments)
+                : _fromDynamoDbStreamAsync!.Invoke(null, arguments);
             return await ((Task<TEntity?>)task!).ConfigureAwait(false);
         }
 
         if (_fromStreamImage != null)
         {
-            return (TEntity?)_fromStreamImage.Invoke(null, new object[] { streamRecord, useNewImage });
+            return (TEntity?)_fromStreamImage.Invoke(null, _fromStreamImageTakesOptions
+                ? new object?[] { streamRecord, useNewImage, options }
+                : new object?[] { streamRecord, useNewImage });
         }
 
-        return (TEntity?)_fromDynamoDbStream!.Invoke(null, new object[] { image });
+        return (TEntity?)_fromDynamoDbStream!.Invoke(null, _fromDynamoDbStreamTakesOptions
+            ? new object?[] { image, options }
+            : new object?[] { image });
     }
 }

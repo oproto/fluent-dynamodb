@@ -28,9 +28,16 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 /// <para>
 /// A property is read with the same conversion as the entity mapper reads it with: the expression comes from
 /// <see cref="ScalarConversionEmitter"/> and this class only decides which member of the attribute value holds the
-/// property and wraps the expression in the null checks. A property that the stream mapper cannot read (a shape that
-/// needs the table options, a blob provider or the SDK attribute value) is not assigned and is reported with
-/// DYNDB131, and the generated code says so in a comment.
+/// property and wraps the expression in the null checks. A property that the entity mapper reads with the SDK attribute
+/// value (a nested entity, a list of nested entities, a dictionary of another value type than string, a JSON blob, a
+/// GeoLocation) is read by the code of the entity mapper itself: the generated method converts the attributes of those
+/// properties to the SDK attribute value and runs that code, so the two mappers cannot differ (issue #341). The dynamic
+/// fields are captured the same way. A property that the stream mapper cannot read (a blob reference) is not assigned
+/// and is reported with DYNDB131, and the generated code says so in a comment.
+/// </para>
+/// <para>
+/// An entity with such a property gets an overload of each method that takes the <c>FluentDynamoDbOptions</c> of the
+/// table (the JSON serializer of a JSON blob, the logger). The methods without options stay, and pass null.
 /// </para>
 /// </remarks>
 internal static class StreamMapperGenerator
@@ -56,6 +63,11 @@ internal static class StreamMapperGenerator
         Set,
         /// <summary>A Dictionary&lt;string, string&gt;: M.</summary>
         StringMap,
+        /// <summary>
+        /// A property that the entity mapper reads with the SDK attribute value (a nested entity, a list of nested entities,
+        /// another dictionary, a JSON blob, a GeoLocation): read by the code of the entity mapper from the converted attribute.
+        /// </summary>
+        Sdk,
     }
 
     /// <summary>How the stream mapper reads one property.</summary>
@@ -105,6 +117,12 @@ internal static class StreamMapperGenerator
         // An encrypted property that the stream mapper cannot read at all (an unsupported type) is only reported
         var hasEncryptedProperties = plans.Any(p => p.Kind == ReadKind.Encrypted);
 
+        // The properties that the entity mapper reads with the SDK attribute value need the options of the table
+        // (the JSON serializer, the logger), so their methods get an overload with the options. The dynamic fields are SDK
+        // attribute values as well, but need no options.
+        var usesOptions = plans.Any(p => p.Kind == ReadKind.Sdk);
+        var usesSdk = usesOptions || entity.EnableDynamicFields;
+
         var sb = new StringBuilder();
 
         // File header with auto-generated comment, nullable directive, timestamp, and version
@@ -124,6 +142,21 @@ internal static class StreamMapperGenerator
         sb.AppendLine("using Oproto.FluentDynamoDb.Context;");
         sb.AppendLine("using Oproto.FluentDynamoDb.Mapping;");
         sb.AppendLine("using Oproto.FluentDynamoDb.Providers.Encryption;");
+        if (usesSdk)
+        {
+            // What the code of the entity mapper uses
+            sb.AppendLine("using System.IO;");
+            sb.AppendLine("using Amazon.DynamoDBv2.Model;");
+            sb.AppendLine("using Oproto.FluentDynamoDb;");
+            sb.AppendLine("using Oproto.FluentDynamoDb.Logging;");
+            if (entity.HasGeospatialPackage)
+            {
+                sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.GeoHash;");
+                sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.S2;");
+                sb.AppendLine("using Oproto.FluentDynamoDb.Geospatial.H3;");
+            }
+        }
+
         sb.AppendLine();
 
         // Namespace declaration
@@ -144,13 +177,28 @@ internal static class StreamMapperGenerator
             // The encrypted property needs the asynchronous IFieldEncryptor: the synchronous methods say so, as the
             // synchronous methods of the entity mapper do, and the asynchronous methods read the image
             GenerateEncryptedSyncStubs(sb, entity);
-            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: true);
-            GenerateFromStreamImageAsyncMethod(sb, entity);
+            if (usesOptions)
+            {
+                GenerateOptionsDelegatingMethods(sb, entity, isAsync: true);
+            }
+
+            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: true, withOptions: usesOptions);
+            GenerateFromStreamImageAsyncMethod(sb, entity, withOptions: usesOptions);
         }
         else
         {
-            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: false);
-            GenerateFromStreamImageMethod(sb, entity);
+            if (usesOptions)
+            {
+                GenerateOptionsDelegatingMethods(sb, entity, isAsync: false);
+            }
+
+            GenerateFromDynamoDbStreamMethod(sb, entity, plans, isAsync: false, withOptions: usesOptions);
+            GenerateFromStreamImageMethod(sb, entity, withOptions: usesOptions);
+        }
+
+        if (usesSdk)
+        {
+            GenerateSdkConverter(sb, plans);
         }
 
         // Closing braces for class and namespace
@@ -184,12 +232,15 @@ internal static class StreamMapperGenerator
 
         if (property.ComplexType?.IsBlobStorage == true)
         {
-            return Unsupported(property, "[BlobStorage] loads the value from a blob provider, which the stream mapper does not have");
+            return Unsupported(property, "[BlobStorage] loads the value from a blob provider with an asynchronous read, which the stream mapper does not have; read the blob reference from the image and load it with FromDynamoDbAsync of the entity mapper");
         }
 
         if (PropertyMappingEmitter.IsGeoLocationType(propertyType))
         {
-            return Unsupported(property, "a GeoLocation is stored by the geospatial mapper, which the stream mapper does not use");
+            // The geospatial decoding of the entity mapper is only generated when the geospatial package is referenced
+            return entity.HasGeospatialPackage
+                ? new ReadPlan(property, ReadKind.Sdk)
+                : Unsupported(property, "a GeoLocation is read when the geospatial package is referenced");
         }
 
         if (property.ComplexType?.IsTtl == true)
@@ -201,19 +252,19 @@ internal static class StreamMapperGenerator
 
         if (property.ComplexType?.IsJsonBlob == true)
         {
-            return Unsupported(property, "[JsonBlob] is deserialized with the JSON serializer of the table options, which the stream mapper does not have");
+            return new ReadPlan(property, ReadKind.Sdk);
         }
 
         if (property.ComplexType?.IsMap == true)
         {
             return IsStringMap(propertyType)
                 ? new ReadPlan(property, ReadKind.StringMap)
-                : Unsupported(property, "only a Dictionary<string, string> map is read; another map, or a nested entity, is converted with the SDK attribute value");
+                : new ReadPlan(property, ReadKind.Sdk);
         }
 
         if (property.ComplexType?.IsListOfMaps == true)
         {
-            return Unsupported(property, "a list of nested entities is converted with the SDK attribute value");
+            return new ReadPlan(property, ReadKind.Sdk);
         }
 
         // A byte[] is a scalar (B) although it is also a collection
@@ -309,24 +360,11 @@ internal static class StreamMapperGenerator
                 plan.Property.PropertyType,
                 plan.Reason));
         }
-
-        if (entity.EnableDynamicFields)
-        {
-            diagnostics.Add(Diagnostic.Create(
-                DiagnosticDescriptors.StreamPropertyNotSupported,
-                entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None,
-                "DynamicFields",
-                entity.ClassName,
-                "DynamicFields",
-                DynamicFieldsReason));
-        }
     }
-
-    private const string DynamicFieldsReason = "the dynamic fields are captured from the SDK attribute values of the entity mapper";
 
     // ---- The methods ---------------------------------------------------------------------------------------------
 
-    private static void GenerateFromDynamoDbStreamMethod(StringBuilder sb, EntityModel entity, List<ReadPlan> plans, bool isAsync)
+    private static void GenerateFromDynamoDbStreamMethod(StringBuilder sb, EntityModel entity, List<ReadPlan> plans, bool isAsync, bool withOptions)
     {
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
@@ -337,12 +375,26 @@ internal static class StreamMapperGenerator
             sb.AppendLine("        /// Encrypted properties are decrypted with the field encryptor, as FromDynamoDbAsync does.");
         }
 
+        if (withOptions)
+        {
+            sb.AppendLine("        /// Nested entities, lists of nested entities, dictionaries and JSON blobs are read with the code of the entity mapper.");
+        }
+
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <param name=\"item\">The Lambda AttributeValue dictionary from a stream record image.</param>");
 
         if (isAsync)
         {
             sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+        }
+
+        if (withOptions)
+        {
+            sb.AppendLine("        /// <param name=\"options\">The options of the table: the JSON serializer of a JSON blob and the logger. May be null; a JSON blob in the image then fails with an InvalidOperationException.</param>");
+        }
+
+        if (isAsync)
+        {
             sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
         }
 
@@ -352,8 +404,23 @@ internal static class StreamMapperGenerator
         {
             sb.AppendLine($"        public static async Task<{entity.ClassName}?> FromDynamoDbStreamAsync(");
             sb.AppendLine("            Dictionary<string, DynamoDBEvent.AttributeValue>? item,");
-            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
-            sb.AppendLine("            CancellationToken cancellationToken = default)");
+            if (withOptions)
+            {
+                sb.AppendLine("            IFieldEncryptor? fieldEncryptor,");
+                sb.AppendLine("            FluentDynamoDbOptions? options,");
+                sb.AppendLine("            CancellationToken cancellationToken = default)");
+            }
+            else
+            {
+                sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+                sb.AppendLine("            CancellationToken cancellationToken = default)");
+            }
+        }
+        else if (withOptions)
+        {
+            sb.AppendLine($"        public static {entity.ClassName}? FromDynamoDbStream(");
+            sb.AppendLine("            Dictionary<string, DynamoDBEvent.AttributeValue>? item,");
+            sb.AppendLine("            FluentDynamoDbOptions? options)");
         }
         else
         {
@@ -366,9 +433,15 @@ internal static class StreamMapperGenerator
         sb.AppendLine($"            var entity = new {entity.ClassName}();");
         sb.AppendLine();
 
+        var target = MappingTarget.From(entity);
+        if (plans.Any(p => p.Kind == ReadKind.Sdk))
+        {
+            GenerateSdkItem(sb, plans);
+        }
+
         foreach (var plan in plans)
         {
-            GeneratePropertyFromStreamAttributeValue(sb, plan);
+            GeneratePropertyFromStreamAttributeValue(sb, plan, target);
         }
 
         // Extracted properties are read from the key that holds them, as the entity mapper does
@@ -377,13 +450,12 @@ internal static class StreamMapperGenerator
         {
             sb.AppendLine();
             sb.AppendLine("            // Extract component properties from composite keys");
-            PropertyMappingEmitter.EmitExtractedKeys(sb, extracted, MappingTarget.From(entity));
+            PropertyMappingEmitter.EmitExtractedKeys(sb, extracted, target);
         }
 
         if (entity.EnableDynamicFields)
         {
-            sb.AppendLine();
-            sb.AppendLine($"            // DynamicFields is not read by the stream mapper: {DynamicFieldsReason}");
+            GenerateDynamicFieldsCapture(sb);
         }
 
         // Generate discriminator validation if configured
@@ -395,6 +467,112 @@ internal static class StreamMapperGenerator
         sb.AppendLine();
         sb.AppendLine("            return entity;");
         sb.AppendLine("        }");
+    }
+
+    /// <summary>
+    /// Emits the names of the attributes that the entity mapper reads with the SDK attribute value and the conversion of
+    /// those attributes of the image: <c>sdkItem</c> is the dictionary that the code of the entity mapper reads from.
+    /// </summary>
+    private static void GenerateSdkItem(StringBuilder sb, List<ReadPlan> plans)
+    {
+        var names = plans
+            .Where(p => p.Kind == ReadKind.Sdk)
+            .SelectMany(p => PropertyMappingEmitter.ReadAttributeNames(p.Property))
+            .Distinct(StringComparer.Ordinal)
+            .Select(n => $"\"{MapperGenerator.EscapeString(n)}\"");
+
+        sb.AppendLine("            // The properties that the entity mapper reads with the SDK attribute value are converted and read by the same code");
+        sb.AppendLine($"            var sdkNames = new[] {{ {string.Join(", ", names)} }};");
+        sb.AppendLine("            var sdkItem = new Dictionary<string, AttributeValue>();");
+        sb.AppendLine("            foreach (var sdkName in sdkNames)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                if (item.TryGetValue(sdkName, out var sdkSource))");
+        sb.AppendLine("                    sdkItem[sdkName] = ConvertStreamAttributeValue(sdkSource);");
+        sb.AppendLine("            }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Emits the capture of the dynamic fields: every attribute that no property maps, as the entity mapper captures them.
+    /// </summary>
+    private static void GenerateDynamicFieldsCapture(StringBuilder sb)
+    {
+        sb.AppendLine();
+        sb.AppendLine("            // Capture dynamic fields (unmapped attributes)");
+        sb.AppendLine("            foreach (var dynamicField in item)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                if (!_mappedAttributeNames.Contains(dynamicField.Key))");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    entity.DynamicFields.SetRaw(dynamicField.Key, ConvertStreamAttributeValue(dynamicField.Value));");
+        sb.AppendLine("                }");
+        sb.AppendLine("            }");
+        sb.AppendLine();
+        sb.AppendLine("            // Start tracking changes for efficient updates");
+        sb.AppendLine("            entity.DynamicFields.StartTrackingChanges();");
+    }
+
+    /// <summary>
+    /// Emits the conversion of a Lambda attribute value to the SDK attribute value. The Streams package is optional for
+    /// <c>[GenerateStreamConversion]</c> (only <c>Amazon.Lambda.DynamoDBEvents</c> is required), so the generated code
+    /// cannot call a converter of that package: the entity gets its own private one.
+    /// </summary>
+    private static void GenerateSdkConverter(StringBuilder sb, List<ReadPlan> plans)
+    {
+        _ = plans;
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Converts a Lambda stream attribute value to the SDK attribute value that the entity mapper reads.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        private static AttributeValue ConvertStreamAttributeValue(DynamoDBEvent.AttributeValue value)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var result = new AttributeValue();");
+        sb.AppendLine("            if (value.S != null) result.S = value.S;");
+        sb.AppendLine("            if (value.N != null) result.N = value.N;");
+        sb.AppendLine("            if (value.B != null) result.B = new MemoryStream(value.B.ToArray());");
+        sb.AppendLine("            if (value.BOOL.HasValue) result.BOOL = value.BOOL.Value;");
+        sb.AppendLine("            if (value.NULL == true) result.NULL = true;");
+        sb.AppendLine("            if (value.SS != null) result.SS = new List<string>(value.SS);");
+        sb.AppendLine("            if (value.NS != null) result.NS = new List<string>(value.NS);");
+        sb.AppendLine("            if (value.BS != null) result.BS = value.BS.Select(b => new MemoryStream(b.ToArray())).ToList();");
+        // An empty list or map is a value: the SDK only counts a collection as set when it has an element or IsLSet / IsMSet is true
+        sb.AppendLine("            if (value.L != null) { result.L = value.L.Select(ConvertStreamAttributeValue).ToList(); result.IsLSet = true; }");
+        sb.AppendLine("            if (value.M != null) { result.M = value.M.ToDictionary(kvp => kvp.Key, kvp => ConvertStreamAttributeValue(kvp.Value)); result.IsMSet = true; }");
+        sb.AppendLine("            return result;");
+        sb.AppendLine("        }");
+    }
+
+    /// <summary>
+    /// Emits the methods without options of an entity that has methods with options: they pass null, so the signatures
+    /// of the entities that did not need the options stay as they were.
+    /// </summary>
+    private static void GenerateOptionsDelegatingMethods(StringBuilder sb, EntityModel entity, bool isAsync)
+    {
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Converts a DynamoDB Stream image (Lambda AttributeValue dictionary) to an entity instance, without the options of the table.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <param name=\"item\">The Lambda AttributeValue dictionary from a stream record image.</param>");
+        if (isAsync)
+        {
+            sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+            sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
+            sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the input is null.</returns>");
+            sb.AppendLine($"        public static Task<{entity.ClassName}?> FromDynamoDbStreamAsync(");
+            sb.AppendLine("            Dictionary<string, DynamoDBEvent.AttributeValue>? item,");
+            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+            sb.AppendLine("            CancellationToken cancellationToken = default)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            return FromDynamoDbStreamAsync(item, fieldEncryptor, null, cancellationToken);");
+            sb.AppendLine("        }");
+        }
+        else
+        {
+            sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the input is null.</returns>");
+            sb.AppendLine($"        public static {entity.ClassName}? FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            return FromDynamoDbStream(item, null);");
+            sb.AppendLine("        }");
+        }
     }
 
     private static void GenerateEncryptedSyncStubs(StringBuilder sb, EntityModel entity)
@@ -430,26 +608,77 @@ internal static class StreamMapperGenerator
         sb.AppendLine("        }");
     }
 
-    private static void GenerateFromStreamImageMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromStreamImageMethod(StringBuilder sb, EntityModel entity, bool withOptions)
     {
+        if (withOptions)
+        {
+            // The method without options of an entity that has options
+            sb.AppendLine();
+            sb.AppendLine("        /// <summary>");
+            sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image, without the options of the table.");
+            sb.AppendLine("        /// </summary>");
+            sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
+            sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
+            sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
+            sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
+            sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
+            sb.AppendLine("            bool useNewImage)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            return FromStreamImage(streamRecord, useNewImage, null);");
+            sb.AppendLine("        }");
+        }
+
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image.");
         sb.AppendLine("        /// </summary>");
         sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
         sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
+        if (withOptions)
+        {
+            sb.AppendLine("        /// <param name=\"options\">The options of the table: the JSON serializer of a JSON blob and the logger. May be null.</param>");
+        }
+
         sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
         sb.AppendLine($"        public static {entity.ClassName}? FromStreamImage(");
         sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
-        sb.AppendLine("            bool useNewImage)");
+        sb.AppendLine(withOptions ? "            bool useNewImage," : "            bool useNewImage)");
+        if (withOptions)
+        {
+            sb.AppendLine("            FluentDynamoDbOptions? options)");
+        }
+
         sb.AppendLine("        {");
         sb.AppendLine("            var image = useNewImage ? streamRecord.NewImage : streamRecord.OldImage;");
-        sb.AppendLine("            return FromDynamoDbStream(image);");
+        sb.AppendLine(withOptions ? "            return FromDynamoDbStream(image, options);" : "            return FromDynamoDbStream(image);");
         sb.AppendLine("        }");
     }
 
-    private static void GenerateFromStreamImageAsyncMethod(StringBuilder sb, EntityModel entity)
+    private static void GenerateFromStreamImageAsyncMethod(StringBuilder sb, EntityModel entity, bool withOptions)
     {
+        if (withOptions)
+        {
+            // The method without options of an entity that has options
+            sb.AppendLine();
+            sb.AppendLine("        /// <summary>");
+            sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image, without the options of the table.");
+            sb.AppendLine("        /// Encrypted properties are decrypted with the field encryptor.");
+            sb.AppendLine("        /// </summary>");
+            sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
+            sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
+            sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+            sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
+            sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
+            sb.AppendLine($"        public static Task<{entity.ClassName}?> FromStreamImageAsync(");
+            sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
+            sb.AppendLine("            bool useNewImage,");
+            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+            sb.AppendLine("            CancellationToken cancellationToken = default)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            return FromStreamImageAsync(streamRecord, useNewImage, fieldEncryptor, null, cancellationToken);");
+            sb.AppendLine("        }");
+        }
+
         sb.AppendLine();
         sb.AppendLine("        /// <summary>");
         sb.AppendLine("        /// Helper method to convert a StreamRecord to an entity by selecting the appropriate image.");
@@ -458,22 +687,39 @@ internal static class StreamMapperGenerator
         sb.AppendLine("        /// <param name=\"streamRecord\">The DynamoDB stream record.</param>");
         sb.AppendLine("        /// <param name=\"useNewImage\">True to use NewImage, false to use OldImage.</param>");
         sb.AppendLine("        /// <param name=\"fieldEncryptor\">The field encryptor that decrypts the encrypted properties.</param>");
+        if (withOptions)
+        {
+            sb.AppendLine("        /// <param name=\"options\">The options of the table: the JSON serializer of a JSON blob and the logger. May be null.</param>");
+        }
+
         sb.AppendLine("        /// <param name=\"cancellationToken\">Cancellation token for the decryption.</param>");
         sb.AppendLine("        /// <returns>The deserialized entity instance, or null if the selected image is null.</returns>");
         sb.AppendLine($"        public static Task<{entity.ClassName}?> FromStreamImageAsync(");
         sb.AppendLine("            DynamoDBEvent.StreamRecord streamRecord,");
         sb.AppendLine("            bool useNewImage,");
-        sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
-        sb.AppendLine("            CancellationToken cancellationToken = default)");
+        if (withOptions)
+        {
+            sb.AppendLine("            IFieldEncryptor? fieldEncryptor,");
+            sb.AppendLine("            FluentDynamoDbOptions? options,");
+            sb.AppendLine("            CancellationToken cancellationToken = default)");
+        }
+        else
+        {
+            sb.AppendLine("            IFieldEncryptor? fieldEncryptor = null,");
+            sb.AppendLine("            CancellationToken cancellationToken = default)");
+        }
+
         sb.AppendLine("        {");
         sb.AppendLine("            var image = useNewImage ? streamRecord.NewImage : streamRecord.OldImage;");
-        sb.AppendLine("            return FromDynamoDbStreamAsync(image, fieldEncryptor, cancellationToken);");
+        sb.AppendLine(withOptions
+            ? "            return FromDynamoDbStreamAsync(image, fieldEncryptor, options, cancellationToken);"
+            : "            return FromDynamoDbStreamAsync(image, fieldEncryptor, cancellationToken);");
         sb.AppendLine("        }");
     }
 
     // ---- The properties --------------------------------------------------------------------------------------------
 
-    private static void GeneratePropertyFromStreamAttributeValue(StringBuilder sb, ReadPlan plan)
+    private static void GeneratePropertyFromStreamAttributeValue(StringBuilder sb, ReadPlan plan, MappingTarget target)
     {
         var property = plan.Property;
         var propertyName = property.PropertyName;
@@ -490,6 +736,10 @@ internal static class StreamMapperGenerator
                 return;
             case ReadKind.Encrypted:
                 GenerateEncryptedPropertyFromStream(sb, property);
+                return;
+            case ReadKind.Sdk:
+                // The code of the entity mapper, on the converted attributes
+                PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, "sdkItem", "            ");
                 return;
         }
 

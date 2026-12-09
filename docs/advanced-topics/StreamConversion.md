@@ -2,7 +2,7 @@
 title: "Stream Conversion"
 category: "advanced-topics"
 order: 9
-keywords: ["streams", "GenerateStreamConversion", "FromDynamoDbStream", "lambda", "DynamoDBEvent", "encrypted", "discriminator", "DYNDB131"]
+keywords: ["streams", "GenerateStreamConversion", "FromDynamoDbStream", "lambda", "DynamoDBEvent", "encrypted", "discriminator", "nested", "JsonBlob", "options", "DYNDB131"]
 related: ["Discriminators.md", "FieldLevelSecurity.md", "../diagnostics/DYNDB/DYNDB131.md", "../core-features/EntityDefinition.md"]
 ---
 
@@ -89,6 +89,11 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | `HashSet<T>` of a number | `NS` | |
 | `HashSet<byte[]>` | `BS` | |
 | `Dictionary<string, string>` | `M` | A value that is not a string is skipped |
+| `[DynamoDbMap]` nested entity, `List<T>` of nested entities with `[DynamoDbMap]` | `M`, `L` of `M` | Read with the code of the entity mapper, see [Nested Entities, JSON Blobs and the Options of the Table](#nested-entities-json-blobs-and-the-options-of-the-table) |
+| `Dictionary<string, T>` of a number, `bool`, `char`, `Guid`, date and time type, `TimeSpan`, enum or `byte[]`, `Dictionary<string, object>`, `Dictionary<string, AttributeValue>` | `M` | As for the entity mapper |
+| `[JsonBlob]` | `S` | Deserialized with the JSON serializer of the options |
+| `GeoLocation` | `S`, and the latitude and longitude attributes with coordinate storage | Needs the `Oproto.FluentDynamoDb.Geospatial` package, as for the entity mapper |
+| `[EnableDynamicFields]` | every attribute that no property maps | Captured into `DynamicFields`, as for the entity mapper |
 | `[Computed]` key | `S` | Read as the stored string |
 | `[Extracted]` properties | the computed key | Taken from the key text, as the entity mapper does |
 | `[Encrypted]` string, number, `bool`, date and time types, `Guid`, `Ulid`, `TimeSpan`, `char`, enum, `byte[]` | `B` | `byte[]` is read as the decrypted bytes. See [Encrypted properties](#encrypted-properties) |
@@ -98,26 +103,109 @@ The key properties keep the stored text. A key declared with `Prefix = "USER"` r
 
 A constant key (`public string Sk => "PROFILE";`) has no setter, so the stream mapper does not assign it.
 
+## Nested Entities, JSON Blobs and the Options of the Table
+
+The entity mapper reads a nested `[DynamoDbMap]` entity, a list of nested entities, a dictionary of another value type than `string`, a `[JsonBlob]`, a `GeoLocation` and the dynamic fields from the SDK `AttributeValue`. The stream mapper converts the attributes that these properties need to the SDK `AttributeValue` and runs the same code on them, so a value reads the same from a stream image as from a `Get`. The conversion is generated into the entity; the `Oproto.FluentDynamoDb.Streams` package is not needed for it.
+
+An entity with such a property (except dynamic fields) gets a second form of each mapper method that takes the `FluentDynamoDbOptions` of the table: the JSON serializer for a `[JsonBlob]`, and the logger for the nested reads. The methods without options stay and pass `null`.
+
+```csharp
+using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.SystemTextJson;
+
+[DynamoDbEntity]
+public partial class ShippingAddress
+{
+    [DynamoDbAttribute("street")]
+    public string Street { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("floor")]
+    public int Floor { get; set; }
+}
+
+public class ShopSettings
+{
+    public string Title { get; set; } = string.Empty;
+    public int Revision { get; set; }
+}
+
+[DynamoDbTable("Shops")]
+[GenerateStreamConversion]
+public partial class Shop
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ShopId { get; set; } = string.Empty;
+
+    [DynamoDbMap]
+    [DynamoDbAttribute("address")]
+    public ShippingAddress Address { get; set; } = new();
+
+    [DynamoDbAttribute("visits")]
+    public Dictionary<string, int> Visits { get; set; } = new();
+
+    [JsonBlob]
+    [DynamoDbAttribute("settings")]
+    public ShopSettings? Settings { get; set; }
+}
+
+public static class ShopStreamReader
+{
+    public static Shop? Read(DynamoDBEvent.StreamRecord streamRecord)
+    {
+        var options = new FluentDynamoDbOptions().WithSystemTextJson();
+
+        // The options carry the JSON serializer of the [JsonBlob]
+        return Shop.FromStreamImage(streamRecord, useNewImage: true, options);
+    }
+}
+```
+
+| Method | Returns |
+|--------|---------|
+| `FromDynamoDbStream(Dictionary<string, DynamoDBEvent.AttributeValue>? item, FluentDynamoDbOptions? options)` | The entity, or `null` for a `null` image |
+| `FromStreamImage(DynamoDBEvent.StreamRecord streamRecord, bool useNewImage, FluentDynamoDbOptions? options)` | The entity of the new or the old image |
+| `FromDynamoDbStreamAsync(item, IFieldEncryptor? fieldEncryptor, FluentDynamoDbOptions? options, CancellationToken cancellationToken = default)` | An entity that also has an `[Encrypted]` property |
+| `FromStreamImageAsync(streamRecord, useNewImage, IFieldEncryptor? fieldEncryptor, FluentDynamoDbOptions? options, CancellationToken cancellationToken = default)` | An entity that also has an `[Encrypted]` property |
+
+- Without options, a `[JsonBlob]` attribute in the image throws an `InvalidOperationException` that asks for a JSON serializer, as `FromDynamoDb` does. Nested entities, lists of them and dictionaries are read without options.
+- An attribute that is missing from the image, or that holds `NULL`, leaves the property at the value that the entity constructor gives it, as for the entity mapper.
+- A value that does not convert throws `DynamoDbMappingException`, as for the entity mapper. For a `[Sensitive]` property, and for a `[Sensitive]` member of a nested entity, the exception, the log text and the logged exception hold neither the stored value nor the message of the failed parse.
+- An entity without such a property has the methods of the sections above only.
+
+The `Process<T>()` pipeline passes the options that you give it with `WithOptions`, on the processor of `Process<T>()`, on the `DiscriminatorStreamProcessorBuilder` (the default for every `For<T>()`) or on one `For<T>()` registration (it wins over the builder). An entity without the second form of the methods is read as before and the options are not used.
+
+```csharp skip
+await record.Process<Shop>()
+    .WithOptions(options)
+    .OnInsert(async (_, shop) => await Handle(shop))
+    .ProcessAsync();
+
+await table.OnStream(record)
+    .WithOptions(options)
+    .For<Shop>().OnInsert(async (_, shop) => await Handle(shop))
+    .ProcessAsync();
+```
+
+Without `WithOptions`, an image that holds the `[JsonBlob]` attribute fails with a `StreamDeserializationException`; the `InvalidOperationException` in its exception chain asks for a JSON serializer.
+
 ## Properties That Are Not Read
 
-Some shapes need something that a static stream mapper does not have: the JSON serializer of the table options, a blob provider, or the SDK `AttributeValue` that the entity mapper of a nested type reads. The generator reports each such property in the table below, except `[RelatedEntity]`, with [DYNDB131](../diagnostics/DYNDB/DYNDB131.md) (a warning). The generated code does not read it, says so in a comment, and the property keeps its default value. `[RelatedEntity]` is an explicit skip without a diagnostic: it is not a stored attribute, and a stream record is one item.
+A property whose conversion has no stream form is not read. The generator reports each such property in the table below, except `[RelatedEntity]`, with [DYNDB131](../diagnostics/DYNDB/DYNDB131.md) (a warning). The generated code does not read it, says so in a comment, and the property keeps its default value. `[RelatedEntity]` is an explicit skip without a diagnostic: it is not a stored attribute, and a stream record is one item.
 
 | Property | Why it is not read |
 |----------|--------------------|
-| `[JsonBlob]` | Needs the JSON serializer of the table options |
-| `[BlobStorage]` (`BlobData<T>`) | Needs a blob provider and an asynchronous read |
-| `GeoLocation` | Stored by the geospatial mapper |
-| `[DynamoDbMap]` nested entity, `List<T>` of nested entities | Converted with the SDK attribute value |
-| `Dictionary<string, T>` with another `T` than `string` | Converted with the SDK attribute value |
+| `[BlobStorage]` (`BlobData<T>`) | Loads the value from a blob provider with an asynchronous read |
+| `GeoLocation` in a project that does not reference the geospatial package | The decoding is not generated |
 | A list or set of another element type (enums, nested types, nullable value types, sets of `Guid`) | No stream conversion |
 | `string[]` and other collection types | Use `List<T>` or `HashSet<T>` |
 | A `Format` on `bool` or `byte[]` | No format parse |
 | A `Format` on an enum | The entity mapper writes the formatted text (`D` the number, `G` the name, `F` the name or the flag names) and reads those three back. The stream mapper reads none of them and reports the property, whatever the format. Remove the `Format`: the name of the value is stored and read |
 | `[Encrypted]` collection | A collection has no single value to decrypt, and the entity mapper does not encrypt one either |
-| `[EnableDynamicFields]` | Captured from the SDK attribute values of the entity mapper |
 | `[RelatedEntity]` | A stream record is one item |
 
-To read such a property, read it from the image yourself after `FromDynamoDbStream`.
+To read such a property, read it from the image yourself after `FromDynamoDbStream`. For a `[BlobStorage]` property, load the blob with the entity mapper (`FromDynamoDbAsync` with a blob provider) from an item that you read with a `Get`.
 
 ## Encrypted Properties
 

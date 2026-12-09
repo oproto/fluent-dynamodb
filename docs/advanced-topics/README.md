@@ -60,6 +60,7 @@ Master flexible entity type identification for single-table designs. Covers:
 Read DynamoDB Streams records into your entities with `[GenerateStreamConversion]`. Covers:
 - `FromDynamoDbStream` and `FromStreamImage`
 - Which property types the stream mapper reads, and from which attribute member
+- Nested entities, lists of nested entities, dictionaries, JSON blobs and the options of the table
 - Properties that are not read (`DYNDB131`)
 - Encrypted properties with `FromDynamoDbStreamAsync`
 - Discriminator validation and `table.OnStream(record)`

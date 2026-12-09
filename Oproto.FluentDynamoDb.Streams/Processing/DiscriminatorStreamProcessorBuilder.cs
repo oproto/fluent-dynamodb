@@ -57,6 +57,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     private Func<DynamoDBEvent.DynamodbStreamRecord, Task>? _unknownTypeHandler;
     private Func<Type, DiscriminatorInfo?>? _registryLookup;
     private IFieldEncryptor? _fieldEncryptor;
+    private FluentDynamoDbOptions? _options;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscriminatorStreamProcessorBuilder"/> class.
@@ -263,6 +264,35 @@ public sealed class DiscriminatorStreamProcessorBuilder
         _fieldEncryptor = fieldEncryptor ?? throw new ArgumentNullException(nameof(fieldEncryptor));
         return this;
     }
+    /// <summary>
+    /// Sets the options of the table that the stream mappers of the entities read with.
+    /// </summary>
+    /// <param name="options">The options of the table: the JSON serializer of a <c>[JsonBlob]</c> property and the logger.</param>
+    /// <returns>This builder instance for fluent chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// The options are the default for every <c>For&lt;TEntity&gt;</c> registration, whatever the order of the calls.
+    /// A registration that calls <see cref="TypeHandlerRegistration{TEntity}.WithOptions"/> keeps its own options.
+    /// An entity with a nested <c>[DynamoDbMap]</c> entity, a list of nested entities, a <c>Dictionary&lt;string, T&gt;</c>, a
+    /// <c>[JsonBlob]</c> or a <c>GeoLocation</c> has mapper overloads that take the options; an entity without them is read as before.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// await record.Process()
+    ///     .WithDiscriminator("EntityType")
+    ///     .WithOptions(table.GetOptions()!)
+    ///     .For&lt;ShopEntity&gt;("Shop")
+    ///         .OnInsert(async (_, shop) => await ProcessShop(shop))
+    ///     .ProcessAsync();
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public DiscriminatorStreamProcessorBuilder WithOptions(FluentDynamoDbOptions options)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        return this;
+    }
 
     /// <summary>
     /// Registers a handler for stream records with unrecognized discriminator values.
@@ -366,6 +396,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
         if (matchedHandler != null)
         {
             matchedHandler.UseDefaultFieldEncryptor(_fieldEncryptor);
+            matchedHandler.UseDefaultOptions(_options);
             await matchedHandler.ProcessAsync(_record).ConfigureAwait(false);
             return;
         }

@@ -52,6 +52,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-09]
+### Corrected Behavior: the stream mapper reads nested entities, dictionaries, JSON blobs, `GeoLocation` and dynamic fields
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `.kiro/steering/fluentdynamodb.md`, `docs/advanced-topics/README.md`, `Oproto.FluentDynamoDb.Streams/README.md`
+- A nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>` of another `T` than `string`, a `[JsonBlob]`, a `GeoLocation` and `[EnableDynamicFields]` are read by the stream mapper. They were documented as not read (reported with `DYNDB131`). Only `[BlobStorage]`, a `GeoLocation` without the geospatial package and the unsupported element types and formats are still reported.
+- Newly documented: the mapper overloads that take `FluentDynamoDbOptions` (`FromDynamoDbStream(image, options)`, `FromStreamImage(record, useNewImage, options)` and the async forms) and `WithOptions(FluentDynamoDbOptions)` on `Process<T>()`, `DiscriminatorStreamProcessorBuilder` and `For<T>()`. A `[JsonBlob]` needs the options; nested entities do not.
+- The XML documentation comment of `GenerateStreamConversionAttribute` lists the shapes that are read and the one that is not read.
+
 
 ## [2026-12-08]
 
