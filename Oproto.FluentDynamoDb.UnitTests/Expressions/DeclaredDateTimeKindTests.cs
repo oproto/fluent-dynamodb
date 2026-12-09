@@ -263,4 +263,50 @@ public class DeclaredDateTimeKindTests
         texts.Should().Contain(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "the column is the Format text, as a Put writes it");
         texts.Should().NotContain(value.ToString("O", CultureInfo.InvariantCulture));
     }
+
+    // A DateTime? value compared with a DateTime property: the compiler lifts the property operand to Convert(x.Stamp, DateTime?).
+    // Proves: the declared kind and the Format apply to the lifted comparison, with the property on either side, as to a DateTime value.
+    [Theory]
+    [MemberData(nameof(KindsAndValues))]
+    public void NullableValue_UsesTheMapperText(DateTimeKind declared, DateTimeKind valueKind)
+    {
+        DateTime? value = Value(valueKind);
+        var plain = Value(valueKind);
+        foreach (var (format, lambda) in new (string?, Expression<Func<Item, bool>>)[]
+                 {
+                     (null, x => x.Stamp == value),
+                     (null, x => x.Stamp != value),
+                     (null, x => x.Stamp >= value),
+                     (null, x => x.Stamp < value),
+                     (null, x => value <= x.Stamp),
+                     (null, x => value > x.Stamp),
+                     ("yyyy-MM-ddTHH:mm:ss", x => x.Stamp >= value),
+                     ("yyyy-MM-ddTHH:mm:ss", x => value == x.Stamp),
+                 })
+        {
+            var context = Context(Metadata(declared, format));
+            new ExpressionTranslator().Translate(lambda, context);
+            context.AttributeValues.AttributeValues.Values.Single().S.Should().Be(MapperText(plain, declared, format ?? "O"), $"{lambda} with format {format}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(KindsAndValues))]
+    public void NullableValue_KeyConditionOnIndexSortKeys_UsesTheMapperText(DateTimeKind declared, DateTimeKind valueKind)
+    {
+        DateTime? value = Value(valueKind);
+        var metadata = new EntityMetadata
+        {
+            TableName = "Items",
+            Properties = new[]
+            {
+                new PropertyMetadata { PropertyName = "Id", AttributeName = "pk", PropertyType = typeof(string), IsPartitionKey = true, SupportedOperations = null! },
+                new PropertyMetadata { PropertyName = "GsiAt", AttributeName = "gsi_at", PropertyType = typeof(DateTime), DateTimeKind = declared, SupportedOperations = null! },
+            },
+            Indexes = new[] { new IndexMetadata { IndexName = "gsi", IndexType = IndexType.GlobalSecondaryIndex, PartitionKeyProperty = "Id", SortKeyProperty = "GsiAt" } }
+        };
+        var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.KeysOnly, "gsi");
+        new ExpressionTranslator().Translate<Item>(x => x.Id == "p" && x.GsiAt >= value, context);
+        context.AttributeValues.AttributeValues.Values.Select(v => v.S).Where(text => text != "p").Should().Equal(MapperText(Value(valueKind), declared));
+    }
 }

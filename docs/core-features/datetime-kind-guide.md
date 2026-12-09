@@ -148,7 +148,7 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 
 ### Conditions, Filters, Key Conditions and Update Values
 
-A value that a lambda expression compares with a `DateTime` property or assigns to it is written like a Put writes the property: the declared kind converts it first (`Utc` uses `ToUniversalTime()`, `Local` uses `ToLocalTime()`, a declared `Unspecified` converts nothing), then the `Format` is applied. This holds for `Where` and `WithFilter`, for key conditions on the table and on a GSI or LSI sort key, for `Set` and `IfNotExists` in an update, and for `Between`. A property without a declared kind is not converted.
+A value (a `DateTime` or a `DateTime?`) that a lambda expression compares with a `DateTime` property or assigns to it is written like a Put writes the property: the declared kind converts it first (`Utc` uses `ToUniversalTime()`, `Local` uses `ToLocalTime()`, a declared `Unspecified` converts nothing), then the `Format` is applied. This holds for `Where` and `WithFilter`, for key conditions on the table and on a GSI or LSI sort key, for `Set` and `IfNotExists` in an update, and for `Between`. A property without a declared kind is not converted.
 
 ```csharp
 [DynamoDbTable("audit_events")]

@@ -184,4 +184,26 @@ public class DateTimeNestedUpdateE2eTests : IntegrationTestBase
         nested["AtUtcDate"].Format.Should().Be("yyyy-MM-dd");
         nested["Deep"].NestedMetadata!().Properties.Single().AttributeName.Should().Be("seen_at");
     }
+
+    // Proves (DynamoDB Local): a filter and a put condition on a nested path with a DateTime? value find the item that a Put wrote,
+    // with a value of any kind (the lifted comparison of a DateTime property with a DateTime? value).
+    [Theory]
+    [MemberData(nameof(ProcessTimeZone.ZonesAndKinds), MemberType = typeof(ProcessTimeZone))]
+    public async Task NestedConditionWithNullableValue_FindsTheItemThatAPutWrote(string zone, DateTimeKind kind)
+    {
+        await ProcessTimeZone.RunAsync(zone, async () =>
+        {
+            DateTime? maybe = ProcessTimeZone.ClockValue(kind);
+            var host = new DateTimeNestedHost { Pk = "nullable" };
+            host.Inner.AtUtc = maybe.Value;
+            host.Inner.AtUtcDate = maybe.Value;
+            await _table.DateTimeNestedHosts.Put(host).PutAsync().ConfigureAwait(false);
+            (await _table.DateTimeNestedHosts.Query(x => x.Pk == "nullable").WithFilter(x => x.Inner.AtUtc == maybe).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"filter on a kind under {zone} with a {kind} value");
+            (await _table.DateTimeNestedHosts.Query(x => x.Pk == "nullable").WithFilter(x => x.Inner.AtUtcDate == maybe).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"filter on a format under {zone} with a {kind} value");
+            host.HostName = "again";
+            await _table.DateTimeNestedHosts.Put(host).Where(x => x.Inner.AtUtc == maybe).PutAsync().ConfigureAwait(false);
+        });
+    }
 }

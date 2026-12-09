@@ -367,4 +367,90 @@ public class DateTimeConditionAndUpdateE2eTests : IntegrationTestBase
             }
         });
     }
+
+    // A DateTime? value compared with a DateTime property: the compiler lifts the property operand to a nullable Convert node.
+    // The review of PR C1 found that this shape skipped the declared kind and the Format.
+    // Proves: the filter, put condition and update condition values of a DateTime? value are the text a Put writes, for == != >= <
+    // and with the property on either side, for a column with a kind and for one with a kind and a Format.
+    [Theory]
+    [MemberData(nameof(ProcessTimeZone.ZonesAndKinds), MemberType = typeof(ProcessTimeZone))]
+    public async Task NullableValueAgainstDateTimeProperty_IsTheTextAPutWrites(string zone, DateTimeKind kind)
+    {
+        await ProcessTimeZone.RunAsync(zone, () =>
+        {
+            DateTime? maybe = ProcessTimeZone.ClockValue(kind);
+            var utc = ColumnNamed("AtUtc");
+            var date = ColumnNamed("AtUtcDate");
+            var expectedUtc = PutText(utc, maybe.Value);
+            var expectedDate = PutText(date, maybe.Value);
+            foreach (var filter in new Expression<Func<DateTimeConditionE2eItem, bool>>[]
+                     { x => x.AtUtc == maybe, x => x.AtUtc != maybe, x => x.AtUtc >= maybe, x => x.AtUtc < maybe, x => maybe <= x.AtUtc, x => maybe > x.AtUtc })
+            {
+                var request = _table.DateTimeConditionE2eItems.Query(x => x.Pk == "p").WithFilter(filter).ToQueryRequest();
+                OnlyValueText(request.ExpressionAttributeValues).Should().Be(expectedUtc, $"{filter} under {zone} with a {kind} value");
+            }
+            foreach (var filter in new Expression<Func<DateTimeConditionE2eItem, bool>>[] { x => x.AtUtcDate == maybe, x => x.AtUtcDate >= maybe })
+            {
+                var request = _table.DateTimeConditionE2eItems.Query(x => x.Pk == "p").WithFilter(filter).ToQueryRequest();
+                OnlyValueText(request.ExpressionAttributeValues).Should().Be(expectedDate, $"{filter} under {zone} with a {kind} value");
+            }
+            var put = _table.DateTimeConditionE2eItems.Put(NewItem("p")).Where(x => x.AtUtc == maybe).ToPutItemRequest();
+            OnlyValueText(put.ExpressionAttributeValues).Should().Be(expectedUtc, $"put condition under {zone} with a {kind} value");
+            var update = _table.DateTimeConditionE2eItems.Update("p", NewItem("p").Sk).Set(x => new DateTimeConditionE2eItemUpdateModel { Note = "n" })
+                .Where(x => x.AtUtc == maybe).ToUpdateItemRequest();
+            update.ExpressionAttributeValues.Values.Where(v => v.S != "n").Single().S.Should().Be(expectedUtc, $"update condition under {zone} with a {kind} value");
+            return Task.CompletedTask;
+        });
+    }
+
+    // Proves: a key condition on the DateTime sort key with a DateTime? value is the text a Put writes.
+    [Theory]
+    [MemberData(nameof(ProcessTimeZone.ZonesAndKinds), MemberType = typeof(ProcessTimeZone))]
+    public async Task NullableValueKeyCondition_IsTheTextAPutWrites(string zone, DateTimeKind kind)
+    {
+        await ProcessTimeZone.RunAsync(zone, () =>
+        {
+            DateTime? maybe = ProcessTimeZone.ClockValue(kind, hour: 9);
+            var expected = DateTimeConditionE2eItem.ToDynamoDb(NewItem("p", sk: maybe))["sk"].S;
+            foreach (var request in new[]
+                     {
+                         _table.DateTimeConditionE2eItems.Query(x => x.Pk == "p" && x.Sk >= maybe).ToQueryRequest(),
+                         _table.DateTimeConditionE2eItems.Query(x => x.Pk == "p" && x.Sk == maybe).ToQueryRequest(),
+                     })
+            {
+                OnlyValueText(request.ExpressionAttributeValues).Should().Be(expected, $"sort key under {zone} with a {kind} value");
+            }
+            return Task.CompletedTask;
+        });
+    }
+
+    // Proves (DynamoDB Local): an item written with a Put is found by a filter and by a key condition with a DateTime? value of any
+    // Kind. Before the fix the value was sent with its own zone designator and matched nothing outside UTC.
+    [Theory]
+    [MemberData(nameof(ProcessTimeZone.ZonesAndKinds), MemberType = typeof(ProcessTimeZone))]
+    public async Task PutThenNullableValue_FindsTheItem(string zone, DateTimeKind kind)
+    {
+        await ProcessTimeZone.RunAsync(zone, async () =>
+        {
+            DateTime? maybe = ProcessTimeZone.ClockValue(kind);
+            var sk = ProcessTimeZone.ClockValue(kind, hour: 10);
+            await _table.DateTimeConditionE2eItems.Put(NewItem("nullable", sk: sk, configure: item => { item.AtUtc = maybe.Value; item.AtUtcDate = maybe.Value; })).PutAsync().ConfigureAwait(false);
+            DateTime? skValue = sk;
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable").WithFilter(x => x.AtUtc == maybe).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"filter == under {zone} with a {kind} value");
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable").WithFilter(x => x.AtUtc >= maybe).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"filter >= under {zone} with a {kind} value");
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable").WithFilter(x => x.AtUtc < maybe).ToListAsync().ConfigureAwait(false))
+                .Should().BeEmpty($"filter < under {zone} with a {kind} value");
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable").WithFilter(x => x.AtUtcDate == maybe).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"formatted filter under {zone} with a {kind} value");
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable" && x.Sk == skValue).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"sort key == under {zone} with a {kind} value");
+            (await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "nullable" && x.Sk >= skValue).ToListAsync().ConfigureAwait(false))
+                .Should().HaveCount(1, $"sort key >= under {zone} with a {kind} value");
+            var again = NewItem("nullable", sk: sk, configure: item => item.AtUtc = maybe.Value);
+            again.Note = "again";
+            await _table.DateTimeConditionE2eItems.Put(again).Where(x => x.AtUtc == maybe).PutAsync().ConfigureAwait(false);
+        });
+    }
 }
