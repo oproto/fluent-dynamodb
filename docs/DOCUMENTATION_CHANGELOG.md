@@ -63,6 +63,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/format-strings-guide.md`, `.kiro/steering/fluentdynamodb.md`
 - Newly documented: the text of a `Format` or of a computed key specifier is the format string itself, in a regular or a verbatim string literal (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). The new section "Literal Characters in a Format" shows it for `DateTime` and `TimeOnly`.
 ## [2026-12-09]
+### Newly Documented: `DateTimeKind` and `Format` apply to the elements of a `List<DateTime>` and the values of a `Dictionary<string, DateTime>`
+**Affected pages:** `docs/core-features/datetime-kind-guide.md`
+- Newly documented: the declared `DateTimeKind` and `Format` of a list or dictionary property apply to every element or value, on write and on read, as they do for a scalar `DateTime` property. A list element with no declared kind keeps the kind of its text, and an offset in the text no longer depends on the machine's time zone.
+- Newly documented: `HashSet<DateTime>` and a nullable element or value are not supported (`DYNDB106`, `DYNDB134`).
+## [2026-12-09]
 
 ### Corrected Behavior: PartiQL statements take `{0}`, not `?`
 

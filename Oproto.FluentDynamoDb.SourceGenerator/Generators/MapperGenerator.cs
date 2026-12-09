@@ -1451,7 +1451,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                    var {mapVar} = new Dictionary<string, AttributeValue>();");
             sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value")};");
+            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value", property.DateTimeKind, property.Format)};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar} }};");
             sb.AppendLine("                }");
@@ -1691,7 +1691,7 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true, property.DateTimeKind, property.Format);
         sb.AppendLine($"                    L = {source.Expression}.Select(x => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }

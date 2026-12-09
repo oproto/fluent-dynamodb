@@ -172,6 +172,27 @@ An `[Encrypted]` `DateTime` property is read the same way, with one difference i
 
 The current culture plays no part in an encrypted `DateTime`. Versions before this change encrypted `DateTime.ToString()` of the current culture, for example `12/28/2024 2:30:45 PM` under en-US and `28.12.2024 14:30:45` under de-DE. That text has no fractional seconds and no kind, and it is not the `"O"` text. The reader does not accept it any more: it throws a `DynamoDbMappingException` whose inner exception is a `FormatException`, whatever the culture of the writer was. This also applies to an encrypted `DateTimeOffset` and `TimeOnly` that a Put wrote, and to an encrypted `DateOnly` except one written under a culture whose short date is `yyyy-MM-dd` (see [The Text of an Encrypted Value](encryption-guide.md#the-text-of-an-encrypted-value) for the list and the migration steps). An item that an update expression wrote already holds the `"O"` text and keeps reading.
 
+### Lists and Dictionaries of `DateTime`
+
+The declared `DateTimeKind` and `Format` of the property apply to every element of a `List<DateTime>` (and of the other list types, such as `IReadOnlyList<DateTime>` and `IEnumerable<DateTime>`) and to every value of a `Dictionary<string, DateTime>`. An element or a value is written and read like a scalar `DateTime` property with the same declaration. The projection mapper and the stream mapper of an entity with `[GenerateStreamConversion]` read them the same way.
+
+```csharp
+public class Schedule
+{
+    // Every element is converted to UTC and stored as "o" text; every element is read back with Kind Utc
+    [DynamoDbAttribute("slots", DateTimeKind = DateTimeKind.Utc)]
+    public List<DateTime> Slots { get; set; } = new();
+
+    // Every value is stored as yyyy-MM-dd
+    [DynamoDbAttribute("holidays", DateTimeKind = DateTimeKind.Unspecified, Format = "yyyy-MM-dd")]
+    public Dictionary<string, DateTime> Holidays { get; set; } = new();
+}
+```
+
+A list element with no declared kind and no `Format` is written as it is (`ToString("O")`) and read with the kind of its text: a text that ends in `Z` or carries an offset is the UTC instant with `DateTimeKind.Utc`, a text without a zone is a clock time with `DateTimeKind.Unspecified`. The result does not depend on the time zone of the machine. A dictionary value with no declared kind is read like a scalar property with no declared kind. A `Format` on a collection of another element type (for example `List<int>`) is still not applied.
+
+`HashSet<DateTime>` and a nullable element (`List<DateTime?>`) are not supported by the generator and are reported at build time ([DYNDB106](../diagnostics/DYNDB/DYNDB106.md), [DYNDB134](../diagnostics/DYNDB/DYNDB134.md)).
+
 An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `DateTimeOffset.Parse(text, CultureInfo.InvariantCulture)`, so the current culture and its calendar do not matter. The stored text did not change.
 
 ## Best Practices
