@@ -202,7 +202,7 @@ public class BatchApiSurfaceFluentResults
 
         // === ExecuteAsyncResult() pattern ===
         var result = await DynamoDbBatch.PartiQL
-            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = ?", "1234"))
+            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = {0}", "1234"))
             .ExecuteAsyncResult();
 
         // === Result access patterns ===
@@ -223,13 +223,13 @@ public class BatchApiSurfaceFluentResults
         // === Builder options ===
         // WithClient
         result = await DynamoDbBatch.PartiQL
-            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = ?", "1234"))
+            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = {0}", "1234"))
             .WithClient(client)
             .ExecuteAsyncResult();
 
         // Pass client to ExecuteAsyncResult
         result = await DynamoDbBatch.PartiQL
-            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = ?", "1234"))
+            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = {0}", "1234"))
             .ExecuteAsyncResult(client);
     }
 
@@ -253,7 +253,7 @@ public class BatchApiSurfaceFluentResults
 
         // === BatchPartiQL with cancellation token ===
         var partiqlResult = await DynamoDbBatch.PartiQL
-            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = ?", "1234"))
+            .Add(table.ExecutePartiQL<BasicPkEntity>("SELECT * FROM basicPk WHERE pk = {0}", "1234"))
             .ExecuteAsyncResult(client, cancellationToken);
 
         // === ExecuteAndMapAsyncResult with cancellation token ===

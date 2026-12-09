@@ -65,7 +65,7 @@ await table.ExecutePartiQL<User>(
 
 ## Format String Placeholders
 
-PartiQL statements support format string placeholders with optional format specifiers:
+PartiQL statements support format string placeholders with optional format specifiers. The builder replaces each `{n}` with a PartiQL `?` and sends the matching argument as a statement parameter, so write `{0}`, `{1}` in the statement and pass the values as arguments:
 
 ### Basic Placeholders
 

@@ -296,8 +296,8 @@ if (result.IsSuccess)
 
 ```csharp fixture=fluent-results
 var result = await DynamoDbBatch.PartiQL
-    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId1))
-    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId2))
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId1))
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId2))
     .ExecuteAsyncResult();
 
 if (result.IsSuccess)
@@ -391,18 +391,18 @@ if (result.IsFailed)
 ```csharp fixture=fluent-results
 // SELECT query
 var result = await table.ExecutePartiQL<User>(
-    "SELECT * FROM Users WHERE pk = ?", userId)
+    "SELECT * FROM Users WHERE pk = {0}", userId)
     .ToListAsyncResult();
 
 // SELECT with date formatting
 var recentResult = await table.ExecutePartiQL<Order>(
-    "SELECT * FROM Orders WHERE pk = ? AND created > ?",
+    "SELECT * FROM Orders WHERE pk = {0} AND created > {1:o}",
     customerId, DateTime.UtcNow.AddDays(-7))
     .ToListAsyncResult();
 
 // INSERT/UPDATE/DELETE
 var updateResult = await table.ExecutePartiQL(
-    "UPDATE Users SET name = ? WHERE pk = ?", newName, userId)
+    "UPDATE Users SET name = {0} WHERE pk = {1}", newName, userId)
     .ExecuteAsyncResult();
 ```
 
