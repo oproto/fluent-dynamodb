@@ -111,7 +111,7 @@ namespace Gold { public enum Color { Red, Blue } }
     /// <summary>The C# source of the entity for one case.</summary>
     public static string BuildEntity(ScalarConversionGoldenCase c, string className)
     {
-        var attributeArgs = (c.Format != null && !IsKeyFormatForm(c.Form) ? $", Format = \"{c.Format}\"" : string.Empty)
+        var attributeArgs = (c.Format != null && !IsKeyFormatForm(c.Form) ? $", Format = \"{SourceLiteralText(c.Format)}\"" : string.Empty)
             + (c.Kind != null ? $", DateTimeKind = DateTimeKind.{c.Kind}" : string.Empty);
         var tableName = className.ToLowerInvariant();
         var stream = c.Form == ScalarConversionForm.Stream ? "\n[GenerateStreamConversion]" : string.Empty;
@@ -161,7 +161,14 @@ namespace Gold { public enum Color { Red, Blue } }
     private static bool IsKeyFormatForm(ScalarConversionForm form)
         => form is ScalarConversionForm.KeyTextPartitionFormat or ScalarConversionForm.KeyTextSortFormat;
 
-    private static string Specifier(ScalarConversionGoldenCase c) => c.Format != null ? ":" + c.Format : string.Empty;
+    private static string Specifier(ScalarConversionGoldenCase c) => c.Format != null ? ":" + SourceLiteralText(c.Format) : string.Empty;
+
+    /// <summary>
+    /// A format as the inside of a regular string literal of the entity source, so that the entity holds exactly the text of
+    /// the row. It is written here, apart from the generator's own escaping, so that the rows do not test the code that they pin.
+    /// </summary>
+    private static string SourceLiteralText(string text)
+        => text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
 
     /// <summary>A computed key property and its two extracted properties: the probe property (index 0) and a string marker (index 1).</summary>
     private static string ComputedKey(string keyAttribute, string attributeName, string propertyName, string computedArguments, string type)

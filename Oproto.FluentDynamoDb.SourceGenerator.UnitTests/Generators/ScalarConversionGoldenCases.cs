@@ -15,6 +15,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// #292 changed the stream rows (<c>StreamMapper.FromDynamoDbStream</c>): every type that the entity mapper converts is read
 /// with the same conversion from the same member, a list or set is built with Select, a Format string is parsed with the
 /// format, and a type with no stream conversion is not read (DYNDB131) and has no conversion line.
+/// #383 added the rows with a backslash, a quote, a newline or a brace in a Format or key specifier (the last rows of the table): the text is written into the generated string literals escaped, and the probe writes the Format of a row into the entity source as an escaped literal.
 /// The time-to-live and GeoLocation rows pin two conversions that the shared emitter leaves in place (they are
 /// out of its scope), so that a change of them shows up here.
 /// </summary>
@@ -4086,6 +4087,134 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | var spatialIndexString = goldenpropValue.S;
             Entity.FromDynamoDb | $"Failed to deserialize GeoLocation property 'GoldenProp' (DynamoDB attribute: 'GoldenProp') from GeoHash string '{goldenpropValue.S}'. " +
             Entity.FromDynamoDb | $"Ensure the stored value is a valid GeoHash string.",
+            """),
+        // ---- #383: a Format or key specifier with a backslash, a double quote, a newline or a brace is written into the generated string literals escaped (it was written as it is, CS1009 for a backslash). The Format column holds the text itself (one backslash, a quote, a newline); the probe writes it into the entity source as an escaped literal. ----
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Utc", """yyyy-MM-ddTHH:mm:ss\Z""",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-ddTHH:mm:ss\\Z'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "DateTime?", null, """HH"h"mm""",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'HH\"h\"mm'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """),
+        // A newline in the format is written as \n, and a brace is doubled in the interpolated error message only (the format literal keeps it).
+        new(ScalarConversionForm.AttributeValue, "DateTime", null, "yyyy-MM-dd\nHH",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("yyyy-MM-dd\nHH", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-dd\nHH", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-dd\nHH'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """),
+        // A backslash before t is the custom format escape for a literal t. It was written as the C# escape \t (a tab) on 1.1.1.
+        new(ScalarConversionForm.AttributeValue, "DateTime", null, """yyyy-MM-dd\tHH""",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("yyyy-MM-dd\\tHH", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-dd\\tHH", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-dd\\tHH'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "DateTime", null, """yyyy-MM-dd{x}""",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("yyyy-MM-dd{x}", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-dd{x}", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-dd{{x}}'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "DateTimeOffset", null, """yyyy-MM-ddTHH:mm:ss\Z""",
+            """
+            Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
+            Entity.FromDynamoDb | if (DateTimeOffset.TryParseExact(goldenpropValue.S, "yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateTimeOffset value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-ddTHH:mm:ss\\Z'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTimeOffset formats: 'o' (ISO 8601), 'yyyy-MM-dd HH:mm:ss zzz' (with timezone).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "DateOnly", null, """yyyy\-MM\-dd""",
+            """
+            Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("yyyy\\-MM\\-dd", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
+            Entity.FromDynamoDb | if (DateOnly.TryParseExact(goldenpropValue.S, "yyyy\\-MM\\-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse DateOnly value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy\\-MM\\-dd'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateOnly formats: 'yyyy-MM-dd' (ISO 8601), 'MM/dd/yyyy' (US format).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "TimeOnly", null, """HH"h"mm""",
+            """
+            Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
+            Entity.FromDynamoDb | if (TimeOnly.TryParseExact(goldenpropValue.S, "HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse TimeOnly value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'HH\"h\"mm'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common TimeOnly formats: 'HH:mm:ss' (24-hour), 'h:mm tt' (12-hour with AM/PM).");
+            """),
+        new(ScalarConversionForm.AttributeValue, "decimal", null, """0.00\%""",
+            """
+            Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("0.00\\%", System.Globalization.CultureInfo.InvariantCulture);
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
+            Entity.FromDynamoDb | if (decimal.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse decimal value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid decimal number. " +
+            """),
+        new(ScalarConversionForm.Stream, "DateTime", "Utc", """yyyy-MM-ddTHH:mm:ss\Z""",
+            """
+            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
+            StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
+            StreamMapper.FromDynamoDbStream | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            StreamMapper.FromDynamoDbStream | else
+            StreamMapper.FromDynamoDbStream | throw new DynamoDbMappingException(
+            StreamMapper.FromDynamoDbStream | $"Failed to parse the DateTime value '{goldenpropValue.S}' of property 'GoldenProp' (DynamoDB attribute: 'golden_attr') with the declared format string.");
+            """),
+        new(ScalarConversionForm.Stream, "DateOnly", null, """yyyy\-MM\-dd""",
+            """
+            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
+            StreamMapper.FromDynamoDbStream | if (goldenpropValue.S != null)
+            StreamMapper.FromDynamoDbStream | if (DateOnly.TryParseExact(goldenpropValue.S, "yyyy\\-MM\\-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = parsed;
+            StreamMapper.FromDynamoDbStream | else
+            StreamMapper.FromDynamoDbStream | throw new DynamoDbMappingException(
+            StreamMapper.FromDynamoDbStream | $"Failed to parse the DateOnly value '{goldenpropValue.S}' of property 'GoldenProp' (DynamoDB attribute: 'golden_attr') with the declared format string.");
+            """),
+        new(ScalarConversionForm.KeyTextPartitionFormat, "DateTime", null, """yyyy-MM-ddTHH:mm:ss\Z""",
+            """
+            Entity.ToDynamoDb | typedEntity.Pk = string.Format(System.Globalization.CultureInfo.InvariantCulture, "G#{0:yyyy-MM-ddTHH:mm:ss\\Z}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.ParseExact(pkParts[1], "yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind);
+            Entity.Pk | var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, "G#{0:yyyy-MM-ddTHH:mm:ss\\Z}#M#{1}", (object)goldenProp, marker);
+            Entity.static | return (GoldenProp: DateTime.ParseExact(parts[1], "yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), Marker: parts[3]);
+            """),
+        new(ScalarConversionForm.KeyTextSortFormat, "DateTime", null, """HH"h"mm""",
+            """
+            Entity.ToDynamoDb | typedEntity.Sk = string.Format(System.Globalization.CultureInfo.InvariantCulture, "G#{0:HH\"h\"mm}#M#{1}", typedEntity.GoldenProp, typedEntity.Marker);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.ParseExact(skParts[1], "HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind);
+            Entity.Sk | var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, "G#{0:HH\"h\"mm}#M#{1}", (object)goldenProp, marker);
+            Entity.static | return (GoldenProp: DateTime.ParseExact(parts[1], "HH\"h\"mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), Marker: parts[3]);
+            """),
+        new(ScalarConversionForm.TableSetKey, "DateTime", "Utc", """yyyy-MM-ddTHH:mm:ss\Z""",
+            """
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
     };
 }

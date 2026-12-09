@@ -45,6 +45,29 @@ public class Event
 - `"MM/dd/yyyy"` - US date format (e.g., "03/15/2024")
 - `"yyyy-MM"` - Year and month (e.g., "2024-03")
 
+### Literal Characters in a Format
+
+The `Format` is the format string itself, however the C# string literal is written. In a custom date and time format a backslash makes the next character literal (`\Z` is a literal `Z`), and a character in single or double quotes is literal too. A regular string literal needs the backslash twice and a verbatim string once. Both give the same format, and it is used for the write, the read and the error messages.
+
+```csharp
+public class Heartbeat
+{
+    // Regular literal: the format is yyyy-MM-ddTHH:mm:ss\Z, written as 2024-03-15T14:30:00Z
+    [DynamoDbAttribute("seen_at", Format = "yyyy-MM-ddTHH:mm:ss\\Z")]
+    public DateTime SeenAt { get; set; }
+
+    // Verbatim literal: the same format
+    [DynamoDbAttribute("seen_again_at", Format = @"yyyy-MM-ddTHH:mm:ss\Z")]
+    public DateTime SeenAgainAt { get; set; }
+
+    // A quoted literal: written as 14h30
+    [DynamoDbAttribute("seen_time", Format = "HH\"h\"mm")]
+    public TimeOnly SeenTime { get; set; }
+}
+```
+
+A key specifier takes the same text: `[Computed("DAY#{Day:yyyy-MM-ddTHH:mm:ss\\Z}#{Marker}")]`.
+
 ### Decimal and Double Formats
 
 ```csharp

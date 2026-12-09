@@ -275,7 +275,7 @@ internal static class LoggingCodeGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                options.Logger.LogDebug(LogEventIds.ApplyingFormatString,");
         sb.AppendLine($"                    \"Applying format string '{{FormatString}}' to property {{PropertyName}} of type {{PropertyType}}\",");
-        sb.AppendLine($"                    \"{formatString}\", \"{propertyName}\", \"{propertyType}\");");
+        sb.AppendLine($"                    {ScalarConversionEmitter.StringLiteral(formatString)}, \"{propertyName}\", \"{propertyType}\");");
         sb.AppendLine("            }");
         
         return sb.ToString();
@@ -297,7 +297,7 @@ internal static class LoggingCodeGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                options.Logger.LogDebug(LogEventIds.ParsingFormattedValue,");
         sb.AppendLine($"                    \"Parsing formatted value for property {{PropertyName}} of type {{PropertyType}} using format '{{FormatString}}'\",");
-        sb.AppendLine($"                    \"{propertyName}\", \"{propertyType}\", \"{formatString}\");");
+        sb.AppendLine($"                    \"{propertyName}\", \"{propertyType}\", {ScalarConversionEmitter.StringLiteral(formatString)});");
         sb.AppendLine("            }");
         
         return sb.ToString();

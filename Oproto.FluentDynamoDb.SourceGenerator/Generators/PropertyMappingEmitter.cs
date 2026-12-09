@@ -630,7 +630,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse DateTime value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
+            sb.AppendLine($"{indentation}                $\"Failed to parse DateTime value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{ScalarConversionEmitter.InterpolatedLiteralText(format)}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
             sb.AppendLine($"{indentation}                $\"Common DateTime formats: {ScalarConversionEmitter.DateTimeFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
@@ -645,7 +645,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse DateTimeOffset value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
+            sb.AppendLine($"{indentation}                $\"Failed to parse DateTimeOffset value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{ScalarConversionEmitter.InterpolatedLiteralText(format)}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
             sb.AppendLine($"{indentation}                $\"Common DateTimeOffset formats: {ScalarConversionEmitter.DateTimeOffsetFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
@@ -660,7 +660,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse DateOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
+            sb.AppendLine($"{indentation}                $\"Failed to parse DateOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{ScalarConversionEmitter.InterpolatedLiteralText(format)}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
             sb.AppendLine($"{indentation}                $\"Common DateOnly formats: {ScalarConversionEmitter.DateOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
@@ -675,7 +675,7 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse TimeOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{format}'. \" +");
+            sb.AppendLine($"{indentation}                $\"Failed to parse TimeOnly value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}') using format '{ScalarConversionEmitter.InterpolatedLiteralText(format)}'. \" +");
             sb.AppendLine($"{indentation}                $\"Ensure the stored value matches the format string. \" +");
             sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: {ScalarConversionEmitter.TimeOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
@@ -777,7 +777,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}            {varName},");
         sb.AppendLine($"{indentation}            typeof({GetTypeForMetadata(property.PropertyType)}),");
         sb.AppendLine($"{indentation}            ex)");
-        sb.AppendLine($"{indentation}            .WithContext(\"Format\", \"{format}\")");
+        sb.AppendLine($"{indentation}            .WithContext(\"Format\", {ScalarConversionEmitter.StringLiteral(format)})");
         sb.AppendLine($"{indentation}            .WithContext(\"Operation\", \"FormattedDeserialization\");");
         sb.AppendLine($"{indentation}    }}");
     }
@@ -1224,7 +1224,7 @@ internal static partial class PropertyMappingEmitter
         // Add format string if available
         if (!string.IsNullOrEmpty(property.Format))
         {
-            sb.AppendLine($"                        Format = \"{property.Format}\",");
+            sb.AppendLine($"                        Format = {ScalarConversionEmitter.StringLiteral(property.Format!)},");
         }
 
         // Add IsEncrypted flag if property is encrypted
@@ -1367,7 +1367,7 @@ internal static partial class PropertyMappingEmitter
 
         if (!string.IsNullOrEmpty(index.PartitionKeyFormat))
         {
-            sb.AppendLine($"                        KeyFormat = \"{index.PartitionKeyFormat}\",");
+            sb.AppendLine($"                        KeyFormat = {ScalarConversionEmitter.StringLiteral(index.PartitionKeyFormat!)},");
         }
 
         // Add partition key attribute name and type
