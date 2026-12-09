@@ -136,6 +136,8 @@ internal class EntityAnalyzer
         return AnalyzeEntity((TypeDeclarationSyntax)classDecl, semanticModel);
     }
 
+    private AttributeArgumentReader ArgumentReader(SemanticModel semanticModel) => new(semanticModel, _diagnostics);
+
     private bool IsPartialType(TypeDeclarationSyntax typeDecl)
     {
         return typeDecl.Modifiers.Any(m => m.ValueText == "partial");
@@ -160,11 +162,16 @@ internal class EntityAnalyzer
         }
 
         // Extract table name or type from constructor argument
+        var reader = ArgumentReader(semanticModel);
         var firstArg = tableAttribute.ArgumentList?.Arguments.FirstOrDefault();
-        if (firstArg?.Expression is LiteralExpressionSyntax tableNameLiteral)
+        if (firstArg is { NameEquals: null, Expression: not TypeOfExpressionSyntax })
         {
-            // String-based table reference: [DynamoDbTable("TableName")]
-            entityModel.TableName = tableNameLiteral.Token.ValueText;
+            // String-based table reference: [DynamoDbTable("TableName")], a constant or nameof
+            var tableName = reader.ReadString(firstArg, "DynamoDbTable", "tableName");
+            if (tableName != null)
+            {
+                entityModel.TableName = tableName;
+            }
         }
         else if (firstArg?.Expression is TypeOfExpressionSyntax typeOfExpr)
         {
@@ -189,19 +196,18 @@ internal class EntityAnalyzer
         {
             foreach (var arg in tableAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "IsDefault" &&
-                    arg.Expression is LiteralExpressionSyntax isDefaultLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "IsDefault")
                 {
-                    entityModel.IsDefault = bool.Parse(isDefaultLiteral.Token.ValueText);
+                    entityModel.IsDefault = reader.ReadBool(arg, "DynamoDbTable") ?? entityModel.IsDefault;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Namespace" &&
-                    arg.Expression is LiteralExpressionSyntax namespaceLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Namespace")
                 {
+                    var tableNamespace = reader.ReadString(arg, "DynamoDbTable");
                     // Only override namespace for string-based table references
                     // Type-based references use the type's namespace
-                    if (!entityModel.IsTableTypeReference)
+                    if (tableNamespace != null && !entityModel.IsTableTypeReference)
                     {
-                        entityModel.TableNamespace = namespaceLiteral.Token.ValueText;
+                        entityModel.TableNamespace = tableNamespace;
                     }
                 }
             }
@@ -285,10 +291,10 @@ internal class EntityAnalyzer
         {
             foreach (var arg in enableDynamicFieldsAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "SensitiveLogging" &&
-                    arg.Expression is LiteralExpressionSyntax sensitiveLoggingLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "SensitiveLogging")
                 {
-                    entityModel.DynamicFieldsSensitiveLogging = bool.Parse(sensitiveLoggingLiteral.Token.ValueText);
+                    entityModel.DynamicFieldsSensitiveLogging =
+                        ArgumentReader(semanticModel).ReadBool(arg, "EnableDynamicFields") ?? entityModel.DynamicFieldsSensitiveLogging;
                 }
             }
         }
@@ -325,10 +331,10 @@ internal class EntityAnalyzer
         {
             foreach (var arg in useFluentResultsAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "HideGeneratedAsyncMethods" &&
-                    arg.Expression is LiteralExpressionSyntax hideAsyncMethodsLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "HideGeneratedAsyncMethods")
                 {
-                    entityModel.HideGeneratedAsyncMethods = bool.Parse(hideAsyncMethodsLiteral.Token.ValueText);
+                    entityModel.HideGeneratedAsyncMethods =
+                        ArgumentReader(semanticModel).ReadBool(arg, "UseFluentResults") ?? entityModel.HideGeneratedAsyncMethods;
                 }
             }
         }
@@ -353,9 +359,13 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                        var name = nameLiteral.Token.ValueText;
-                        if (string.IsNullOrWhiteSpace(name))
+                    case "Name":
+                        var name = ArgumentReader(semanticModel).ReadString(arg, "GenerateEntityProperty");
+                        if (name == null)
+                        {
+                            // Name = null is the default (no custom name); an unreadable value was reported
+                        }
+                        else if (string.IsNullOrWhiteSpace(name))
                         {
                             // Emit FDDB004 diagnostic for empty entity property name
                             ReportDiagnostic(DiagnosticDescriptors.EmptyEntityPropertyName,
@@ -368,8 +378,8 @@ internal class EntityAnalyzer
                         }
                         break;
 
-                    case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
-                        config.Generate = bool.Parse(generateLiteral.Token.ValueText);
+                    case "Generate":
+                        config.Generate = ArgumentReader(semanticModel).ReadBool(arg, "GenerateEntityProperty") ?? config.Generate;
                         break;
 
                     case "Modifier":
@@ -379,6 +389,10 @@ internal class EntityAnalyzer
                         if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                         {
                             config.Modifier = modifier;
+                        }
+                        else
+                        {
+                            ArgumentReader(semanticModel).Report(arg, "GenerateEntityProperty", null, nameof(AccessModifier));
                         }
                         break;
                 }
@@ -407,11 +421,11 @@ internal class EntityAnalyzer
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
                         case "Operations":
-                            config.Operations = ExtractOperationsFlags(arg.Expression, semanticModel);
+                            config.Operations = ExtractOperationsFlags(arg, semanticModel);
                             break;
 
-                        case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
-                            config.Generate = bool.Parse(generateLiteral.Token.ValueText);
+                        case "Generate":
+                            config.Generate = ArgumentReader(semanticModel).ReadBool(arg, "GenerateAccessors") ?? config.Generate;
                             break;
 
                         case "Modifier":
@@ -428,6 +442,10 @@ internal class EntityAnalyzer
                                 {
                                     config.Modifier = modifier;
                                 }
+                            }
+                            else
+                            {
+                                ArgumentReader(semanticModel).Report(arg, "GenerateAccessors", null, nameof(AccessModifier));
                             }
                             break;
                     }
@@ -518,44 +536,57 @@ internal class EntityAnalyzer
         }
     }
 
-    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression, SemanticModel semanticModel)
+    private TableOperation ExtractOperationsFlags(AttributeArgumentSyntax argument, SemanticModel semanticModel)
     {
         // Resolve the constant value semantically so that static imports (Operations = Scan | Query),
         // named constants, casts and parentheses are handled like TableOperation.Scan | TableOperation.Query.
         // A value of 0 is a valid constant and means no operation.
-        var constant = semanticModel.GetConstantValue(expression);
+        var constant = semanticModel.GetConstantValue(argument.Expression);
         if (constant.HasValue && constant.Value is int value)
         {
             return (TableOperation)value & TableOperation.All;
         }
 
         // Fall back to the syntax when the semantic model cannot bind the expression
+        if (TryParseOperationsSyntax(argument.Expression, out var operations))
+        {
+            return operations;
+        }
+
+        // Default to All and say so: the argument was not read
+        ArgumentReader(semanticModel).Report(argument, "GenerateAccessors", null, nameof(TableOperation));
+        return TableOperation.All;
+    }
+
+    private static bool TryParseOperationsSyntax(ExpressionSyntax expression, out TableOperation operations)
+    {
         // Handle single enum value: DynamoDbOperation.Get
         if (expression is MemberAccessExpressionSyntax memberAccess)
         {
-            var operationName = memberAccess.Name.Identifier.ValueText;
-            if (Enum.TryParse<TableOperation>(operationName, out var operation))
-            {
-                return operation;
-            }
+            return Enum.TryParse(memberAccess.Name.Identifier.ValueText, out operations);
         }
 
         // Handle bitwise OR: DynamoDbOperation.Get | DynamoDbOperation.Query
         if (expression is BinaryExpressionSyntax binaryExpr && binaryExpr.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.BitwiseOrExpression))
         {
-            var left = ExtractOperationsFlags(binaryExpr.Left, semanticModel);
-            var right = ExtractOperationsFlags(binaryExpr.Right, semanticModel);
-            return left | right;
+            if (TryParseOperationsSyntax(binaryExpr.Left, out var left) && TryParseOperationsSyntax(binaryExpr.Right, out var right))
+            {
+                operations = left | right;
+                return true;
+            }
+
+            operations = default;
+            return false;
         }
 
         // Handle parentheses: (DynamoDbOperation.Get)
         if (expression is ParenthesizedExpressionSyntax parenthesized)
         {
-            return ExtractOperationsFlags(parenthesized.Expression, semanticModel);
+            return TryParseOperationsSyntax(parenthesized.Expression, out operations);
         }
 
-        // Default to All if we can't parse
-        return TableOperation.All;
+        operations = default;
+        return false;
     }
 
     private List<TableOperation> ExpandOperationFlags(TableOperation operations)
@@ -624,18 +655,16 @@ internal class EntityAnalyzer
         };
 
         // Extract DynamoDbAttribute
-        var dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttributeAttribute");
-        if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax attributeNameLiteral)
+        // Fallback: try without "Attribute" suffix
+        var dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttributeAttribute")
+            ?? GetAttribute(propertyDecl, semanticModel, "DynamoDbAttribute");
+        var reader = ArgumentReader(semanticModel);
+        if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } attributeNameArg)
         {
-            propertyModel.AttributeName = attributeNameLiteral.Token.ValueText;
-        }
-        else
-        {
-            // Fallback: try without "Attribute" suffix
-            dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttribute");
-            if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax fallbackLiteral)
+            var attributeName = reader.ReadString(attributeNameArg, "DynamoDbAttribute", "attributeName");
+            if (attributeName != null)
             {
-                propertyModel.AttributeName = fallbackLiteral.Token.ValueText;
+                propertyModel.AttributeName = attributeName;
             }
         }
 
@@ -659,36 +688,22 @@ internal class EntityAnalyzer
                         propertyModel.DateTimeKind = kind;
                     }
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision" &&
-                         arg.Expression is LiteralExpressionSyntax geoHashPrecisionLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision")
                 {
-                    if (int.TryParse(geoHashPrecisionLiteral.Token.ValueText, out var precision))
-                    {
-                        propertyModel.GeoHashPrecision = precision;
-                    }
+                    propertyModel.GeoHashPrecision = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.GeoHashPrecision;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "SpatialIndexType" &&
-                         arg.Expression is MemberAccessExpressionSyntax spatialIndexTypeExpr)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "SpatialIndexType")
                 {
                     // Extract the enum value (e.g., SpatialIndexType.S2 -> "S2")
-                    var indexTypeName = spatialIndexTypeExpr.Name.Identifier.ValueText;
-                    propertyModel.SpatialIndexType = indexTypeName;
+                    propertyModel.SpatialIndexType = reader.ReadEnumName(arg, "DynamoDbAttribute", "SpatialIndexType") ?? propertyModel.SpatialIndexType;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "S2Level" &&
-                         arg.Expression is LiteralExpressionSyntax s2LevelLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "S2Level")
                 {
-                    if (int.TryParse(s2LevelLiteral.Token.ValueText, out var level))
-                    {
-                        propertyModel.S2Level = level;
-                    }
+                    propertyModel.S2Level = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.S2Level;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "H3Resolution" &&
-                         arg.Expression is LiteralExpressionSyntax h3ResolutionLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "H3Resolution")
                 {
-                    if (int.TryParse(h3ResolutionLiteral.Token.ValueText, out var resolution))
-                    {
-                        propertyModel.H3Resolution = resolution;
-                    }
+                    propertyModel.H3Resolution = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.H3Resolution;
                 }
             }
         }
@@ -722,11 +737,11 @@ internal class EntityAnalyzer
         propertyModel.IsRelatedEntity = relatedEntityAttr != null;
 
         // Analyze complex type information
-        var complexTypeAnalyzer = new ComplexTypeAnalyzer();
+        var complexTypeAnalyzer = new ComplexTypeAnalyzer(_diagnostics);
         propertyModel.ComplexType = complexTypeAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
 
         // Analyze security attributes
-        var securityAnalyzer = new SecurityAttributeAnalyzer();
+        var securityAnalyzer = new SecurityAttributeAnalyzer(_diagnostics);
         propertyModel.Security = securityAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
 
         return propertyModel;
@@ -739,7 +754,7 @@ internal class EntityAnalyzer
         if (partitionKeyAttr != null)
         {
             propertyModel.IsPartitionKey = true;
-            propertyModel.KeyFormat = ExtractKeyFormat(partitionKeyAttr);
+            propertyModel.KeyFormat = ExtractKeyFormat(partitionKeyAttr, "PartitionKey", semanticModel);
         }
 
         // Check for SortKey attribute
@@ -747,27 +762,26 @@ internal class EntityAnalyzer
         if (sortKeyAttr != null)
         {
             propertyModel.IsSortKey = true;
-            propertyModel.KeyFormat ??= ExtractKeyFormat(sortKeyAttr);
+            propertyModel.KeyFormat ??= ExtractKeyFormat(sortKeyAttr, "SortKey", semanticModel);
         }
     }
 
-    private KeyFormatModel ExtractKeyFormat(AttributeSyntax keyAttribute)
+    private KeyFormatModel ExtractKeyFormat(AttributeSyntax keyAttribute, string attributeName, SemanticModel semanticModel)
     {
         var keyFormat = new KeyFormatModel();
+        var reader = ArgumentReader(semanticModel);
 
         if (keyAttribute.ArgumentList != null)
         {
             foreach (var arg in keyAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "Prefix" &&
-                    arg.Expression is LiteralExpressionSyntax prefixLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "Prefix")
                 {
-                    keyFormat.Prefix = prefixLiteral.Token.ValueText;
+                    keyFormat.Prefix = reader.ReadString(arg, attributeName);
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Separator" &&
-                         arg.Expression is LiteralExpressionSyntax separatorLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Separator")
                 {
-                    keyFormat.Separator = separatorLiteral.Token.ValueText;
+                    keyFormat.Separator = reader.ReadString(arg, attributeName) ?? keyFormat.Separator;
                 }
             }
         }
@@ -841,6 +855,7 @@ internal class EntityAnalyzer
 
     private void ExtractGsiPartitionKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var gsiPkAttributes = GetAttributes(propertyDecl, semanticModel, "GsiPartitionKeyAttribute");
         var gsiPkModels = new List<GsiPartitionKeyModel>();
 
@@ -849,9 +864,9 @@ internal class EntityAnalyzer
             var gsiPkModel = new GsiPartitionKeyModel();
 
             // Extract index name from constructor argument
-            if (gsiPkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (gsiPkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                gsiPkModel.IndexName = indexNameLiteral.Token.ValueText;
+                gsiPkModel.IndexName = reader.ReadString(indexNameArg, "GsiPartitionKey", "indexName") ?? gsiPkModel.IndexName;
             }
 
             // Extract named arguments
@@ -861,15 +876,11 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            gsiPkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            gsiPkModel.CustomName = reader.ReadString(arg, "GsiPartitionKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                gsiPkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            gsiPkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiPartitionKey") ?? gsiPkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
                             gsiPkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
@@ -923,6 +934,7 @@ internal class EntityAnalyzer
 
     private void ExtractGsiSortKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var gsiSkAttributes = GetAttributes(propertyDecl, semanticModel, "GsiSortKeyAttribute");
         var gsiSkModels = new List<GsiSortKeyModel>();
 
@@ -931,9 +943,9 @@ internal class EntityAnalyzer
             var gsiSkModel = new GsiSortKeyModel();
 
             // Extract index name from constructor argument
-            if (gsiSkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (gsiSkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                gsiSkModel.IndexName = indexNameLiteral.Token.ValueText;
+                gsiSkModel.IndexName = reader.ReadString(indexNameArg, "GsiSortKey", "indexName") ?? gsiSkModel.IndexName;
             }
 
             // Extract named arguments
@@ -943,15 +955,11 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            gsiSkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            gsiSkModel.CustomName = reader.ReadString(arg, "GsiSortKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                gsiSkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            gsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiSortKey") ?? gsiSkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
                             gsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
@@ -968,6 +976,7 @@ internal class EntityAnalyzer
 
     private void ExtractLsiSortKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var lsiSkAttributes = GetAttributes(propertyDecl, semanticModel, "LsiSortKeyAttribute");
         var lsiSkModels = new List<LsiSortKeyModel>();
 
@@ -976,9 +985,9 @@ internal class EntityAnalyzer
             var lsiSkModel = new LsiSortKeyModel();
 
             // Extract index name from constructor argument
-            if (lsiSkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (lsiSkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                lsiSkModel.IndexName = indexNameLiteral.Token.ValueText;
+                lsiSkModel.IndexName = reader.ReadString(indexNameArg, "LsiSortKey", "indexName") ?? lsiSkModel.IndexName;
             }
 
             // Extract named arguments
@@ -988,15 +997,11 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            lsiSkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            lsiSkModel.CustomName = reader.ReadString(arg, "LsiSortKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                lsiSkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            lsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "LsiSortKey") ?? lsiSkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
                             lsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
@@ -1029,18 +1034,11 @@ internal class EntityAnalyzer
                 if (arg.NameEquals != null)
                     continue;
 
-                if (arg.Expression is LiteralExpressionSyntax literal)
+                // Literals and compile-time constants (nameof, const, etc.)
+                var sourceProperty = ArgumentReader(semanticModel).ReadString(arg, "Computed", "sourceProperties");
+                if (sourceProperty != null)
                 {
-                    sourceProperties.Add(literal.Token.ValueText);
-                }
-                else
-                {
-                    // Fallback: resolve compile-time constants (nameof, const, etc.)
-                    var constantValue = semanticModel.GetConstantValue(arg.Expression);
-                    if (constantValue.HasValue && constantValue.Value is string strValue)
-                    {
-                        sourceProperties.Add(strValue);
-                    }
+                    sourceProperties.Add(sourceProperty);
                 }
             }
 
@@ -1054,11 +1052,11 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Format" when arg.Expression is LiteralExpressionSyntax formatLiteral:
-                        computedModel.Format = formatLiteral.Token.ValueText;
+                    case "Format":
+                        computedModel.Format = ArgumentReader(semanticModel).ReadString(arg, "Computed");
                         break;
-                    case "Separator" when arg.Expression is LiteralExpressionSyntax separatorLiteral:
-                        computedModel.Separator = separatorLiteral.Token.ValueText;
+                    case "Separator":
+                        computedModel.Separator = ArgumentReader(semanticModel).ReadString(arg, "Computed") ?? computedModel.Separator;
                         break;
                 }
             }
@@ -1278,48 +1276,14 @@ internal class EntityAnalyzer
         {
             var args = extractedAttr.ArgumentList.Arguments;
 
-            // First argument: source property
-            if (args[0].Expression is LiteralExpressionSyntax sourcePropertyLiteral)
-            {
-                extractedModel.SourceProperty = sourcePropertyLiteral.Token.ValueText;
-            }
-            else
-            {
-                // Fallback: resolve compile-time constants (nameof, const, etc.)
-                var constantValue = semanticModel.GetConstantValue(args[0].Expression);
-                if (constantValue.HasValue && constantValue.Value is string strValue)
-                {
-                    extractedModel.SourceProperty = strValue;
-                }
-            }
+            // First argument: source property (a literal, nameof or a constant)
+            var extractedReader = ArgumentReader(semanticModel);
+            var sourcePropertyArg = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "sourceProperty") ?? args[0];
+            extractedModel.SourceProperty = extractedReader.ReadString(sourcePropertyArg, "Extracted", "sourceProperty") ?? extractedModel.SourceProperty;
 
-            // Second argument: index
-            if (args[1].Expression is LiteralExpressionSyntax indexLiteral &&
-                int.TryParse(indexLiteral.Token.ValueText, out var index))
-            {
-                extractedModel.Index = index;
-            }
-            else
-            {
-                // Fallback: resolve compile-time constants (const int, etc.)
-                var indexConstant = semanticModel.GetConstantValue(args[1].Expression);
-                if (indexConstant.HasValue && indexConstant.Value is int intValue)
-                {
-                    extractedModel.Index = intValue;
-                }
-                else if (indexConstant.HasValue)
-                {
-                    // Handle other integer types (short, byte, etc.)
-                    try
-                    {
-                        extractedModel.Index = Convert.ToInt32(indexConstant.Value);
-                    }
-                    catch
-                    {
-                        // If conversion fails, leave Index at default (0)
-                    }
-                }
-            }
+            // Second argument: index (a literal or a constant of any integral type)
+            var indexArg = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "index") ?? args[1];
+            extractedModel.Index = extractedReader.ReadInt(indexArg, "Extracted", "index") ?? extractedModel.Index;
         }
 
         // Extract named arguments
@@ -1329,8 +1293,8 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Separator" when arg.Expression is LiteralExpressionSyntax separatorLiteral:
-                        extractedModel.Separator = separatorLiteral.Token.ValueText;
+                    case "Separator":
+                        extractedModel.Separator = ArgumentReader(semanticModel).ReadString(arg, "Extracted") ?? extractedModel.Separator;
                         break;
                 }
             }
@@ -1356,11 +1320,11 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "LatitudeAttributeName" when arg.Expression is LiteralExpressionSyntax latLiteral:
-                            propertyModel.LatitudeAttributeName = latLiteral.Token.ValueText;
+                        case "LatitudeAttributeName":
+                            propertyModel.LatitudeAttributeName = ArgumentReader(semanticModel).ReadString(arg, "StoreCoordinates") ?? propertyModel.LatitudeAttributeName;
                             break;
-                        case "LongitudeAttributeName" when arg.Expression is LiteralExpressionSyntax lonLiteral:
-                            propertyModel.LongitudeAttributeName = lonLiteral.Token.ValueText;
+                        case "LongitudeAttributeName":
+                            propertyModel.LongitudeAttributeName = ArgumentReader(semanticModel).ReadString(arg, "StoreCoordinates") ?? propertyModel.LongitudeAttributeName;
                             break;
                     }
                 }
@@ -1429,9 +1393,9 @@ internal class EntityAnalyzer
                 var dynamoDbAttr = GetAttribute(member, semanticModel, "DynamoDbAttributeAttribute") ??
                                  GetAttribute(member, semanticModel, "DynamoDbAttribute");
                 
-                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax latAttrName)
+                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } latAttrName)
                 {
-                    latitudeAttributeName = latAttrName.Token.ValueText;
+                    latitudeAttributeName = ArgumentReader(semanticModel).ReadString(latAttrName, "DynamoDbAttribute", "attributeName") ?? latitudeAttributeName;
                 }
             }
             else if (expressionText.Contains($"{propertyModel.PropertyName}.Longitude"))
@@ -1440,9 +1404,9 @@ internal class EntityAnalyzer
                 var dynamoDbAttr = GetAttribute(member, semanticModel, "DynamoDbAttributeAttribute") ??
                                  GetAttribute(member, semanticModel, "DynamoDbAttribute");
                 
-                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax lonAttrName)
+                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } lonAttrName)
                 {
-                    longitudeAttributeName = lonAttrName.Token.ValueText;
+                    longitudeAttributeName = ArgumentReader(semanticModel).ReadString(lonAttrName, "DynamoDbAttribute", "attributeName") ?? longitudeAttributeName;
                 }
             }
         }
@@ -1587,10 +1551,9 @@ internal class EntityAnalyzer
             };
 
             // Extract sort key pattern from constructor argument
-            if (relatedEntityAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax patternLiteral)
+            if (relatedEntityAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } patternArg
+                && ArgumentReader(semanticModel).ReadString(patternArg, "RelatedEntity", "sortKeyPattern") is { } sortKeyPattern)
             {
-                var sortKeyPattern = patternLiteral.Token.ValueText;
-
                 // Normalize named placeholders ({PropertyName}) in sort key patterns to positional ({N}) form
                 if (NamedPlaceholderNormalizer.ContainsNamedPlaceholders(sortKeyPattern))
                 {

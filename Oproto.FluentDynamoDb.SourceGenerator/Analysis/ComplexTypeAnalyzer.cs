@@ -11,6 +11,14 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// </summary>
 internal class ComplexTypeAnalyzer
 {
+    private readonly List<Diagnostic> _diagnostics;
+
+    /// <param name="diagnostics">Receives DYNDB159 for an attribute argument that cannot be read; a throwaway list when omitted.</param>
+    public ComplexTypeAnalyzer(List<Diagnostic>? diagnostics = null)
+    {
+        _diagnostics = diagnostics ?? new List<Diagnostic>();
+    }
+
     /// <summary>
     /// Analyzes a property to detect complex type information.
     /// </summary>
@@ -37,7 +45,7 @@ internal class ComplexTypeAnalyzer
         info.IsJsonBlob = HasAttribute(property, "JsonBlobAttribute");
 
         // Detect BlobStorage attribute and extract configuration
-        var blobStorageConfig = ExtractBlobStorageConfig(property);
+        var blobStorageConfig = ExtractBlobStorageConfig(property, semanticModel);
         info.IsBlobStorage = blobStorageConfig.HasAttribute;
         info.BlobStorageLazyLoad = blobStorageConfig.LazyLoad;
         info.BlobStorageProviderName = blobStorageConfig.ProviderName;
@@ -86,7 +94,7 @@ internal class ComplexTypeAnalyzer
     /// <summary>
     /// Extracts BlobStorage attribute configuration from a property.
     /// </summary>
-    private (bool HasAttribute, bool LazyLoad, string? ProviderName, string? InnerType) ExtractBlobStorageConfig(PropertyModel property)
+    private (bool HasAttribute, bool LazyLoad, string? ProviderName, string? InnerType) ExtractBlobStorageConfig(PropertyModel property, SemanticModel semanticModel)
     {
         if (property.PropertyDeclaration == null)
             return (false, false, null, null);
@@ -115,17 +123,16 @@ internal class ComplexTypeAnalyzer
         string? providerName = null;
         if (blobStorageAttr.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, _diagnostics);
             foreach (var arg in blobStorageAttr.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "LazyLoad" &&
-                    arg.Expression is Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax lazyLoadLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "LazyLoad")
                 {
-                    lazyLoad = bool.Parse(lazyLoadLiteral.Token.ValueText);
+                    lazyLoad = reader.ReadBool(arg, "BlobStorage") ?? lazyLoad;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Provider" &&
-                    arg.Expression is Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax providerLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Provider")
                 {
-                    providerName = providerLiteral.Token.ValueText;
+                    providerName = reader.ReadString(arg, "BlobStorage");
                 }
             }
         }

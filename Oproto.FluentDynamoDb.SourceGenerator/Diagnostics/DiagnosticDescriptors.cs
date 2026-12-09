@@ -1689,6 +1689,21 @@ internal static class DiagnosticDescriptors
         description: "A property with [Encrypted] or [BlobStorage] can only be read asynchronously: the value is decrypted with the IFieldEncryptor of the options and the blob is loaded with the blob storage provider. The synchronous accessors of BatchGetResponse, TransactionGetResponse, BatchPartiQLResponse, CompoundEntityResult and OperationContextData throw a DynamoDbMappingException (CompoundEntityResult throws a NotSupportedException) for such an entity. Call the async method of the same name with the Async suffix instead. A call through a generic method whose type argument is a type parameter is not analyzed and still throws at run time.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB147"));
 
+    /// <summary>
+    /// Warning when an attribute argument that the generator reads is not a compile-time constant of the
+    /// expected type, or is an enum value that the enum does not define (GitHub issue #369). The ids DYNDB148 to
+    /// DYNDB158 are reserved for the DateTime enforcement feature.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AttributeArgumentNotConstant = new(
+        "DYNDB159",
+        "Attribute argument cannot be read as a constant",
+        "Argument '{0}' of [{1}] could not be read as a constant {2} value, so the generator ignores it",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The source generator reads the arguments of its attributes as compile-time constants: a literal, a const field, nameof, a concatenation of constants, a static import and a cast of a constant all work. An argument that is not a constant (a static readonly field, a method call), or an enum value that the enum does not define (a cast such as (AccessModifier)99), cannot be read, and the generator used to ignore it without a message, so the entity was generated as if the argument were not set. Use a const or a literal. The C# compiler also rejects a non-constant attribute argument (CS0182).",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB159"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

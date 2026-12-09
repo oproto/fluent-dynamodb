@@ -1,13 +1,13 @@
 # Diagnostics Reference
 
-This reference documents all **149** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **150** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–147, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–147, 159, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–005, 007–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
@@ -35,6 +35,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 145 | `Format` on a type that has no format string |
 | 146 | Accessor and index property names of the generated table class |
 | 147 | Synchronous read of an entity that needs async hydration (analyzer) |
+| 159 | Attribute argument that the generator cannot read as a constant |
 | 1001–1004 | Extension method wrapper generation |
 
 The varying digit widths within DYNDB (3-digit, 4-digit) reflect these logical groupings rather than an inconsistency.
@@ -136,6 +137,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB145](DYNDB/DYNDB145.md) | Error | Format is not supported on this type |
 | [DYNDB146](DYNDB/DYNDB146.md) | Error | Name collides with a member of the generated table class |
 | [DYNDB147](DYNDB/DYNDB147.md) | Warning | Entity with [Encrypted] or [BlobStorage] properties is read synchronously |
+| [DYNDB159](DYNDB/DYNDB159.md) | Warning | Attribute argument cannot be read as a constant |
 | [DYNDB1001](DYNDB/DYNDB1001.md) | Error | Invalid GenerateWrapper usage |
 | [DYNDB1002](DYNDB/DYNDB1002.md) | Error | Invalid extension method |
 | [DYNDB1003](DYNDB/DYNDB1003.md) | Warning | Interface not found |

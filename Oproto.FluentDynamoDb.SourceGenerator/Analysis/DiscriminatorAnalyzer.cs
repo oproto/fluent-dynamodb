@@ -31,25 +31,23 @@ internal static class DiscriminatorAnalyzer
 
         if (tableAttribute.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, diagnostics);
             foreach (var arg in tableAttribute.ArgumentList.Arguments)
             {
-                var argName = arg.NameEquals?.Name.Identifier.ValueText;
-                
-                if (argName == "DiscriminatorProperty" && arg.Expression is LiteralExpressionSyntax propLiteral)
+                switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    discriminatorProperty = propLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorValue" && arg.Expression is LiteralExpressionSyntax valueLiteral)
-                {
-                    discriminatorValue = valueLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorPattern" && arg.Expression is LiteralExpressionSyntax patternLiteral)
-                {
-                    discriminatorPattern = patternLiteral.Token.ValueText;
-                }
-                else if (argName == "EntityDiscriminator" && arg.Expression is LiteralExpressionSyntax legacyLiteral)
-                {
-                    legacyEntityDiscriminator = legacyLiteral.Token.ValueText;
+                    case "DiscriminatorProperty":
+                        discriminatorProperty = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "DiscriminatorValue":
+                        discriminatorValue = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "DiscriminatorPattern":
+                        discriminatorPattern = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "EntityDiscriminator":
+                        legacyEntityDiscriminator = reader.ReadString(arg, "DynamoDbTable");
+                        break;
                 }
             }
         }
@@ -103,21 +101,20 @@ internal static class DiscriminatorAnalyzer
 
         if (gsiAttribute.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, diagnostics);
             foreach (var arg in gsiAttribute.ArgumentList.Arguments)
             {
-                var argName = arg.NameEquals?.Name.Identifier.ValueText;
-                
-                if (argName == "DiscriminatorProperty" && arg.Expression is LiteralExpressionSyntax propLiteral)
+                switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    discriminatorProperty = propLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorValue" && arg.Expression is LiteralExpressionSyntax valueLiteral)
-                {
-                    discriminatorValue = valueLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorPattern" && arg.Expression is LiteralExpressionSyntax patternLiteral)
-                {
-                    discriminatorPattern = patternLiteral.Token.ValueText;
+                    case "DiscriminatorProperty":
+                        discriminatorProperty = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
+                    case "DiscriminatorValue":
+                        discriminatorValue = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
+                    case "DiscriminatorPattern":
+                        discriminatorPattern = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
                 }
             }
         }
