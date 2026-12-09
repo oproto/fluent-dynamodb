@@ -1135,6 +1135,13 @@ await table.Products.Update(productId).Set(x => x.Categories.Delete("clearance")
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categories = x.Categories.Add("sale"), Name = "renamed" }).UpdateAsync();
 ```
 
+## Whole Dictionary Assignment
+A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
+```csharp fixture=maps-lists
+var specs = new Dictionary<string, string> { ["color"] = "red" };
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Specs = specs }).UpdateAsync();
+```
+
 ## Conditional Filter Patterns
 
 Use `||` and `&&` operators with local boolean conditions to conditionally include or skip filter clauses at translation time.

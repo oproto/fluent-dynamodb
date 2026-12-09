@@ -74,6 +74,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - Corrected: a property with `Format = "o"` reads any ISO 8601 round-trip text (any number of fraction digits, `Z`, an offset or no zone). The guide recommends `Format = "o"` and did not say that the reader needed exactly seven fraction digits.
 - Newly documented: the table "What a stored text becomes" (declared kind by `Z`, offset and no zone).
 ## [2026-12-09]
+### Newly Documented: assigning a whole dictionary in an update, and migrating the old list of strings
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `docs/reference/DataMigration.md`, `.kiro/steering/fluentdynamodb.md`
+- Newly documented: an update that assigns a whole `Dictionary<string, T>` stores a map (`M`) with the values converted as a Put converts them, an empty dictionary stores `NULL`, and a value type that the mapper cannot store as a map throws `UnsupportedExpressionException`.
+- Newly documented: `DataMigration.md` section 4 describes the `L` of `"[key, value]"` strings that an update wrote under 1.1.1 for a `Dictionary<string, string>` or `Dictionary<string, object>`, how to detect it and how to rewrite it.
+## [2026-12-09]
 
 ### Corrected Behavior: PartiQL statements take `{0}`, not `?`
 
