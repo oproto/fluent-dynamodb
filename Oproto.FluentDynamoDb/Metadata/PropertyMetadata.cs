@@ -99,6 +99,19 @@ public class PropertyMetadata
     public DateTimeKind? DateTimeKind { get; set; }
 
     /// <summary>
+    /// Gets or sets a provider of the metadata of the nested entity type of a <c>[DynamoDbMap]</c> property, so that a path
+    /// through the map (<c>x.Inner.AtUtc</c>) can be resolved to the attribute name, <see cref="Format"/> and
+    /// <see cref="DateTimeKind"/> of the nested property that the mapper of the nested type uses.
+    /// </summary>
+    /// <remarks>
+    /// The generator sets it for a property whose type is a nested entity (<c>[DynamoDbEntity]</c>); it is null for every other
+    /// property. It is a delegate, not the metadata itself, because the metadata of a nested type is built when it is needed and
+    /// a nested type can refer to a type that refers back to it. The delegate returns the metadata of the nested type
+    /// (<c>NestedType.GetEntityMetadata()</c>), whose <see cref="EntityMetadata.Properties"/> describe the mapped properties of the nested type.
+    /// </remarks>
+    public Func<EntityMetadata>? NestedMetadata { get; set; }
+
+    /// <summary>
     /// Gets or sets the GeoHash precision for GeoLocation properties.
     /// </summary>
     /// <remarks>

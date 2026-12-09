@@ -872,12 +872,10 @@ public class UpdateExpressionTranslator
             ValidateNotKeyProperty(propertyName, context, valueExpression);
         }
 
-        // Get property metadata (only available for top-level properties)
-        PropertyMetadata? propertyMetadata = null;
-        if (pathPrefix.Length == 0)
-        {
-            propertyMetadata = GetPropertyMetadata(propertyName, context);
-        }
+        // Get property metadata: the property of the entity, or the property of a nested map from the generated nested metadata
+        PropertyMetadata? propertyMetadata = pathPrefix.Length == 0
+            ? GetPropertyMetadata(propertyName, context)
+            : GetNestedValueMetadata(pathPrefix.Append(propertyName).ToArray(), context);
         
         // Get attribute name with path support
         var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, valueExpression);
@@ -3123,6 +3121,17 @@ public class UpdateExpressionTranslator
         return metadata.Format != null ? ApplyFormat(value!, metadata.Format, metadata.PropertyName) : value;
     }
 
+    /// <summary>
+    /// The metadata that a value assigned to a nested property is converted with (declared kind, format, sensitivity), or null
+    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: the
+    /// request builder encrypts a value from the metadata of the entity, so the value of such a member is captured as before.
+    /// </summary>
+    private static PropertyMetadata? GetNestedValueMetadata(string[] path, ExpressionContext context)
+    {
+        var metadata = NestedPropertyMetadata.Resolve(context.EntityMetadata, path);
+        return metadata is { IsEncrypted: true } ? null : metadata;
+    }
+
     private PropertyMetadata? GetPropertyMetadata(string propertyName, ExpressionContext context)
     {
         if (context.EntityMetadata == null)
@@ -3206,20 +3215,17 @@ public class UpdateExpressionTranslator
 
         // Build document path using DocumentPathBuilder
         var pathBuilder = new DocumentPathBuilder(context.AttributeNames);
-        
-        // Add all path prefix segments
-        foreach (var segment in pathPrefix)
+
+        // The attribute name of each segment comes from the generated nested metadata, the name that the mapper of the nested
+        // type writes (issue #382). A segment that the metadata does not resolve keeps the fallback below.
+        var fullPath = pathPrefix.Append(propertyName).ToArray();
+        var resolvedNames = NestedPropertyMetadata.ResolveAttributeNames(context.EntityMetadata, fullPath);
+        for (var i = 0; i < fullPath.Length; i++)
         {
-            // For nested properties, we use the property name as the attribute name
-            // since we don't have metadata for nested types
-            // Convert to lowercase for DynamoDB convention (camelCase)
-            var attributeName = GetNestedAttributeName(segment, context);
-            pathBuilder.AddProperty(segment, attributeName);
+            // Without nested metadata the property name is the attribute name with a lower-case first letter (camelCase convention)
+            var attributeName = resolvedNames[i] ?? GetNestedAttributeName(fullPath[i], context);
+            pathBuilder.AddProperty(fullPath[i], attributeName);
         }
-        
-        // Add the final property
-        var finalAttributeName = GetNestedAttributeName(propertyName, context);
-        pathBuilder.AddProperty(propertyName, finalAttributeName);
         
         return pathBuilder.Build();
     }

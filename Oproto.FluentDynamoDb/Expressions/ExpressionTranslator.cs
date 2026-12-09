@@ -608,16 +608,12 @@ public class ExpressionTranslator
         // Check if left side is entity property access
         if (IsEntityPropertyAccess(node.Left, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Left).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(node.Left, entityParameter, context);
         }
         // Check if right side is entity property access
         else if (IsEntityPropertyAccess(node.Right, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Right).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(node.Right, entityParameter, context);
         }
         
         // The compiler widens char to int in expression trees (x.C == 'z' is Convert(x.C, int) == 122).
@@ -1699,9 +1695,24 @@ public class ExpressionTranslator
             return null;
         }
         
-        var propertyName = ((MemberExpression)node).Member.Name;
-        return context.EntityMetadata.Properties
-            .FirstOrDefault(p => p.PropertyName == propertyName);
+        var member = (MemberExpression)node;
+        if (member.Expression == entityParameter)
+        {
+            return context.EntityMetadata.Properties
+                .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+        }
+
+        // A property of a nested map (x.Inner.AtUtc): the generated nested metadata describes it (issue #382). A path that
+        // goes through a list index, or a nested type without generated metadata, has none.
+        var path = new List<string>();
+        Expression? current = member;
+        while (current is MemberExpression segment)
+        {
+            path.Insert(0, segment.Member.Name);
+            current = segment.Expression;
+        }
+
+        return current == entityParameter ? NestedPropertyMetadata.Resolve(context.EntityMetadata, path) : null;
     }
 
     /// <summary>

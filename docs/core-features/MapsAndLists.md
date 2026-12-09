@@ -625,7 +625,7 @@ await table.Products.Update(productId)
     .UpdateAsync();
 // Generated: SET #metadata.#keywords = :v0
 ```
-Nested members are addressed by the camel-case form of the C# member name (`Keywords` is `keywords`, `ViewCount` is `viewCount`), the same as for assigning a nested update model. Give a nested member the `[DynamoDbAttribute]` name that has this form, as the entities on this page do.
+Nested members are addressed by the `[DynamoDbAttribute]` name of the nested type's property, the name the mapper writes for a `Put`, whatever its spelling (`[DynamoDbAttribute("view_count")]` on `ViewCount` is `view_count`). An assigned `DateTime` gets the declared `DateTimeKind` and `Format` of the nested property, as in a `Put`.
 ### Dynamic Index Support
 
 List indices can be variables, method calls, or property accesses—not just constants. The index is evaluated at expression translation time.

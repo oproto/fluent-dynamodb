@@ -55,6 +55,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-09]
 
+### Corrected Behavior: the attribute name of a nested update path is the `[DynamoDbAttribute]` name
+
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `.kiro/steering/fluentdynamodb.md`
+
+- Corrected: the pages said that a nested update path (`Meta = new MetaUpdateModel { ViewCount = 1 }`, `x.Meta.Keywords.Append("a")`) addresses a nested member by the camel-case form of the C# member name, and told the reader to give the nested member a `[DynamoDbAttribute]` name of that form. The path uses the `[DynamoDbAttribute]` name of the nested property, the name a `Put` writes, and a `DateTime` assigned into a nested member gets its declared `DateTimeKind` and `Format`.
+
+## [2026-12-09]
+
 ### Corrected Behavior: `DateTimeKind` and `Format` of `[DynamoDbAttribute]` are read as constants, and DYNDB159 covers them
 
 **Affected pages:** `docs/diagnostics/DYNDB/DYNDB159.md`
