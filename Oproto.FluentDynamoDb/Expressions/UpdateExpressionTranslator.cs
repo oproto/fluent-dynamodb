@@ -318,6 +318,7 @@ public class UpdateExpressionTranslator
                 $"or a single list operation (Append, Prepend, AppendRange, PrependRange, ListAppend, ListPrepend, SetAt, RemoveAt) " +
                 $"or a HashSet Add/Delete on a property, such as x => x.Tags.Append(\"a\"). " +
                 $"Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer. " +
+                $"The one exception is a numeric Add on a member of a nested map, such as x => x.Meta.Counter.Add(1). " +
                 $"Example: Set(x => new {modelName} {{ Name = \"value\", Tags = x.Tags.Append(\"a\") }}). " +
                 $"Found: {expression.Body.NodeType}",
                 expression.Body);
@@ -444,19 +445,27 @@ public class UpdateExpressionTranslator
         propertyName = string.Empty;
         var current = body;
         var sawUpdateCall = false;
+        var sawNumericAdd = false;
         while (current is MethodCallExpression call
                && call.Method.IsStatic
                && call.Arguments.Count > 0
                && call.Method.DeclaringType is { } declaringType
                && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions))
-               && IsListOrSetUpdateCall(call.Method))
+               && (IsListOrSetUpdateCall(call.Method) || IsNumericAddCall(call.Method)))
         {
             sawUpdateCall = true;
+            sawNumericAdd |= IsNumericAddCall(call.Method);
             current = call.Arguments[0];
         }
         // x.Tags, or a member of a nested map such as x.Meta.Keywords. The translator reads the full path from the call.
         if (sawUpdateCall && TryGetParameterMemberPath(current, parameter, out var path))
         {
+            // A numeric Add is accepted on its own only on a member of a nested map (x.Meta.Counter.Add(1)).
+            // On a top-level property it still needs the object initializer, as before.
+            if (sawNumericAdd && path.Length < 2)
+            {
+                return false;
+            }
             propertyName = path[0];
             return true;
         }
@@ -479,6 +488,15 @@ public class UpdateExpressionTranslator
         return segments.Count > 0 && current == parameter;
     }
 
+    /// <summary>
+    /// True for the numeric overloads of <c>Add</c> (the ones whose receiver is not an <see cref="HashSet{T}"/> property).
+    /// </summary>
+    private static bool IsNumericAddCall(System.Reflection.MethodInfo method)
+    {
+        return method.Name == "Add"
+            && method.DeclaringType == typeof(UpdateExpressionPropertyExtensions)
+            && !IsListOrSetUpdateCall(method);
+    }
     /// <summary>
     /// True for the list operations (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>,
     /// <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) and the <see cref="HashSet{T}"/> overloads of
@@ -1179,6 +1197,7 @@ public class UpdateExpressionTranslator
             left = leftCall.Arguments[0];
         }
         RequireSameNestedPath(left, parameter, targetPath, binary);
+        RejectEncryptedNestedMember(left, parameter, "arithmetic", binary);
         var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, binary);
         string? defaultPlaceholder = null;
         if (ifNotExists != null)
@@ -1237,6 +1256,46 @@ public class UpdateExpressionTranslator
             $"Member read: '{readText}'. " +
             $"Example: Meta = new MetaUpdateModel {{ Counter = x.Meta.Counter + 1 }}.",
             source);
+    }
+    /// <summary>
+    /// Throws when <paramref name="receiver"/> is a member of a nested map that is marked <c>[Encrypted]</c>.
+    /// The generated nested update expressions classes carry <see cref="Oproto.FluentDynamoDb.Attributes.EncryptedAttribute"/> on the members that are encrypted on the
+    /// map type. The value of an arithmetic, <c>Add</c>, <c>Delete</c> or list operation on such a member would be sent to DynamoDB
+    /// unencrypted (the entity metadata describes top-level properties only, so the request builder is not told to encrypt it),
+    /// and DynamoDB cannot compute on ciphertext. The check runs before any value is captured, so a rejected lambda leaves nothing behind.
+    /// A top-level <c>[Encrypted]</c> property is handled through the entity metadata.
+    /// </summary>
+    private static void RejectEncryptedNestedMember(Expression? receiver, ParameterExpression parameter, string operation, Expression source)
+    {
+        var members = new List<MemberExpression>();
+        var current = receiver;
+        while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            current = unary.Operand;
+        }
+        while (current is MemberExpression member)
+        {
+            members.Insert(0, member);
+            current = member.Expression;
+        }
+        if (current != parameter)
+        {
+            return;
+        }
+        // members[0] is the top-level property (checked through the entity metadata); the rest are members of nested maps
+        for (var i = 1; i < members.Count; i++)
+        {
+            if (members[i].Member.IsDefined(typeof(Oproto.FluentDynamoDb.Attributes.EncryptedAttribute), inherit: true))
+            {
+                var path = string.Join(".", members.Take(i + 1).Select(m => m.Member.Name));
+                throw new UnsupportedExpressionException(
+                    $"Member '{path}' of a nested map is marked [Encrypted], so {operation} cannot be used on it in an update expression. " +
+                    "The value would be sent to DynamoDB unencrypted, and DynamoDB cannot do arithmetic or list operations on ciphertext. " +
+                    "Assign the value, or store the sensitive values in separate [Encrypted] string properties of the entity.",
+                    operation,
+                    source);
+            }
+        }
     }
 
     private Operation TranslateMethodCall(
@@ -1371,6 +1430,10 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Add()", methodCall);
+        }
         // Get attribute name
         var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
@@ -1462,6 +1525,10 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Delete()", methodCall);
+        }
         // Get attribute name
         var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
@@ -2140,6 +2207,7 @@ public class UpdateExpressionTranslator
         // Validate no overlapping list operations (e.g., x.Tags.SetAt(0, "a").Append("b") is not allowed)
         ValidateNoOverlappingListOperations(listExpression, methodName, methodCall);
         
+        RejectEncryptedNestedMember(listExpression, parameter, methodName + "()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(listExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
@@ -2253,6 +2321,7 @@ public class UpdateExpressionTranslator
         
         // Get the list property path from the base of the chain
         var baseListExpression = setAtOperations[0].BaseListExpression;
+        RejectEncryptedNestedMember(baseListExpression, parameter, "SetAt()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(baseListExpression, parameter, context);
         
         // Combine the path prefix with the extracted path

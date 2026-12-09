@@ -1112,7 +1112,7 @@ A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one proper
 
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
 
-**Members of a nested map can be read in update lambdas** (a `[DynamoDbMap]` property of a `[DynamoDbEntity]` class; `x.Meta` is the generated `MetaUpdateExpressions`). The single-operation form takes a list or set operation on a nested member (`Set(x => x.Meta.Keywords.Append("a"))`, `SetAt`, `RemoveAt`, set `Add` and `Delete`). Arithmetic, numeric `Add`, `Remove` and `IfNotExists` + arithmetic go inside the nested update model and must read the member they assign. Nested paths use the camel-case form of the C# member name as the attribute name.
+**Members of a nested map can be read in update lambdas** (a `[DynamoDbMap]` property of a `[DynamoDbEntity]` class; `x.Meta` is the generated `MetaUpdateExpressions`). The single-operation form takes a list or set operation on a nested member (`Set(x => x.Meta.Keywords.Append("a"))`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) and a numeric `Add` (`Set(x => x.Meta.Counter.Add(1))`). Arithmetic, `Remove` and `IfNotExists` + arithmetic go inside the nested update model and must read the member they assign. Arithmetic, `Add`, `Delete` and list operations on a nested member that is `[Encrypted]` throw `UnsupportedExpressionException`. Nested paths use the camel-case form of the C# member name as the attribute name.
 ```csharp fixture=maps-lists
 // SET #stats.#viewCount = #stats.#viewCount + :v0
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 } }).UpdateAsync();

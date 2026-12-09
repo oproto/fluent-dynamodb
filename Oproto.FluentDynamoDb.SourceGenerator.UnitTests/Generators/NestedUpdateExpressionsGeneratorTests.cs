@@ -132,6 +132,34 @@ public partial class GlobalHost
         Compile(source).Should().BeEmpty();
     }
 
+    [Fact]
+    public void EncryptedMemberOfAMap_CarriesTheEncryptedAttributeOnItsUpdateExpressionsProperty()
+    {
+        var source = @"
+using Oproto.FluentDynamoDb.Attributes;
+namespace TestNamespace
+{
+    [DynamoDbEntity]
+    public partial class Vault
+    {
+        [Encrypted] [DynamoDbAttribute(""pin"")] public string Pin { get; set; } = string.Empty;
+        [DynamoDbAttribute(""label"")] public string Label { get; set; } = string.Empty;
+    }
+    [DynamoDbTable(""vaults"")]
+    public partial class VaultHost
+    {
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Id { get; set; } = string.Empty;
+        [DynamoDbMap] [DynamoDbAttribute(""vault"")] public Vault Vault { get; set; } = new();
+    }
+}";
+        var code = GetGenerated(source, "VaultUpdateExpressions.g.cs");
+        var lines = code.Split('\n').Select(l => l.Trim()).ToList();
+        lines[lines.FindIndex(l => l.Contains("UpdateExpressionProperty<string> Pin")) - 1]
+            .Should().Be("[global::Oproto.FluentDynamoDb.Attributes.Encrypted]");
+        lines[lines.FindIndex(l => l.Contains("UpdateExpressionProperty<string> Label")) - 1]
+            .Should().NotContain("Encrypted");
+        Compile(source).Should().BeEmpty();
+    }
     private static string GetGenerated(string source, string fileName)
     {
         var (_, outputCompilation, sourceTreeCount) = Run(source);

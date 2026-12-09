@@ -77,6 +77,26 @@ public class NestedMapReadUpdateTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task BareNestedAdd_IncrementsTheNestedNumberWithAnAddClause()
+    {
+        await PutAsync("p-bare-add", meta => meta.Counter = 2);
+        await _table.Update("p-bare-add")
+            .Set(x => x.Meta.Counter.Add(5))
+            .UpdateAsync();
+        (await LoadAsync("p-bare-add")).Meta.Counter.Should().Be(7);
+    }
+    [Fact]
+    public void BareNestedAdd_BuildsTheAddRequestOnTheDocumentPath()
+    {
+        var request = _table.Update("p-bare-request")
+            .Set(x => x.Meta.Counter.Add(1))
+            .ToUpdateItemRequest();
+        request.UpdateExpression.Should().Be("ADD #attr0.#attr1 :p0");
+        request.ExpressionAttributeNames["#attr0"].Should().Be("meta");
+        request.ExpressionAttributeNames["#attr1"].Should().Be("counter");
+        request.ExpressionAttributeValues[":p0"].N.Should().Be("1");
+    }
+    [Fact]
     public async Task NestedIfNotExists_WithArithmetic_StartsFromTheDefault()
     {
         // The stored map has no "counter" attribute.

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Requests;
@@ -27,6 +28,10 @@ public class UpdateExpressionTranslatorNestedReadTests
         public UpdateExpressionProperty<List<string>> Keywords { get; } = new();
         public UpdateExpressionProperty<HashSet<string>> Labels { get; } = new();
         public UpdateExpressionProperty<string> Note { get; } = new();
+        [Encrypted] public UpdateExpressionProperty<int> Pin { get; } = new();
+        [Encrypted] public UpdateExpressionProperty<List<string>> SecretKeywords { get; } = new();
+        [Encrypted] public UpdateExpressionProperty<HashSet<string>> SecretLabels { get; } = new();
+        [Encrypted] public UpdateExpressionProperty<string> SecretNote { get; } = new();
         public InnerUpdateExpressions Inner { get; } = new();
     }
 
@@ -35,6 +40,7 @@ public class UpdateExpressionTranslatorNestedReadTests
         public UpdateExpressionProperty<int> Hits { get; } = new();
         public UpdateExpressionProperty<List<int>> Scores { get; } = new();
         public UpdateExpressionProperty<List<string>> Tags { get; } = new();
+        [Encrypted] public UpdateExpressionProperty<int> Secret { get; } = new();
     }
 
     private class ProductUpdateModel
@@ -51,6 +57,10 @@ public class UpdateExpressionTranslatorNestedReadTests
         public List<string>? Keywords { get; set; }
         public HashSet<string>? Labels { get; set; }
         public string? Note { get; set; }
+        public int? Pin { get; set; }
+        public List<string>? SecretKeywords { get; set; }
+        public HashSet<string>? SecretLabels { get; set; }
+        public string? SecretNote { get; set; }
         public InnerUpdateModel? Inner { get; set; }
     }
 
@@ -59,6 +69,7 @@ public class UpdateExpressionTranslatorNestedReadTests
         public int? Hits { get; set; }
         public List<int>? Scores { get; set; }
         public List<string>? Tags { get; set; }
+        public int? Secret { get; set; }
     }
 
     private static UpdateExpressionTranslator CreateTranslator() =>
@@ -414,17 +425,23 @@ public class UpdateExpressionTranslatorNestedReadTests
     }
 
     [Fact]
-    public void BareNestedNumericAdd_StillNeedsTheObjectInitializer()
+    public void BareNestedNumericAdd_TranslatesToAddOnTheDocumentPath()
     {
         var context = CreateContext();
-        Expression<Func<ProductUpdateExpressions, int>> expression = x => x.Meta.Counter.Add(1);
-
-        var act = () => CreateTranslator().TranslateUpdateExpression(expression, context);
-
-        act.Should().Throw<UnsupportedExpressionException>()
-            .WithMessage("*Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer*");
+        var result = TranslateBare(x => x.Meta.Counter.Add(1), context);
+        result.Should().Be("ADD #attr0.#attr1 :p0");
+        context.AttributeNames.AttributeNames["#attr0"].Should().Be("meta");
+        context.AttributeNames.AttributeNames["#attr1"].Should().Be("counter");
+        context.AttributeValues.AttributeValues[":p0"].N.Should().Be("1");
     }
-
+    [Fact]
+    public void BareNestedNumericAdd_OnASecondLevelMember_TranslatesToAddOnTheDocumentPath()
+    {
+        var context = CreateContext();
+        var result = TranslateBare(x => x.Meta.Inner.Hits.Add(2), context);
+        result.Should().Be("ADD #attr0.#attr1.#attr2 :p0");
+        context.AttributeValues.AttributeValues[":p0"].N.Should().Be("2");
+    }
     [Fact]
     public void BareNestedListAppendFunction_ThrowsInsteadOfWritingTheWholeMap()
     {
@@ -487,5 +504,84 @@ public class UpdateExpressionTranslatorNestedReadTests
         result.Should().Be("REMOVE #attr0.#attr1[0]");
     }
 
+    #endregion
+    #region [Encrypted] members of a nested map
+    // The nested update expressions classes carry [Encrypted] on the members that are encrypted on the map type.
+    // An operation on such a member sends a value to DynamoDB that the request builder cannot encrypt for a nested path,
+    // and DynamoDB cannot do arithmetic or list operations on ciphertext, so the lambda is rejected before any value is captured.
+    private static void AssertRejectedAsEncrypted(Action act, ExpressionContext context, string path)
+    {
+        act.Should().Throw<UnsupportedExpressionException>().WithMessage($"*'{path}'*[Encrypted]*");
+        context.AttributeValues.AttributeValues.Should().BeEmpty();
+    }
+    [Fact]
+    public void NestedEncrypted_Arithmetic_Throws()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(
+            () => Translate(x => new ProductUpdateModel { Meta = new MetaUpdateModel { Pin = x.Meta.Pin + 1 } }, context),
+            context, "Meta.Pin");
+    }
+    [Fact]
+    public void NestedEncrypted_IfNotExistsArithmetic_Throws()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(
+            () => Translate(x => new ProductUpdateModel { Meta = new MetaUpdateModel { Pin = x.Meta.Pin.IfNotExists(5) + 1 } }, context),
+            context, "Meta.Pin");
+    }
+    [Fact]
+    public void NestedEncrypted_NumericAddInTheObjectInitializer_Throws()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(
+            () => Translate(x => new ProductUpdateModel { Meta = new MetaUpdateModel { Pin = x.Meta.Pin.Add(1) } }, context),
+            context, "Meta.Pin");
+    }
+    [Fact]
+    public void NestedEncrypted_BareNumericAdd_Throws()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.Pin.Add(1), context), context, "Meta.Pin");
+    }
+    [Fact]
+    public void NestedEncrypted_SecondLevelMember_Throws()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.Inner.Secret.Add(1), context), context, "Meta.Inner.Secret");
+    }
+    [Fact]
+    public void NestedEncrypted_ListOperations_Throw()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.SecretKeywords.Append("a"), context), context, "Meta.SecretKeywords");
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.SecretKeywords.Prepend("a"), context), context, "Meta.SecretKeywords");
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.SecretKeywords.SetAt(0, "a"), context), context, "Meta.SecretKeywords");
+        AssertRejectedAsEncrypted(
+            () => Translate(x => new ProductUpdateModel { Meta = new MetaUpdateModel { SecretKeywords = x.Meta.SecretKeywords.Append("a") } }, context),
+            context, "Meta.SecretKeywords");
+    }
+    [Fact]
+    public void NestedEncrypted_SetAddAndDelete_Throw()
+    {
+        var context = CreateContext();
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.SecretLabels.Add("a"), context), context, "Meta.SecretLabels");
+        AssertRejectedAsEncrypted(() => TranslateBare(x => x.Meta.SecretLabels.Delete("a"), context), context, "Meta.SecretLabels");
+    }
+    [Fact]
+    public void NestedEncrypted_Remove_IsAllowedBecauseNoValueIsSent()
+    {
+        var context = CreateContext();
+        var result = Translate(x => new ProductUpdateModel { Meta = new MetaUpdateModel { SecretNote = x.Meta.SecretNote.Remove() } }, context);
+        result.Should().Be("REMOVE #attr0.#attr1");
+        context.AttributeValues.AttributeValues.Should().BeEmpty();
+    }
+    [Fact]
+    public void NestedNotEncrypted_NextToAnEncryptedMember_IsStillTranslated()
+    {
+        var context = CreateContext();
+        var result = TranslateBare(x => x.Meta.Counter.Add(1), context);
+        result.Should().Be("ADD #attr0.#attr1 :p0");
+    }
     #endregion
 }

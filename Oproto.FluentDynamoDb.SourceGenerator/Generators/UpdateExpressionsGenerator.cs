@@ -374,11 +374,24 @@ internal static class UpdateExpressionsGenerator
             var nestedExpressionsType = GetNestedUpdateExpressionsTypeName(nestedMapType);
             var fieldName = $"__nested_{propertyName}";
             sb.AppendLine($"        private {nestedExpressionsType}? {fieldName};");
+            AppendEncryptedMarker(sb, property);
             sb.AppendLine($"        public {nestedExpressionsType} {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} => {fieldName} ??= new();");
             return;
         }
         // Property declaration
+        AppendEncryptedMarker(sb, property);
         sb.AppendLine($"        public UpdateExpressionProperty<{propertyType}> {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} {{ get; }} = new();");
+    }
+    /// <summary>
+    /// Marks the generated property of an <c>[Encrypted]</c> source property with <c>[Encrypted]</c>. The translator reads it to reject
+    /// an arithmetic, Add, Delete or list operation on an encrypted member of a nested map, whose value it cannot encrypt.
+    /// </summary>
+    private static void AppendEncryptedMarker(StringBuilder sb, PropertyModel property)
+    {
+        if (property.Security?.IsEncrypted == true)
+        {
+            sb.AppendLine("        [global::Oproto.FluentDynamoDb.Attributes.Encrypted]");
+        }
     }
     /// <summary>
     /// Finds the map type of a property whose update model is a nested update model: a <c>[DynamoDbMap]</c> property

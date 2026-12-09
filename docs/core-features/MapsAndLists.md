@@ -1008,7 +1008,7 @@ await table.Products.Update(productId)
 ```
 
 ### Pattern: Counter in a Nested Object
-A nested number can be incremented in place, in the nested update model. Use arithmetic (`SET`, fails when the attribute is missing) or `Add` (`ADD`, creates the attribute at the added value). Use a condition if a concurrent writer must not be overwritten. See [Expression-Based Updates](ExpressionBasedUpdates.md) for the top-level forms.
+A nested number can be incremented in place, in the nested update model (`Add` also works as the whole body of `Set`). Use arithmetic (`SET`, fails when the attribute is missing) or `Add` (`ADD`, creates the attribute at the added value). Use a condition if a concurrent writer must not be overwritten. See [Expression-Based Updates](ExpressionBasedUpdates.md) for the top-level forms.
 ```csharp fixture=maps-lists
 // Arithmetic on the nested number
 await table.Products.Update(productId)
@@ -1024,6 +1024,11 @@ await table.Products.Update(productId)
     {
         Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.Add(1) }
     })
+    .UpdateAsync();
+// Generated: ADD #stats.#viewCount :v0
+// The same ADD as the whole body of Set
+await table.Products.Update(productId)
+    .Set(x => x.Stats.ViewCount.Add(1))
     .UpdateAsync();
 // Generated: ADD #stats.#viewCount :v0
 // Start from a default when the attribute is missing
@@ -1043,6 +1048,7 @@ await table.Products.Update(productId)
     .UpdateAsync();
 // Generated: SET #stats.#viewCount = :v0
 ```
+Arithmetic, `Add`, `Delete` and the list operations on a member of a nested map that is marked `[Encrypted]` throw `UnsupportedExpressionException` when the update is built. The value would be sent unencrypted, and DynamoDB cannot compute on ciphertext.
 ### Best Practices Summary
 
 1. **Use `[DynamoDbEntity]` for nested types** - Not `[DynamoDbTable]`

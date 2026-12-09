@@ -51,7 +51,9 @@ public class NestedReadUpdateApiSurface
             })
             .UpdateAsync();
 
-        // === Bare form: one list or set operation per Set call ===
+        // === Bare form: one list, set or numeric Add operation per Set call ===
+        await table.NestedReadHosts.Update("1").Set(x => x.Meta.Counter.Add(1)).UpdateAsync();
+        await table.NestedReadHosts.Update("1").Set(x => x.Meta.Inner.Hits.Add(1)).UpdateAsync();
         await table.NestedReadHosts.Update("1").Set(x => x.Meta.Keywords.Append("sale")).UpdateAsync();
         await table.NestedReadHosts.Update("1").Set(x => x.Meta.Keywords.Prepend("first")).UpdateAsync();
         await table.NestedReadHosts.Update("1").Set(x => x.Meta.Keywords.SetAt(0, "v")).UpdateAsync();
