@@ -1127,6 +1127,14 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """),
+        // #381: the round-trip format with no declared kind reads an element like a list without a format.
+        new(ScalarConversionForm.AttributeValue, "List<DateTime>", null, "o",
+            """
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("o", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)));
+            """),
         new(ScalarConversionForm.AttributeValue, "Dictionary<string, object>", null, null,
             """
             Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = Convert.ToString(kvp.Value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty };
@@ -3540,6 +3548,12 @@ internal static class ScalarConversionGoldenCases
             StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
             StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
             StreamMapper.FromDynamoDbStream | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTimeOffset.ParseExact(x.S, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal).DateTime));
+            """),
+        new(ScalarConversionForm.Stream, "List<DateTime>", null, "o",
+            """
+            StreamMapper.FromDynamoDbStream | if (item.TryGetValue("golden_attr", out var goldenpropValue))
+            StreamMapper.FromDynamoDbStream | if (goldenpropValue.L != null)
+            StreamMapper.FromDynamoDbStream | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)));
             """),
         // #292: a type with no stream conversion is not read: the property keeps its default and DYNDB131 reports it.
         new(ScalarConversionForm.Stream, "HashSet<DateTime>", null, null,

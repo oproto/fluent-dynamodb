@@ -230,7 +230,7 @@ internal static class ScalarConversionEmitter
     /// The lambda that reads one <see cref="DateTime"/> element of a list: the read of a scalar property with the same
     /// declaration (<see cref="DateTimeCollectionValueRead"/>), so the declared kind and format are applied and the
     /// result does not depend on the time zone of the machine (issue #380). One case differs from a scalar: an element
-    /// with no declared kind and no format keeps the kind of its text, as a list element has since issue #299 (a text
+    /// with no declared kind and no format, or the round-trip format <c>o</c>, keeps the kind of its text, as a list element has since issue #299 (a text
     /// that ends in <c>Z</c> or has an offset is the UTC instant with <c>DateTimeKind.Utc</c>, a text without a zone is a
     /// clock time with <c>Unspecified</c>), and an offset is now converted to UTC instead of to the local time of the machine.
     /// A scalar property with no declared kind returns <c>Unspecified</c> for every text.
@@ -239,7 +239,8 @@ internal static class ScalarConversionEmitter
     /// <param name="format">The declared format string of the property, or null or empty.</param>
     internal static string DateTimeAttributeValueReadElement(DateTimeKind? kind, string? format)
     {
-        if (!kind.HasValue && string.IsNullOrEmpty(format))
+        // The round-trip format reads like no format (issue #381), so Format = "o" does not change what an element reads.
+        if (!kind.HasValue && (string.IsNullOrEmpty(format) || IsRoundTripFormat(format!)))
         {
             return "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)";
         }

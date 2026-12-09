@@ -39,6 +39,7 @@ public class DateTimeCollectionKindTests
         ("UtcFmt", ", DateTimeKind = DateTimeKind.Utc, Format = \"yyyy-MM-dd HH:mm:ss\""),
         ("UtcO", ", DateTimeKind = DateTimeKind.Utc, Format = \"o\""),
         ("NoneFmt", ", Format = \"yyyy-MM-dd HH:mm:ss\""),
+        ("NoneO", ", Format = \"o\""),
     };
 
     private static readonly MatrixProperty[] Properties = Declarations.SelectMany(d => new[]
@@ -192,7 +193,8 @@ public class DateTimeCollectionKindTests
                     var element = Describe(((List<DateTime>)Get(read, "Li" + suffix)!).Single());
                     var mapValue = Describe(((Dictionary<string, DateTime>)Get(read, "Ma" + suffix)!)["k"]);
                     // A list element with no declared kind keeps the kind of its text (since #299), see UndeclaredListElement_*
-                    if (element != scalar && suffix != "None")
+                    // and UndeclaredListWithRoundTripFormat_*
+                    if (element != scalar && suffix is not ("None" or "NoneO"))
                         mismatches.Add($"{label} declared {suffix}, '{text}': list element {element}, scalar {scalar}");
                     if (mapValue != scalar)
                         mismatches.Add($"{label} declared {suffix}, '{text}': map value {mapValue}, scalar {scalar}");
@@ -230,6 +232,41 @@ public class DateTimeCollectionKindTests
                 var list = (List<DateTime>)Get(read, "LiNone")!;
                 list.Select(d => Describe(d)).Should().Equal(texts.Select(t => Describe(t.Expected)).ToArray());
             }
+        });
+    }
+
+    /// <summary>
+    /// A list with no declared kind and <c>Format = "o"</c> reads like the same list without a <c>Format</c> (issue #381): the
+    /// round-trip format does not change what an element reads, in the entity, projection and stream mappers. A map value
+    /// reads like the map without a <c>Format</c>, and a scalar like the scalar without a <c>Format</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ReadCases))]
+    public void UndeclaredListWithRoundTripFormat_ReadsLikeTheListWithoutAFormat(string zone, string text)
+    {
+        var sample = Sample.Value;
+        _ = StreamCompiled.Value.RequireAssembly();
+        DateTimeKindFormatRoundTripTests.WithTimeZone(zone, () =>
+        {
+            var item = sample.ToItem(sample.CreateEntity());
+            foreach (var key in new[] { "none", "noneo" })
+            {
+                item["m_sc" + key] = new AttributeValue { S = text };
+                item["m_li" + key] = new AttributeValue { L = new List<AttributeValue> { new() { S = text } } };
+                item["m_ma" + key] = new AttributeValue { M = new Dictionary<string, AttributeValue> { ["k"] = new() { S = text } } };
+            }
+            foreach (var (label, read) in new[] { ("entity", sample.ReadEntity(item)), ("projection", sample.ReadProjection(item)) })
+            {
+                Describe(((List<DateTime>)Get(read, "LiNoneO")!).Single()).Should().Be(
+                    Describe(((List<DateTime>)Get(read, "LiNone")!).Single()), $"{label}, '{text}' in {zone}");
+                Describe(((Dictionary<string, DateTime>)Get(read, "MaNoneO")!)["k"]).Should().Be(
+                    Describe(((Dictionary<string, DateTime>)Get(read, "MaNone")!)["k"]), $"{label}, '{text}' in {zone}");
+                Describe(Get(read, "ScNoneO")).Should().Be(Describe(Get(read, "ScNone")), $"{label}, '{text}' in {zone}");
+            }
+            var streamImage = ListImage(text);
+            var streamList = (List<DateTime>)Get(StreamTestRunner.ReadStream(StreamType(5), streamImage)!, "V")!;
+            var plainList = (List<DateTime>)Get(StreamTestRunner.ReadStream(StreamType(2), streamImage)!, "V")!;
+            Describe(streamList.Single()).Should().Be(Describe(plainList.Single()), $"stream, '{text}' in {zone}");
         });
     }
 
@@ -363,6 +400,7 @@ public class DateTimeCollectionKindTests
         new StreamCase("List none", "List<DateTime>", "new()", Initializer: " = new();"),
         new StreamCase("List Utc format", "List<DateTime>", "new()", AttributeArgs: ", DateTimeKind = DateTimeKind.Utc, Format = \"yyyy-MM-dd HH:mm:ss\"", Initializer: " = new();"),
         new StreamCase("Map Utc", "Dictionary<string, DateTime>", "new()", AttributeArgs: ", DateTimeKind = DateTimeKind.Utc", Initializer: " = new();"),
+        new StreamCase("List none o", "List<DateTime>", "new()", AttributeArgs: ", Format = \"o\"", Initializer: " = new();"),
     };
 
     private static readonly Lazy<StreamCompilation> StreamCompiled = new(() =>

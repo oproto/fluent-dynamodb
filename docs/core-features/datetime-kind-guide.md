@@ -211,7 +211,7 @@ public class Schedule
 }
 ```
 
-A list element with no declared kind and no `Format` is written as it is (`ToString("O")`) and read with the kind of its text: a text that ends in `Z` or carries an offset is the UTC instant with `DateTimeKind.Utc`, a text without a zone is a clock time with `DateTimeKind.Unspecified`. The result does not depend on the time zone of the machine. A dictionary value with no declared kind is read like a scalar property with no declared kind. A `Format` on a collection of another element type (for example `List<int>`) is still not applied.
+A list element with no declared kind and no `Format`, or with `Format = "o"`, is written as it is (`ToString("O")` or `ToString("o")`) and read with the kind of its text: a text that ends in `Z` or carries an offset is the UTC instant with `DateTimeKind.Utc`, a text without a zone is a clock time with `DateTimeKind.Unspecified`. The result does not depend on the time zone of the machine. A dictionary value with no declared kind is read like a scalar property with no declared kind. A `Format` on a collection of another element type (for example `List<int>`) is still not applied.
 
 `HashSet<DateTime>` and a nullable element (`List<DateTime?>`) are not supported by the generator and are reported at build time ([DYNDB106](../diagnostics/DYNDB/DYNDB106.md), [DYNDB134](../diagnostics/DYNDB/DYNDB134.md)).
 
