@@ -32,6 +32,8 @@ public class DateTimeAttributeArgumentTests
     [InlineData("(DateTimeKind)2", DateTimeKind.Local)]
     [InlineData("DateTimeKind.Unspecified", DateTimeKind.Unspecified)]
     [InlineData("(DateTimeKind)0", DateTimeKind.Unspecified)]
+    [InlineData("default", DateTimeKind.Unspecified)]
+    [InlineData("default(DateTimeKind)", DateTimeKind.Unspecified)]
     public void DateTimeKind_EverySpelling_IsRead(string expression, DateTimeKind expected)
     {
         var (model, analyzer) = Analyze($"[DynamoDbAttribute(\"ts\", DateTimeKind = {expression})] public System.DateTime Ts {{ get; set; }}");
@@ -68,10 +70,13 @@ public class DateTimeAttributeArgumentTests
         analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB159");
     }
 
-    [Fact]
-    public void FormatNull_IsTheDefaultAndNotReported()
+    // Before 1.2 the null and default literals were read as the format text "null" and "default" (Token.ValueText).
+    [Theory]
+    [InlineData("null")]
+    [InlineData("default")]
+    public void FormatNull_IsTheDefaultAndNotReported(string literal)
     {
-        var (model, analyzer) = Analyze("[DynamoDbAttribute(\"ts\", Format = null)] public System.DateTime Ts { get; set; }");
+        var (model, analyzer) = Analyze($"[DynamoDbAttribute(\"ts\", Format = {literal})] public System.DateTime Ts {{ get; set; }}");
         model!.Properties.Single(p => p.PropertyName == "Ts").Format.Should().BeNull();
         analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB159");
     }

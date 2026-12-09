@@ -146,6 +146,108 @@ public class NestedPropertyMetadataTests
         context.AttributeValues.AttributeValues.Values.Single().S.Should().Be("s");
     }
 
+    // A nested member whose attribute name is the camel-case form of its member name has the same attribute name before and after
+    // this change, but its Format and declared kind now apply (disclosed under #382 in the changelog).
+    private class CamelHostUpdateExpressions
+    {
+        public CamelInnerUpdateExpressions Inner { get; } = new();
+    }
+
+    private class CamelInnerUpdateExpressions
+    {
+        public UpdateExpressionProperty<DateTime> Day { get; } = new();
+    }
+
+    private class CamelHostUpdateModel
+    {
+        public CamelInnerUpdateModel? Inner { get; set; }
+    }
+
+    private class CamelInnerUpdateModel
+    {
+        public DateTime? Day { get; set; }
+        public DateTime? SeenAt { get; set; }
+        public decimal? Amount { get; set; }
+    }
+
+    private class CamelHost
+    {
+        public CamelInner Inner { get; set; } = new();
+    }
+
+    private class CamelInner
+    {
+        public DateTime Day { get; set; }
+        public DateTime SeenAt { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    private static EntityMetadata CamelHostMetadata(bool withNested) => new()
+    {
+        TableName = "camel",
+        Properties = new[]
+        {
+            new PropertyMetadata
+            {
+                PropertyName = "Inner", AttributeName = "inner", PropertyType = typeof(object),
+                NestedMetadata = withNested
+                    ? () => new EntityMetadata
+                    {
+                        TableName = "camelInner",
+                        Properties = new[]
+                        {
+                            new PropertyMetadata { PropertyName = "Day", AttributeName = "day", PropertyType = typeof(DateTime), Format = "yyyy-MM-dd" },
+                            new PropertyMetadata { PropertyName = "SeenAt", AttributeName = "seenAt", PropertyType = typeof(DateTime), DateTimeKind = DateTimeKind.Utc },
+                            new PropertyMetadata { PropertyName = "Amount", AttributeName = "amount", PropertyType = typeof(decimal), Format = "F2" },
+                        }
+                    }
+                    : null
+            },
+        }
+    };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CamelCaseNestedMemberWithFormatOrKind_UpdateAppliesThemOnlyWithNestedMetadata(bool withNested)
+    {
+        var local = new DateTime(2025, 3, 3, 22, 30, 0, 123, DateTimeKind.Local);
+        var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), CamelHostMetadata(withNested), ExpressionValidationMode.None);
+        new UpdateExpressionTranslator(null, null, null, null).TranslateUpdateExpression<CamelHostUpdateExpressions, CamelHostUpdateModel>(
+            x => new CamelHostUpdateModel { Inner = new CamelInnerUpdateModel { Day = local, SeenAt = local, Amount = 3.5m } }, context);
+        context.AttributeNames.AttributeNames.Values.Should().BeEquivalentTo(new[] { "inner", "day", "seenAt", "amount" }, "the name is the same either way");
+        var values = context.AttributeValues.AttributeValues.Values.ToArray();
+        if (withNested)
+        {
+            // Day: Format only, so the clock of the value; SeenAt: declared Utc; Amount: Format F2 gives text
+            values.Select(v => v.S).Should().BeEquivalentTo(new[]
+            {
+                local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                local.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                "3.50",
+            });
+        }
+        else
+        {
+            values.Select(v => v.S).Where(s => s != null).Should().OnlyContain(s => s == local.ToString("O", CultureInfo.InvariantCulture));
+            values.Single(v => v.N != null).N.Should().Be("3.5");
+        }
+    }
+
+    [Fact]
+    public void CamelCaseNestedMemberWithFormatOrKind_ConditionAppliesThem()
+    {
+        var local = new DateTime(2025, 3, 3, 22, 30, 0, 123, DateTimeKind.Local);
+        var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), CamelHostMetadata(withNested: true), ExpressionValidationMode.None);
+        new ExpressionTranslator().Translate<CamelHost>(x => x.Inner.Day == local && x.Inner.SeenAt == local && x.Inner.Amount == 3.5m, context);
+        context.AttributeValues.AttributeValues.Values.Select(v => v.S).Should().BeEquivalentTo(new[]
+        {
+            local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            local.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+            "3.50",
+        });
+    }
+
     [Fact]
     public void Resolve_ReturnsNullForShortPathsAndUnknownSegments()
     {

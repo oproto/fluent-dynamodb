@@ -228,4 +228,39 @@ public class DeclaredDateTimeKindTests
         texts.Should().Contain(local.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture).Insert(0, "KEY#"), "the key text is the unconverted clock with a literal Z");
         texts.Should().Contain(local.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture), "the column is written like a Put writes it");
     }
+
+    // A source column with a Format and no declared kind is formatted like a Put formats it. Before 1.2 an update wrote the O text
+    // to that column, which the mapper's ParseExact of the Format cannot read.
+    [Theory]
+    [InlineData(DateTimeKind.Utc)]
+    [InlineData(DateTimeKind.Local)]
+    [InlineData(DateTimeKind.Unspecified)]
+    public void RecomputedKey_FormatOnlySourceColumn_IsFormattedLikeAPut(DateTimeKind valueKind)
+    {
+        var value = Value(valueKind);
+        var metadata = new EntityMetadata
+        {
+            TableName = "Items",
+            Properties = new[]
+            {
+                new PropertyMetadata { PropertyName = "Id", AttributeName = "pk", PropertyType = typeof(string), IsPartitionKey = true },
+                new PropertyMetadata
+                {
+                    PropertyName = "ComputedKey", AttributeName = "gsi1pk", PropertyType = typeof(string),
+                    ComputedField = new ComputedFieldMetadata { SourceProperties = new[] { "Stamp" }, Format = "KEY#{0}" }
+                },
+                new PropertyMetadata
+                {
+                    PropertyName = "Stamp", AttributeName = "stamp", PropertyType = typeof(DateTime), Format = "yyyy-MM-dd",
+                    ComputedFieldTargets = new[] { "ComputedKey" }
+                },
+            }
+        };
+        var context = Context(metadata);
+        new UpdateExpressionTranslator(null, null, null, null)
+            .TranslateUpdateExpression<ItemUpdateExpressions, ItemUpdateModel>(x => new ItemUpdateModel { Stamp = value }, context);
+        var texts = context.AttributeValues.AttributeValues.Values.Select(v => v.S).ToArray();
+        texts.Should().Contain(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "the column is the Format text, as a Put writes it");
+        texts.Should().NotContain(value.ToString("O", CultureInfo.InvariantCulture));
+    }
 }
