@@ -146,6 +146,41 @@ var timestampFormatted = entity.Timestamp.ToString("o", CultureInfo.InvariantCul
 item["timestamp"] = new AttributeValue { S = timestampFormatted };
 ```
 
+### Conditions, Filters, Key Conditions and Update Values
+
+A value that a lambda expression compares with a `DateTime` property or assigns to it is written like a Put writes the property: the declared kind converts it first (`Utc` uses `ToUniversalTime()`, `Local` uses `ToLocalTime()`, a declared `Unspecified` converts nothing), then the `Format` is applied. This holds for `Where` and `WithFilter`, for key conditions on the table and on a GSI or LSI sort key, for `Set` and `IfNotExists` in an update, and for `Between`. A property without a declared kind is not converted.
+
+```csharp
+[DynamoDbTable("audit_events")]
+public partial class AuditEvent
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("occurred_at", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime OccurredAt { get; set; }
+}
+
+// The local clock time is converted to UTC, as a Put converts it, so the filter finds what the Put wrote
+var since = new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Local);
+var recent = await table.AuditEvents.Query(x => x.Pk == "tenant-1")
+    .WithFilter(x => x.OccurredAt >= since)
+    .ToListAsync();
+
+await table.AuditEvents.Update("tenant-1", "event-1")
+    .Set(x => new AuditEventUpdateModel { OccurredAt = since })
+    .UpdateAsync();
+```
+
+A declared `Utc` converts an `Unspecified` value as a local clock time, because `ToUniversalTime()` does that. Pass a value that has the declared kind, so that the text does not depend on the machine's time zone.
+
+The values of a format string (`WithFilter("occurred_at >= {0}", value)`), of PartiQL parameters and of `WithValue` have no property, so they are written as they are. Convert such a value yourself with `ToUniversalTime()`. The elements of a `List<DateTime>` and the values of a `Dictionary<string, DateTime>` are not converted by a Put or by an update.
+
 ### Deserialization (FromDynamoDb)
 When retrieving a DateTime, the reader parses the stored text and then labels the result with the declared kind. A stored string that ends in `Z` or carries an offset denotes an instant, and a string without a zone denotes a clock time. The reader parses so that the declared kind is the right label for the result, on every machine:
 ```csharp skip

@@ -885,6 +885,9 @@ public class UpdateExpressionTranslator
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
         
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -1635,6 +1638,9 @@ public class UpdateExpressionTranslator
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
         
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -3079,7 +3085,7 @@ public class UpdateExpressionTranslator
                     {
                         var sourceAttrName = GetAttributeName(sourceName, context);
                         var sourceValue = assignedSources[sourceName];
-                        var sourceParamName = CaptureValue(sourceValue, context, sourcePropertyMetadata);
+                        var sourceParamName = CaptureValue(PrepareDateTimeColumnValue(sourceValue, sourcePropertyMetadata), context, sourcePropertyMetadata);
                         setOperations.Add($"{sourceAttrName} = {sourceParamName}");
                     }
                 }
@@ -3093,12 +3099,28 @@ public class UpdateExpressionTranslator
                     {
                         var extractedAttrName = GetAttributeName(extracted.PropertyName, context);
                         var extractedValue = pendingComputedAssignments[extracted.PropertyName];
-                        var extractedParamName = CaptureValue(extractedValue, context, extracted);
+                        var extractedParamName = CaptureValue(PrepareDateTimeColumnValue(extractedValue, extracted), context, extracted);
                         setOperations.Add($"{extractedAttrName} = {extractedParamName}");
                     }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The value that is written to the column of a source property of a computed key when the update recomputes the key:
+    /// a <see cref="DateTime"/> is converted to the declared kind and then formatted, as a Put writes the column (issue #378).
+    /// The key text is built from the unconverted value, as the mapper builds it. Any other value is returned as it is.
+    /// </summary>
+    private object? PrepareDateTimeColumnValue(object? value, PropertyMetadata metadata)
+    {
+        if (value is not DateTime)
+        {
+            return value;
+        }
+
+        value = DeclaredDateTimeKind.Apply(value, metadata);
+        return metadata.Format != null ? ApplyFormat(value!, metadata.Format, metadata.PropertyName) : value;
     }
 
     private PropertyMetadata? GetPropertyMetadata(string propertyName, ExpressionContext context)

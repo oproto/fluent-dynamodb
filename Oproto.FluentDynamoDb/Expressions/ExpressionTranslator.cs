@@ -5,6 +5,7 @@ using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
+using Oproto.FluentDynamoDb.Utility;
 
 namespace Oproto.FluentDynamoDb.Expressions;
 
@@ -1994,6 +1995,9 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
