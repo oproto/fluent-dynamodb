@@ -1297,6 +1297,8 @@ The generator checks each projection against its source entity at build time:
 | PROJ007 | Error | Property cannot be mapped: record projection, `init` or get-only setter, a related-entity or non-stored (no `[DynamoDbAttribute]`) source property, or an `[Extracted]` property projected without its source key property (an `[Extracted]` property is valid when that key property is also projected) |
 | PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
 | PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
+| DYNDB160 | Error | The source entity has an error of its own and is not generated |
+| DYNDB161 | Error | `[UseProjection]` of a projection that has an error: the index is generated with its default result type |
 
 Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311).
 

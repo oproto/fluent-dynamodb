@@ -175,7 +175,7 @@ namespace {ns}.Entities
         });
         var (_, diagnostics) = Generate(source);
 
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "FDDB060").ToList();
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "DYNDB160").ToList();
         errors.Should().ContainSingle().Which.Id.Should().Be("DYNDB138");
         errors[0].GetMessage().Should().Contain("'Padded'").And.Contain($"'{format}'");
     }
@@ -192,9 +192,9 @@ namespace {ns}.Entities
         });
         var (_, diagnostics) = Generate(source);
 
-        // The projection that BuildMatrixSource adds refers to the rejected entity (FDDB060): a known cascade
+        // The projection that BuildMatrixSource adds refers to the rejected entity (DYNDB160): a known cascade
         var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        errors.Where(e => e.Id != "FDDB060").Should().ContainSingle();
+        errors.Where(e => e.Id != "DYNDB160").Should().ContainSingle();
         var error = errors.Single(e => e.Id == "DYNDB138");
         error.GetMessage().Should().Contain("'Bad'").And.Contain($"'{format}'").And.NotEndWith(".");
     }

@@ -24,11 +24,16 @@ internal class ProjectionModelAnalyzer
     /// <param name="typeDecl">The class or record declaration to analyze. A record is reported with PROJ007.</param>
     /// <param name="semanticModel">The semantic model for symbol resolution.</param>
     /// <param name="entityModels">Available entity models for validation.</param>
+    /// <param name="rejectedEntityTypes">
+    /// The full names of the entity types that are not generated because they have errors. A projection of one of them is
+    /// reported with DYNDB160 and not with FDDB060 (GitHub issue #366).
+    /// </param>
     /// <returns>The extracted projection model, or null if analysis failed.</returns>
     public ProjectionModel? AnalyzeProjection(
         TypeDeclarationSyntax typeDecl,
         SemanticModel semanticModel,
-        IReadOnlyList<EntityModel> entityModels)
+        IReadOnlyList<EntityModel> entityModels,
+        ISet<string>? rejectedEntityTypes = null)
     {
         _diagnostics.Clear();
         
@@ -74,6 +79,15 @@ internal class ProjectionModelAnalyzer
             e.ClassName == sourceEntityType || 
             $"{e.Namespace}.{e.ClassName}" == sourceEntityType);
         
+        if (sourceEntity == null && rejectedEntityTypes != null && rejectedEntityTypes.Contains(sourceEntityType!))
+        {
+            // DYNDB160: the source entity is an entity of the project that has errors, which are reported already
+            ReportDiagnostic(
+                DiagnosticDescriptors.ProjectionUsesRejectedEntity,
+                classDecl.Identifier.GetLocation(),
+                classSymbol.Name, sourceEntityType!.Substring(sourceEntityType.LastIndexOf('.') + 1));
+            return null;
+        }
         if (sourceEntity == null)
         {
             // FDDB060: Projection source entity not found

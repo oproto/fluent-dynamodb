@@ -44,6 +44,8 @@ DYNDB145 | DynamoDb | Error | Format is not supported on this type
 DYNDB146 | DynamoDb | Error | Name collides with a member of the generated table class
 DYNDB147 | DynamoDb | Warning | Entity with [Encrypted] or [BlobStorage] properties is read synchronously
 DYNDB159 | DynamoDb | Warning | Attribute argument cannot be read as a constant
+DYNDB160 | DynamoDb | Error | Projection source entity has errors
+DYNDB161 | DynamoDb | Error | Index projection has errors
 
 ### Removed Rules
 

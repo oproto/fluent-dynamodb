@@ -15,7 +15,7 @@
 
 A projection inherits the table name and the key definitions of its source entity, so that queries and `GetPartitionKey` work on it. This error is emitted when the source entity was found but has no table name or no partition key. In practice that is a type marked with `[DynamoDbEntity]`: a nested map type that is stored inside another entity and has no table of its own.
 
-A `[DynamoDbTable]` entity without a partition key is not reported here. It gets [DYNDB001](../DYNDB/DYNDB001.md) and the projection gets [FDDB060](FDDB060.md). The generator emits no code for the projection.
+A `[DynamoDbTable]` entity without a partition key is not reported here. It gets [DYNDB001](../DYNDB/DYNDB001.md) and the projection gets [DYNDB160](../DYNDB/DYNDB160.md). The generator emits no code for the projection.
 
 ## Example
 

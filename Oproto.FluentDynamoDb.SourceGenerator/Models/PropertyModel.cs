@@ -105,6 +105,12 @@ internal class PropertyModel
     public PropertyDeclarationSyntax? PropertyDeclaration { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the <c>[UseProjection]</c> of this property is not applied because its
+    /// projection has errors and is not generated (DYNDB161). The index is then generated with its default result type.
+    /// </summary>
+    public bool UseProjectionIsRejected { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether this property has DynamoDB attribute mapping.
     /// </summary>
     public bool HasAttributeMapping => !string.IsNullOrEmpty(AttributeName);

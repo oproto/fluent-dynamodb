@@ -53,6 +53,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-09]
+### Corrected Behavior: a projection of an entity with errors, and diagnostics DYNDB160 and DYNDB161
+**Affected pages:** `docs/diagnostics/FDDB/FDDB060.md`, `docs/diagnostics/DYNDB/DYNDB139.md`, `docs/diagnostics/DYNDB/DYNDB160.md`, `docs/diagnostics/DYNDB/DYNDB161.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`, `docs/core-features/ProjectionModels.md`, `.kiro/steering/fluentdynamodb.md`
+- Corrected: `FDDB060` no longer covers a source entity that has an error of its own (for example DYNDB001 or DYNDB136). That case is `DYNDB160`. `FDDB060` is for a type that does not exist or is not an entity.
+- Corrected: `DYNDB139` covers a bare `[RelatedEntity]` (no sort key pattern) too, not only `[DynamoDbMap]` and `[RelatedEntity]` with a pattern.
+- Newly documented: `DYNDB160` (projection source entity has errors) and `DYNDB161` (an index with `[UseProjection]` of a projection that has errors is generated without it). The diagnostics reference lists 152 codes.
+## [2026-12-09]
 ### Newly Documented: a backslash, a quote or a brace in a `Format` or key specifier
 **Affected pages:** `docs/core-features/format-strings-guide.md`, `.kiro/steering/fluentdynamodb.md`
 - Newly documented: the text of a `Format` or of a computed key specifier is the format string itself, in a regular or a verbatim string literal (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). The new section "Literal Characters in a Format" shows it for `DateTime` and `TimeOnly`.

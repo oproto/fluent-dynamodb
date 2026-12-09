@@ -15,7 +15,9 @@
 
 A projection takes its table, keys and attribute names from the source entity named in `[DynamoDbProjection(typeof(...))]`. This error is emitted when that type is not one of the entities the generator found in the same compilation. The second placeholder is the name of the type as the compiler resolves it, with its namespace.
 
-Three cases cause it: the type does not exist (the compiler also reports CS0246), the type is an ordinary class without `[DynamoDbTable]` or `[DynamoDbEntity]`, or the entity has an error of its own, such as [DYNDB001](../DYNDB/DYNDB001.md) for a missing partition key, so no model was built for it. The entity must be declared in the same project as the projection. The generator emits no code for the projection.
+Two cases cause it: the type does not exist (the compiler also reports CS0246), or the type is an ordinary class without `[DynamoDbTable]` or `[DynamoDbEntity]`. The entity must be declared in the same project as the projection. The generator emits no code for the projection.
+
+A source entity that has an error of its own, such as [DYNDB001](../DYNDB/DYNDB001.md) for a missing partition key, is [DYNDB160](../DYNDB/DYNDB160.md) and not this error.
 
 ## Example
 

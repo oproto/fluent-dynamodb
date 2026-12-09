@@ -153,11 +153,12 @@ internal static class PropertyTypeShapes
 
     /// <summary>
     /// The entity types that the generated code of <paramref name="entity"/> calls into: the type of a mapped
-    /// <c>[DynamoDbMap]</c> property (or the element of its list) and the child type of a <c>[RelatedEntity]</c>
-    /// with an explicit sort key pattern. The generated mapper calls <c>FromDynamoDb</c> on these types, so they must
-    /// be generated too. A <c>[JsonBlob]</c> property is not listed: the JSON path serializes the payload and never
-    /// calls its mapper. A bare <c>[RelatedEntity]</c> is not listed: its relationship is dropped when the child is
-    /// not found.
+    /// <c>[DynamoDbMap]</c> property (or the element of its list) and the child type of a <c>[RelatedEntity]</c>.
+    /// The generated mapper calls <c>FromDynamoDb</c> on these types, so they must be generated too. A
+    /// <c>[JsonBlob]</c> property is not listed: the JSON path serializes the payload and never calls its mapper. The
+    /// child of a bare <c>[RelatedEntity]</c> is listed too, so that a child that has errors is reported as DYNDB139
+    /// and not as FDDB130 (a bare relationship to a type that is not an entity keeps FDDB130, as that type is never
+    /// rejected).
     /// </summary>
     public static string[] CollectReferencedEntityTypes(INamedTypeSymbol entity)
     {
@@ -176,14 +177,20 @@ internal static class PropertyTypeShapes
             var related = property.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "RelatedEntityAttribute");
             if (related != null)
             {
+                var explicitType = related.NamedArguments.FirstOrDefault(n => n.Key == "EntityType").Value.Value as ITypeSymbol;
                 if (related.ConstructorArguments.Length > 0 && related.ConstructorArguments[0].Value is string { Length: > 0 })
                 {
                     AddEntityType(references, type);
-                    var explicitType = related.NamedArguments.FirstOrDefault(n => n.Key == "EntityType").Value.Value;
-                    if (explicitType is ITypeSymbol explicitSymbol)
+                    if (explicitType != null)
                     {
-                        AddEntityType(references, explicitSymbol);
+                        AddEntityType(references, explicitType);
                     }
+                }
+                else
+                {
+                    // A bare [RelatedEntity]: the child is the explicit EntityType, else the property type. A child that
+                    // was rejected is reported as DYNDB139, not as FDDB130 (it is a known entity, and it has errors)
+                    AddEntityType(references, explicitType ?? type);
                 }
             }
             else if (HasAttribute(property, "DynamoDbAttributeAttribute")
