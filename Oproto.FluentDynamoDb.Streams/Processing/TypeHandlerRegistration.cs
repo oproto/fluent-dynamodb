@@ -33,6 +33,14 @@ public abstract class TypeHandlerRegistration
     internal virtual void UseDefaultFieldEncryptor(IFieldEncryptor? fieldEncryptor)
     {
     }
+    /// <summary>
+    /// Sets the options of the discriminator builder as the default for this registration.
+    /// A registration that has its own options keeps them.
+    /// </summary>
+    /// <param name="options">The default options, or null when the builder has none.</param>
+    internal virtual void UseDefaultOptions(FluentDynamoDbOptions? options)
+    {
+    }
 }
 
 /// <summary>
@@ -56,6 +64,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
     private readonly List<Func<TEntity, TEntity?, Task>> _ttlDeleteHandlers = new();
     private readonly List<Func<TEntity, TEntity?, Task>> _nonTtlDeleteHandlers = new();
     private IFieldEncryptor? _fieldEncryptor;
+    private FluentDynamoDbOptions? _options;
 
     /// <summary>
     /// Initializes a new instance with an optional parent builder for fluent chaining.
@@ -164,6 +173,37 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
     internal override void UseDefaultFieldEncryptor(IFieldEncryptor? fieldEncryptor)
     {
         _fieldEncryptor ??= fieldEncryptor;
+    }
+    /// <summary>
+    /// Sets the options of the table that the stream mapper of the entity reads with.
+    /// </summary>
+    /// <param name="options">The options of the table: the JSON serializer of a <c>[JsonBlob]</c> property and the logger.</param>
+    /// <returns>This registration instance for fluent chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// An entity with a nested <c>[DynamoDbMap]</c> entity, a list of nested entities, a <c>Dictionary&lt;string, T&gt;</c>, a
+    /// <c>[JsonBlob]</c> or a <c>GeoLocation</c> has mapper overloads that take the options; the registration passes these options
+    /// to them. They win over the options of <see cref="DiscriminatorStreamProcessorBuilder.WithOptions"/>, which are the default
+    /// for every registration. An entity without those overloads is read as before.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// .For&lt;ShopEntity&gt;("Shop")
+    ///     .WithOptions(table.GetOptions()!)
+    ///     .OnInsert(async (_, shop) => await ProcessShop(shop))
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public TypeHandlerRegistration<TEntity> WithOptions(FluentDynamoDbOptions options)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        return this;
+    }
+    /// <inheritdoc />
+    internal override void UseDefaultOptions(FluentDynamoDbOptions? options)
+    {
+        _options ??= options;
     }
 
     /// <summary>
@@ -394,7 +434,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // INSERT: only NewImage is available
                 if (record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
+                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
             else if (eventName == "MODIFY")
@@ -402,11 +442,11 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // MODIFY: both OldImage and NewImage are available
                 if (record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
+                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
                 if (record.Dynamodb?.NewImage != null)
                 {
-                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor).ConfigureAwait(false);
+                    newEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.NewImage, true, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
             else if (eventName == "REMOVE")
@@ -414,7 +454,7 @@ public sealed class TypeHandlerRegistration<[DynamicallyAccessedMembers(Dynamica
                 // REMOVE: only OldImage is available
                 if (record.Dynamodb?.OldImage != null)
                 {
-                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor).ConfigureAwait(false);
+                    oldEntity = await reader.ReadAsync(record.Dynamodb, record.Dynamodb.OldImage, false, _fieldEncryptor, _options).ConfigureAwait(false);
                 }
             }
         }

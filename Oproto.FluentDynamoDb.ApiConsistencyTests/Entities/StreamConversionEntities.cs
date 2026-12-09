@@ -66,3 +66,28 @@ public partial class StreamSignature
     [DynamoDbAttribute("signature")]
     public byte[]? Signature { get; set; }
 }
+
+/// <summary>Nested entity of <see cref="StreamNestedItem"/> (issue #341).</summary>
+[DynamoDbEntity]
+public partial class StreamNestedAddress
+{
+    [DynamoDbAttribute("street")]
+    public string Street { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Entity with a nested <c>[DynamoDbMap]</c> entity and a <c>Dictionary&lt;string, int&gt;</c> (issue #341): the stream mapper reads them, and has overloads that take the options of the table.
+/// </summary>
+[DynamoDbTable("streamNested")]
+[GenerateStreamConversion]
+public partial class StreamNestedItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbMap]
+    [DynamoDbAttribute("address")]
+    public StreamNestedAddress Address { get; set; } = new();
+    [DynamoDbAttribute("counts")]
+    public Dictionary<string, int> Counts { get; set; } = new();
+}

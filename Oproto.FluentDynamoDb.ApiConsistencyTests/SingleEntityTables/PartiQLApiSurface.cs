@@ -17,7 +17,7 @@ public class PartiQLApiSurface
         // === SELECT with typed entity ===
         // ToListAsync terminal
         var results = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT * FROM basicPk WHERE pk = ?", "1234")
+            "SELECT * FROM basicPk WHERE pk = {0}", "1234")
             .ToListAsync();
         
         // With format string placeholders

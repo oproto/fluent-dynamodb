@@ -84,6 +84,24 @@ public sealed class BannedPatternTests : IDisposable
     [Fact]
     public void WithConsistentRead_IsFlagged() =>
         Assert.Equal(new[] { "with-consistent-read" }, RuleIds(Scan("builder.WithConsistentRead(true);")));
+    [Theory]
+    [InlineData("var u = await table.ExecutePartiQL<User>(\"SELECT * FROM Users WHERE pk = ?\", userId).ToListAsync();")]
+    [InlineData("await table.ExecutePartiQL(\"INSERT INTO Users VALUE {'pk': ?, 'name': ?}\", userId, name).ExecuteAsync();")]
+    [InlineData("await table.ExecutePartiQL(\"UPDATE Users SET name = ? WHERE pk = ?\", newName, userId).ExecuteAsync();")]
+    [InlineData("var r = await table.ExecutePartiQL<Order>(\n    \"SELECT * FROM Orders WHERE pk = ? AND created > ?\",\n    id, DateTime.UtcNow).ToListAsync();")]
+    [InlineData("var b = new PartiQLRequestBuilder<User>(client).WithStatement(\"SELECT * FROM Users WHERE pk = ?\", userId);")]
+    public void PartiQLQuestionMarkPlaceholder_IsFlagged(string code) =>
+        Assert.Equal(new[] { "partiql-question-mark-placeholder" }, RuleIds(Scan(code)));
+
+    [Theory]
+    [InlineData("var u = await table.ExecutePartiQL<User>(\"SELECT * FROM Users WHERE pk = {0}\", userId).ToListAsync();")]
+    [InlineData("await table.ExecutePartiQL(\"INSERT INTO Users VALUE {'pk': {0}, 'name': {1}}\", userId, name).ExecuteAsync();")]
+    [InlineData("var u = await table.ExecutePartiQL<User>(\"SELECT * FROM Users WHERE pk = {0} AND note = 'why?'\", userId).ToListAsync();")]
+    [InlineData("var u = await table.ExecutePartiQL<User>(\"SELECT * FROM Users WHERE note = 'why?'\").ToListAsync();")]
+    [InlineData("var u = await table.ExecutePartiQL<User>(statement, userId).ToListAsync();")]
+    [InlineData("var r = await table.ExecutePartiQL<Order>(\n    \"SELECT * FROM Orders WHERE pk = {0} AND created > {1:o}\",\n    id, DateTime.UtcNow).ToListAsync();")]
+    public void PartiQLBracePlaceholder_IsNotFlagged(string code) => Assert.Empty(Scan(code));
+
     [Fact]
     public void KmsSyncResolverAndRemovedCacheOptions_AreFlagged()
     {

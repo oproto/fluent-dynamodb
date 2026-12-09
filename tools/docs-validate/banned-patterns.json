@@ -85,6 +85,13 @@
       "description": "Properties removed from AwsEncryptionSdkOptions.",
       "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-03-31 (FieldLevelSecurity.md, Configuration.md)",
       "replacement": "new AwsEncryptionSdkOptions { EnableCaching = true }"
+    },
+    {
+      "id": "partiql-question-mark-placeholder",
+      "regex": "\\b(?:ExecutePartiQL|WithStatement)\\s*(?:<[^<>()]+>)?\\(\\s*\\$?@?\"(?:(?!\\{\\d)(?:\\\\.|[^\"\\\\]))*\\?(?:(?!\\{\\d)(?:\\\\.|[^\"\\\\]))*\"\\s*,",
+      "description": "A PartiQL statement that contains ? and is followed by arguments. ExecutePartiQL and WithStatement take the placeholders {0}, {1} (also {0:o}) and replace them with ?, so a statement that already contains ? sends no parameter and DynamoDB rejects it with \"Number of parameters in request and statement don't match\". A ? inside a string literal of a statement that also has a {n} placeholder is not matched.",
+      "evidence": "docs/DOCUMENTATION_CHANGELOG.md 2026-12-09 (PartiQL placeholders); docs/advanced-topics/PartiQL.md",
+      "replacement": "table.ExecutePartiQL<User>(\"SELECT * FROM Users WHERE pk = {0}\", userId)"
     }
   ]
 }

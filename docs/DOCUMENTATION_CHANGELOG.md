@@ -62,6 +62,23 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ### Newly Documented: a backslash, a quote or a brace in a `Format` or key specifier
 **Affected pages:** `docs/core-features/format-strings-guide.md`, `.kiro/steering/fluentdynamodb.md`
 - Newly documented: the text of a `Format` or of a computed key specifier is the format string itself, in a regular or a verbatim string literal (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). The new section "Literal Characters in a Format" shows it for `DateTime` and `TimeOnly`.
+## [2026-12-09]
+
+### Corrected Behavior: PartiQL statements take `{0}`, not `?`
+
+**Affected pages:** `docs/core-features/FluentResults.md`, `.kiro/steering/fluentdynamodb.md`, `docs/advanced-topics/PartiQL.md`, `Oproto.FluentDynamoDb.FluentResults/README.md`
+
+- `ExecutePartiQL(statement, params object[])` and `WithStatement(statement, params object[])` replace the placeholders `{0}`, `{1}` and `{0:o}` in the statement with PartiQL `?` parameters. A statement that already contains `?` sends no parameter, and DynamoDB rejects it with "Number of parameters in request and statement don't match".
+- Old: `table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)`. New: `table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId)`. The same holds for the INSERT, UPDATE, DELETE and batch PartiQL examples, and for the XML documentation comments of `ToListAsyncResult` and `ExecuteAsyncResult` on the PartiQL builder.
+- `docs/advanced-topics/PartiQL.md` says that each `{n}` is sent as a statement parameter.
+
+## [2026-12-09]
+### Corrected Behavior: the stream mapper reads nested entities, dictionaries, JSON blobs, `GeoLocation` and dynamic fields
+**Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `.kiro/steering/fluentdynamodb.md`, `docs/advanced-topics/README.md`, `Oproto.FluentDynamoDb.Streams/README.md`
+- A nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>` of another `T` than `string`, a `[JsonBlob]`, a `GeoLocation` and `[EnableDynamicFields]` are read by the stream mapper. They were documented as not read (reported with `DYNDB131`). Only `[BlobStorage]`, a `GeoLocation` without the geospatial package and the unsupported element types and formats are still reported.
+- Newly documented: the mapper overloads that take `FluentDynamoDbOptions` (`FromDynamoDbStream(image, options)`, `FromStreamImage(record, useNewImage, options)` and the async forms) and `WithOptions(FluentDynamoDbOptions)` on `Process<T>()`, `DiscriminatorStreamProcessorBuilder` and `For<T>()`. A `[JsonBlob]` needs the options; nested entities do not.
+- The XML documentation comment of `GenerateStreamConversionAttribute` lists the shapes that are read and the one that is not read.
+
 
 ## [2026-12-08]
 

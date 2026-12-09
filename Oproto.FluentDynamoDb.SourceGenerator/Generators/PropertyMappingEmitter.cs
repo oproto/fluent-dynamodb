@@ -159,12 +159,14 @@ internal static partial class PropertyMappingEmitter
     /// <param name="target">The mapping target (entity or, later, projection source) that owns the property.</param>
     /// <param name="itemVariableName">The variable name for the DynamoDB item dictionary (e.g., "item" or "primaryItem").</param>
     /// <param name="indentation">The indentation string to use for generated code.</param>
+    /// <param name="nestedOptionsExpression">The expression that the nested entity mappers of a <c>[DynamoDbMap]</c> property get as their options.</param>
     internal static void GeneratePropertyDeserializationShared(
         StringBuilder sb,
         PropertyModel property,
         MappingTarget target,
         string itemVariableName,
-        string indentation)
+        string indentation,
+        string nestedOptionsExpression = "options")
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -228,14 +230,14 @@ internal static partial class PropertyMappingEmitter
         // Handle Map properties (Dictionary types or nested entities)
         if (property.ComplexType?.IsMap == true)
         {
-            GenerateMapPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
+            GenerateMapPropertyDeserializationShared(sb, property, target, itemVariableName, indentation, nestedOptionsExpression);
             return;
         }
 
         // Handle List<T> with [DynamoDbMap] - lists of nested entities
         if (property.ComplexType?.IsListOfMaps == true)
         {
-            GenerateListOfMapsPropertyDeserializationShared(sb, property, target, itemVariableName, indentation);
+            GenerateListOfMapsPropertyDeserializationShared(sb, property, target, itemVariableName, indentation, nestedOptionsExpression);
             return;
         }
 
@@ -365,7 +367,8 @@ internal static partial class PropertyMappingEmitter
         PropertyModel property,
         MappingTarget target,
         string itemVariableName,
-        string indentation)
+        string indentation,
+        string nestedOptionsExpression)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -411,7 +414,7 @@ internal static partial class PropertyMappingEmitter
         {
             // Custom object with [DynamoDbMap] - use nested FromDynamoDb call
             var simpleTypeName = GetSimpleTypeName(propertyType);
-            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {simpleTypeName}.FromDynamoDb<{simpleTypeName}>({varName}.M, options);");
+            sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {simpleTypeName}.FromDynamoDb<{simpleTypeName}>({varName}.M, {nestedOptionsExpression});");
         }
 
         sb.AppendLine($"{indentation}    }}");
@@ -456,7 +459,8 @@ internal static partial class PropertyMappingEmitter
         PropertyModel property,
         MappingTarget target,
         string itemVariableName,
-        string indentation)
+        string indentation,
+        string nestedOptionsExpression)
     {
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
@@ -486,7 +490,7 @@ internal static partial class PropertyMappingEmitter
         sb.AppendLine($"{indentation}        {{");
         sb.AppendLine($"{indentation}            if (elementValue.M != null)");
         sb.AppendLine($"{indentation}            {{");
-        sb.AppendLine($"{indentation}                var element = {simpleElementType}.FromDynamoDb<{simpleElementType}>(elementValue.M, options);");
+        sb.AppendLine($"{indentation}                var element = {simpleElementType}.FromDynamoDb<{simpleElementType}>(elementValue.M, {nestedOptionsExpression});");
         sb.AppendLine($"{indentation}                {listTarget}.Add(element);");
         sb.AppendLine($"{indentation}            }}");
         sb.AppendLine($"{indentation}        }}");
