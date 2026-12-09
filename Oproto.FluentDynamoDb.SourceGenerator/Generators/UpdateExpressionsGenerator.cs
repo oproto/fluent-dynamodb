@@ -335,8 +335,18 @@ internal static class UpdateExpressionsGenerator
             sb.AppendLine("        /// </remarks>");
         }
 
+        var isNestedMap = TryGetNestedUpdateMapType(property, entity, out var nestedMapType);
+        if (isNestedMap)
+        {
+            sb.AppendLine("        /// <remarks>");
+            sb.AppendLine("        /// <para>");
+            sb.AppendLine("        /// The members of this map can be read in an update lambda, for example <c>x." + propertyName + ".Member + 1</c>,");
+            sb.AppendLine("        /// <c>x." + propertyName + ".Member.Add(1)</c> or <c>x." + propertyName + ".Member.Append(item)</c>.");
+            sb.AppendLine("        /// </para>");
+            sb.AppendLine("        /// </remarks>");
+        }
         // Add documentation about available operations based on type
-        if (!isKeyProperty)
+        if (!isKeyProperty && !isNestedMap)
         {
             var operations = GetAvailableOperations(propertyType);
             if (operations.Count > 0)
@@ -356,8 +366,50 @@ internal static class UpdateExpressionsGenerator
             }
         }
 
+        // A map whose update model is nested (a [DynamoDbMap] of a [DynamoDbEntity] class): the members of the map type can be read
+        // in an update lambda (x.Meta.Counter + 1), so the property is the update expressions class of the map type.
+        // It is created on first use, because a map type can refer to itself.
+        if (isNestedMap)
+        {
+            var nestedExpressionsType = GetNestedUpdateExpressionsTypeName(nestedMapType);
+            var fieldName = $"__nested_{propertyName}";
+            sb.AppendLine($"        private {nestedExpressionsType}? {fieldName};");
+            sb.AppendLine($"        public {nestedExpressionsType} {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} => {fieldName} ??= new();");
+            return;
+        }
         // Property declaration
         sb.AppendLine($"        public UpdateExpressionProperty<{propertyType}> {PropertyMappingEmitter.EscapePropertyName(propertyName, includeDynamoDbReservedWords: false)} {{ get; }} = new();");
+    }
+    /// <summary>
+    /// Finds the map type of a property whose update model is a nested update model: a <c>[DynamoDbMap]</c> property
+    /// that is not a dictionary and whose type has <c>[DynamoDbEntity]</c> or <c>[DynamoDbTable]</c>.
+    /// </summary>
+    private static bool TryGetNestedUpdateMapType(PropertyModel property, EntityModel entity, out INamedTypeSymbol nestedType)
+    {
+        nestedType = null!;
+        if (property.ComplexType?.IsMap == true &&
+            !property.PropertyType.Contains("Dictionary<") &&
+            entity.SemanticModel != null &&
+            property.PropertyDeclaration != null)
+        {
+            var propertySymbol = entity.SemanticModel.GetDeclaredSymbol(property.PropertyDeclaration) as IPropertySymbol;
+            if (propertySymbol?.Type is INamedTypeSymbol nestedTypeSymbol && HasDynamoDbEntityAttribute(nestedTypeSymbol))
+            {
+                nestedType = nestedTypeSymbol;
+                return true;
+            }
+        }
+        return false;
+    }
+    /// <summary>
+    /// The fully qualified name of the update expressions class that is generated for a map type.
+    /// </summary>
+    private static string GetNestedUpdateExpressionsTypeName(INamedTypeSymbol nestedType)
+    {
+        var ns = nestedType.ContainingNamespace;
+        return ns == null || ns.IsGlobalNamespace
+            ? $"global::{nestedType.Name}UpdateExpressions"
+            : $"global::{ns.ToDisplayString()}.{nestedType.Name}UpdateExpressions";
     }
 
     /// <summary>
@@ -372,23 +424,11 @@ internal static class UpdateExpressionsGenerator
         // Check if this is a nested map property that should use a nested UpdateModel type
         var useNestedUpdateModel = false;
         string? nestedUpdateModelType = null;
-
-        if (property.ComplexType?.IsMap == true && 
-            !propertyType.Contains("Dictionary<") &&
-            entity.SemanticModel != null &&
-            property.PropertyDeclaration != null)
+        if (TryGetNestedUpdateMapType(property, entity, out var nestedTypeSymbol))
         {
-            var propertySymbol = entity.SemanticModel.GetDeclaredSymbol(property.PropertyDeclaration) as IPropertySymbol;
-            if (propertySymbol?.Type is INamedTypeSymbol nestedTypeSymbol)
-            {
-                if (HasDynamoDbEntityAttribute(nestedTypeSymbol))
-                {
-                    useNestedUpdateModel = true;
-                    nestedUpdateModelType = $"{nestedTypeSymbol.Name}UpdateModel";
-                }
-            }
+            useNestedUpdateModel = true;
+            nestedUpdateModelType = $"{nestedTypeSymbol.Name}UpdateModel";
         }
-
         string nullableType;
         if (useNestedUpdateModel && nestedUpdateModelType != null)
         {

@@ -1112,8 +1112,17 @@ A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one proper
 
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
 
-**Nested maps are assignment-only in update lambdas:** assign a nested update model (`Meta = new MetaUpdateModel { Counter = 5 }`, generates `SET #meta.#counter = :v0`). Reading a nested member (`x.Meta.Counter + 1`, `x.Meta.Keywords.Append("a")`) does not compile (CS1061): the generated `UpdateExpressionProperty<Meta>` has no members of `Meta`.
-
+**Members of a nested map can be read in update lambdas** (a `[DynamoDbMap]` property of a `[DynamoDbEntity]` class; `x.Meta` is the generated `MetaUpdateExpressions`). The single-operation form takes a list or set operation on a nested member (`Set(x => x.Meta.Keywords.Append("a"))`, `SetAt`, `RemoveAt`, set `Add` and `Delete`). Arithmetic, numeric `Add`, `Remove` and `IfNotExists` + arithmetic go inside the nested update model and must read the member they assign. Nested paths use the camel-case form of the C# member name as the attribute name.
+```csharp fixture=maps-lists
+// SET #stats.#viewCount = #stats.#viewCount + :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 } }).UpdateAsync();
+// ADD #stats.#viewCount :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.Add(1) } }).UpdateAsync();
+// SET #metadata.#keywords = list_append(#metadata.#keywords, :v0)
+await table.Products.Update(productId).Set(x => x.Metadata.Keywords.Append("sale")).UpdateAsync();
+// Assigning a literal still works: SET #stats.#viewCount = :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = 5 } }).UpdateAsync();
+```
 ## Set Operations
 
 ```csharp fixture=maps-lists

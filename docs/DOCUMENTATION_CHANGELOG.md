@@ -74,6 +74,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - A call of a sync response accessor (`GetItem`, `GetItems`, `GetItemsRange`, `GetEntities`, `GetFirstEntity`, `DeserializeRawItem`, `DeserializeRawItems`, `DeserializePreOperationValue`, `DeserializePostOperationValue`) with an entity that has an `[Encrypted]` or `[BlobStorage]` property is a build warning, `DYNDB147`, that names the async twin. The diagnostics reference has a page for it, and the pages that describe the async twins mention it.
 - The rule: the type argument is a `[DynamoDbTable]` class with such a property declared on it. A call whose type argument is a type parameter is not analyzed and still throws at run time. `.editorconfig` can raise the severity to error.
 
+### Corrected Behavior: members of a nested map can be read in update lambdas
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `.kiro/steering/fluentdynamodb.md`
+- Corrected: nested map properties are no longer assignment-only in update lambdas. `Set(x => x.Meta.Keywords.Append("a"))` (also `Prepend`, `AppendRange`, `PrependRange`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) is valid, and the nested update model takes `Counter = x.Meta.Counter + 1` (`SET #meta.#counter = #meta.#counter + :v0`), `Counter = x.Meta.Counter.Add(1)` (`ADD #meta.#counter :v0`), `Note = x.Meta.Note.Remove()` and `Keywords = x.Meta.Keywords.Append("a")`. A nested update model reads the member that it assigns.
+- Removed: the statements that `x.Meta.Keywords.Append("a")` and `x.Meta.Counter + 1` fail with CS1061, that list and set operations work on top-level properties only, and that a nested counter can only be set to a known value ("Counter in a Nested Object" now shows arithmetic, `Add` and `IfNotExists`).
+- Newly documented: nested paths use the camel-case form of the C# member name as the attribute name, for assignment and for reads.
 ## [2026-12-07]
 ### Corrected Behavior: `[Encrypted] byte[]` is supported in update expressions and in the stream mapper
 **Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/ExpressionBasedUpdates.md`, `docs/core-features/LinqExpressions.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `.kiro/steering/fluentdynamodb.md`
