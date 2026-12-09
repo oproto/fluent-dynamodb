@@ -125,7 +125,8 @@ public class ScalarConversionEmitterStreamTests
     public void StreamFormattedParsedValue_AppliesTheDeclaredKindToADateTimeOnly()
     {
         ScalarConversionEmitter.StreamFormattedParsedValue("System.DateTime", DateTimeKind.Utc).Should().Contain("DateTimeKind.Utc");
-        ScalarConversionEmitter.StreamFormattedParsedValue("System.DateTime", null).Should().Be("parsed");
+        // With no declared kind the text is parsed to a DateTimeOffset that keeps the clock of the text (issue #381)
+        ScalarConversionEmitter.StreamFormattedParsedValue("System.DateTime", null).Should().Be("parsed.DateTime");
         ScalarConversionEmitter.StreamFormattedParsedValue("int", DateTimeKind.Utc).Should().Be("parsed");
     }
 

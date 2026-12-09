@@ -83,7 +83,7 @@ Each row names the member of the attribute value that the stream mapper reads. A
 | Enums | `S` | The name of the value (a number text such as `1` also reads). A `Format` on an enum is not read, see [Properties That Are Not Read](#properties-that-are-not-read) |
 | A property with `Format = "..."` on a number, `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` | `S` | Parsed with that format in the invariant culture. A text that does not match throws `DynamoDbMappingException`, and for a `[Sensitive]` property a `FormatException` that does not hold the value. |
 | `[TimeToLive]` `DateTime` or `DateTimeOffset` | `N` | Unix epoch seconds |
-| `List<T>` | `L` | `T` is `string`, a number, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `Guid`, `Ulid` or `byte[]` |
+| `List<T>` | `L` | `T` is `string`, a number, `bool`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `char`, `Guid`, `Ulid` or `byte[]`. A `DateTime` element is read with the declared `DateTimeKind` and `Format` of the property, as the entity mapper reads it. |
 | `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | `L` | As `List<T>`. The stream mapper builds a `List<T>` for them, as the entity mapper does |
 | `HashSet<string>`, `ISet<string>`, `IReadOnlySet<string>` | `SS` | As `HashSet<string>` |
 | `HashSet<T>` of a number | `NS` | |

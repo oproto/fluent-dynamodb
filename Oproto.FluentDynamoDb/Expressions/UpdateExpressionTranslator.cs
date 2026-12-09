@@ -3671,7 +3671,11 @@ public class UpdateExpressionTranslator
         // mapper encrypts for Put, so the request builder can encrypt it (it only encrypts string values).
         var attributeValue = propertyMetadata != null && IsEncryptedProperty(propertyMetadata)
             ? ConvertToEncryptedAttributeValue(value)
-            : ConvertToAttributeValue(value);
+            : value is System.Collections.IDictionary dictionary
+                ? ConvertDictionaryToMap(dictionary, propertyMetadata)
+                : value is IEnumerable<DateTime> dateTimes && (propertyMetadata?.DateTimeKind != null || !string.IsNullOrEmpty(propertyMetadata?.Format))
+                    ? ConvertDateTimesToList(dateTimes, propertyMetadata)
+                    : ConvertToAttributeValue(value);
 
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
@@ -3812,6 +3816,13 @@ public class UpdateExpressionTranslator
             return new AttributeValue { L = list };
         }
 
+        // A dictionary is a map (M), as the generated mapper writes it. A value that is assigned to a property takes the
+        // declared DateTimeKind and Format of the property (CaptureValue); this is a dictionary inside another value.
+        if (value is System.Collections.IDictionary dictionaryValue)
+        {
+            return ConvertDictionaryToMap(dictionaryValue, null);
+        }
+
         // Handle HashSet - DynamoDB only supports string, numeric, and binary sets
         // Use explicit type checks for AOT compatibility (no dynamic)
         if (value is HashSet<string> stringSet)
@@ -3893,6 +3904,103 @@ public class UpdateExpressionTranslator
 
         // Default: convert to string
         return new AttributeValue { S = value.ToString() ?? string.Empty };
+    }
+
+    /// <summary>
+    /// Converts a whole <c>Dictionary&lt;string, T&gt;</c> that an update assigns to a property to a map (<c>M</c>): the shape
+    /// and the value conversions of the generated mapper (issue #385). The generic enumerable branch turned each entry into
+    /// the string <c>[key, value.ToString()]</c> of an <c>L</c>, which the entity mapper never reads back as a dictionary and
+    /// whose <see cref="DateTime"/> text depended on the current culture. An empty dictionary is <c>NULL</c> as every other
+    /// empty collection is.
+    /// </summary>
+    /// <param name="dictionary">The dictionary to convert.</param>
+    /// <param name="propertyMetadata">The property that the dictionary is assigned to, or null (its <c>DateTimeKind</c> and <c>Format</c> apply to a <see cref="DateTime"/> value).</param>
+    private AttributeValue ConvertDictionaryToMap(System.Collections.IDictionary dictionary, PropertyMetadata? propertyMetadata)
+    {
+        if (dictionary.Count == 0)
+            return new AttributeValue { NULL = true };
+
+        var dictionaryType = dictionary.GetType();
+        var declaredValueType = dictionaryType.IsGenericType && dictionaryType.GetGenericArguments().Length == 2
+            ? dictionaryType.GetGenericArguments()[1]
+            : null;
+        var map = new Dictionary<string, AttributeValue>(dictionary.Count);
+        foreach (System.Collections.DictionaryEntry entry in dictionary)
+        {
+            if (entry.Key is not string key)
+            {
+                throw new UnsupportedExpressionException(
+                    $"A dictionary assigned in an update expression must have string keys, because it is stored as a DynamoDB map. Found a key of type '{DescribeType(entry.Key.GetType())}'.");
+            }
+            map[key] = ConvertMapValue(entry.Value, declaredValueType, propertyMetadata, key);
+        }
+        return new AttributeValue { M = map };
+    }
+
+    /// <summary>
+    /// Converts one value of a dictionary that an update assigns, as the generated mapper converts a value of a
+    /// <c>Dictionary&lt;string, T&gt;</c>: a string, a number, a <see cref="bool"/>, a <see cref="Guid"/>, an enum (its name),
+    /// a date or time (a <see cref="DateTime"/> with the declared kind and format of the property), a <see cref="char"/>, a
+    /// <see cref="TimeSpan"/> (its ticks), a <c>byte[]</c> and an <see cref="AttributeValue"/> (as it is). A value of a
+    /// <c>Dictionary&lt;string, object&gt;</c> is its invariant text, as the mapper writes it. Any other type has no map
+    /// conversion in the mapper and is rejected.
+    /// </summary>
+    private AttributeValue ConvertMapValue(object? value, Type? declaredValueType, PropertyMetadata? propertyMetadata, string key)
+    {
+        if (value == null)
+            return new AttributeValue { NULL = true };
+        if (value is AttributeValue attributeValue)
+            return attributeValue;
+        if (declaredValueType == typeof(object))
+            return new AttributeValue { S = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty };
+        if (value is DateTime dateTime)
+            return new AttributeValue { S = FormatDateTimeForMap(dateTime, propertyMetadata) };
+        if (value is string or bool or byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
+            or DateTimeOffset or DateOnly or TimeOnly or char or TimeSpan or Guid or Enum or byte[])
+            return ConvertToAttributeValue(value);
+        if (value.GetType().FullName == "System.Ulid")
+            return new AttributeValue { S = value.ToString() ?? string.Empty };
+
+        throw new UnsupportedExpressionException(
+            $"A dictionary with a value of type '{DescribeType(value.GetType())}' (key '{key}') cannot be assigned in an update expression" +
+            (propertyMetadata != null ? $" (property '{propertyMetadata.PropertyName}')" : string.Empty) +
+            ". The mapper stores a dictionary of strings, numbers, bool, Guid, enums, dates and times, char, TimeSpan, byte[] and AttributeValue as a map. " +
+            "Write the item with Put, or update the entries of the map with a nested map path.");
+    }
+
+    /// <summary>
+    /// The text of a <see cref="DateTime"/> value of a dictionary: converted to the declared kind first, then formatted with the
+    /// declared format, or <c>"O"</c>, in the invariant culture (the generated mapper's text of a <c>DateTime</c> value).
+    /// </summary>
+    private string FormatDateTimeForMap(DateTime value, PropertyMetadata? propertyMetadata)
+    {
+        var converted = propertyMetadata?.DateTimeKind switch
+        {
+            DateTimeKind.Utc => value.ToUniversalTime(),
+            DateTimeKind.Local => value.ToLocalTime(),
+            _ => value
+        };
+        return string.IsNullOrEmpty(propertyMetadata?.Format)
+            ? converted.ToString("O", CultureInfo.InvariantCulture)
+            : (string)ApplyFormat(converted, propertyMetadata!.Format!, propertyMetadata.PropertyName);
+    }
+
+    /// <summary>
+    /// Converts a whole list of <see cref="DateTime"/> that an update assigns to a property that declares a
+    /// <c>DateTimeKind</c> or a <c>Format</c>: each element is converted as the generated mapper converts it (issue #380). An empty
+    /// list is <c>NULL</c>, as every other empty collection is.
+    /// </summary>
+    private AttributeValue ConvertDateTimesToList(IEnumerable<DateTime> dateTimes, PropertyMetadata? propertyMetadata)
+    {
+        var list = dateTimes.Select(dateTime => new AttributeValue { S = FormatDateTimeForMap(dateTime, propertyMetadata) }).ToList();
+        return list.Count == 0 ? new AttributeValue { NULL = true } : new AttributeValue { L = list };
+    }
+
+    private static string DescribeType(Type type)
+    {
+        return type.IsGenericType
+            ? $"{type.Name.Substring(0, type.Name.IndexOf('`'))}<{string.Join(", ", type.GetGenericArguments().Select(DescribeType))}>"
+            : type.Name;
     }
 
     /// <summary>

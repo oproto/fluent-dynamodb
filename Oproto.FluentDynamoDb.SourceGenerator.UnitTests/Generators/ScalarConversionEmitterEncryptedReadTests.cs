@@ -103,7 +103,10 @@ public class ScalarConversionEmitterEncryptedReadTests
         Lines("DateTime", DateTimeKind.Utc)[0].Should().Contain("DateTime.TryParseExact(BirthDateString, \"O\"").And.Contain("AdjustToUniversal");
         Lines("DateTime", DateTimeKind.Utc).Last().Should().Be("entity.BirthDate = DateTime.SpecifyKind(BirthDateParsed, DateTimeKind.Utc);");
         Lines("DateTime", DateTimeKind.Local)[0].Should().Contain("AssumeLocal");
-        Lines("DateTime", null)[0].Should().Contain("RoundtripKind");
+        // With no declared kind the text is parsed to a DateTimeOffset that assumes UTC for a text without a zone, and the
+        // value is its DateTime: the clock of the text in every time zone, not RoundtripKind, which converts an offset to local time (issue #381)
+        Lines("DateTime", null)[0].Should().Contain("DateTimeOffset.TryParseExact(BirthDateString, \"O\"").And.Contain("AssumeUniversal").And.NotContain("RoundtripKind");
+        Lines("DateTime", null).Last().Should().Be("entity.BirthDate = BirthDateParsed.DateTime;");
     }
 
     [Fact]

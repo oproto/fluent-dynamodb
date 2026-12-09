@@ -166,18 +166,22 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// The <c>AttributeValue</c> that stores one <see cref="DateTime"/> element of a list. The declared kind and
-    /// format of the property are not applied to an element.
+    /// The <c>AttributeValue</c> that stores one <see cref="DateTime"/> element of a list or one value of a
+    /// dictionary (the variable is <c>x</c>): the conversion of a scalar property with the same declaration, so the
+    /// declared kind converts the value first and the format is applied (issue #380).
     /// </summary>
-    internal static string DateTimeAttributeValueWriteElement()
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property, or null.</param>
+    /// <param name="format">The declared format string of the property, or null or empty.</param>
+    internal static string DateTimeAttributeValueWriteElement(DateTimeKind? kind, string? format)
     {
-        return "new AttributeValue { S = x.ToString(\"O\") }";
+        return DateTimeAttributeValueWrite("x", kind, format);
     }
 
     /// <summary>
     /// Reads a <see cref="DateTime"/> that was stored without a format string (a property with a format reads
     /// through <see cref="DateTimeFormattedTryParse"/>). The text is parsed in the invariant culture and the
-    /// declared kind is applied (issue #299). Without a declared kind the value is <c>Unspecified</c>.
+    /// declared kind is applied (issue #299). Without a declared kind the value is the date and time written in the
+    /// text with <c>Unspecified</c> (<see cref="UndeclaredDateTimeParse"/>, issue #381).
     /// </summary>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression to read (its <c>S</c> member is parsed).</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
@@ -186,45 +190,115 @@ internal static class ScalarConversionEmitter
         if (kind.HasValue)
         {
             // Parse with default format and set Kind
-            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind, roundtripUnspecified: true)})";
+            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)})";
             return ApplyDeclaredDateTimeKind(kind.Value, parseExpression);
         }
 
-        // No Kind specified - default to Unspecified
-        // Parse and explicitly set Kind to Unspecified to ensure consistent behavior
-        return $"DateTime.SpecifyKind(DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified)";
+        return UndeclaredDateTimeParse("Parse", $"{valueExpression}.S", null);
     }
 
     /// <summary>
-    /// The lambda that reads one <see cref="DateTime"/> element of a list. The declared kind of the property is
-    /// not applied to an element and the value keeps the kind that the parse gives it.
+    /// The read of a <see cref="DateTime"/> with no declared kind: the date and time that the text holds, with
+    /// <c>DateTimeKind.Unspecified</c>, whatever zone designator the text has and whatever time zone the machine runs
+    /// in (issue #381). The text is parsed as a <see cref="DateTimeOffset"/> that assumes UTC for a text without a zone,
+    /// and the clock of that offset value is taken: <c>...09:30:00Z</c>, <c>...09:30:00+01:00</c> and <c>...09:30:00</c> are all
+    /// 09:30. A text that ends in <c>Z</c> and a text without a zone read this way before. An offset used to be converted
+    /// to the local time of the machine, which differs between machines, and a format with a zone (<c>o</c>, <c>zzz</c>,
+    /// <c>K</c>) returned the local time with <c>Local</c>.
     /// </summary>
-    internal static string DateTimeAttributeValueReadElement()
+    /// <param name="method">The <see cref="DateTimeOffset"/> method: <c>Parse</c>, <c>ParseExact</c>, <c>TryParse</c> or <c>TryParseExact</c>.</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    /// <param name="formatLiteral">The C# literal of the format for <c>ParseExact</c> and <c>TryParseExact</c>, or null.</param>
+    /// <param name="outVariable">The <c>out</c> variable of a <c>Try</c> method, or null.</param>
+    private static string UndeclaredDateTimeParse(string method, string textExpression, string? formatLiteral, string? outVariable = null)
     {
-        return "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)";
+        var arguments = formatLiteral == null
+            ? $"{textExpression}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal"
+            : $"{textExpression}, {formatLiteral}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal";
+        return outVariable == null
+            ? $"DateTimeOffset.{method}({arguments}).DateTime"
+            : $"DateTimeOffset.{method}({arguments}, out var {outVariable})";
+    }
+
+    /// <summary>Whether a format string is the round-trip format <c>o</c> or <c>O</c>, which a read parses without the exact digit count.</summary>
+    private static bool IsRoundTripFormat(string format)
+    {
+        return format is "o" or "O";
+    }
+
+    /// <summary>
+    /// The lambda that reads one <see cref="DateTime"/> element of a list: the read of a scalar property with the same
+    /// declaration (<see cref="DateTimeCollectionValueRead"/>), so the declared kind and format are applied and the
+    /// result does not depend on the time zone of the machine (issue #380). One case differs from a scalar: an element
+    /// with no declared kind and no format, or the round-trip format <c>o</c>, keeps the kind of its text, as a list element has since issue #299 (a text
+    /// that ends in <c>Z</c> or has an offset is the UTC instant with <c>DateTimeKind.Utc</c>, a text without a zone is a
+    /// clock time with <c>Unspecified</c>), and an offset is now converted to UTC instead of to the local time of the machine.
+    /// A scalar property with no declared kind returns <c>Unspecified</c> for every text.
+    /// </summary>
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property, or null.</param>
+    /// <param name="format">The declared format string of the property, or null or empty.</param>
+    internal static string DateTimeAttributeValueReadElement(DateTimeKind? kind, string? format)
+    {
+        // The round-trip format reads like no format (issue #381), so Format = "o" does not change what an element reads.
+        if (!kind.HasValue && (string.IsNullOrEmpty(format) || IsRoundTripFormat(format!)))
+        {
+            return "x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)";
+        }
+
+        return $"x => {DateTimeCollectionValueRead("x", kind, format)}";
+    }
+
+    /// <summary>
+    /// Reads a <see cref="DateTime"/> that is an element of a list or a value of a dictionary from the <c>S</c> of its
+    /// <c>AttributeValue</c>: with a format the parse of the format (<see cref="FormattedAttributeValueRead"/>, which
+    /// throws for a text that does not match), without one the parse of a property that has no format
+    /// (<see cref="DateTimeAttributeValueRead"/>). Both apply the declared kind.
+    /// </summary>
+    /// <param name="valueExpression">The <c>AttributeValue</c> expression (its <c>S</c> member is parsed).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property, or null.</param>
+    /// <param name="format">The declared format string of the property, or null or empty.</param>
+    internal static string DateTimeCollectionValueRead(string valueExpression, DateTimeKind? kind, string? format)
+    {
+        return string.IsNullOrEmpty(format)
+            ? DateTimeAttributeValueRead(valueExpression, kind)
+            : FormattedAttributeValueRead("DateTime", kind, format!, valueExpression)!;
     }
 
     /// <summary>
     /// The condition of the <c>if</c> that reads a <see cref="DateTime"/> stored with a format string. The text is
     /// parsed in the invariant culture with the styles of the declared kind and the parsed value is
-    /// <c>out var parsed</c>.
+    /// <c>out var parsed</c>. The format <c>o</c> parses any ISO 8601 round-trip text (any number of fraction digits,
+    /// <c>Z</c>, an offset or no zone), as a property without a format does (issue #381). With no declared kind the text
+    /// is parsed to a <see cref="DateTimeOffset"/> (<see cref="UndeclaredDateTimeParse"/>), and
+    /// <see cref="DateTimeFormattedParsedValue"/> takes its <c>DateTime</c>.
     /// </summary>
     /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
     /// <param name="format">The declared format string.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedTryParse(string variableName, string format, DateTimeKind? kind)
     {
-        return $"DateTime.TryParseExact({variableName}.S, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind)}, out var parsed)";
+        var text = $"{variableName}.S";
+        var roundTrip = IsRoundTripFormat(format);
+        if (!kind.HasValue)
+        {
+            return roundTrip
+                ? UndeclaredDateTimeParse("TryParse", text, null, "parsed")
+                : UndeclaredDateTimeParse("TryParseExact", text, StringLiteral(format), "parsed");
+        }
+
+        return roundTrip
+            ? $"DateTime.TryParse({text}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)"
+            : $"DateTime.TryParseExact({text}, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)";
     }
 
     /// <summary>
     /// The value assigned after <see cref="DateTimeFormattedTryParse"/> succeeded: <c>parsed</c> with the declared
-    /// kind applied, or <c>parsed</c> itself when no kind is declared.
+    /// kind applied, or the <c>DateTime</c> of <c>parsed</c> (a <see cref="DateTimeOffset"/>) when no kind is declared.
     /// </summary>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedParsedValue(DateTimeKind? kind)
     {
-        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed";
+        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed.DateTime";
     }
 
     // ---- Key text form ---------------------------------------------------------------------------------------
@@ -997,11 +1071,13 @@ internal static class ScalarConversionEmitter
 
     /// <summary>
     /// The lambda that reads one element of a list property of a stream record: the lambda of the entity mapper
-    /// (<see cref="AttributeValueReadElement"/>), or null when the element type has no arm (an enum, a nested type,
-    /// a nullable value type). A list element is read by the entity mapper without the declared kind and format.
+    /// (<see cref="AttributeValueReadElement"/>), with the declared kind and format of the property for a
+    /// <c>DateTime</c> element, or null when the element type has no arm (an enum, a nested type, a nullable value type).
     /// </summary>
     /// <param name="elementType">The element type name.</param>
-    internal static string? StreamListElementRead(string elementType)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by <c>DateTime</c>), or null.</param>
+    /// <param name="format">The declared format string of the property (used by <c>DateTime</c>), or null or empty.</param>
+    internal static string? StreamListElementRead(string elementType, DateTimeKind? kind = null, string? format = null)
     {
         var baseType = PropertyMappingEmitter.GetBaseType(elementType);
         var isNullableValue = elementType.EndsWith("?", StringComparison.Ordinal)
@@ -1011,7 +1087,7 @@ internal static class ScalarConversionEmitter
             return null;
         }
 
-        return AttributeValueReadElement(baseType);
+        return AttributeValueReadElement(baseType, kind, format);
     }
 
     /// <summary>
@@ -1488,12 +1564,15 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// The <c>AttributeValue</c> expression that stores one element of a list. The declared kind and format string
-    /// of the property are not applied to an element.
+    /// The <c>AttributeValue</c> expression that stores one element of a list. A <see cref="DateTime"/> element is
+    /// written with the declared kind and format string of the property (issue #380). The format string of a list
+    /// of another element type is not applied.
     /// </summary>
     /// <param name="elementType">The element type name.</param>
     /// <param name="isEnum">Whether the element type is an enum, from semantic analysis.</param>
-    internal static string AttributeValueWriteElement(string elementType, bool isEnum = false)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by <c>DateTime</c>), or null.</param>
+    /// <param name="format">The declared format string of the property (used by <c>DateTime</c>), or null or empty.</param>
+    internal static string AttributeValueWriteElement(string elementType, bool isEnum = false, DateTimeKind? kind = null, string? format = null)
     {
         if (isEnum)
         {
@@ -1516,7 +1595,7 @@ internal static class ScalarConversionEmitter
             "sbyte" or "System.SByte" => NumberAttributeValueWrite("x"),
             "short" or "System.Int16" => NumberAttributeValueWrite("x"),
             "bool" or "System.Boolean" => BoolAttributeValueWrite("x"),
-            "DateTime" or "System.DateTime" => DateTimeAttributeValueWriteElement(),
+            "DateTime" or "System.DateTime" => DateTimeAttributeValueWriteElement(kind, format),
             "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueWrite("x"),
             "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueWrite("x"),
             "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueWrite("x"),
@@ -1582,23 +1661,28 @@ internal static class ScalarConversionEmitter
     }
 
     /// <summary>
-    /// The lambda that reads one element of a list from its <c>AttributeValue</c>. The declared kind of the
-    /// property is not applied to an element, and a type that no arm handles (an enum among them) is read as its text.
+    /// The lambda that reads one element of a list from its <c>AttributeValue</c>. A <see cref="DateTime"/> element is
+    /// read with the declared kind and format string of the property (issue #380). A type that no arm handles (an enum
+    /// among them) is read as its text.
     /// </summary>
     /// <param name="elementType">The element type name.</param>
     /// <param name="isEnum">Whether the element type is an enum, from semantic analysis: it is read with <c>Enum.Parse</c> (issue #248).</param>
-    internal static string AttributeValueReadElement(string elementType, bool isEnum)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by <c>DateTime</c>), or null.</param>
+    /// <param name="format">The declared format string of the property (used by <c>DateTime</c>), or null or empty.</param>
+    internal static string AttributeValueReadElement(string elementType, bool isEnum, DateTimeKind? kind = null, string? format = null)
     {
         // An enum is stored as its name in S (see AttributeValueWriteElement); the element type name is the enum itself
         return isEnum
             ? $"x => {EnumFromText(PropertyMappingEmitter.GetBaseType(elementType), "x.S")}"
-            : AttributeValueReadElement(elementType);
+            : AttributeValueReadElement(elementType, kind, format);
     }
     /// <summary>
     /// The lambda that reads one element of a list from its <c>AttributeValue</c>: the conversion of the element type.
     /// </summary>
     /// <param name="elementType">The element type name as written.</param>
-    internal static string AttributeValueReadElement(string elementType)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by <c>DateTime</c>), or null.</param>
+    /// <param name="format">The declared format string of the property (used by <c>DateTime</c>), or null or empty.</param>
+    internal static string AttributeValueReadElement(string elementType, DateTimeKind? kind = null, string? format = null)
     {
         var baseType = PropertyMappingEmitter.GetBaseType(elementType);
 
@@ -1617,7 +1701,7 @@ internal static class ScalarConversionEmitter
             "sbyte" or "System.SByte" => NumberAttributeValueReadElement("sbyte"),
             "short" or "System.Int16" => NumberAttributeValueReadElement("short"),
             "bool" or "System.Boolean" => BoolAttributeValueReadElement(),
-            "DateTime" or "System.DateTime" => DateTimeAttributeValueReadElement(),
+            "DateTime" or "System.DateTime" => DateTimeAttributeValueReadElement(kind, format),
             "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueReadElement(),
             "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueReadElement(),
             "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueReadElement(),
@@ -1694,8 +1778,18 @@ internal static class ScalarConversionEmitter
         const string invariant = "System.Globalization.CultureInfo.InvariantCulture";
         if (IsDateTime(baseType))
         {
-            var parse = $"DateTime.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, {DateTimeParseStyles(kind)})";
-            return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, parse) : parse;
+            var roundTrip = IsRoundTripFormat(format);
+            if (!kind.HasValue)
+            {
+                return roundTrip
+                    ? UndeclaredDateTimeParse("Parse", $"{valueExpression}.S", null)
+                    : UndeclaredDateTimeParse("ParseExact", $"{valueExpression}.S", StringLiteral(format));
+            }
+
+            var parse = roundTrip
+                ? $"DateTime.Parse({valueExpression}.S, {invariant}, {DateTimeParseStyles(kind.Value)})"
+                : $"DateTime.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, {DateTimeParseStyles(kind.Value)})";
+            return ApplyDeclaredDateTimeKind(kind.Value, parse);
         }
         var dateType = baseType switch
         {
@@ -2111,12 +2205,21 @@ internal static class ScalarConversionEmitter
 
         if (IsDateTime(baseType))
         {
-            // The declared kind is applied the same way as for an unencrypted property (issue #299)
-            var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
+            // The declared kind is applied the same way as for an unencrypted property (issue #299). With no declared kind the
+            // value is the date and time of the text with Unspecified, in every time zone (issue #381)
+            if (!kind.HasValue)
+            {
+                return TryParseLines(
+                    UndeclaredDateTimeParse("TryParseExact", stringVariable, "\"O\"", parsedVariable),
+                    parsedVariable, propertyName, typeName, target,
+                    $"{parsedVariable}.DateTime");
+            }
+
+            var styles = DateTimeParseStyles(kind.Value);
             return TryParseLines(
                 $"DateTime.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, {styles}, out var {parsedVariable})",
                 parsedVariable, propertyName, typeName, target,
-                ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parsedVariable));
+                ApplyDeclaredDateTimeKind(kind.Value, parsedVariable));
         }
 
         if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
@@ -2248,19 +2351,16 @@ internal static class ScalarConversionEmitter
     /// <item><c>Local</c>: <c>AssumeLocal</c> converts the instant to local time and reads a clock time as local.</item>
     /// <item><c>Unspecified</c>: <c>AdjustToUniversal</c>, so the result does not depend on the machine's zone.
     /// The reader then drops the kind and keeps the clock time.</item>
-    /// <item>No declared kind: <c>RoundtripKind</c> when there is no format and <c>None</c> with a format, as before.</item>
     /// </list>
+    /// No declared kind has no styles here: <see cref="UndeclaredDateTimeParse"/> reads it (issue #381).
     /// </summary>
-    private static string DateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
+    private static string DateTimeParseStyles(DateTimeKind kind)
     {
         return kind switch
         {
             DateTimeKind.Utc => "System.Globalization.DateTimeStyles.AdjustToUniversal",
             DateTimeKind.Local => "System.Globalization.DateTimeStyles.AssumeLocal",
-            DateTimeKind.Unspecified => "System.Globalization.DateTimeStyles.AdjustToUniversal",
-            _ => roundtripUnspecified
-                ? "System.Globalization.DateTimeStyles.RoundtripKind"
-                : "System.Globalization.DateTimeStyles.None"
+            _ => "System.Globalization.DateTimeStyles.AdjustToUniversal"
         };
     }
 
@@ -2382,9 +2482,15 @@ internal static class ScalarConversionEmitter
     /// <param name="valueType">The value type name as written, without a nullable marker.</param>
     /// <param name="isEnum">Whether the value type is an enum, from semantic analysis.</param>
     /// <param name="valueExpression">The expression of the dictionary value.</param>
-    internal static string MapValueWrite(string valueType, bool isEnum, string valueExpression)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by a <c>DateTime</c> value), or null.</param>
+    /// <param name="format">The declared format string of the property (used by a <c>DateTime</c> value), or null or empty.</param>
+    internal static string MapValueWrite(string valueType, bool isEnum, string valueExpression, DateTimeKind? kind = null, string? format = null)
     {
-        return AttributeValueWrite(valueType, isEnum, null, null, valueExpression);
+        // The kind and format of the property apply to a DateTime value (issue #380). The format string of a dictionary of another
+        // value type was never applied to its values and still is not.
+        return IsDateTime(PropertyMappingEmitter.GetBaseType(valueType))
+            ? AttributeValueWrite(valueType, isEnum, kind, format, valueExpression)
+            : AttributeValueWrite(valueType, isEnum, null, null, valueExpression);
     }
     /// <summary>
     /// Reads a value of a <c>Dictionary&lt;string, T&gt;</c> whose value type is a scalar from its <c>AttributeValue</c>
@@ -2393,9 +2499,13 @@ internal static class ScalarConversionEmitter
     /// <param name="valueType">The value type name as written, without a nullable marker.</param>
     /// <param name="isEnum">Whether the value type is an enum, from semantic analysis.</param>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression.</param>
-    internal static string MapValueRead(string valueType, bool isEnum, string valueExpression)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by a <c>DateTime</c> value), or null.</param>
+    /// <param name="format">The declared format string of the property (used by a <c>DateTime</c> value), or null or empty.</param>
+    internal static string MapValueRead(string valueType, bool isEnum, string valueExpression, DateTimeKind? kind = null, string? format = null)
     {
-        return AttributeValueRead(valueType, isEnum, false, null, valueExpression);
+        return IsDateTime(PropertyMappingEmitter.GetBaseType(valueType))
+            ? DateTimeCollectionValueRead(valueExpression, kind, format)
+            : AttributeValueRead(valueType, isEnum, false, null, valueExpression);
     }
     /// <summary>The <c>MemoryStream</c> that stores one <c>byte[]</c> element of a binary set (<c>BS</c>).</summary>
     /// <param name="valueExpression">The expression of the array.</param>

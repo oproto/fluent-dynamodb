@@ -1004,10 +1004,11 @@ public class MapperGeneratorTests
         // Assert - Should use custom DateTime format
         result.Should().Contain("yyyy-MM-dd HH:mm:ss",
             "should use custom format string for DateTime serialization");
-        result.Should().Contain("DateTime.TryParseExact",
+        // With no declared kind the formatted text is parsed to a DateTimeOffset that keeps the clock of the text (issue #381)
+        result.Should().Contain("DateTimeOffset.TryParseExact",
             "should use TryParseExact for formatted DateTime deserialization");
-        result.Should().Contain("DateTimeStyles.None",
-            "should use DateTimeStyles.None for strict parsing");
+        result.Should().Contain("DateTimeStyles.AssumeUniversal",
+            "should assume UTC for a text without a zone, so the result does not depend on the time zone of the machine");
     }
 
     [Fact]
@@ -1199,8 +1200,8 @@ public class MapperGeneratorTests
             "should use decimal format string");
         result.Should().Contain("D8",
             "should use integer format string");
-        result.Should().Contain("DateTime.TryParseExact",
-            "should parse formatted DateTime");
+        result.Should().Contain("DateTimeOffset.TryParseExact",
+            "should parse formatted DateTime (with no declared kind, to a DateTimeOffset, issue #381)");
         result.Should().Contain("decimal.TryParse",
             "should parse formatted decimal");
         result.Should().Contain("int.TryParse",

@@ -936,7 +936,7 @@ internal static class StreamMapperGenerator
     private static void GenerateListConversion(StringBuilder sb, PropertyModel property, string varName, string elementType)
     {
         var propertyName = PropertyMappingEmitter.EscapePropertyName(property.PropertyName);
-        var read = ScalarConversionEmitter.StreamListElementRead(elementType)!;
+        var read = ScalarConversionEmitter.StreamListElementRead(elementType, property.DateTimeKind, property.Format)!;
 
         sb.AppendLine($"                if ({varName}.L != null)");
         sb.AppendLine($"                    entity.{propertyName} = new List<{elementType}>({varName}.L.Select({read}));");

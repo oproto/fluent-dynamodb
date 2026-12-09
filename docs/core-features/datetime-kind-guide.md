@@ -150,27 +150,70 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 When retrieving a DateTime, the reader parses the stored text and then labels the result with the declared kind. A stored string that ends in `Z` or carries an offset denotes an instant, and a string without a zone denotes a clock time. The reader parses so that the declared kind is the right label for the result, on every machine:
 ```csharp skip
 // If DateTimeKind is Utc: the stored instant is converted to UTC, a clock time is taken as UTC
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
 }
 // If DateTimeKind is Local: the stored instant is converted to local time, a clock time is taken as local
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Local);
 }
 // If DateTimeKind is Unspecified: the stored instant becomes its UTC clock time, a clock time is kept, the kind is dropped
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
 }
-// If no DateTimeKind is declared, with a Format: parsed with DateTimeStyles.None and returned as parsed
+// If no DateTimeKind is declared: the text is parsed as a DateTimeOffset (a text without a zone is taken as UTC)
+// and the date and time of the text is returned with DateTimeKind.Unspecified
+if (DateTimeOffset.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+{
+    entity.Timestamp = parsed.DateTime;
+}
 ```
-Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. Without a declared kind and without a `Format` it parses with `DateTimeStyles.RoundtripKind` and returns the value with `DateTimeKind.Unspecified`. A property that declares a kind returns the same instant, or for a clock time the same clock, with that kind on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
+Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. A property that declares a kind returns the same instant, or for a clock time the same clock, with that kind on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
 
-An `[Encrypted]` `DateTime` property is read the same way, with one difference in the parse. A Put and an update expression both encrypt `ToString("O", CultureInfo.InvariantCulture)` of the value, which keeps the fractional seconds and, for a `Utc` value, the `Z`. The reader parses the plaintext with `DateTime.ParseExact(text, "O", CultureInfo.InvariantCulture, styles)` and labels the result with the declared kind, so text that has no zone (a value of kind `Unspecified`) and text that ends in `Z` or carries an offset (a `Utc` or `Local` value) both read back as the declared kind. A `Format` is not used for an encrypted property, because the writer does not apply it.
+#### What a stored text becomes
+
+A text that ends in `Z` or carries an offset is an instant. A text without a zone is a clock time. This is what each declaration returns for each of them. Only `Local` depends on the machine's time zone, by design.
+
+| Declared kind | Text ends in `Z` | Text has an offset | Text has no zone |
+|---|---|---|---|
+| `Utc` | that instant, `Utc` | converted to UTC, `Utc` | the clock is taken as UTC, `Utc` |
+| `Local` | converted to the local time of the machine, `Local` | converted to the local time of the machine, `Local` | the clock is taken as local, `Local` |
+| `Unspecified` | the UTC clock, `Unspecified` | converted to the UTC clock, `Unspecified` | the clock, `Unspecified` |
+| none | the clock of the text, `Unspecified` | the clock of the text, `Unspecified` (the offset is not applied) | the clock, `Unspecified` |
+
+With no declared kind the value is the date and time that the text holds, with `DateTimeKind.Unspecified`, on every machine. `2025-03-04T09:30:00Z`, `2025-03-04T09:30:00+01:00` and `2025-03-04T09:30:00` all read as 09:30. The reader does not convert to the local time of the machine, so the same item reads the same on a server in UTC, in Chicago and in Tokyo. The offset is not applied, so the instant of a text with an offset is lost: declare a kind (`Utc` is recommended) to get the instant back. This holds with and without a `Format`, for a `Format` that has a zone (`o`, `zzz`, `K`) too, and for an `[Encrypted]` property.
+
+#### `Format = "o"` and ISO 8601 text from other writers
+
+A property with `Format = "o"` (or `"O"`) is read like a property without a `Format`: the reader accepts any ISO 8601 round-trip text, with any number of fraction digits, with `Z`, with an offset or with no zone. The text that JavaScript (`2025-03-04T09:30:00.123Z`), Python (six digits, `+00:00`) and Go (up to nine digits) write reads, and so does `2025-03-04T09:30:00Z`. The text that the property writes is the same as before: `ToString("o", CultureInfo.InvariantCulture)`, seven fraction digits. Every other `Format` is parsed exactly, so a text that does not match it throws `DynamoDbMappingException`. The reader of `Format = "o"` also accepts the other date texts that `DateTime.Parse` accepts in the invariant culture, such as `03/04/2025`.
+
+An `[Encrypted]` `DateTime` property is read the same way, with one difference in the parse. A Put and an update expression both encrypt `ToString("O", CultureInfo.InvariantCulture)` of the value, which keeps the fractional seconds and, for a `Utc` value, the `Z`. The reader parses the plaintext with `DateTime.ParseExact(text, "O", CultureInfo.InvariantCulture, styles)` and labels the result with the declared kind, so text that has no zone (a value of kind `Unspecified`) and text that ends in `Z` or carries an offset (a `Utc` or `Local` value) both read back as the declared kind. With no declared kind the value is the date and time of the text with `Unspecified`, as for an unencrypted property. A `Format` is not used for an encrypted property, because the writer does not apply it.
 
 The current culture plays no part in an encrypted `DateTime`. Versions before this change encrypted `DateTime.ToString()` of the current culture, for example `12/28/2024 2:30:45 PM` under en-US and `28.12.2024 14:30:45` under de-DE. That text has no fractional seconds and no kind, and it is not the `"O"` text. The reader does not accept it any more: it throws a `DynamoDbMappingException` whose inner exception is a `FormatException`, whatever the culture of the writer was. This also applies to an encrypted `DateTimeOffset` and `TimeOnly` that a Put wrote, and to an encrypted `DateOnly` except one written under a culture whose short date is `yyyy-MM-dd` (see [The Text of an Encrypted Value](encryption-guide.md#the-text-of-an-encrypted-value) for the list and the migration steps). An item that an update expression wrote already holds the `"O"` text and keeps reading.
+
+### Lists and Dictionaries of `DateTime`
+
+The declared `DateTimeKind` and `Format` of the property apply to every element of a `List<DateTime>` (and of the other list types, such as `IReadOnlyList<DateTime>` and `IEnumerable<DateTime>`) and to every value of a `Dictionary<string, DateTime>`. An element or a value is written and read like a scalar `DateTime` property with the same declaration. The projection mapper and the stream mapper of an entity with `[GenerateStreamConversion]` read them the same way.
+
+```csharp
+public class Schedule
+{
+    // Every element is converted to UTC and stored as "o" text; every element is read back with Kind Utc
+    [DynamoDbAttribute("slots", DateTimeKind = DateTimeKind.Utc)]
+    public List<DateTime> Slots { get; set; } = new();
+
+    // Every value is stored as yyyy-MM-dd
+    [DynamoDbAttribute("holidays", DateTimeKind = DateTimeKind.Unspecified, Format = "yyyy-MM-dd")]
+    public Dictionary<string, DateTime> Holidays { get; set; } = new();
+}
+```
+
+A list element with no declared kind and no `Format`, or with `Format = "o"`, is written as it is (`ToString("O")` or `ToString("o")`) and read with the kind of its text: a text that ends in `Z` or carries an offset is the UTC instant with `DateTimeKind.Utc`, a text without a zone is a clock time with `DateTimeKind.Unspecified`. The result does not depend on the time zone of the machine. A dictionary value with no declared kind is read like a scalar property with no declared kind. A `Format` on a collection of another element type (for example `List<int>`) is still not applied.
+
+`HashSet<DateTime>` and a nullable element (`List<DateTime?>`) are not supported by the generator and are reported at build time ([DYNDB106](../diagnostics/DYNDB/DYNDB106.md), [DYNDB134](../diagnostics/DYNDB/DYNDB134.md)).
 
 An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `DateTimeOffset.Parse(text, CultureInfo.InvariantCulture)`, so the current culture and its calendar do not matter. The stored text did not change.
 

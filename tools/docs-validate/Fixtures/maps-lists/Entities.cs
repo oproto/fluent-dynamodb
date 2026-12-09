@@ -111,6 +111,8 @@ public partial class Product
     public List<string> Tags { get; set; } = new();
     [DynamoDbAttribute("categories")]
     public HashSet<string> Categories { get; set; } = new();
+    [DynamoDbAttribute("specs")]
+    public Dictionary<string, string> Specs { get; set; } = new();
     [DynamoDbAttribute("relatedIds")]
     public HashSet<int> RelatedProductIds { get; set; } = new();
     [DynamoDbMap]

@@ -408,7 +408,7 @@ internal static partial class PropertyMappingEmitter
             // Dictionary<string, T> of a scalar: each value is read like a property of that type (issue #248)
             sb.AppendLine($"{indentation}        entity.{escapedPropertyName} = {varName}.M.ToDictionary(");
             sb.AppendLine($"{indentation}            kvp => kvp.Key,");
-            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.MapValueRead(property.ComplexType!.MapValueType!, property.ComplexType.MapValueIsEnum, "kvp.Value")});");
+            sb.AppendLine($"{indentation}            kvp => {ScalarConversionEmitter.MapValueRead(property.ComplexType!.MapValueType!, property.ComplexType.MapValueIsEnum, "kvp.Value", property.DateTimeKind, property.Format)});");
         }
         else
         {
@@ -1150,7 +1150,7 @@ internal static partial class PropertyMappingEmitter
         var collectionTypeName = GetCollectionTypeName(property.PropertyType);
         var nonNullablePropertyType = $"{collectionTypeName}<{nonNullableElementType}>";
         
-        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType, property.ComplexType?.ElementIsEnum == true);
+        var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType, property.ComplexType?.ElementIsEnum == true, property.DateTimeKind, property.Format);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
         sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");

@@ -1,10 +1,11 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Three kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Four kinds of stored data can need a one-time rewrite:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
 3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
+4. A dictionary property that an `Update().Set()` assigned as a whole, which was stored as a list of strings.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
@@ -15,6 +16,7 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under a culture with a non-ASCII minus sign (sv-SE, fi-FI, fa-IR) | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
 | [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
+| [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
 
 Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3).
 
@@ -481,6 +483,86 @@ do
                 ExpressionAttributeValues = new()
                 {
                     [":new"] = new AttributeValue { B = new MemoryStream(ciphertext) },
+                    [":old"] = stored
+                }
+            });
+        }
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+## 4. A Dictionary Property That an Update Assigned
+
+In 1.1.1 an update that assigned a whole dictionary property (`Set(x => new OrderUpdateModel { Labels = labels })`, for a `Dictionary<string, string>` or a `Dictionary<string, object>`, the dictionary types that 1.1.1 supports) stored the attribute as an `L` with one string per entry, `[key, value]`, where the value text was `value.ToString()` in the culture of the writing process. A `Put` stores the same property as an `M`, and the mapper reads a dictionary property from an `M` only, so such an item reads back with an empty dictionary and no error. This release stores an `M` with the values converted as a `Put` converts them, and an update that assigns the dictionary again replaces the old `L`.
+
+**Who is affected.** Items on which an update assigned a dictionary property under 1.1.1. An update of one entry through a nested map path and a `Put` of the whole item are not affected. Nothing was readable from these attributes, so no reader depended on them.
+
+**Detect.** Scan with a filter for the dictionary attribute with the DynamoDB type `L`. The job below prints the key and the attribute name in the dry run.
+
+**Migrate.** Rewrite the attribute from your source of truth when you have one: assign the dictionary again with an update, and this release writes the `M`. Without one, the job below rebuilds the map from the old strings of a `Dictionary<string, string>`, whose value text does not depend on the culture. A `Dictionary<string, object>` holds values of any type and its text depends on the culture, so rebuild it from your source of truth. It splits `[key, value]` at the one `", "` of the text, so an item whose key or value contains `", "` is listed and left for you. Never try several cultures on the same item (see [Before You Start](#before-you-start)).
+
+```csharp fixture=data-migration
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+
+// attribute name -> the AttributeValue of one value of the new map, or null when the text cannot be converted without a guess
+var maps = new Dictionary<string, Func<string, AttributeValue?>>
+{
+    ["labels"] = text => new AttributeValue { S = text },
+};
+
+var request = new ScanRequest
+{
+    TableName = "orders",
+    // A dictionary attribute that is present and is a list
+    FilterExpression = string.Join(" OR ", maps.Keys.Select(a => $"attribute_type(#{a}, :list)")),
+    ExpressionAttributeNames = maps.Keys.ToDictionary(a => $"#{a}", a => a),
+    ExpressionAttributeValues = new() { [":list"] = new AttributeValue { S = "L" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        foreach (var (attribute, convert) in maps)
+        {
+            if (!item.TryGetValue(attribute, out var stored) || !stored.IsLSet)
+                continue;
+
+            Dictionary<string, AttributeValue>? rebuilt = new();
+            foreach (var entry in stored.L)
+            {
+                var text = entry.S ?? string.Empty;
+                var inner = text.StartsWith('[') && text.EndsWith(']') ? text[1..^1] : string.Empty;
+                var split = inner.IndexOf(", ", StringComparison.Ordinal);
+                var converted = split > 0 && inner.IndexOf(", ", split + 1, StringComparison.Ordinal) < 0
+                    ? convert(inner[(split + 2)..])
+                    : null;
+                if (converted is null || !rebuilt.TryAdd(inner[..split], converted))
+                {
+                    rebuilt = null;
+                    break;
+                }
+            }
+
+            Console.WriteLine($"{item["pk"].S} {attribute}: {(rebuilt is null ? "needs your source of truth" : "can be rebuilt")}");
+            if (dryRun || rebuilt is null)
+                continue;
+
+            await client.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = "orders",
+                Key = new() { ["pk"] = item["pk"] },
+                UpdateExpression = "SET #a = :new",
+                ConditionExpression = "#a = :old",
+                ExpressionAttributeNames = new() { ["#a"] = attribute },
+                ExpressionAttributeValues = new()
+                {
+                    [":new"] = new AttributeValue { M = rebuilt },
                     [":old"] = stored
                 }
             });

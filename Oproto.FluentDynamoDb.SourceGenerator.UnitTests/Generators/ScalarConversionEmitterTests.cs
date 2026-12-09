@@ -75,9 +75,9 @@ public class ScalarConversionEmitterTests
 
         if (IsDateTimeList(row))
         {
-            // The kind and format of the property are not applied to an element of a list.
-            lines.Should().Contain(l => l.Contains("Select(x => " + ScalarConversionEmitter.DateTimeAttributeValueWriteElement() + ")"), because: id);
-            lines.Should().Contain(l => l.Contains("goldenpropValue.L.Select(" + ScalarConversionEmitter.DateTimeAttributeValueReadElement() + ")"), because: id);
+            // The kind and format of the property are applied to an element of a list (issue #380).
+            lines.Should().Contain(l => l.Contains("Select(x => " + ScalarConversionEmitter.DateTimeAttributeValueWriteElement(kind, row.Format) + ")"), because: id);
+            lines.Should().Contain(l => l.Contains("goldenpropValue.L.Select(" + ScalarConversionEmitter.DateTimeAttributeValueReadElement(kind, row.Format) + ")"), because: id);
             return;
         }
 

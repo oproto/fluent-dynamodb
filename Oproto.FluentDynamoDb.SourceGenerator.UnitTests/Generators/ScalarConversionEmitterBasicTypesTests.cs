@@ -405,7 +405,7 @@ public class ScalarConversionEmitterBasicTypesTests
             }
             else if (c.Expected.Contains(".L.Select("))
             {
-                result.Add("L.Select(" + ScalarConversionEmitter.StreamListElementRead(element) + ")");
+                result.Add("L.Select(" + ScalarConversionEmitter.StreamListElementRead(element, c.Kind == null ? null : Enum.Parse<DateTimeKind>(c.Kind), c.Format) + ")");
             }
             return;
         }

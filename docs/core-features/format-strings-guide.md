@@ -228,6 +228,8 @@ public class Audit
 }
 ```
 
+A property with `Format = "o"` reads any ISO 8601 round-trip text, with any number of fraction digits, `Z` or an offset (the text that JavaScript, Python and Go write). Any other format is parsed exactly. See [What a stored text becomes](datetime-kind-guide.md#what-a-stored-text-becomes).
+
 ## Format Strings in Update Expressions
 
 Format strings are automatically applied in update expressions, ensuring consistency across all operations:
