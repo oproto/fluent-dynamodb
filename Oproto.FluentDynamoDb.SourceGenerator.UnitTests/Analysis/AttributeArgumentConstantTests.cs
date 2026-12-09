@@ -312,6 +312,44 @@ public class AttributeArgumentConstantTests
             .Which.GetMessage().Should().Contain("'Modifier'").And.Contain("[GenerateEntityProperty]");
     }
 
+    // ---- Unresolved names are reported, not guessed from the syntax (review of #369) -----------------------
+    [Theory]
+    [InlineData("[GenerateEntityProperty(Modifier = Missing.Private)]", "Modifier", "GenerateEntityProperty")]
+    [InlineData("[GenerateAccessors(Modifier = Missing.Private)]", "Modifier", "GenerateAccessors")]
+    [InlineData("[GenerateAccessors(Operations = Missing.Scan)]", "Operations", "GenerateAccessors")]
+    [InlineData("[GenerateAccessors(Operations = Missing.Get | Missing.Scan)]", "Operations", "GenerateAccessors")]
+    public void UnresolvedEnumMemberAccess_ReportsDyndb159_AndIsNotApplied(string entityAttribute, string argument, string attribute)
+    {
+        var (model, analyzer) = Analyze("[DynamoDbTable(\"e\")]", entityAttribute, DefaultPk);
+        model.Should().NotBeNull(Describe(analyzer));
+        analyzer.Diagnostics.Should().ContainSingle(d => d.Id == "DYNDB159")
+            .Which.GetMessage().Should().Contain($"'{argument}'").And.Contain($"[{attribute}]");
+        model!.EntityPropertyConfig.Modifier.Should().Be(AccessModifier.Public);
+        model.AccessorConfigs.Should().OnlyContain(c => c.Operations == TableOperation.All && c.Modifier == AccessModifier.Public);
+    }
+    [Theory]
+    [InlineData("[GsiPartitionKey(\"i\", ProjectionType = Include, ProjectedProperties = new[] { NotConst })]", "GsiPartitionKey")]
+    [InlineData("[GsiSortKey(\"i\", ProjectionType = Include, ProjectedProperties = new[] { \"Pk\", NotConst })]", "GsiSortKey")]
+    [InlineData("[LsiSortKey(\"i\", ProjectionType = Include, ProjectedProperties = new[] { Missing.Name })]", "LsiSortKey")]
+    public void ProjectedProperties_UnresolvedElement_ReportsDyndb159(string propertyAttribute, string attribute)
+    {
+        var (model, analyzer) = Analyze("[DynamoDbTable(\"e\")]", "",
+            DefaultPk + " " + propertyAttribute + " [DynamoDbAttribute(\"g\")] public string Other { get; set; } = string.Empty;");
+        model.Should().NotBeNull(Describe(analyzer));
+        analyzer.Diagnostics.Should().ContainSingle(d => d.Id == "DYNDB159")
+            .Which.GetMessage().Should().Contain("'ProjectedProperties'").And.Contain($"[{attribute}]");
+    }
+    [Fact]
+    public void ProjectedProperties_ConstantElements_ReportNothing()
+    {
+        var (model, analyzer) = Analyze("[DynamoDbTable(\"e\")]", "",
+            DefaultPk + " [GsiPartitionKey(\"i\", ProjectionType = Include, ProjectedProperties = new[] { nameof(Total), \"Cou\" + \"nt\" })] [DynamoDbAttribute(\"g\")] public string Other { get; set; } = string.Empty;"
+            + " [DynamoDbAttribute(\"total\")] public int Total { get; set; } [DynamoDbAttribute(\"count\")] public int Count { get; set; }");
+        model.Should().NotBeNull(Describe(analyzer));
+        analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB159");
+        model!.Properties.Single(p => p.PropertyName == "Other").GsiPartitionKeys[0].ProjectedProperties
+            .Should().Equal("Total", "Count");
+    }
     // ---- Arguments that cannot be read are reported -------------------------------------------------------
 
     [Theory]

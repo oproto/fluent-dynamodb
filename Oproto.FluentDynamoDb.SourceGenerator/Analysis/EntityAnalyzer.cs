@@ -498,13 +498,7 @@ internal class EntityAnalyzer
             return true;
         }
 
-        // Fall back to the syntax when the semantic model cannot bind the expression
-        if (expression is MemberAccessExpressionSyntax memberAccess &&
-            Enum.TryParse<AccessModifier>(memberAccess.Name.Identifier.ValueText, out modifier))
-        {
-            return true;
-        }
-
+        // A name that does not bind is not guessed from the syntax: the caller reports DYNDB159
         modifier = default;
         return false;
     }
@@ -547,46 +541,9 @@ internal class EntityAnalyzer
             return (TableOperation)value & TableOperation.All;
         }
 
-        // Fall back to the syntax when the semantic model cannot bind the expression
-        if (TryParseOperationsSyntax(argument.Expression, out var operations))
-        {
-            return operations;
-        }
-
-        // Default to All and say so: the argument was not read
+        // A name that does not bind is not guessed from the syntax. Default to All and say so: the argument was not read
         ArgumentReader(semanticModel).Report(argument, "GenerateAccessors", null, nameof(TableOperation));
         return TableOperation.All;
-    }
-
-    private static bool TryParseOperationsSyntax(ExpressionSyntax expression, out TableOperation operations)
-    {
-        // Handle single enum value: DynamoDbOperation.Get
-        if (expression is MemberAccessExpressionSyntax memberAccess)
-        {
-            return Enum.TryParse(memberAccess.Name.Identifier.ValueText, out operations);
-        }
-
-        // Handle bitwise OR: DynamoDbOperation.Get | DynamoDbOperation.Query
-        if (expression is BinaryExpressionSyntax binaryExpr && binaryExpr.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.BitwiseOrExpression))
-        {
-            if (TryParseOperationsSyntax(binaryExpr.Left, out var left) && TryParseOperationsSyntax(binaryExpr.Right, out var right))
-            {
-                operations = left | right;
-                return true;
-            }
-
-            operations = default;
-            return false;
-        }
-
-        // Handle parentheses: (DynamoDbOperation.Get)
-        if (expression is ParenthesizedExpressionSyntax parenthesized)
-        {
-            return TryParseOperationsSyntax(parenthesized.Expression, out operations);
-        }
-
-        operations = default;
-        return false;
     }
 
     private List<TableOperation> ExpandOperationFlags(TableOperation operations)
@@ -883,7 +840,7 @@ internal class EntityAnalyzer
                             gsiPkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiPartitionKey") ?? gsiPkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
-                            gsiPkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
+                            gsiPkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "GsiPartitionKey", semanticModel);
                             break;
                     }
                 }
@@ -906,26 +863,48 @@ internal class EntityAnalyzer
     /// Reads the property names of a <c>ProjectedProperties = ...</c> attribute argument: an array creation
     /// (<c>new[] { nameof(Total) }</c>, <c>new string[] { "Total" }</c>) or a collection expression.
     /// Each element is a compile-time constant string. Repeated names are kept once, in source order.
+    /// An element that is not a constant string, or a value that is not an array or collection expression
+    /// (other than <c>null</c>), is reported with DYNDB159 and skipped.
     /// </summary>
-    private static string[] ReadProjectedPropertyNames(ExpressionSyntax expression, SemanticModel semanticModel)
+    private string[] ReadProjectedPropertyNames(AttributeArgumentSyntax argument, string attribute, SemanticModel semanticModel)
     {
-        IEnumerable<ExpressionSyntax> elements = expression switch
+        IEnumerable<ExpressionSyntax>? elements = argument.Expression switch
         {
             ArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
             ImplicitArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
             CollectionExpressionSyntax collection => collection.Elements
                 .OfType<ExpressionElementSyntax>()
                 .Select(e => e.Expression),
-            _ => Enumerable.Empty<ExpressionSyntax>()
+            _ => null
         };
+        var reader = ArgumentReader(semanticModel);
+        if (elements == null)
+        {
+            var value = semanticModel.GetConstantValue(argument.Expression);
+            if (!(value.HasValue && value.Value is null))
+            {
+                reader.Report(argument, attribute, null, "string[]");
+            }
+            return Array.Empty<string>();
+        }
 
         var names = new List<string>();
+        var reported = false;
         foreach (var element in elements)
         {
             var constant = semanticModel.GetConstantValue(element);
-            if (constant.HasValue && constant.Value is string name && !names.Contains(name))
+            if (constant.HasValue && constant.Value is string name)
             {
-                names.Add(name);
+                if (!names.Contains(name))
+                {
+                    names.Add(name);
+                }
+            }
+            else if (!reported)
+            {
+                // One warning per argument, however many elements are unreadable
+                reader.Report(argument, attribute, null, "string");
+                reported = true;
             }
         }
 
@@ -962,7 +941,7 @@ internal class EntityAnalyzer
                             gsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiSortKey") ?? gsiSkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
-                            gsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
+                            gsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "GsiSortKey", semanticModel);
                             break;
                     }
                 }
@@ -1004,7 +983,7 @@ internal class EntityAnalyzer
                             lsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "LsiSortKey") ?? lsiSkModel.ProjectionType;
                             break;
                         case "ProjectedProperties":
-                            lsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg.Expression, semanticModel);
+                            lsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "LsiSortKey", semanticModel);
                             break;
                     }
                 }
