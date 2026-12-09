@@ -146,11 +146,57 @@ namespace TestNamespace
         result.CompilationErrors.Where(e => e.Location.SourceTree?.FilePath.Contains(".g.cs") == true).Should().BeEmpty();
     }
 
+    // Format is read for every property type, so a constant on a type that takes no format is the same build error as a
+    // literal (before 1.2 the constant was ignored and the entity compiled).
+    [Theory]
+    [InlineData("string", "X", "DYNDB145")]
+    [InlineData("System.Guid", "N", "DYNDB145")]
+    [InlineData("bool", "X", "DYNDB145")]
+    [InlineData("byte[]", "X", "DYNDB145")]
+    [InlineData("char", "X", "DYNDB128")]
+    [InlineData("System.TimeSpan", "c", "DYNDB128")]
+    [InlineData("System.DayOfWeek", "X", "DYNDB138")]
+    public void ConstantFormat_OnATypeWithoutAFormat_IsTheSameBuildErrorAsALiteral(string type, string format, string id)
+    {
+        string Source(string formatExpression) => $@"
+using System;
+using Oproto.FluentDynamoDb.Attributes;
+namespace TestNamespace
+{{
+    public static class F {{ public const string Text = ""{format}""; }}
+    [DynamoDbTable(""holders"")]
+    public partial class Holder
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [DynamoDbAttribute(""v"", Format = {formatExpression})] public {type} V {{ get; set; }}
+    }}
+}}";
+        var viaLiteral = RunGenerator(Source($"\"{format}\""));
+        var viaConstant = RunGenerator(Source("F.Text"));
+        viaLiteral.GeneratorDiagnostics.Select(d => d.Id).Should().Contain(id);
+        viaConstant.GeneratorDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id).Should().Equal(new[] { id });
+        viaConstant.CompilationErrors.Where(e => e.Location.SourceTree?.FilePath.Contains(".g.cs") == true).Should().BeEmpty();
+    }
+    // A constant Format on a type that takes one is applied like the literal (number, enum D, DateTimeOffset, DateOnly, TimeOnly).
+    [Theory]
+    [InlineData("decimal", "F2")]
+    [InlineData("int", "D5")]
+    [InlineData("System.DayOfWeek", "D")]
+    [InlineData("System.DateTimeOffset", "yyyy-MM-dd")]
+    [InlineData("System.DateOnly", "MM/dd/yyyy")]
+    [InlineData("System.TimeOnly", "HH:mm")]
+    public void ConstantFormat_OnATypeThatTakesAFormat_IsReadLikeTheLiteral(string type, string format)
+    {
+        var (model, analyzer) = Analyze($"[DynamoDbAttribute(\"v\", Format = C.DateFormat)] public {type} V {{ get; set; }}", format);
+        model.Should().NotBeNull(Describe(analyzer));
+        model!.Properties.Single(p => p.PropertyName == "V").Format.Should().Be(format);
+        analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB159");
+    }
     // ---- Helpers ----------------------------------------------------------------------------------------------
     private static string Describe(EntityAnalyzer analyzer) =>
         string.Join("; ", analyzer.Diagnostics.Select(d => $"{d.Id}: {d.GetMessage()}"));
 
-    private static (EntityModel? Model, EntityAnalyzer Analyzer) Analyze(string members)
+    private static (EntityModel? Model, EntityAnalyzer Analyzer) Analyze(string members, string dateFormat = "yyyy-MM-dd")
     {
         var source = $@"
 using System;
@@ -163,7 +209,7 @@ namespace TestNamespace
     {{
         public const DateTimeKind ConstKind = DateTimeKind.Utc;
         public const int UtcNumber = 1;
-        public const string DateFormat = ""yyyy-MM-dd"";
+        public const string DateFormat = ""{dateFormat}"";
         public const string Year = ""yyyy"";
         public const string Rest = ""-MM-dd"";
         public static readonly DateTimeKind NotConstKind = DateTimeKind.Utc;

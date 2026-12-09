@@ -71,6 +71,73 @@ public class KeyAttributeTypeIntegrationTests : IntegrationTestBase
     }
 }
 /// <summary>
+/// End-to-end proof of GitHub issue #379 for a <c>Format</c> that is spelled as a constant on a property that is not a
+/// <c>DateTime</c>: the number is written as formatted text (S), an enum with <c>"D"</c> as its number text, a number key
+/// is declared S by <c>CreateTableAsync</c>, and the item reads back. A literal gave the same result before 1.2.
+/// </summary>
+[Collection("DynamoDB Local")]
+[Trait("Category", "Integration")]
+[Trait("Feature", "ConstantFormat")]
+public class ConstantFormatIntegrationTests : IntegrationTestBase
+{
+    private static readonly TableCreationOptions Creation = new() { WaitForActive = true };
+    public ConstantFormatIntegrationTests(DynamoDbLocalFixture fixture) : base(fixture)
+    {
+    }
+    public override async Task DisposeAsync()
+    {
+        try { await DynamoDb.DeleteTableAsync(TableName); }
+        catch (ResourceNotFoundException) { }
+        await base.DisposeAsync();
+    }
+    [Fact]
+    public async Task ConstantFormat_OnNumbersEnumsAndDateTypes_IsAppliedLikeALiteral()
+    {
+        await ConstantFormatE2eTable.CreateTableAsync(DynamoDb, TableName, Creation);
+        var description = (await DynamoDb.DescribeTableAsync(TableName)).Table;
+        var types = description.AttributeDefinitions.ToDictionary(a => a.AttributeName, a => a.AttributeType.Value);
+        types["sk"].Should().Be("S", "a number key with a Format is stored as text");
+        var table = new ConstantFormatE2eTable(DynamoDb, TableName, options: null);
+        var offset = new DateTimeOffset(2025, 3, 4, 22, 30, 0, TimeSpan.FromHours(2));
+        await table.ConstantFormatE2eItems.Put(new ConstantFormatE2eItem
+        {
+            Pk = "p", Sk = 3.5m, Amount = 12.345m, Count = 42, Weekday = DayOfWeek.Monday, Offset = offset,
+            Date = new DateOnly(2025, 3, 4), Time = new TimeOnly(14, 5), Note = "found"
+        }).PutAsync();
+        var stored = (await DynamoDb.ScanAsync(new ScanRequest { TableName = TableName })).Items.Single();
+        stored["sk"].S.Should().Be("3.50");
+        stored["amount"].S.Should().Be(12.345m.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        stored["count"].S.Should().Be("00042");
+        stored["day_of_week"].S.Should().Be("1", "Format \"D\" stores the number as text");
+        stored["offset"].S.Should().Be(offset.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        stored["date"].S.Should().Be("03/04/2025");
+        stored["time"].S.Should().Be("14:05");
+        var read = await table.ConstantFormatE2eItems.Get("p", 3.5m).GetItemAsync();
+        read.Should().NotBeNull();
+        read!.Sk.Should().Be(3.5m);
+        read.Amount.Should().Be(12.35m, "the formatted text F2 is what was stored");
+        read.Count.Should().Be(42);
+        read.Weekday.Should().Be(DayOfWeek.Monday);
+        read.Date.Should().Be(new DateOnly(2025, 3, 4));
+        read.Time.Should().Be(new TimeOnly(14, 5));
+        read.Note.Should().Be("found");
+    }
+    // An item that an application wrote with 1.1.1 (the constant was ignored) holds N and the enum name. The reader of a
+    // formatted property reads text only, so such an item no longer reads until its values are rewritten.
+    [Theory]
+    [InlineData("amount", "3.5", "Amount")]
+    [InlineData("count", "42", "Count")]
+    public void ConstantFormat_ReadOfAnItemThatHoldsANumber_Throws(string attribute, string number, string property)
+    {
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new() { S = "p" }, ["sk"] = new() { S = "3.50" }, [attribute] = new() { N = number }
+        };
+        var read = () => ConstantFormatE2eItem.FromDynamoDb<ConstantFormatE2eItem>(item);
+        read.Should().Throw<DynamoDbMappingException>().Which.Message.Should().Contain($"'{property}'");
+    }
+}
+/// <summary>
 /// End-to-end proof of GitHub issue #356: the static <c>GetPartitionKey(item)</c> of an entity returned an empty string
 /// for a key stored as N, so every item of a Scan or of an index query fell into one group and the mapper returned a
 /// single entity instead of all of them.
