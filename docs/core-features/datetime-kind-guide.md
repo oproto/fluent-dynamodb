@@ -150,17 +150,17 @@ item["timestamp"] = new AttributeValue { S = timestampFormatted };
 When retrieving a DateTime, the reader parses the stored text and then labels the result with the declared kind. A stored string that ends in `Z` or carries an offset denotes an instant, and a string without a zone denotes a clock time. The reader parses so that the declared kind is the right label for the result, on every machine:
 ```csharp skip
 // If DateTimeKind is Utc: the stored instant is converted to UTC, a clock time is taken as UTC
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
 }
 // If DateTimeKind is Local: the stored instant is converted to local time, a clock time is taken as local
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Local);
 }
 // If DateTimeKind is Unspecified: the stored instant becomes its UTC clock time, a clock time is kept, the kind is dropped
-if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
+if (DateTime.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
 }
