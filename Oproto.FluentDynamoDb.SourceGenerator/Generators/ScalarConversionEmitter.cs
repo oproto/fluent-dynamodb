@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
 
 /// <summary>
@@ -57,6 +59,74 @@ internal static class ScalarConversionEmitter
         return baseType is "DateTime" or "System.DateTime";
     }
 
+    // ---- String literals in generated code ---------------------------------------------------------------------
+    /// <summary>
+    /// The regular C# string literal (with its double quotes) of a text that the user wrote, for example a
+    /// <c>Format</c> or a key specifier. This is the one place that escapes such a text for generated code (issue #383).
+    /// </summary>
+    /// <param name="value">The text, as its value (a backslash is one backslash).</param>
+    internal static string StringLiteral(string value)
+    {
+        return "\"" + EscapeLiteralText(value) + "\"";
+    }
+
+    /// <summary>
+    /// The text escaped for the inside of a regular C# string literal: the backslash and the double quote, the
+    /// newline, carriage return and tab, every other control character and the Unicode line and paragraph
+    /// separators (U+2028, U+2029), which end a line in C#, as <c>\uXXXX</c>. A brace is not changed.
+    /// </summary>
+    /// <param name="value">The text, as its value.</param>
+    internal static string EscapeLiteralText(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+        var sb = new StringBuilder(value.Length + 8);
+        foreach (var c in value)
+        {
+            switch (c)
+            {
+                case '\\':
+                    sb.Append("\\\\");
+                    break;
+                case '"':
+                    sb.Append("\\\"");
+                    break;
+                case '\n':
+                    sb.Append("\\n");
+                    break;
+                case '\r':
+                    sb.Append("\\r");
+                    break;
+                case '\t':
+                    sb.Append("\\t");
+                    break;
+                default:
+                    if (char.IsControl(c) || c == '\u2028' || c == '\u2029')
+                    {
+                        sb.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The text escaped for the inside of a regular interpolated C# string (<c>$"..."</c>): as <see cref="EscapeLiteralText"/>,
+    /// and a brace is doubled so that it is text and not a hole.
+    /// </summary>
+    /// <param name="value">The text, as its value.</param>
+    internal static string InterpolatedLiteralText(string value)
+    {
+        return EscapeLiteralText(value).Replace("{", "{{").Replace("}", "}}");
+    }
+
     // ---- Attribute value form --------------------------------------------------------------------------------
 
     /// <summary>
@@ -92,7 +162,7 @@ internal static class ScalarConversionEmitter
 
         // Apply format string if specified, otherwise use ISO 8601 (O format)
         var effectiveFormat = hasFormat ? format : "O";
-        return $"new AttributeValue {{ S = {convertedValue}.ToString(\"{effectiveFormat}\", System.Globalization.CultureInfo.InvariantCulture) }}";
+        return $"new AttributeValue {{ S = {convertedValue}.ToString({StringLiteral(effectiveFormat!)}, System.Globalization.CultureInfo.InvariantCulture) }}";
     }
 
     /// <summary>
@@ -144,7 +214,7 @@ internal static class ScalarConversionEmitter
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedTryParse(string variableName, string format, DateTimeKind? kind)
     {
-        return $"DateTime.TryParseExact({variableName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind)}, out var parsed)";
+        return $"DateTime.TryParseExact({variableName}.S, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind)}, out var parsed)";
     }
 
     /// <summary>
@@ -461,7 +531,7 @@ internal static class ScalarConversionEmitter
     /// </summary>
     private static string InvariantFormattedText(string valueExpression, string format)
     {
-        return $"{valueExpression}.ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
+        return $"{valueExpression}.ToString({StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture)";
     }
 
     /// <summary>
@@ -472,7 +542,7 @@ internal static class ScalarConversionEmitter
     /// <param name="format">The declared format string.</param>
     internal static string FormattableText(string valueExpression, string format)
     {
-        return $"((IFormattable){valueExpression}).ToString(\"{format}\", System.Globalization.CultureInfo.InvariantCulture)";
+        return $"((IFormattable){valueExpression}).ToString({StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture)";
     }
 
     /// <summary>
@@ -584,7 +654,7 @@ internal static class ScalarConversionEmitter
     internal static string EnumFormattedAttributeValueWrite(string valueExpression, string format)
     {
         // Enum.ToString(string, IFormatProvider) is obsolete (CS0618) and an enum has no culture: the format alone is used
-        return $"new AttributeValue {{ S = {valueExpression}.ToString(\"{format}\") }}";
+        return $"new AttributeValue {{ S = {valueExpression}.ToString({StringLiteral(format)}) }}";
     }
 
     /// <summary>
@@ -1265,7 +1335,7 @@ internal static class ScalarConversionEmitter
 
     private static string FormattedDateTryParse(string typeName, string variableName, string format)
     {
-        return $"{typeName}.TryParseExact({variableName}.S, \"{format}\", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)";
+        return $"{typeName}.TryParseExact({variableName}.S, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)";
     }
 
     /// <summary>The <c>AttributeValue</c> that stores a <see cref="TimeSpan"/> as its tick count in <c>N</c>.</summary>
@@ -1624,7 +1694,7 @@ internal static class ScalarConversionEmitter
         const string invariant = "System.Globalization.CultureInfo.InvariantCulture";
         if (IsDateTime(baseType))
         {
-            var parse = $"DateTime.ParseExact({valueExpression}.S, \"{format}\", {invariant}, {DateTimeParseStyles(kind)})";
+            var parse = $"DateTime.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, {DateTimeParseStyles(kind)})";
             return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, parse) : parse;
         }
         var dateType = baseType switch
@@ -1636,7 +1706,7 @@ internal static class ScalarConversionEmitter
         };
         if (dateType != null)
         {
-            return $"{dateType}.ParseExact({valueExpression}.S, \"{format}\", {invariant}, System.Globalization.DateTimeStyles.None)";
+            return $"{dateType}.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, System.Globalization.DateTimeStyles.None)";
         }
         return NumberKeyword(baseType) is { } keyword
             ? $"{keyword}.Parse({valueExpression}.S, System.Globalization.NumberStyles.Any, {invariant})"
@@ -1771,14 +1841,14 @@ internal static class ScalarConversionEmitter
     /// The <c>string.Format</c> call of a computed key <c>Format</c>. It uses the invariant culture as soon as one
     /// placeholder has a format specifier, and the current culture otherwise.
     /// </summary>
-    /// <param name="format">The composite format string, as it appears in the generated string literal.</param>
+    /// <param name="format">The composite format string as the user wrote it. It is written into the call as an escaped string literal.</param>
     /// <param name="arguments">The arguments, joined with <c>, </c> (see <see cref="KeyFormatArgument"/>).</param>
     /// <param name="anyPlaceholderHasSpecifier">Whether any placeholder of the format has a format specifier.</param>
     internal static string KeyFormatCall(string format, string arguments, bool anyPlaceholderHasSpecifier)
     {
         return anyPlaceholderHasSpecifier
-            ? $"string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{format}\", {arguments})"
-            : $"string.Format(\"{format}\", {arguments})";
+            ? $"string.Format(System.Globalization.CultureInfo.InvariantCulture, {StringLiteral(format)}, {arguments})"
+            : $"string.Format({StringLiteral(format)}, {arguments})";
     }
 
     /// <summary>
@@ -1817,10 +1887,10 @@ internal static class ScalarConversionEmitter
 
         return KeyTextReadCore(valueExpression, baseType, specifier);
     }
-    /// <summary>The C# string literal of a format specifier, with the backslash and the quote escaped.</summary>
+    /// <summary>The C# string literal of a format specifier (see <see cref="StringLiteral"/>).</summary>
     private static string SpecifierLiteral(string specifier)
     {
-        return "\"" + specifier.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        return StringLiteral(specifier);
     }
     private static string KeyTextReadCore(string valueExpression, string baseType, string? specifier)
     {

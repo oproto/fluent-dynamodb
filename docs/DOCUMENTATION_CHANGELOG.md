@@ -53,6 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-09]
+### Corrected Behavior: a projection of an entity with errors, and diagnostics DYNDB160 and DYNDB161
+**Affected pages:** `docs/diagnostics/FDDB/FDDB060.md`, `docs/diagnostics/DYNDB/DYNDB139.md`, `docs/diagnostics/DYNDB/DYNDB160.md`, `docs/diagnostics/DYNDB/DYNDB161.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`, `docs/core-features/ProjectionModels.md`, `.kiro/steering/fluentdynamodb.md`
+- Corrected: `FDDB060` no longer covers a source entity that has an error of its own (for example DYNDB001 or DYNDB136). That case is `DYNDB160`. `FDDB060` is for a type that does not exist or is not an entity.
+- Corrected: `DYNDB139` covers a bare `[RelatedEntity]` (no sort key pattern) too, not only `[DynamoDbMap]` and `[RelatedEntity]` with a pattern.
+- Newly documented: `DYNDB160` (projection source entity has errors) and `DYNDB161` (an index with `[UseProjection]` of a projection that has errors is generated without it). The diagnostics reference lists 152 codes.
+## [2026-12-09]
+### Newly Documented: a backslash, a quote or a brace in a `Format` or key specifier
+**Affected pages:** `docs/core-features/format-strings-guide.md`, `.kiro/steering/fluentdynamodb.md`
+- Newly documented: the text of a `Format` or of a computed key specifier is the format string itself, in a regular or a verbatim string literal (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). The new section "Literal Characters in a Format" shows it for `DateTime` and `TimeOnly`.
+## [2026-12-09]
 
 ### Corrected Behavior: PartiQL statements take `{0}`, not `?`
 
@@ -91,6 +101,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - A call of a sync response accessor (`GetItem`, `GetItems`, `GetItemsRange`, `GetEntities`, `GetFirstEntity`, `DeserializeRawItem`, `DeserializeRawItems`, `DeserializePreOperationValue`, `DeserializePostOperationValue`) with an entity that has an `[Encrypted]` or `[BlobStorage]` property is a build warning, `DYNDB147`, that names the async twin. The diagnostics reference has a page for it, and the pages that describe the async twins mention it.
 - The rule: the type argument is a `[DynamoDbTable]` class with such a property declared on it. A call whose type argument is a type parameter is not analyzed and still throws at run time. `.editorconfig` can raise the severity to error.
 
+### Corrected Behavior: members of a nested map can be read in update lambdas
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `.kiro/steering/fluentdynamodb.md`
+- Corrected: nested map properties are no longer assignment-only in update lambdas. `Set(x => x.Meta.Keywords.Append("a"))` (also `Prepend`, `AppendRange`, `PrependRange`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) is valid, and the nested update model takes `Counter = x.Meta.Counter + 1` (`SET #meta.#counter = #meta.#counter + :v0`), `Counter = x.Meta.Counter.Add(1)` (`ADD #meta.#counter :v0`), `Note = x.Meta.Note.Remove()` and `Keywords = x.Meta.Keywords.Append("a")`. A nested update model reads the member that it assigns. A numeric `Add` on a nested member is also valid as the whole body of `Set` (`Set(x => x.Meta.Counter.Add(1))`); on a top-level property it still needs the object initializer. An arithmetic, `Add`, `Delete` or list operation on a nested member that is `[Encrypted]` throws `UnsupportedExpressionException`.
+- Removed: the statements that `x.Meta.Keywords.Append("a")` and `x.Meta.Counter + 1` fail with CS1061, that list and set operations work on top-level properties only, and that a nested counter can only be set to a known value ("Counter in a Nested Object" now shows arithmetic, `Add` and `IfNotExists`).
+- Newly documented: nested paths use the camel-case form of the C# member name as the attribute name, for assignment and for reads.
+### Newly Documented: attribute arguments can be constants, and diagnostic DYNDB159
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB159.md`, `docs/diagnostics/README.md`
+- Newly documented: the generator reads the arguments of its attributes as compile-time constants (a literal, a `const` field, `nameof`, a concatenation, a static import, a cast), so `[GenerateEntityProperty(Name = Names.Plural)]` and `[PartitionKey(Prefix = Names.Order)]` work like the literal form. `Format` and `DateTimeKind` of `[DynamoDbAttribute]` are the exception until [#379](https://github.com/oproto/fluent-dynamodb/issues/379).
+- Newly documented: `DYNDB159` (warning) names an argument that cannot be read as a constant (a `static readonly` field, an enum value that the enum does not define). The diagnostics reference lists 150 codes.
 ## [2026-12-07]
 ### Corrected Behavior: `[Encrypted] byte[]` is supported in update expressions and in the stream mapper
 **Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/ExpressionBasedUpdates.md`, `docs/core-features/LinqExpressions.md`, `docs/advanced-topics/FieldLevelSecurity.md`, `docs/advanced-topics/StreamConversion.md`, `docs/diagnostics/DYNDB/DYNDB131.md`, `.kiro/steering/fluentdynamodb.md`

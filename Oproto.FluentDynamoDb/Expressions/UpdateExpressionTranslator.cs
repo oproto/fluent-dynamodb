@@ -318,6 +318,7 @@ public class UpdateExpressionTranslator
                 $"or a single list operation (Append, Prepend, AppendRange, PrependRange, ListAppend, ListPrepend, SetAt, RemoveAt) " +
                 $"or a HashSet Add/Delete on a property, such as x => x.Tags.Append(\"a\"). " +
                 $"Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer. " +
+                $"The one exception is a numeric Add on a member of a nested map, such as x => x.Meta.Counter.Add(1). " +
                 $"Example: Set(x => new {modelName} {{ Name = \"value\", Tags = x.Tags.Append(\"a\") }}). " +
                 $"Found: {expression.Body.NodeType}",
                 expression.Body);
@@ -380,23 +381,27 @@ public class UpdateExpressionTranslator
             // Track this property as directly assigned (for computed field mixed-assignment detection)
             directlyAssignedProperties.Add(propertyName);
             
-            switch (operation.Type)
+            // A nested update model can produce SET, ADD, REMOVE and DELETE parts for one assignment
+            foreach (var part in operation.Flatten())
             {
-                case OperationType.Set:
-                    setOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Add:
-                    addOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Remove:
-                    removeOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Delete:
-                    deleteOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Skip:
-                    // Property should be skipped - do not add any operation
-                    break;
+                switch (part.Type)
+                {
+                    case OperationType.Set:
+                        setOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Add:
+                        addOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Remove:
+                        removeOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Delete:
+                        deleteOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Skip:
+                        // Property should be skipped - do not add any operation
+                        break;
+                }
             }
         }
 
@@ -440,24 +445,58 @@ public class UpdateExpressionTranslator
         propertyName = string.Empty;
         var current = body;
         var sawUpdateCall = false;
+        var sawNumericAdd = false;
         while (current is MethodCallExpression call
                && call.Method.IsStatic
                && call.Arguments.Count > 0
                && call.Method.DeclaringType is { } declaringType
                && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions))
-               && IsListOrSetUpdateCall(call.Method))
+               && (IsListOrSetUpdateCall(call.Method) || IsNumericAddCall(call.Method)))
         {
             sawUpdateCall = true;
+            sawNumericAdd |= IsNumericAddCall(call.Method);
             current = call.Arguments[0];
         }
-        if (sawUpdateCall && current is MemberExpression member && member.Expression == parameter)
+        // x.Tags, or a member of a nested map such as x.Meta.Keywords. The translator reads the full path from the call.
+        if (sawUpdateCall && TryGetParameterMemberPath(current, parameter, out var path))
         {
-            propertyName = member.Member.Name;
+            // A numeric Add is accepted on its own only on a member of a nested map (x.Meta.Counter.Add(1)).
+            // On a top-level property it still needs the object initializer, as before.
+            if (sawNumericAdd && path.Length < 2)
+            {
+                return false;
+            }
+            propertyName = path[0];
             return true;
         }
         return false;
     }
+    /// <summary>
+    /// Reads the member names of a chain such as <c>x.Meta.Inner.Hits</c> that starts at the lambda parameter.
+    /// </summary>
+    /// <returns>True when <paramref name="expression"/> is a chain of at least one member access on <paramref name="parameter"/>.</returns>
+    private static bool TryGetParameterMemberPath(Expression? expression, ParameterExpression parameter, out string[] path)
+    {
+        var segments = new List<string>();
+        var current = expression;
+        while (current is MemberExpression member)
+        {
+            segments.Insert(0, member.Member.Name);
+            current = member.Expression;
+        }
+        path = segments.ToArray();
+        return segments.Count > 0 && current == parameter;
+    }
 
+    /// <summary>
+    /// True for the numeric overloads of <c>Add</c> (the ones whose receiver is not an <see cref="HashSet{T}"/> property).
+    /// </summary>
+    private static bool IsNumericAddCall(System.Reflection.MethodInfo method)
+    {
+        return method.Name == "Add"
+            && method.DeclaringType == typeof(UpdateExpressionPropertyExtensions)
+            && !IsListOrSetUpdateCall(method);
+    }
     /// <summary>
     /// True for the list operations (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>,
     /// <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) and the <see cref="HashSet{T}"/> overloads of
@@ -642,7 +681,7 @@ public class UpdateExpressionTranslator
     /// <param name="propertyName">The property name being updated.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="pathPrefix">The path prefix for nested properties.</param>
-    /// <returns>An operation containing all nested SET expressions combined.</returns>
+    /// <returns>An operation containing all nested SET expressions combined, or a multiple operation when a nested member uses ADD, REMOVE or DELETE.</returns>
     /// <remarks>
     /// <para>
     /// This method handles nested object initializers like:
@@ -673,9 +712,8 @@ public class UpdateExpressionTranslator
         // Build the new path prefix including this property
         var currentPath = pathPrefix.Append(propertyName).ToArray();
         
-        // Collect all SET operations from nested bindings
-        var setOperations = new List<string>();
-        
+        // Collect the operations of the nested bindings
+        var parts = new List<Operation>();
         foreach (var binding in nestedInit.Bindings)
         {
             if (binding is not MemberAssignment assignment)
@@ -684,35 +722,16 @@ public class UpdateExpressionTranslator
                     $"Only property assignments are supported in nested update expressions. Found: {binding.BindingType}",
                     nestedInit);
             }
-            
             var nestedPropertyName = assignment.Member.Name;
             var nestedValueExpression = assignment.Expression;
-            
             // Recursively classify the operation with the updated path
             var operation = ClassifyOperationWithPath(nestedValueExpression, parameter, nestedPropertyName, context, currentPath);
-            
-            // Only SET operations are supported for nested updates
-            // ADD, REMOVE, DELETE operations on nested properties would require different handling
-            if (operation.Type == OperationType.Set)
-            {
-                setOperations.Add(operation.Expression);
-            }
-            else if (operation.Type == OperationType.Skip)
-            {
-                // Skip this property
-                continue;
-            }
-            else
-            {
-                throw new UnsupportedExpressionException(
-                    $"Only SET operations are supported for nested property updates. " +
-                    $"Property '{nestedPropertyName}' in path '{string.Join(".", currentPath)}' uses operation type '{operation.Type}'.",
-                    nestedInit);
-            }
+            // A skipped property adds nothing. A nested update model can also produce ADD, REMOVE and DELETE parts
+            // (x.Meta.Counter.Add(1), x.Meta.Note.Remove(), x.Meta.Keywords.RemoveAt(0)), which the caller sorts into clauses.
+            parts.AddRange(operation.Flatten().Where(part => part.Type != OperationType.Skip));
         }
-        
         // If no operations were generated (all skipped), return Skip
-        if (setOperations.Count == 0)
+        if (parts.Count == 0)
         {
             return new Operation
             {
@@ -720,15 +739,21 @@ public class UpdateExpressionTranslator
                 Expression = string.Empty
             };
         }
-        
-        // Return a combined SET operation
+        // Only SET parts: one combined SET operation
+        if (parts.All(part => part.Type == OperationType.Set))
+        {
+            return new Operation
+            {
+                Type = OperationType.Set,
+                Expression = string.Join(", ", parts.Select(part => part.Expression))
+            };
+        }
         return new Operation
         {
-            Type = OperationType.Set,
-            Expression = string.Join(", ", setOperations)
+            Type = OperationType.Multiple,
+            Parts = parts
         };
     }
-
     /// <summary>
     /// Checks if a method call expression is a call to the NoUpdate() extension method.
     /// </summary>
@@ -1120,19 +1145,157 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[] pathPrefix)
     {
-        // For nested properties, arithmetic operations are not supported
-        // (would require tracking the nested property reference in the expression)
+        // A nested property is read from the lambda parameter (x.Meta.Counter + 1) and has no property metadata
         if (pathPrefix.Length > 0)
         {
-            throw new UnsupportedExpressionException(
-                $"Arithmetic operations are not supported for nested properties. " +
-                $"Property path: '{string.Join(".", pathPrefix)}.{propertyName}'. " +
-                $"Use simple value assignment instead.",
-                binary);
+            return TranslateNestedBinaryOperation(binary, parameter, propertyName, context, pathPrefix);
         }
-        
         // Delegate to the non-path version for top-level properties
         return TranslateBinaryOperation(binary, parameter, propertyName, context);
+    }
+
+    /// <summary>
+    /// Translates arithmetic on a member of a nested map: <c>Counter = x.Meta.Counter + 1</c> inside the nested update model
+    /// (<c>SET #meta.#counter = #meta.#counter + :p0</c>), also with <c>IfNotExists</c> on the left side.
+    /// The left side must read the member that is assigned.
+    /// </summary>
+    private Operation TranslateNestedBinaryOperation(
+        BinaryExpression binary,
+        ParameterExpression parameter,
+        string propertyName,
+        ExpressionContext context,
+        string[] pathPrefix)
+    {
+        var targetPath = pathPrefix.Append(propertyName).ToArray();
+        if (binary.NodeType != ExpressionType.Add && binary.NodeType != ExpressionType.Subtract)
+        {
+            throw new UnsupportedExpressionException(
+                $"Binary operator '{binary.NodeType}' is not supported in update expressions. " +
+                $"Only addition (+) and subtraction (-) are supported for arithmetic operations on numeric properties. " +
+                $"For other operations, compute the value before the expression or use string-based update expressions.",
+                binary.NodeType,
+                binary);
+        }
+        var left = binary.Left;
+        while (left is UnaryExpression unary &&
+               (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
+        {
+            left = unary.Operand;
+        }
+        // x.Meta.Counter.IfNotExists(100) + 1: the receiver of IfNotExists is the member that is read
+        MethodCallExpression? ifNotExists = null;
+        if (left is MethodCallExpression leftCall && IsUpdateExtensionCall(leftCall, "IfNotExists") && leftCall.Arguments.Count > 0)
+        {
+            if (leftCall.Arguments.Count < 2)
+            {
+                throw new UnsupportedExpressionException(
+                    "IfNotExists() method requires a default value argument. Example: x.Meta.Counter.IfNotExists(0) + 1",
+                    "IfNotExists",
+                    leftCall);
+            }
+            ifNotExists = leftCall;
+            left = leftCall.Arguments[0];
+        }
+        RequireSameNestedPath(left, parameter, targetPath, binary);
+        RejectEncryptedNestedMember(left, parameter, "arithmetic", binary);
+        var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, binary);
+        string? defaultPlaceholder = null;
+        if (ifNotExists != null)
+        {
+            var defaultValue = EvaluateExpression(ifNotExists.Arguments[1]);
+            if (defaultValue != null && !IsNumericType(defaultValue.GetType()))
+            {
+                throw new UnsupportedExpressionException(
+                    $"Default value in IfNotExists() must be numeric when used with arithmetic. " +
+                    $"Found type: {defaultValue.GetType().Name}.",
+                    binary);
+            }
+            defaultPlaceholder = CaptureValue(defaultValue, context, null);
+        }
+        var value = EvaluateExpression(binary.Right);
+        if (value != null && !IsNumericType(value.GetType()))
+        {
+            throw new UnsupportedExpressionException(
+                $"Right side of arithmetic operation must evaluate to a numeric value. " +
+                $"Found type: {value.GetType().Name}.",
+                binary);
+        }
+        var valuePlaceholder = CaptureValue(value, context, null);
+        var op = binary.NodeType == ExpressionType.Add ? "+" : "-";
+        var source = defaultPlaceholder == null ? attributeName : $"if_not_exists({attributeName}, {defaultPlaceholder})";
+        return new Operation
+        {
+            Type = OperationType.Set,
+            Expression = $"{attributeName} = {source} {op} {valuePlaceholder}"
+        };
+    }
+
+    /// <summary>
+    /// True for a call of the named static extension method of <see cref="UpdateExpressionPropertyExtensions"/>.
+    /// </summary>
+    private static bool IsUpdateExtensionCall(MethodCallExpression methodCall, string methodName)
+    {
+        return methodCall.Method.Name == methodName
+               && methodCall.Method.IsStatic
+               && methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions);
+    }
+
+    /// <summary>
+    /// Throws unless <paramref name="read"/> is the member chain <paramref name="targetPath"/> of the lambda parameter.
+    /// A nested update reads the member it assigns: <c>Counter = x.Meta.Counter + 1</c> inside <c>Meta = new MetaUpdateModel { ... }</c>.
+    /// </summary>
+    private static void RequireSameNestedPath(Expression? read, ParameterExpression parameter, string[] targetPath, Expression source)
+    {
+        if (read != null && TryGetParameterMemberPath(read, parameter, out var readPath) && readPath.SequenceEqual(targetPath))
+        {
+            return;
+        }
+        var readText = read != null && TryGetParameterMemberPath(read, parameter, out var found) ? string.Join(".", found) : read?.ToString() ?? "(none)";
+        throw new UnsupportedExpressionException(
+            $"A nested update must read the member that it assigns. Assigned member: '{string.Join(".", targetPath)}'. " +
+            $"Member read: '{readText}'. " +
+            $"Example: Meta = new MetaUpdateModel {{ Counter = x.Meta.Counter + 1 }}.",
+            source);
+    }
+    /// <summary>
+    /// Throws when <paramref name="receiver"/> is a member of a nested map that is marked <c>[Encrypted]</c>.
+    /// The generated nested update expressions classes carry <see cref="Oproto.FluentDynamoDb.Attributes.EncryptedAttribute"/> on the members that are encrypted on the
+    /// map type. The value of an arithmetic, <c>Add</c>, <c>Delete</c> or list operation on such a member would be sent to DynamoDB
+    /// unencrypted (the entity metadata describes top-level properties only, so the request builder is not told to encrypt it),
+    /// and DynamoDB cannot compute on ciphertext. The check runs before any value is captured, so a rejected lambda leaves nothing behind.
+    /// A top-level <c>[Encrypted]</c> property is handled through the entity metadata.
+    /// </summary>
+    private static void RejectEncryptedNestedMember(Expression? receiver, ParameterExpression parameter, string operation, Expression source)
+    {
+        var members = new List<MemberExpression>();
+        var current = receiver;
+        while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            current = unary.Operand;
+        }
+        while (current is MemberExpression member)
+        {
+            members.Insert(0, member);
+            current = member.Expression;
+        }
+        if (current != parameter)
+        {
+            return;
+        }
+        // members[0] is the top-level property (checked through the entity metadata); the rest are members of nested maps
+        for (var i = 1; i < members.Count; i++)
+        {
+            if (members[i].Member.IsDefined(typeof(Oproto.FluentDynamoDb.Attributes.EncryptedAttribute), inherit: true))
+            {
+                var path = string.Join(".", members.Take(i + 1).Select(m => m.Member.Name));
+                throw new UnsupportedExpressionException(
+                    $"Member '{path}' of a nested map is marked [Encrypted], so {operation} cannot be used on it in an update expression. " +
+                    "The value would be sent to DynamoDB unencrypted, and DynamoDB cannot do arithmetic or list operations on ciphertext. " +
+                    "Assign the value, or store the sensitive values in separate [Encrypted] string properties of the entity.",
+                    operation,
+                    source);
+            }
+        }
     }
 
     private Operation TranslateMethodCall(
@@ -1169,17 +1332,12 @@ public class UpdateExpressionTranslator
             return TranslateSimpleSetWithPath(methodCall, parameter, propertyName, context, pathPrefix);
         }
         
-        // For nested properties, only certain methods are supported
-        if (pathPrefix.Length > 0)
+        // A member of a nested map: x.Meta.Labels.Add("a") (bare form) or Labels = x.Meta.Labels.Add("a") inside the nested update model
+        var receiverPath = GetUpdateExtensionReceiverPath(methodCall, parameter);
+        if (pathPrefix.Length > 0 || receiverPath is { Length: > 1 })
         {
-            throw new UnsupportedExpressionException(
-                $"Method '{methodName}' is not supported for nested properties. " +
-                $"Property path: '{string.Join(".", pathPrefix)}.{propertyName}'. " +
-                $"Use simple value assignment for nested properties.",
-                methodName,
-                methodCall);
+            return TranslateMethodCallOnNestedPath(methodCall, parameter, propertyName, context, pathPrefix, receiverPath);
         }
-        
         return methodName switch
         {
             "Add" => TranslateAddOperation(methodCall, parameter, propertyName, context),
@@ -1202,17 +1360,85 @@ public class UpdateExpressionTranslator
         };
     }
 
+    /// <summary>
+    /// The attribute name (a placeholder or a document path) that an operation writes: the property of the entity,
+    /// or the full document path when the operation is on a member of a nested map.
+    /// </summary>
+    private string GetOperationAttributeName(string propertyName, ExpressionContext context, Expression expression, string[]? nestedPath)
+    {
+        return nestedPath == null
+            ? GetAttributeName(propertyName, context, expression)
+            : GetAttributeNameWithPath(nestedPath[nestedPath.Length - 1], context, nestedPath.Take(nestedPath.Length - 1).ToArray(), expression);
+    }
+
+    /// <summary>
+    /// The member chain that the receiver (the <c>this</c> argument) of an update extension call reads from the lambda parameter,
+    /// or null when the call is not an update extension call on a member of the parameter.
+    /// </summary>
+    private static string[]? GetUpdateExtensionReceiverPath(MethodCallExpression methodCall, ParameterExpression parameter)
+    {
+        if (!methodCall.Method.IsStatic
+            || methodCall.Method.DeclaringType != typeof(UpdateExpressionPropertyExtensions)
+            || methodCall.Arguments.Count == 0)
+        {
+            return null;
+        }
+        return TryGetParameterMemberPath(methodCall.Arguments[0], parameter, out var path) ? path : null;
+    }
+
+    /// <summary>
+    /// Translates <c>Add</c>, <c>Remove</c> and <c>Delete</c> on a member of a nested map (<c>x.Meta.Counter.Add(1)</c>,
+    /// <c>x.Meta.Note.Remove()</c>, <c>x.Meta.Labels.Delete("a")</c>) to a clause on the document path. Every other method is
+    /// rejected, because it would otherwise be applied to the map attribute instead of the member.
+    /// </summary>
+    private Operation TranslateMethodCallOnNestedPath(
+        MethodCallExpression methodCall,
+        ParameterExpression parameter,
+        string propertyName,
+        ExpressionContext context,
+        string[] pathPrefix,
+        string[]? receiverPath)
+    {
+        var methodName = methodCall.Method.Name;
+        var assignedPath = pathPrefix.Length > 0 ? pathPrefix.Append(propertyName).ToArray() : receiverPath!;
+        if (receiverPath == null || methodName is not ("Add" or "Remove" or "Delete"))
+        {
+            throw new UnsupportedExpressionException(
+                $"Method '{methodName}' is not supported for nested properties. " +
+                $"Property path: '{string.Join(".", assignedPath)}'. " +
+                $"Supported on a nested member: Add, Remove, Delete, the list operations (Append, Prepend, AppendRange, PrependRange, SetAt, RemoveAt) and arithmetic. " +
+                $"Use simple value assignment for other updates of nested properties.",
+                methodName,
+                methodCall);
+        }
+        if (pathPrefix.Length > 0)
+        {
+            RequireSameNestedPath(methodCall.Arguments[0], parameter, assignedPath, methodCall);
+        }
+        return methodName switch
+        {
+            "Add" => TranslateAddOperation(methodCall, parameter, propertyName, context, assignedPath),
+            "Remove" => TranslateRemoveOperation(methodCall, parameter, propertyName, context, assignedPath),
+            _ => TranslateDeleteOperation(methodCall, parameter, propertyName, context, assignedPath)
+        };
+    }
+
     private Operation TranslateAddOperation(
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Add()", methodCall);
+        }
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Get property metadata
-        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        var propertyMetadata = nestedPath == null ? GetPropertyMetadata(propertyName, context) : null;
         
         // Get the value argument
         // For extension methods, Arguments[0] is the 'this' parameter (the property itself)
@@ -1272,13 +1498,17 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
         // Validate property is not a key
-        ValidateNotKeyProperty(propertyName, context, methodCall);
+        if (nestedPath == null)
+        {
+            ValidateNotKeyProperty(propertyName, context, methodCall);
+        }
         
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Build REMOVE expression (no value needed)
         return new Operation
@@ -1292,13 +1522,18 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Delete()", methodCall);
+        }
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Get property metadata
-        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        var propertyMetadata = nestedPath == null ? GetPropertyMetadata(propertyName, context) : null;
         
         // Validate property type is a set
         if (propertyMetadata != null)
@@ -1928,7 +2163,7 @@ public class UpdateExpressionTranslator
     /// </para>
     /// <list type="bullet">
     /// <item><description><c>x.Tags.Append("item")</c> - top-level list</description></item>
-    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - nested list (the translator accepts this expression tree, but the generated <c>UpdateExpressionProperty&lt;T&gt;</c> of a map property has no members of the map type, so a lambda cannot write it yet; nested map updates are assignment-only)</description></item>
+    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - list in a nested map (the generated update expressions class of the entity types a map property as the update expressions class of the map type, so the member can be read)</description></item>
     /// </list>
     /// <para>
     /// For extension methods, Arguments[0] is the 'this' parameter (the list property)
@@ -1947,12 +2182,12 @@ public class UpdateExpressionTranslator
         // Handle SetAt and RemoveAt separately as they have different argument patterns
         if (methodName == "SetAt")
         {
-            return TranslateSetAtOperation(methodCall, parameter, context, pathPrefix);
+            return TranslateSetAtOperation(methodCall, parameter, context, pathPrefix, propertyName);
         }
         
         if (methodName == "RemoveAt")
         {
-            return TranslateRemoveAtOperation(methodCall, parameter, context, pathPrefix);
+            return TranslateRemoveAtOperation(methodCall, parameter, context, pathPrefix, propertyName);
         }
         
         // For extension methods, Arguments[0] is the 'this' parameter (the list property)
@@ -1972,10 +2207,11 @@ public class UpdateExpressionTranslator
         // Validate no overlapping list operations (e.g., x.Tags.SetAt(0, "a").Append("b") is not allowed)
         ValidateNoOverlappingListOperations(listExpression, methodName, methodCall);
         
+        RejectEncryptedNestedMember(listExpression, parameter, methodName + "()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(listExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
         
         // The value of these operations is captured without the property metadata, so it would not be encrypted
         if (fullPath.Length == 0)
@@ -2055,7 +2291,8 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         ExpressionContext context,
-        string[] pathPrefix)
+        string[] pathPrefix,
+        string propertyName)
     {
         // SetAt has 3 arguments: list (this), index, value
         if (methodCall.Arguments.Count < 3)
@@ -2084,10 +2321,11 @@ public class UpdateExpressionTranslator
         
         // Get the list property path from the base of the chain
         var baseListExpression = setAtOperations[0].BaseListExpression;
+        RejectEncryptedNestedMember(baseListExpression, parameter, "SetAt()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(baseListExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
         
         // The value of SetAt is captured without the property metadata, so it would not be encrypted
         if (fullPath.Length == 0)
@@ -2233,7 +2471,8 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         ExpressionContext context,
-        string[] pathPrefix)
+        string[] pathPrefix,
+        string propertyName)
     {
         // RemoveAt has 2 arguments: list (this), index
         if (methodCall.Arguments.Count < 2)
@@ -2254,7 +2493,7 @@ public class UpdateExpressionTranslator
         var (listPath, listPropertyName) = ExtractListPropertyPath(listExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
         
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
@@ -2333,6 +2572,45 @@ public class UpdateExpressionTranslator
                 index,
                 $"List index must be non-negative. Got: {index}");
         }
+    }
+
+    /// <summary>
+    /// Combines the path of a nested update model with the path that a list operation reads.
+    /// </summary>
+    /// <remarks>
+    /// <para>Outside a nested update model (<paramref name="pathPrefix"/> is empty) the list expression carries the whole path:
+    /// <c>x.Tags</c> or <c>x.Meta.Keywords</c>.</para>
+    /// <para>Inside one (<c>Meta = new MetaUpdateModel { Keywords = x.Meta.Keywords.Append("a") }</c>) the expression already
+    /// carries the whole path, and it must be the member that is assigned. A list expression of a single member
+    /// (<c>Keywords = x.Tags.Append("a")</c>) is the form that compiled before nested members could be read: it is
+    /// read as a member of the assigned map, as it always was.</para>
+    /// </remarks>
+    private static string[] CombineListPath(
+        string[] pathPrefix,
+        string[] listPath,
+        string listPropertyName,
+        string assignedPropertyName,
+        Expression source)
+    {
+        if (pathPrefix.Length == 0)
+        {
+            return listPath;
+        }
+        if (listPath.Length == 0)
+        {
+            return pathPrefix;
+        }
+        var assignedPath = pathPrefix.Append(assignedPropertyName).ToArray();
+        var readPath = listPath.Append(listPropertyName).ToArray();
+        if (!readPath.SequenceEqual(assignedPath))
+        {
+            throw new UnsupportedExpressionException(
+                $"A nested update must read the member that it assigns. Assigned member: '{string.Join(".", assignedPath)}'. " +
+                $"Member read: '{string.Join(".", readPath)}'. " +
+                $"Example: Meta = new MetaUpdateModel {{ Keywords = x.Meta.Keywords.Append(\"a\") }}.",
+                source);
+        }
+        return listPath;
     }
 
     /// <summary>
@@ -3710,11 +3988,32 @@ enum OperationType
     Add,
     Remove,
     Delete,
-    Skip
+    Skip,
+    /// <summary>Several operations of different types, held in <see cref="Operation.Parts"/>.</summary>
+    Multiple
 }
 
 class Operation
 {
     public OperationType Type { get; set; }
     public string Expression { get; set; } = string.Empty;
+    /// <summary>The operations of a <see cref="OperationType.Multiple"/> operation.</summary>
+    public List<Operation>? Parts { get; set; }
+
+    /// <summary>The operation itself, or the parts of a <see cref="OperationType.Multiple"/> operation.</summary>
+    public IEnumerable<Operation> Flatten()
+    {
+        if (Type != OperationType.Multiple || Parts == null)
+        {
+            yield return this;
+            yield break;
+        }
+        foreach (var part in Parts)
+        {
+            foreach (var flat in part.Flatten())
+            {
+                yield return flat;
+            }
+        }
+    }
 }

@@ -1689,6 +1689,50 @@ internal static class DiagnosticDescriptors
         description: "A property with [Encrypted] or [BlobStorage] can only be read asynchronously: the value is decrypted with the IFieldEncryptor of the options and the blob is loaded with the blob storage provider. The synchronous accessors of BatchGetResponse, TransactionGetResponse, BatchPartiQLResponse, CompoundEntityResult and OperationContextData throw a DynamoDbMappingException (CompoundEntityResult throws a NotSupportedException) for such an entity. Call the async method of the same name with the Async suffix instead. A call through a generic method whose type argument is a type parameter is not analyzed and still throws at run time.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB147"));
 
+    /// <summary>
+    /// Warning when an attribute argument that the generator reads is not a compile-time constant of the
+    /// expected type, or is an enum value that the enum does not define (GitHub issue #369). The ids DYNDB148 to
+    /// DYNDB158 are reserved for the DateTime enforcement feature.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AttributeArgumentNotConstant = new(
+        "DYNDB159",
+        "Attribute argument cannot be read as a constant",
+        "Argument '{0}' of [{1}] could not be read as a constant {2} value, so the generator ignores it",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The source generator reads the arguments of its attributes as compile-time constants: a literal, a const field, nameof, a concatenation of constants, a static import and a cast of a constant all work. An argument that is not a constant (a static readonly field, a method call), or an enum value that the enum does not define (a cast such as (AccessModifier)99), cannot be read, and the generator used to ignore it without a message, so the entity was generated as if the argument were not set. Use a const or a literal. The C# compiler also rejects a non-constant attribute argument (CS0182).",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB159"));
+
+    /// <summary>
+    /// Error when a projection is not generated because its source entity has errors and is not generated (GitHub
+    /// issue #366). It replaces FDDB060 for that case, which only said that the source was not found.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectionUsesRejectedEntity = new(
+        "DYNDB160",
+        "Projection source entity has errors",
+        "Projection '{0}' is not generated because its source entity '{1}' has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A projection takes its keys, attribute names and conversions from its source entity. When the source entity has an error, or uses a nested or related entity that has an error, no code is generated for it, so no code is generated for the projection either. Fix the error that is reported for the source entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB160"));
+
+    /// <summary>
+    /// Error when an index is generated without its <c>[UseProjection]</c> type because that projection has errors and
+    /// is not generated (GitHub issue #366). The index query methods name the projection type, which has no generated
+    /// code.
+    /// </summary>
+    public static readonly DiagnosticDescriptor IndexUsesRejectedProjection = new(
+        "DYNDB161",
+        "Index projection has errors",
+        "Index '{0}' of entity '{1}' is generated without its projection because '{2}' has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The query methods of an index that has [UseProjection(typeof(T))] return T, and T gets its generated code from the generator. When T has an error, such as PROJ001 or PROJ002, no code is generated for it. The index is then generated with its default result type, so that the table class does not report errors of its own. Fix the error that is reported for the projection.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB161"));
+
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
     /// <summary>

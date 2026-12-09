@@ -112,7 +112,7 @@ The generator checks each projection against its source entity. A violation is a
 | Rule | Requirement | Diagnostic |
 |------|-------------|------------|
 | Declaration | A `partial class` with `[DynamoDbProjection(typeof(Source))]`. A `record` is not accepted. | [PROJ004](../diagnostics/PROJ/PROJ004.md) (not partial), [PROJ007](../diagnostics/PROJ/PROJ007.md) (record) |
-| Source | `Source` is an entity of the same project, with a table name and a partition key. | [PROJ003](../diagnostics/PROJ/PROJ003.md), [FDDB060](../diagnostics/FDDB/FDDB060.md), [FDDB061](../diagnostics/FDDB/FDDB061.md) |
+| Source | `Source` is an entity of the same project, with a table name and a partition key. | [PROJ003](../diagnostics/PROJ/PROJ003.md), [FDDB060](../diagnostics/FDDB/FDDB060.md), [DYNDB160](../diagnostics/DYNDB/DYNDB160.md), [FDDB061](../diagnostics/FDDB/FDDB061.md) |
 | Name | Each property has the same C# name as a source property (case-sensitive). | [PROJ001](../diagnostics/PROJ/PROJ001.md) |
 | Type | The type equals the source type. Nullability may differ: a projection property may be nullable where the source is not, and the other way round. | [PROJ002](../diagnostics/PROJ/PROJ002.md) |
 | Stored | The source property has a `[DynamoDbAttribute]` and is not a `[RelatedEntity]`. An `[Extracted]` source property has no attribute of its own and is covered by the Extracted rule. | [PROJ007](../diagnostics/PROJ/PROJ007.md) |

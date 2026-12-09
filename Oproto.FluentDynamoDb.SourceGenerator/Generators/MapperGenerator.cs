@@ -1754,7 +1754,7 @@ internal static class MapperGenerator
         // Generate enhanced error message with examples
         var exampleFormats = ScalarConversionEmitter.FormattedWriteExamples(baseType);
         sb.AppendLine($"                    throw new FormatException(");
-        sb.AppendLine($"                        $\"Invalid format string '{format}' for property '{propertyName}' (DynamoDB attribute: '{attributeName}') of type '{baseType}'. \" +");
+        sb.AppendLine($"                        $\"Invalid format string '{ScalarConversionEmitter.InterpolatedLiteralText(format)}' for property '{propertyName}' (DynamoDB attribute: '{attributeName}') of type '{baseType}'. \" +");
         sb.AppendLine($"                        $\"Error: {{ex.Message}}. \" +");
         sb.AppendLine($"                        $\"Common format strings for {baseType}: {exampleFormats}. \" +");
         sb.AppendLine($"                        \"Ensure the format string is valid for the property type.\",");
@@ -4354,19 +4354,11 @@ internal static class MapperGenerator
     }
 
     /// <summary>
-    /// Escapes a string for use in generated C# string literals.
+    /// Escapes a string for use in generated C# string literals (see <see cref="ScalarConversionEmitter.EscapeLiteralText"/>).
     /// </summary>
     internal static string EscapeString(string value)
     {
-        if (string.IsNullOrEmpty(value))
-            return value;
-
-        return value
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"")
-            .Replace("\n", "\\n")
-            .Replace("\r", "\\r")
-            .Replace("\t", "\\t");
+        return ScalarConversionEmitter.EscapeLiteralText(value);
     }
 
     /// <summary>

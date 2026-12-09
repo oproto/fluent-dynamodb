@@ -236,7 +236,7 @@ namespace SameNs
     public void ArrayProperty_IsReportedAsDyndb009ForTheEntity()
     {
         // string[] and int[] have no mapping (a byte[] is Binary). The entity is rejected with DYNDB009 and generates no code,
-        // so the projection, which reads the entity, is rejected with FDDB060.
+        // so the projection, which reads the entity, is rejected with DYNDB160.
         foreach (var (type, value) in new[] { ("string[]", "new[] { \"a\" }"), ("int[]", "new[] { 1 }") })
         {
             var ns = NextNamespace("Arr");
@@ -246,7 +246,7 @@ namespace SameNs
 
             var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
             errors.Single(d => d.Id == "DYNDB009").GetMessage().Should().Contain("'Arr'", $"{type} is not supported");
-            errors.Where(d => d.Id != "DYNDB009" && d.Id != "FDDB060").Should().BeEmpty($"{type} gives no compile error in a generated file");
+            errors.Where(d => d.Id != "DYNDB009" && d.Id != "DYNDB160").Should().BeEmpty($"{type} gives no compile error in a generated file");
             generated.Should().NotContain(g => g.Contains("partial class Item"));
         }
     }

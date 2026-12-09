@@ -138,7 +138,7 @@ public partial class Event
 
 `char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129, see Key Handling & Prefixes). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters. A key part cannot be nullable: a bare `int?`, `Guid?` or `DateTime?` partition or sort key, a nullable value-type component of a computed key and a `string?` component of a computed pk/sk are error DYNDB132 (`string?` in a computed index key, and a `string?` bare key, still compile).
 
-A `Format` is applied to a number, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` or enum property; on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` property it is error DYNDB145. A number key with a `Format` is stored as text, so its key attribute type is `S` (`CreateTableAsync` and the metadata say so); an `sbyte` key is `N`.
+A `Format` is applied to a number, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` or enum property; on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` property it is error DYNDB145. The `Format` text is the format string itself: a backslash, a quote or a brace in it works in a regular or verbatim literal and in a computed key specifier (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). A number key with a `Format` is stored as text, so its key attribute type is `S` (`CreateTableAsync` and the metadata say so); an `sbyte` key is `N`.
 
 A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
 
@@ -1112,8 +1112,17 @@ A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one proper
 
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
 
-**Nested maps are assignment-only in update lambdas:** assign a nested update model (`Meta = new MetaUpdateModel { Counter = 5 }`, generates `SET #meta.#counter = :v0`). Reading a nested member (`x.Meta.Counter + 1`, `x.Meta.Keywords.Append("a")`) does not compile (CS1061): the generated `UpdateExpressionProperty<Meta>` has no members of `Meta`.
-
+**Members of a nested map can be read in update lambdas** (a `[DynamoDbMap]` property of a `[DynamoDbEntity]` class; `x.Meta` is the generated `MetaUpdateExpressions`). The single-operation form takes a list or set operation on a nested member (`Set(x => x.Meta.Keywords.Append("a"))`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) and a numeric `Add` (`Set(x => x.Meta.Counter.Add(1))`). Arithmetic, `Remove` and `IfNotExists` + arithmetic go inside the nested update model and must read the member they assign. Arithmetic, `Add`, `Delete` and list operations on a nested member that is `[Encrypted]` throw `UnsupportedExpressionException`. Nested paths use the camel-case form of the C# member name as the attribute name.
+```csharp fixture=maps-lists
+// SET #stats.#viewCount = #stats.#viewCount + :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 } }).UpdateAsync();
+// ADD #stats.#viewCount :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.Add(1) } }).UpdateAsync();
+// SET #metadata.#keywords = list_append(#metadata.#keywords, :v0)
+await table.Products.Update(productId).Set(x => x.Metadata.Keywords.Append("sale")).UpdateAsync();
+// Assigning a literal still works: SET #stats.#viewCount = :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = 5 } }).UpdateAsync();
+```
 ## Set Operations
 
 ```csharp fixture=maps-lists
@@ -1310,6 +1319,8 @@ The generator checks each projection against its source entity at build time:
 | PROJ007 | Error | Property cannot be mapped: record projection, `init` or get-only setter, a related-entity or non-stored (no `[DynamoDbAttribute]`) source property, or an `[Extracted]` property projected without its source key property (an `[Extracted]` property is valid when that key property is also projected) |
 | PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
 | PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
+| DYNDB160 | Error | The source entity has an error of its own and is not generated |
+| DYNDB161 | Error | `[UseProjection]` of a projection that has an error: the index is generated with its default result type |
 
 Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311).
 

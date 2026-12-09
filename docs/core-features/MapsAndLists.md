@@ -589,9 +589,33 @@ await table.Products.Update(productId)
 ```
 
 ### Nested List Operations
-
-Nested map properties are assignment-only in update lambdas. You can assign a nested update model, which generates one `SET` per assigned member, but you cannot read a nested member inside the lambda. The generated `ProductUpdateExpressions.Metadata` property is an `UpdateExpressionProperty<Metadata>` with no `Keywords` member, so `x.Metadata.Keywords.Append("sale")`, `x.Metadata.Keywords.SetAt(0, "updated")` and `x.Metadata.Keywords.RemoveAt(1)` fail with CS1061. Assign the complete nested list instead:
-
+A `[DynamoDbMap]` property whose type is a `[DynamoDbEntity]` class exposes the members of that class in an update lambda. `x.Metadata.Keywords` is the `Keywords` list of the nested map, so the list operations work on it, in the single-operation form and inside the nested update model:
+```csharp fixture=maps-lists
+// Single operation on a list in a nested map
+await table.Products.Update(productId)
+    .Set(x => x.Metadata.Keywords.Append("sale"))
+    .UpdateAsync();
+// Generated: SET #metadata.#keywords = list_append(#metadata.#keywords, :v0)
+await table.Products.Update(productId)
+    .Set(x => x.Metadata.Keywords.SetAt(0, "updated"))
+    .UpdateAsync();
+// Generated: SET #metadata.#keywords[0] = :v0
+await table.Products.Update(productId)
+    .Set(x => x.Metadata.Keywords.RemoveAt(1))
+    .UpdateAsync();
+// Generated: REMOVE #metadata.#keywords[1]
+// Inside the nested update model, next to other updates
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
+        Name = "Summer sale",
+        Metadata = new MetadataUpdateModel { Keywords = x.Metadata.Keywords.Append("sale") }
+    })
+    .UpdateAsync();
+// Generated: SET #name = :v0, #metadata.#keywords = list_append(#metadata.#keywords, :v1)
+```
+A nested update model reads the member that it assigns: `Keywords = x.Metadata.Keywords.Append("sale")` is valid inside `Metadata = new MetadataUpdateModel { ... }`. A different member of the entity on the right side throws `UnsupportedExpressionException`.
+The same operations work on sets of a nested map (`x.Metadata.Tags.Add("featured")`, `x.Metadata.Tags.Delete("clearance")`). To replace the complete nested list, assign it:
 ```csharp fixture=maps-lists
 await table.Products.Update(productId)
     .Set(x => new ProductUpdateModel
@@ -601,9 +625,7 @@ await table.Products.Update(productId)
     .UpdateAsync();
 // Generated: SET #metadata.#keywords = :v0
 ```
-
-List operations (`Append`, `Prepend`, `SetAt`, `RemoveAt`) and set operations (`Add`, `Delete`) work on top-level properties only. Reading nested members in update lambdas is not supported yet.
-
+Nested members are addressed by the camel-case form of the C# member name (`Keywords` is `keywords`, `ViewCount` is `viewCount`), the same as for assigning a nested update model. Give a nested member the `[DynamoDbAttribute]` name that has this form, as the entities on this page do.
 ### Dynamic Index Support
 
 List indices can be variables, method calls, or property accesses—not just constants. The index is evaluated at expression translation time.
@@ -986,11 +1008,38 @@ await table.Products.Update(productId)
 ```
 
 ### Pattern: Counter in a Nested Object
-
-Nested map properties are assignment-only in update lambdas, so an atomic increment of a nested counter (`ViewCount = x.Stats.ViewCount + 1`) cannot be written: `x.Stats` is an `UpdateExpressionProperty<Stats>` with no `ViewCount` member (CS1061). You can set the nested value from a value you already hold. Use a condition if a concurrent writer must not be overwritten. Top-level counters support atomic increments (`Count = x.Count.Add(1)`, see [Expression-Based Updates](ExpressionBasedUpdates.md)).
-
+A nested number can be incremented in place, in the nested update model (`Add` also works as the whole body of `Set`). Use arithmetic (`SET`, fails when the attribute is missing) or `Add` (`ADD`, creates the attribute at the added value). Use a condition if a concurrent writer must not be overwritten. See [Expression-Based Updates](ExpressionBasedUpdates.md) for the top-level forms.
 ```csharp fixture=maps-lists
-// Set a nested counter to a known value
+// Arithmetic on the nested number
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
+        Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 }
+    })
+    .UpdateAsync();
+// Generated: SET #stats.#viewCount = #stats.#viewCount + :v0
+// Atomic ADD, creates the attribute when it is missing
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
+        Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.Add(1) }
+    })
+    .UpdateAsync();
+// Generated: ADD #stats.#viewCount :v0
+// The same ADD as the whole body of Set
+await table.Products.Update(productId)
+    .Set(x => x.Stats.ViewCount.Add(1))
+    .UpdateAsync();
+// Generated: ADD #stats.#viewCount :v0
+// Start from a default when the attribute is missing
+await table.Products.Update(productId)
+    .Set(x => new ProductUpdateModel
+    {
+        Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.IfNotExists(0) + 1 }
+    })
+    .UpdateAsync();
+// Generated: SET #stats.#viewCount = if_not_exists(#stats.#viewCount, :v0) + :v1
+// Set the nested value to a known value
 await table.Products.Update(productId)
     .Set(x => new ProductUpdateModel
     {
@@ -999,7 +1048,7 @@ await table.Products.Update(productId)
     .UpdateAsync();
 // Generated: SET #stats.#viewCount = :v0
 ```
-
+Arithmetic, `Add`, `Delete` and the list operations on a member of a nested map that is marked `[Encrypted]` throw `UnsupportedExpressionException` when the update is built. The value would be sent unencrypted, and DynamoDB cannot compute on ciphertext.
 ### Best Practices Summary
 
 1. **Use `[DynamoDbEntity]` for nested types** - Not `[DynamoDbTable]`

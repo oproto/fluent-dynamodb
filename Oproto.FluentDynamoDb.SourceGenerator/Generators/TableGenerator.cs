@@ -6323,7 +6323,8 @@ internal static class TableGenerator
     /// <returns>The projection type name if found, otherwise null.</returns>
     private static string? DetectUseProjectionAttribute(PropertyModel property)
     {
-        if (property.PropertyDeclaration == null)
+        // A projection that has errors gets no generated code (DYNDB161), so the index does not use it
+        if (property.PropertyDeclaration == null || property.UseProjectionIsRejected)
             return null;
 
         // Look for UseProjection attribute in the property's attribute lists

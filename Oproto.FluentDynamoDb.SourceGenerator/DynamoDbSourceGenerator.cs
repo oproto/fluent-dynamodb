@@ -374,6 +374,12 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             }
         }
 
+        // Analyze the projections before the table classes are generated: the index of a table class that has
+        // [UseProjection(typeof(T))] names T, so a projection that has errors (and gets no code) must be known first
+        // (GitHub issue #366). The diagnostics are reported, and the code is generated, in the loop further down.
+        var projectionResults = AnalyzeProjections(projectionContexts, validEntityModels, rejectedTypes);
+        var rejectedIndexProjectionDiagnostics = MarkRejectedIndexProjections(validEntityModels, projectionResults);
+
         // Group entities by table name for table class generation (already done in pre-pass)
         // entitiesByTable was populated before entity generation
 
@@ -433,35 +439,73 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
         // Now process projection models and collect them
         var validProjectionModels = new List<ProjectionModel>();
-        
+
+        foreach (var result in projectionResults)
+        {
+            foreach (var diagnostic in result.Diagnostics)
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
+
+            if (result.Model == null)
+                continue;
+
+            // Generate FromDynamoDb method for projection model
+            var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(result.Model);
+            context.AddSource($"{result.Model.ClassName.TrimStart('@')}.g.cs", fromDynamoDbCode);
+
+            validProjectionModels.Add(result.Model);
+        }
+
+        // The error of the projection is reported first, then the index that is generated without it
+        foreach (var diagnostic in rejectedIndexProjectionDiagnostics)
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>The analysis of one projection class: its model (null when it is rejected) and its diagnostics.</summary>
+    private sealed class ProjectionAnalysisResult
+    {
+        public ProjectionAnalysisResult(string? typeName, ProjectionModel? model, IReadOnlyList<Diagnostic> diagnostics)
+        {
+            TypeName = typeName;
+            Model = model;
+            Diagnostics = diagnostics;
+        }
+
+        /// <summary>The full name of the projection class.</summary>
+        public string? TypeName { get; }
+
+        /// <summary>The model, or null when the projection has an error and gets no generated code.</summary>
+        public ProjectionModel? Model { get; }
+
+        public IReadOnlyList<Diagnostic> Diagnostics { get; }
+    }
+
+    private static List<ProjectionAnalysisResult> AnalyzeProjections(
+        ImmutableArray<GeneratorSyntaxContext> projectionContexts,
+        List<EntityModel> validEntityModels,
+        HashSet<string> rejectedEntityTypes)
+    {
+        var results = new List<ProjectionAnalysisResult>();
         foreach (var projectionContext in projectionContexts)
         {
             // A record is analyzed too, so that it is reported (PROJ007) and not skipped silently
             if (projectionContext.Node is not TypeDeclarationSyntax classDecl)
                 continue;
 
+            var typeName = (projectionContext.SemanticModel.GetDeclaredSymbol(classDecl) as INamedTypeSymbol)?.ToDisplayString();
             try
             {
                 var analyzer = new ProjectionModelAnalyzer();
                 var projectionModel = analyzer.AnalyzeProjection(
                     classDecl,
                     projectionContext.SemanticModel,
-                    validEntityModels);
+                    validEntityModels,
+                    rejectedEntityTypes);
 
-                // Report diagnostics
-                foreach (var diagnostic in analyzer.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
-
-                if (projectionModel == null)
-                    continue;
-
-                // Generate FromDynamoDb method for projection model
-                var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projectionModel);
-                context.AddSource($"{projectionModel.ClassName.TrimStart('@')}.g.cs", fromDynamoDbCode);
-                
-                validProjectionModels.Add(projectionModel);
+                results.Add(new ProjectionAnalysisResult(typeName, projectionModel, analyzer.Diagnostics.ToArray()));
             }
             catch (Exception ex)
             {
@@ -478,9 +522,58 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                     classDecl.Identifier.ValueText,
                     ex.Message);
 
-                context.ReportDiagnostic(diagnostic);
+                results.Add(new ProjectionAnalysisResult(typeName, null, new[] { diagnostic }));
             }
         }
+        return results;
+    }
+
+    /// <summary>
+    /// Marks the <c>[UseProjection(typeof(T))]</c> of an index whose projection <c>T</c> has errors, so that the table
+    /// class is generated without it, and reports each of them once (DYNDB161). The query methods of the index name
+    /// <c>T</c>, which has no generated code, so the table class would report errors of its own.
+    /// </summary>
+    private static List<Diagnostic> MarkRejectedIndexProjections(
+        List<EntityModel> validEntityModels,
+        List<ProjectionAnalysisResult> projectionResults)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var rejectedProjections = new HashSet<string>(
+            projectionResults.Where(r => r.Model == null && r.TypeName != null).Select(r => r.TypeName!),
+            StringComparer.Ordinal);
+        if (rejectedProjections.Count == 0)
+            return diagnostics;
+
+        foreach (var entity in validEntityModels)
+        {
+            if (entity.SemanticModel == null)
+                continue;
+            foreach (var property in entity.Properties)
+            {
+                if (property.PropertyDeclaration == null)
+                    continue;
+                foreach (var attribute in property.PropertyDeclaration.AttributeLists.SelectMany(l => l.Attributes))
+                {
+                    if (!attribute.Name.ToString().Contains("UseProjection")
+                        || attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not TypeOfExpressionSyntax typeOf)
+                    {
+                        continue;
+                    }
+                    var projectionType = entity.SemanticModel.GetTypeInfo(typeOf.Type).Type;
+                    if (projectionType == null || !rejectedProjections.Contains(projectionType.ToDisplayString()))
+                        continue;
+
+                    property.UseProjectionIsRejected = true;
+                    diagnostics.Add(Diagnostic.Create(
+                        DiagnosticDescriptors.IndexUsesRejectedProjection,
+                        attribute.GetLocation(),
+                        property.GsiPartitionKeys.FirstOrDefault()?.IndexName ?? property.PropertyName,
+                        entity.ClassName,
+                        projectionType.Name));
+                }
+            }
+        }
+        return diagnostics;
     }
 
     /// <summary>
