@@ -630,20 +630,15 @@ internal class EntityAnalyzer
         {
             foreach (var arg in dynamoDbAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "Format" &&
-                    arg.Expression is LiteralExpressionSyntax formatLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "Format")
                 {
-                    propertyModel.Format = formatLiteral.Token.ValueText;
+                    // A constant string: a literal, a const field, a concatenation or an interpolation of constants (issue #379)
+                    propertyModel.Format = reader.ReadString(arg, "DynamoDbAttribute") ?? propertyModel.Format;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "DateTimeKind" &&
-                         arg.Expression is MemberAccessExpressionSyntax dateTimeKindExpr)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "DateTimeKind")
                 {
-                    // Extract the enum value (e.g., DateTimeKind.Utc -> "Utc")
-                    var kindName = dateTimeKindExpr.Name.Identifier.ValueText;
-                    if (Enum.TryParse<DateTimeKind>(kindName, out var kind))
-                    {
-                        propertyModel.DateTimeKind = kind;
-                    }
+                    // A constant of the enum: DateTimeKind.Utc, a static import, a const field, a cast (issue #379)
+                    propertyModel.DateTimeKind = reader.ReadEnum<DateTimeKind>(arg, "DynamoDbAttribute") ?? propertyModel.DateTimeKind;
                 }
                 else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision")
                 {

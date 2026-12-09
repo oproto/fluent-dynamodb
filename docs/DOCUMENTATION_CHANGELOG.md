@@ -55,6 +55,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-09]
 
+### Corrected Behavior: `DateTimeKind` and `Format` of `[DynamoDbAttribute]` are read as constants, and DYNDB159 covers them
+
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB159.md`
+
+- Corrected: the page said that `Format` and `DateTimeKind` of `[DynamoDbAttribute]` are not covered by DYNDB159 and need a literal or an `Enum.Member` expression. They are read as constants like the other arguments (a `const` field, `using static`, a cast, a parenthesized value, a concatenation or an interpolation of constants), and an argument that is not a readable constant is DYNDB159.
+
+## [2026-12-09]
+
 ### Corrected Behavior: conditions, filters, key conditions and update values apply the declared `DateTimeKind`
 
 **Affected pages:** `docs/core-features/datetime-kind-guide.md`
