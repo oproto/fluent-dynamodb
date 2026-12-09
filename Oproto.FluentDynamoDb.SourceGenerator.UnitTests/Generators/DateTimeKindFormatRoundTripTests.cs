@@ -284,7 +284,8 @@ public class DateTimeKindFormatRoundTripTests
 
         var (generated, _) = Generate(source);
 
-        var mappers = generated.Where(g => g.Contains("TryParseExact")).ToList();
+        // "o" is parsed with TryParse since issue #381, any other format with TryParseExact; both end in out var parsed
+        var mappers = generated.Where(g => g.Contains("out var parsed")).ToList();
         mappers.Should().NotBeEmpty("the entity and the projection both parse the formatted property");
         foreach (var text in mappers)
         {

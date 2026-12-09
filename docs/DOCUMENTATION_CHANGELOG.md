@@ -68,6 +68,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - Newly documented: the declared `DateTimeKind` and `Format` of a list or dictionary property apply to every element or value, on write and on read, as they do for a scalar `DateTime` property. A list element with no declared kind keeps the kind of its text, and an offset in the text no longer depends on the machine's time zone.
 - Newly documented: `HashSet<DateTime>` and a nullable element or value are not supported (`DYNDB106`, `DYNDB134`).
 ## [2026-12-09]
+### Corrected Behavior: how a `DateTime` property reads a stored text, and `Format = "o"`
+**Affected pages:** `docs/core-features/datetime-kind-guide.md`, `docs/core-features/format-strings-guide.md`
+- Corrected: a property with no declared `DateTimeKind` returns the date and time that the stored text holds with `DateTimeKind.Unspecified`, in every time zone. The guide said that it parses with `DateTimeStyles.RoundtripKind`, which converts a text with an offset to the local time of the machine.
+- Corrected: a property with `Format = "o"` reads any ISO 8601 round-trip text (any number of fraction digits, `Z`, an offset or no zone). The guide recommends `Format = "o"` and did not say that the reader needed exactly seven fraction digits.
+- Newly documented: the table "What a stored text becomes" (declared kind by `Z`, offset and no zone).
+## [2026-12-09]
 
 ### Corrected Behavior: PartiQL statements take `{0}`, not `?`
 

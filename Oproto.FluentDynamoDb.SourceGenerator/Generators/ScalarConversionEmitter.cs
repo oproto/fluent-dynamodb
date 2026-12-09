@@ -180,7 +180,8 @@ internal static class ScalarConversionEmitter
     /// <summary>
     /// Reads a <see cref="DateTime"/> that was stored without a format string (a property with a format reads
     /// through <see cref="DateTimeFormattedTryParse"/>). The text is parsed in the invariant culture and the
-    /// declared kind is applied (issue #299). Without a declared kind the value is <c>Unspecified</c>.
+    /// declared kind is applied (issue #299). Without a declared kind the value is the date and time written in the
+    /// text with <c>Unspecified</c> (<see cref="UndeclaredDateTimeParse"/>, issue #381).
     /// </summary>
     /// <param name="valueExpression">The <c>AttributeValue</c> expression to read (its <c>S</c> member is parsed).</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
@@ -189,13 +190,40 @@ internal static class ScalarConversionEmitter
         if (kind.HasValue)
         {
             // Parse with default format and set Kind
-            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind, roundtripUnspecified: true)})";
+            var parseExpression = $"DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)})";
             return ApplyDeclaredDateTimeKind(kind.Value, parseExpression);
         }
 
-        // No Kind specified - default to Unspecified
-        // Parse and explicitly set Kind to Unspecified to ensure consistent behavior
-        return $"DateTime.SpecifyKind(DateTime.Parse({valueExpression}.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind), DateTimeKind.Unspecified)";
+        return UndeclaredDateTimeParse("Parse", $"{valueExpression}.S", null);
+    }
+
+    /// <summary>
+    /// The read of a <see cref="DateTime"/> with no declared kind: the date and time that the text holds, with
+    /// <c>DateTimeKind.Unspecified</c>, whatever zone designator the text has and whatever time zone the machine runs
+    /// in (issue #381). The text is parsed as a <see cref="DateTimeOffset"/> that assumes UTC for a text without a zone,
+    /// and the clock of that offset value is taken: <c>...09:30:00Z</c>, <c>...09:30:00+01:00</c> and <c>...09:30:00</c> are all
+    /// 09:30. A text that ends in <c>Z</c> and a text without a zone read this way before. An offset used to be converted
+    /// to the local time of the machine, which differs between machines, and a format with a zone (<c>o</c>, <c>zzz</c>,
+    /// <c>K</c>) returned the local time with <c>Local</c>.
+    /// </summary>
+    /// <param name="method">The <see cref="DateTimeOffset"/> method: <c>Parse</c>, <c>ParseExact</c>, <c>TryParse</c> or <c>TryParseExact</c>.</param>
+    /// <param name="textExpression">The string expression to parse.</param>
+    /// <param name="formatLiteral">The C# literal of the format for <c>ParseExact</c> and <c>TryParseExact</c>, or null.</param>
+    /// <param name="outVariable">The <c>out</c> variable of a <c>Try</c> method, or null.</param>
+    private static string UndeclaredDateTimeParse(string method, string textExpression, string? formatLiteral, string? outVariable = null)
+    {
+        var arguments = formatLiteral == null
+            ? $"{textExpression}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal"
+            : $"{textExpression}, {formatLiteral}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal";
+        return outVariable == null
+            ? $"DateTimeOffset.{method}({arguments}).DateTime"
+            : $"DateTimeOffset.{method}({arguments}, out var {outVariable})";
+    }
+
+    /// <summary>Whether a format string is the round-trip format <c>o</c> or <c>O</c>, which a read parses without the exact digit count.</summary>
+    private static bool IsRoundTripFormat(string format)
+    {
+        return format is "o" or "O";
     }
 
     /// <summary>
@@ -238,24 +266,38 @@ internal static class ScalarConversionEmitter
     /// <summary>
     /// The condition of the <c>if</c> that reads a <see cref="DateTime"/> stored with a format string. The text is
     /// parsed in the invariant culture with the styles of the declared kind and the parsed value is
-    /// <c>out var parsed</c>.
+    /// <c>out var parsed</c>. The format <c>o</c> parses any ISO 8601 round-trip text (any number of fraction digits,
+    /// <c>Z</c>, an offset or no zone), as a property without a format does (issue #381). With no declared kind the text
+    /// is parsed to a <see cref="DateTimeOffset"/> (<see cref="UndeclaredDateTimeParse"/>), and
+    /// <see cref="DateTimeFormattedParsedValue"/> takes its <c>DateTime</c>.
     /// </summary>
     /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
     /// <param name="format">The declared format string.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedTryParse(string variableName, string format, DateTimeKind? kind)
     {
-        return $"DateTime.TryParseExact({variableName}.S, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind)}, out var parsed)";
+        var text = $"{variableName}.S";
+        var roundTrip = IsRoundTripFormat(format);
+        if (!kind.HasValue)
+        {
+            return roundTrip
+                ? UndeclaredDateTimeParse("TryParse", text, null, "parsed")
+                : UndeclaredDateTimeParse("TryParseExact", text, StringLiteral(format), "parsed");
+        }
+
+        return roundTrip
+            ? $"DateTime.TryParse({text}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)"
+            : $"DateTime.TryParseExact({text}, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)";
     }
 
     /// <summary>
     /// The value assigned after <see cref="DateTimeFormattedTryParse"/> succeeded: <c>parsed</c> with the declared
-    /// kind applied, or <c>parsed</c> itself when no kind is declared.
+    /// kind applied, or the <c>DateTime</c> of <c>parsed</c> (a <see cref="DateTimeOffset"/>) when no kind is declared.
     /// </summary>
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedParsedValue(DateTimeKind? kind)
     {
-        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed";
+        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed.DateTime";
     }
 
     // ---- Key text form ---------------------------------------------------------------------------------------
@@ -1735,8 +1777,18 @@ internal static class ScalarConversionEmitter
         const string invariant = "System.Globalization.CultureInfo.InvariantCulture";
         if (IsDateTime(baseType))
         {
-            var parse = $"DateTime.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, {DateTimeParseStyles(kind)})";
-            return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, parse) : parse;
+            var roundTrip = IsRoundTripFormat(format);
+            if (!kind.HasValue)
+            {
+                return roundTrip
+                    ? UndeclaredDateTimeParse("Parse", $"{valueExpression}.S", null)
+                    : UndeclaredDateTimeParse("ParseExact", $"{valueExpression}.S", StringLiteral(format));
+            }
+
+            var parse = roundTrip
+                ? $"DateTime.Parse({valueExpression}.S, {invariant}, {DateTimeParseStyles(kind.Value)})"
+                : $"DateTime.ParseExact({valueExpression}.S, {StringLiteral(format)}, {invariant}, {DateTimeParseStyles(kind.Value)})";
+            return ApplyDeclaredDateTimeKind(kind.Value, parse);
         }
         var dateType = baseType switch
         {
@@ -2152,12 +2204,21 @@ internal static class ScalarConversionEmitter
 
         if (IsDateTime(baseType))
         {
-            // The declared kind is applied the same way as for an unencrypted property (issue #299)
-            var styles = DateTimeParseStyles(kind, roundtripUnspecified: true);
+            // The declared kind is applied the same way as for an unencrypted property (issue #299). With no declared kind the
+            // value is the date and time of the text with Unspecified, in every time zone (issue #381)
+            if (!kind.HasValue)
+            {
+                return TryParseLines(
+                    UndeclaredDateTimeParse("TryParseExact", stringVariable, "\"O\"", parsedVariable),
+                    parsedVariable, propertyName, typeName, target,
+                    $"{parsedVariable}.DateTime");
+            }
+
+            var styles = DateTimeParseStyles(kind.Value);
             return TryParseLines(
                 $"DateTime.TryParseExact({stringVariable}, \"O\", System.Globalization.CultureInfo.InvariantCulture, {styles}, out var {parsedVariable})",
                 parsedVariable, propertyName, typeName, target,
-                ApplyDeclaredDateTimeKind(kind ?? DateTimeKind.Unspecified, parsedVariable));
+                ApplyDeclaredDateTimeKind(kind.Value, parsedVariable));
         }
 
         if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
@@ -2289,19 +2350,16 @@ internal static class ScalarConversionEmitter
     /// <item><c>Local</c>: <c>AssumeLocal</c> converts the instant to local time and reads a clock time as local.</item>
     /// <item><c>Unspecified</c>: <c>AdjustToUniversal</c>, so the result does not depend on the machine's zone.
     /// The reader then drops the kind and keeps the clock time.</item>
-    /// <item>No declared kind: <c>RoundtripKind</c> when there is no format and <c>None</c> with a format, as before.</item>
     /// </list>
+    /// No declared kind has no styles here: <see cref="UndeclaredDateTimeParse"/> reads it (issue #381).
     /// </summary>
-    private static string DateTimeParseStyles(DateTimeKind? kind, bool roundtripUnspecified = false)
+    private static string DateTimeParseStyles(DateTimeKind kind)
     {
         return kind switch
         {
             DateTimeKind.Utc => "System.Globalization.DateTimeStyles.AdjustToUniversal",
             DateTimeKind.Local => "System.Globalization.DateTimeStyles.AssumeLocal",
-            DateTimeKind.Unspecified => "System.Globalization.DateTimeStyles.AdjustToUniversal",
-            _ => roundtripUnspecified
-                ? "System.Globalization.DateTimeStyles.RoundtripKind"
-                : "System.Globalization.DateTimeStyles.None"
+            _ => "System.Globalization.DateTimeStyles.AdjustToUniversal"
         };
     }
 

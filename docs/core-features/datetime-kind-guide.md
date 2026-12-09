@@ -164,11 +164,33 @@ if (DateTime.TryParseExact(item["timestamp"].S, "o", CultureInfo.InvariantCultur
 {
     entity.Timestamp = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
 }
-// If no DateTimeKind is declared, with a Format: parsed with DateTimeStyles.None and returned as parsed
+// If no DateTimeKind is declared: the text is parsed as a DateTimeOffset (a text without a zone is taken as UTC)
+// and the date and time of the text is returned with DateTimeKind.Unspecified
+if (DateTimeOffset.TryParse(item["timestamp"].S, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+{
+    entity.Timestamp = parsed.DateTime;
+}
 ```
-Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. Without a declared kind and without a `Format` it parses with `DateTimeStyles.RoundtripKind` and returns the value with `DateTimeKind.Unspecified`. A property that declares a kind returns the same instant, or for a clock time the same clock, with that kind on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
+Without a `Format` the reader uses `DateTime.Parse` with `CultureInfo.InvariantCulture` instead of `TryParseExact`. A property that declares a kind returns the same instant, or for a clock time the same clock, with that kind on every machine, whatever the machine's time zone and whether the stored text ends in `Z` or carries an offset such as `+00:00`.
 
-An `[Encrypted]` `DateTime` property is read the same way, with one difference in the parse. A Put and an update expression both encrypt `ToString("O", CultureInfo.InvariantCulture)` of the value, which keeps the fractional seconds and, for a `Utc` value, the `Z`. The reader parses the plaintext with `DateTime.ParseExact(text, "O", CultureInfo.InvariantCulture, styles)` and labels the result with the declared kind, so text that has no zone (a value of kind `Unspecified`) and text that ends in `Z` or carries an offset (a `Utc` or `Local` value) both read back as the declared kind. A `Format` is not used for an encrypted property, because the writer does not apply it.
+#### What a stored text becomes
+
+A text that ends in `Z` or carries an offset is an instant. A text without a zone is a clock time. This is what each declaration returns for each of them. Only `Local` depends on the machine's time zone, by design.
+
+| Declared kind | Text ends in `Z` | Text has an offset | Text has no zone |
+|---|---|---|---|
+| `Utc` | that instant, `Utc` | converted to UTC, `Utc` | the clock is taken as UTC, `Utc` |
+| `Local` | converted to the local time of the machine, `Local` | converted to the local time of the machine, `Local` | the clock is taken as local, `Local` |
+| `Unspecified` | the UTC clock, `Unspecified` | converted to the UTC clock, `Unspecified` | the clock, `Unspecified` |
+| none | the clock of the text, `Unspecified` | the clock of the text, `Unspecified` (the offset is not applied) | the clock, `Unspecified` |
+
+With no declared kind the value is the date and time that the text holds, with `DateTimeKind.Unspecified`, on every machine. `2025-03-04T09:30:00Z`, `2025-03-04T09:30:00+01:00` and `2025-03-04T09:30:00` all read as 09:30. The reader does not convert to the local time of the machine, so the same item reads the same on a server in UTC, in Chicago and in Tokyo. The offset is not applied, so the instant of a text with an offset is lost: declare a kind (`Utc` is recommended) to get the instant back. This holds with and without a `Format`, for a `Format` that has a zone (`o`, `zzz`, `K`) too, and for an `[Encrypted]` property.
+
+#### `Format = "o"` and ISO 8601 text from other writers
+
+A property with `Format = "o"` (or `"O"`) is read like a property without a `Format`: the reader accepts any ISO 8601 round-trip text, with any number of fraction digits, with `Z`, with an offset or with no zone. The text that JavaScript (`2025-03-04T09:30:00.123Z`), Python (six digits, `+00:00`) and Go (up to nine digits) write reads, and so does `2025-03-04T09:30:00Z`. The text that the property writes is the same as before: `ToString("o", CultureInfo.InvariantCulture)`, seven fraction digits. Every other `Format` is parsed exactly, so a text that does not match it throws `DynamoDbMappingException`. The reader of `Format = "o"` also accepts the other date texts that `DateTime.Parse` accepts in the invariant culture, such as `03/04/2025`.
+
+An `[Encrypted]` `DateTime` property is read the same way, with one difference in the parse. A Put and an update expression both encrypt `ToString("O", CultureInfo.InvariantCulture)` of the value, which keeps the fractional seconds and, for a `Utc` value, the `Z`. The reader parses the plaintext with `DateTime.ParseExact(text, "O", CultureInfo.InvariantCulture, styles)` and labels the result with the declared kind, so text that has no zone (a value of kind `Unspecified`) and text that ends in `Z` or carries an offset (a `Utc` or `Local` value) both read back as the declared kind. With no declared kind the value is the date and time of the text with `Unspecified`, as for an unencrypted property. A `Format` is not used for an encrypted property, because the writer does not apply it.
 
 The current culture plays no part in an encrypted `DateTime`. Versions before this change encrypted `DateTime.ToString()` of the current culture, for example `12/28/2024 2:30:45 PM` under en-US and `28.12.2024 14:30:45` under de-DE. That text has no fractional seconds and no kind, and it is not the `"O"` text. The reader does not accept it any more: it throws a `DynamoDbMappingException` whose inner exception is a `FormatException`, whatever the culture of the writer was. This also applies to an encrypted `DateTimeOffset` and `TimeOnly` that a Put wrote, and to an encrypted `DateOnly` except one written under a culture whose short date is `yyyy-MM-dd` (see [The Text of an Encrypted Value](encryption-guide.md#the-text-of-an-encrypted-value) for the list and the migration steps). An item that an update expression wrote already holds the `"O"` text and keeps reading.
 
