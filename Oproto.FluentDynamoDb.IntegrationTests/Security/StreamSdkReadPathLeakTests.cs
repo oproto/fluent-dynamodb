@@ -57,6 +57,9 @@ public class StreamSdkReadPathLeakTests
         new object[] { "sensitive list of nested entities", Image(("wallets", ListOf(Map(("label", S(Marker)), ("balance", N(Marker)))))), false },
         new object[] { "sensitive member of a nested entity", Image(("wallet", Map(("label", S("till")), ("balance", N(Marker))))), false },
         new object[] { "sensitive geo location", Image(("location", S(Marker))), false },
+        new object[] { "sensitive single nested entity (a member that is not sensitive fails)", Image(("home", Map(("street", S("main")), ("floor", N(Marker))))), false },
+        new object[] { "sensitive coordinate geo location (the latitude fails)", Image(("place", S("8928308280fffff")), ("place_lat", N(Marker)), ("place_lon", N("10.5"))), false },
+        new object[] { "sensitive coordinate geo location (the longitude fails)", Image(("place", S("8928308280fffff")), ("place_lat", N("10.5")), ("place_lon", N(Marker))), false },
     };
 
     public static IEnumerable<object[]> FailureCases() => Failures();
@@ -107,6 +110,38 @@ public class StreamSdkReadPathLeakTests
             BadValue);
 
         caught.Should().BeOfType<DynamoDbMappingException>("the nested read failed after the property was decrypted");
+    }
+
+    // The two branches that wrap a failed read of a [Sensitive] property: the leaf of the chain is a FormatException that names
+    // the property and the type only, without an inner exception or exception data
+    [Theory]
+    [InlineData("home", "Home", "StreamSdkAddress")]
+    [InlineData("place_lat", "Place", "GeoLocation")]
+    [InlineData("place_lon", "Place", "GeoLocation")]
+    public async Task SensitiveNestedMapAndCoordinateGeoLocation_FailWithASanitizedLeaf(string failingAttribute, string property, string propertyType)
+    {
+        var image = failingAttribute switch
+        {
+            "home" => Image(("home", Map(("street", S("main")), ("floor", N(Marker))))),
+            "place_lat" => Image(("place", S("8928308280fffff")), ("place_lat", N(Marker)), ("place_lon", N("10.5"))),
+            _ => Image(("place", S("8928308280fffff")), ("place_lat", N("10.5")), ("place_lon", N(Marker))),
+        };
+        image["secret"] = new LambdaAttributeValue { B = new MemoryStream(new byte[] { 1, 2, 3 }) };
+        var logger = new TestLogger();
+        var caught = await AssertNoValueAsync(() => StreamGuardedItem.FromDynamoDbStreamAsync(
+            image, new FixedPlaintextEncryptor("DECRYPTED-QW5"), Options().WithLogger(logger)), "DECRYPTED-QW5");
+        var leaf = caught;
+        while (leaf.InnerException != null) leaf = leaf.InnerException;
+        leaf.Should().BeAssignableTo<FormatException>();
+        leaf.InnerException.Should().BeNull();
+        leaf.Data.Count.Should().Be(0);
+        leaf.Message.Should().Contain($"'{property}'").And.Contain(propertyType);
+        foreach (var entry in logger.LogEntries)
+        {
+            entry.Message.Should().NotContain(Marker);
+            if (entry.Exception != null)
+                ChainStrings(entry.Exception).Where(e => e.Text.Contains(Marker, StringComparison.Ordinal)).Should().BeEmpty();
+        }
     }
 
     // The options logger of the nested read gets the failure too: neither its text nor a logged exception may hold the value

@@ -739,7 +739,10 @@ internal static class StreamMapperGenerator
                 return;
             case ReadKind.Sdk:
                 // The code of the entity mapper, on the converted attributes
-                PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, "sdkItem", "            ");
+                // A failed read of a member of a nested entity is logged by the mapper of that entity, with the stored text of
+                // a member that is not sensitive itself: the nested mappers of a [Sensitive] property get options without the logger
+                var nestedOptions = PropertyMappingEmitter.HidesValue(property) ? "options?.WithLogger(null)" : "options";
+                PropertyMappingEmitter.GeneratePropertyDeserializationShared(sb, property, target, "sdkItem", "            ", nestedOptions);
                 return;
         }
 

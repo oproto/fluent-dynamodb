@@ -144,4 +144,16 @@ public partial class StreamGuardedItem
     [DynamoDbMap]
     [DynamoDbAttribute("wallet")]
     public StreamSdkWallet? Wallet { get; set; }
+
+    // A [Sensitive] single nested entity whose members are not: a failed member read must not name the stored value
+    [Sensitive]
+    [DynamoDbMap]
+    [DynamoDbAttribute("home")]
+    public StreamSdkAddress? Home { get; set; }
+
+    // A [Sensitive] location stored as coordinates: a failed read of the coordinate text must not name it
+    [Sensitive]
+    [DynamoDbAttribute("place", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 9)]
+    [StoreCoordinates(LatitudeAttributeName = "place_lat", LongitudeAttributeName = "place_lon")]
+    public GeoLocation Place { get; set; }
 }
