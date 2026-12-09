@@ -965,7 +965,7 @@ public static class FluentResultsExtensions
     /// <example>
     /// <code>
     /// var result = await table.ExecutePartiQL&lt;User&gt;(
-    ///     "SELECT * FROM Users WHERE pk = ?", userId)
+    ///     "SELECT * FROM Users WHERE pk = {0}", userId)
     ///     .ToListAsyncResult();
     /// 
     /// if (result.IsSuccess)
@@ -1011,7 +1011,7 @@ public static class FluentResultsExtensions
     /// <example>
     /// <code>
     /// var result = await table.ExecutePartiQL&lt;User&gt;(
-    ///     "UPDATE Users SET name = ? WHERE pk = ?", "Jane Doe", userId)
+    ///     "UPDATE Users SET name = {0} WHERE pk = {1}", "Jane Doe", userId)
     ///     .ExecuteAsyncResult();
     /// 
     /// if (result.IsFailed)

@@ -1452,7 +1452,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The stream mapper of an entity with [GenerateStreamConversion] reads a DynamoDB stream image without the table options, a blob provider or the SDK mappers of nested types. A property whose conversion needs one of them keeps its default value in the entity that FromDynamoDbStream returns. Read the property from the image yourself, or remove it from the stream entity.",
+        description: "The stream mapper of an entity with [GenerateStreamConversion] reads a DynamoDB stream image without a blob provider. A property whose conversion needs one, or that has no stream conversion, keeps its default value in the entity that FromDynamoDbStream returns. Read the property from the image yourself, or remove it from the stream entity.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB131"));
 
     /// <summary>

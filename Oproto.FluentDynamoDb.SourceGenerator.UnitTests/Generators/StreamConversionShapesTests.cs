@@ -8,9 +8,10 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// <summary>
 /// GitHub issues #292 and #281: the shapes of a stream mapper that are not plain scalars. A computed key and its
 /// extracted properties are read as the entity mapper reads them, a constant key is not assigned, and a shape that the
-/// stream mapper cannot read (a JSON blob, a blob reference, a nested map, a list of maps, a map or a set of another
-/// element type, dynamic fields) generates compilable code and a warning DYNDB131 that names the property, instead of
-/// code that does not compile or a silent skip.
+/// stream mapper cannot read (a blob reference, a set of another element type, an enum with a format) generates
+/// compilable code and a warning DYNDB131 that names the property, instead of code that does not compile or a silent
+/// skip. The JSON blob, the nested map, the list of maps, the map of another value type and the dynamic fields are read
+/// since issue #341 (see <see cref="StreamConversionSdkShapesTests"/>).
 /// </summary>
 [Trait("Category", "Unit")]
 [Collection("OperationContext")]
@@ -24,29 +25,21 @@ public class StreamConversionShapesTests
 
     // ---- Shapes the stream mapper cannot read: a warning and no code --------------------------------------------
 
-    private const string MetaType = "    public class Meta { public string A { get; set; } = \"\"; }\n";
-
     private static readonly IReadOnlyList<StreamCase> UnsupportedCases = new[]
     {
-        new StreamCase("JsonBlob", "Meta", "new Meta()", Attributes: "[JsonBlob]"),
         new StreamCase("BlobStorage", "BlobData<string>", "null!", Attributes: "[BlobStorage]"),
-        new StreamCase("Nested map", "Address", "new Address { Street = \"s\" }", Attributes: "[DynamoDbMap]", Initializer: " = new();"),
-        new StreamCase("List of maps", "List<Address>", "new List<Address> { new Address { Street = \"s\" } }", Attributes: "[DynamoDbMap]", Initializer: " = new();"),
-        new StreamCase("Dictionary<string, int>", "Dictionary<string, int>", "new Dictionary<string, int> { [\"a\"] = 1 }"),
         new StreamCase("HashSet<Guid>", "HashSet<Guid>", "new HashSet<Guid>()"),
         // The entity mapper writes an enum with a format as the formatted text and reads it with Enum.Parse (D, G and F, issue #248;
         // any other format is DYNDB138). The stream mapper cannot reverse every format, so it reports the property for all of them.
         new StreamCase("Enum format G", "Color", "Color.Blue", AttributeArgs: ", Format = \"G\""),
         new StreamCase("Enum format D", "Color", "Color.Blue", AttributeArgs: ", Format = \"D\""),
         new StreamCase("Enum? format D", "Color?", "Color.Blue", AttributeArgs: ", Format = \"D\""),
-        new StreamCase("Dynamic fields", "string", "\"x\"", ClassAttributes: "[EnableDynamicFields]"),
     };
 
     private static readonly Lazy<StreamCompilation> UnsupportedCompilation = new(() =>
         StreamCompilation.Compile(
-            StreamCompilation.BuildSource(Namespace + "U", UnsupportedCases, MetaType),
-            // [JsonBlob] needs a JSON serializer package to be referenced and [BlobStorage] a blob provider package
-            TestHelpers.DynamicCompilationHelper.CreateReferenceFromType(typeof(Oproto.FluentDynamoDb.SystemTextJson.SystemTextJsonBlobSerializer)),
+            StreamCompilation.BuildSource(Namespace + "U", UnsupportedCases),
+            // [BlobStorage] needs a blob provider package to be referenced
             EmptyAssembly("Oproto.FluentDynamoDb.BlobStorage.S3")));
 
     private static MetadataReference EmptyAssembly(string name) =>
@@ -63,10 +56,9 @@ public class StreamConversionShapesTests
         var compilation = UnsupportedCompilation.Value;
         var index = UnsupportedCases.ToList().FindIndex(c => c.Name == name);
         var cls = StreamCompilation.ClassName(index);
-        var expectedProperty = name == "Dynamic fields" ? "DynamicFields" : "V";
 
         compilation.GeneratedSources.Should().ContainKey(cls + "StreamMapper.g.cs");
-        // The entity mapper of every case compiles (a Dictionary<string, int> since issue #248); the stream mapper is checked here
+        // The entity mapper of every case compiles; the stream mapper is checked here
         compilation.CompileErrors
             .Where(d => d.Location.SourceTree?.FilePath.EndsWith(cls + "StreamMapper.g.cs", StringComparison.Ordinal) == true)
             .Select(d => d.ToString()).Should().BeEmpty($"the stream mapper of {name} must compile");
@@ -74,7 +66,7 @@ public class StreamConversionShapesTests
         var warnings = compilation.DiagnosticsFor("DYNDB131", cls).ToList();
         warnings.Should().ContainSingle($"{name} is not read by the stream mapper, which the generator reports once");
         warnings[0].Severity.Should().Be(DiagnosticSeverity.Warning);
-        warnings[0].GetMessage().Should().Contain($"'{expectedProperty}'");
+        warnings[0].GetMessage().Should().Contain("'V'");
 
         compilation.GeneratedSources[cls + "StreamMapper.g.cs"].Should().Contain("is not read by the stream mapper",
             "a skipped property is noted in the generated code too");

@@ -83,6 +83,24 @@ await record.Process()
 
 Without an encryptor, processing such an entity throws a `StreamDeserializationException` whose message says to call `WithFieldEncryptor(IFieldEncryptor)`.
 
+## Nested Entities and JSON Blobs
+
+An entity with a nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>`, a `[JsonBlob]` or a `GeoLocation` and `[GenerateStreamConversion]` has mapper methods that take the `FluentDynamoDbOptions` of the table (the JSON serializer of a `[JsonBlob]`). Give the pipeline the options with `WithOptions`:
+
+```csharp
+await record.Process<Shop>()
+    .WithOptions(options)
+    .OnInsert(async (_, shop) => await Handle(shop))
+    .ProcessAsync();
+await record.Process()
+    .WithDiscriminator("entity_type")
+    .WithOptions(options)   // default for every For<T>(); a registration can call its own
+    .For<Shop>("SHOP").OnInsert(async (_, shop) => await Handle(shop))
+    .ProcessAsync();
+```
+
+Without options, an image that holds the `[JsonBlob]` attribute fails with a `StreamDeserializationException`; the `InvalidOperationException` in its exception chain asks for a JSON serializer. An entity without such properties is read as before.
+
 ## Links
 
 - 📚 **Documentation**: [fluentdynamodb.dev](https://fluentdynamodb.dev/)
