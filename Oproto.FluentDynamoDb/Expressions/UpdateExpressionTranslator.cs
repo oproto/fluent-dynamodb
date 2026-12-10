@@ -2576,10 +2576,10 @@ public class UpdateExpressionTranslator
     {
         if (index < 0)
         {
+            // No actual value: the BCL appends "Actual value was <n>." for it with the current culture
             throw new ArgumentOutOfRangeException(
                 "index",
-                index,
-                $"List index must be non-negative. Got: {index}");
+                $"List index must be non-negative. Got: {index.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
     }
 

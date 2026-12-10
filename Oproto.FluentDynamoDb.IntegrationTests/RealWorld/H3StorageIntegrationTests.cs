@@ -650,11 +650,11 @@ public class H3StorageIntegrationTests : IntegrationTestBase
         
         // Assert - Verify latitude field has correct value
         item["location_lat"].N.Should().NotBeNullOrEmpty("latitude should be stored as number");
-        double.Parse(item["location_lat"].N).Should().Be(originalLocation.Latitude, "latitude should match exactly");
+        double.Parse(item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Latitude, "latitude should match exactly");
         
         // Assert - Verify longitude field has correct value
         item["location_lon"].N.Should().NotBeNullOrEmpty("longitude should be stored as number");
-        double.Parse(item["location_lon"].N).Should().Be(originalLocation.Longitude, "longitude should match exactly");
+        double.Parse(item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Longitude, "longitude should match exactly");
     }
     
     [Fact]
@@ -690,10 +690,10 @@ public class H3StorageIntegrationTests : IntegrationTestBase
         response.Item["location"].S.Should().Be(expectedIndex);
         
         // Assert - Verify latitude is persisted correctly
-        double.Parse(response.Item["location_lat"].N).Should().Be(originalLocation.Latitude);
+        double.Parse(response.Item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Latitude);
         
         // Assert - Verify longitude is persisted correctly
-        double.Parse(response.Item["location_lon"].N).Should().Be(originalLocation.Longitude);
+        double.Parse(response.Item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Longitude);
     }
     
     [Fact]
@@ -716,17 +716,17 @@ public class H3StorageIntegrationTests : IntegrationTestBase
         var item = H3StoreWithCoordsEntity.ToDynamoDb(store);
         
         // Assert - Verify coordinates are stored with full precision (not rounded to H3 cell center)
-        double.Parse(item["location_lat"].N).Should().Be(preciseLocation.Latitude, "latitude should have full precision");
-        double.Parse(item["location_lon"].N).Should().Be(preciseLocation.Longitude, "longitude should have full precision");
+        double.Parse(item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(preciseLocation.Latitude, "latitude should have full precision");
+        double.Parse(item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(preciseLocation.Longitude, "longitude should have full precision");
         
         // Verify the stored coordinates are NOT the H3 cell center
         var h3Index = item["location"].S;
         var cellCenter = H3Extensions.FromH3Index(h3Index);
         
         // The stored coordinates should be the original precise values, not the cell center
-        double.Parse(item["location_lat"].N).Should().NotBe(cellCenter.Latitude, 
+        double.Parse(item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().NotBe(cellCenter.Latitude, 
             "stored latitude should be original value, not cell center");
-        double.Parse(item["location_lon"].N).Should().NotBe(cellCenter.Longitude,
+        double.Parse(item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().NotBe(cellCenter.Longitude,
             "stored longitude should be original value, not cell center");
     }
     
@@ -780,9 +780,9 @@ public class H3StorageIntegrationTests : IntegrationTestBase
             response.Item["location"].S.Should().Be(expectedIndex, $"H3 index should be correct for {testData.Name}");
             
             // Assert - Verify coordinates are exact
-            double.Parse(response.Item["location_lat"].N).Should().Be(testData.Location.Latitude,
+            double.Parse(response.Item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(testData.Location.Latitude,
                 $"latitude should be exact for {testData.Name}");
-            double.Parse(response.Item["location_lon"].N).Should().Be(testData.Location.Longitude,
+            double.Parse(response.Item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(testData.Location.Longitude,
                 $"longitude should be exact for {testData.Name}");
         }
     }
@@ -806,8 +806,8 @@ public class H3StorageIntegrationTests : IntegrationTestBase
             ["sk"] = new AttributeValue { S = "west" },
             ["name"] = new AttributeValue { S = "SF Store with Coords" },
             ["location"] = new AttributeValue { S = h3Index },
-            ["location_lat"] = new AttributeValue { N = originalLocation.Latitude.ToString() },
-            ["location_lon"] = new AttributeValue { N = originalLocation.Longitude.ToString() }
+            ["location_lat"] = new AttributeValue { N = originalLocation.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ["location_lon"] = new AttributeValue { N = originalLocation.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }
         };
         
         // Act - Convert from DynamoDB item
@@ -841,8 +841,8 @@ public class H3StorageIntegrationTests : IntegrationTestBase
             ["sk"] = new AttributeValue { S = "west" },
             ["name"] = new AttributeValue { S = "Precise Location Store" },
             ["location"] = new AttributeValue { S = h3Index },
-            ["location_lat"] = new AttributeValue { N = preciseLocation.Latitude.ToString() },
-            ["location_lon"] = new AttributeValue { N = preciseLocation.Longitude.ToString() }
+            ["location_lat"] = new AttributeValue { N = preciseLocation.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ["location_lon"] = new AttributeValue { N = preciseLocation.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }
         };
         
         // Act - Convert from DynamoDB item

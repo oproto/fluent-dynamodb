@@ -1,12 +1,13 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Five kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Six kinds of stored data can need a one-time rewrite:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
 3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
 4. A dictionary property that an `Update().Set()` assigned as a whole, which was stored as a list of strings.
 5. A member of a nested map that has `[Encrypted]` and that an `Update().Set()` assigned, which was stored in clear text.
+6. S3 objects of a `BlobData<T>` floating-point or decimal number, or a negative integer, that a process wrote without a JSON serializer. Positive and negative infinity are affected in nearly every culture, en-US and en-GB included.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
@@ -19,8 +20,9 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 | [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
 | [5](#5-an-encrypted-member-of-a-nested-map-that-an-update-assigned) | A member of a `[DynamoDbMap]` type that has `[Encrypted]`, assigned through a nested path of `Update().Set()` | The stored attribute is an `S` with the clear text where `[Encrypted]` implies ciphertext; the entity cannot read or write such a map, so a read of the item throws |
+| [6](#6-blob-content-of-a-number-written-without-a-json-serializer) | The S3 object of a `BlobData<float>`, `BlobData<double>`, `BlobData<Half>`, `BlobData<decimal>`, `BlobData<Complex>` or signed integer property, written without a JSON serializer | The text is not the invariant form: a decimal comma or U+066B, a minus sign other than the hyphen-minus, `∞` or a localized NaN. A JSON serializer fails to read such an object |
 
-Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5).
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6).
 
 ## What Needs Nothing
 
@@ -29,6 +31,7 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 - Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
 - Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
 - Projections. They read what the entity stores and write nothing.
+- `decimal`, `double` and `float` list elements, and the latitude and longitude of a `GeoLocation` with `[StoreCoordinates]`, in `N` attributes, and the geohash, S2 token and H3 index text. Their stored text did not change. 1.1.1 wrote a `decimal` list element with the current culture, so a decimal-comma culture sent text such as `10,5`, which DynamoDB rejects, and nothing was stored. The coordinates and the geohash, S2 and H3 text were already invariant. The read side differed: 1.1.1 read a `decimal`, `double` or `float` with the current culture, so a decimal-comma culture read the stored `10.5` as `105`. Stored data is correct, and values that such a process wrote back after reading them are not. Compare those values with a source of truth: the stored text cannot show them.
 - The removed `[BlobReference]` attribute. The generator never processed it, so its property was stored inline as a plain attribute and no reference to S3 exists. See Scenario 4 in [Advanced Types Migration](AdvancedTypesMigration.md) to move inline data into blob storage.
 - `char` and `TimeSpan` properties. They are new in this release, so no older data exists.
 
@@ -648,6 +651,64 @@ do
 ```
 
 `Put` replaces the whole item. An attribute that the entity does not map is lost, so add every attribute that the item holds to the entity first, or copy it from the raw item before the `Put`. Rotate the secret if the clear text reached places that you cannot clean, such as old backups and stream consumers.
+## 6. Blob Content of a Number Written Without a JSON Serializer
+Without a JSON serializer in the options, the upload of a `BlobData<T>` value that is not `byte[]` or a `Stream` writes the text of the value as the content of the S3 object. For a number, 1.1.1 wrote that text with the current culture of the writing process. This release writes it with the invariant culture. DynamoDB itself holds only the reference key, so no item is affected.
+
+The text that differs depends on the type of `T` and on the culture of the writing process (the counts are the specific cultures of .NET 8 with ICU, 719 in all):
+
+| Type of `T` | The old text differs from the new text |
+|-------------|----------------------------------------|
+| `byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` | Never |
+| `sbyte`, `short`, `int`, `long`, `nint`, `Int128`, `BigInteger` | For a negative number, in the 70 cultures whose negative sign is not the hyphen-minus: U+2212 in 22 (sv-SE, fi-FI, nb-NO, lt-LT, et-EE, hr-HR, sl-SI and others), a direction mark with the hyphen-minus in 46 (Arabic cultures, he-IL, ps-AF and others), a direction mark before U+2212 in fa-IR and fa-AF |
+| `decimal` | The decimal separator is a comma in 303 cultures (de-DE, fr-FR, ru-RU, es-ES, pt-BR, tr-TR and others) and U+066B in 35 (Arabic cultures), and the negative sign as above |
+| `float`, `double`, `Half` | The decimal separator and the negative sign as above, and the sign of a negative exponent (`1E−20` in sv-SE and fa-IR). **Special values:** positive infinity is `∞` and negative infinity is `-∞` (or `−∞`) in nearly every culture, **en-US and en-GB included** (a few cultures write `INF` or a word), where the new text is `Infinity` and `-Infinity`. NaN is `NaN` in most cultures and localized in 79 (ru-RU `не число`, fa-IR `ناعدد`, ar-SA `ليس رقمًا`, fi-FI `epäluku` and others), where the new text is `NaN` |
+| `Complex` | Both parts as `double`. The text is `<real; imaginary>` (`<1,5; 2,25>` in de-DE, `<∞; NaN>` for an infinite real part in en-US and most other cultures) |
+
+A finite number that a process in en-US, en-GB or the invariant culture wrote has the same text as before. A `BlobData<T>` of another type (a `DateTime`, an enum) is unchanged.
+
+**Who is affected:** an application that stores one of those types, did not configure a JSON serializer, and either wrote positive or negative infinity of a `float`, `double`, `Half` or `Complex` in nearly any culture, or wrote any of the other differing values in one of those cultures.
+
+**Detect:** read the object of each such property (its key is the reference key in the item) as UTF-8 text. The new text of a finite number is an optional hyphen-minus, ASCII digits, an optional `.` and fraction, and an optional exponent `E+20` or `E-20`; the special values are `Infinity`, `-Infinity` and `NaN`. An object whose text does not have that form was written under the old rules. Do not look for a comma or U+2212 only: U+066B, direction marks, `∞` and a localized NaN are old text too.
+
+**Migrate:** parse the old text as the numeric type of the property with the culture of the writing process, then write the invariant text back to the same key with the same content type. The functions that follow take the type as `T`, so a `double.MaxValue`, a large `Int128` or a `BigInteger` is not forced through `decimal`, and infinity and NaN parse in the writing culture. Do not parse with several cultures: `1.234` is 1234 in de-DE and 1.234 in en-US, and a text that already has the new form is skipped by the first line, so a job that runs twice changes nothing.
+
+```csharp
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+
+// null: the text is already in the new form. Otherwise the text to write back.
+// T is the type of the BlobData<T> property: double, float, Half, decimal, int, long, Int128, BigInteger, ...
+static string? NewText<T>(string text, CultureInfo writingCulture) where T : IParsable<T>, IFormattable
+{
+    if (IsInvariantNumber(text)) return null;
+    return T.Parse(text, writingCulture).ToString(null, CultureInfo.InvariantCulture);
+}
+
+// A Complex is the text <real; imaginary> with each part written as a double
+static string? NewComplexText(string text, CultureInfo writingCulture)
+{
+    var parts = text.Trim('<', '>').Split("; ");
+    if (parts.All(IsInvariantNumber)) return null;
+    var value = new Complex(double.Parse(parts[0], writingCulture), double.Parse(parts[1], writingCulture));
+    return value.ToString(null, CultureInfo.InvariantCulture);
+}
+
+static bool IsInvariantNumber(string text) =>
+    Regex.IsMatch(text, @"^(-?[0-9]+(\.[0-9]+)?(E[+-][0-9]+)?|-?Infinity|NaN)$");
+
+var fromGermany = NewText<double>("-1234,5", new CultureInfo("de-DE"));      // "-1234.5"
+var fromSweden = NewText<int>("\u22125", new CultureInfo("sv-SE"));          // "-5"
+var infinity = NewText<double>("\u221E", new CultureInfo("en-US"));          // "Infinity"
+var alreadyNew = NewText<double>("-1234.5", new CultureInfo("de-DE"));       // null: skip the object
+```
+
+**What loads afterwards:** the generated reader of a `BlobData<T>` of a number reads the object as JSON and throws `InvalidOperationException` when the options have no JSON serializer, so an object that was written without one loads through the library only after you configure a serializer. The rewrite makes the text valid for it in these cases:
+- A finite number is a valid JSON number after the rewrite and was not before (`1234,5`, a U+2212 minus). Whether the serializer reads the type (for example `BigInteger` with System.Text.Json) is a serializer property that the rewrite does not change.
+- `Infinity`, `-Infinity` and `NaN` are not JSON. Newtonsoft.Json reads them as a `double`, System.Text.Json does not. The old text `∞` is read by neither. If you use System.Text.Json, write a different representation of a special value, because the invariant text is still not loadable.
+- A `Complex` is not loadable in either form: neither the old nor the new `<real; imaginary>` is JSON. To load it through the generated reader, replace the content with the JSON that your configured serializer writes for the value and keep the content type `application/json`. Check the round trip first: Newtonsoft.Json reads back what it writes for a `Complex`, System.Text.Json writes `{"Real":1.5,"Imaginary":2.25,...}` and reads it back as `0 + 0i`.
+
+A property with a JSON serializer is not affected, because the serializer writes JSON numbers in every culture.
 
 ## After the Migration
 

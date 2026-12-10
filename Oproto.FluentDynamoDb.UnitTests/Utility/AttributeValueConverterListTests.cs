@@ -114,7 +114,7 @@ public class AttributeValueConverterListTests
         var list = new List<decimal> { 10.5m, 20.75m, 30.25m };
 
         // Act
-        var result = AttributeValueConverter.ToList(list, d => new AttributeValue { N = d.ToString() });
+        var result = AttributeValueConverter.ToList(list, d => new AttributeValue { N = d.ToString(System.Globalization.CultureInfo.InvariantCulture) });
 
         // Assert
         result.Should().NotBeNull();
@@ -337,7 +337,7 @@ public class AttributeValueConverterListTests
         };
 
         // Act
-        var result = AttributeValueConverter.FromList(attributeValue, av => decimal.Parse(av.N));
+        var result = AttributeValueConverter.FromList(attributeValue, av => decimal.Parse(av.N, System.Globalization.CultureInfo.InvariantCulture));
 
         // Assert
         result.Should().NotBeNull();

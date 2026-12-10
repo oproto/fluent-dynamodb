@@ -196,10 +196,10 @@ public readonly struct GeoLocation : IEquatable<GeoLocation>
     /// <summary>
     /// Returns a string representation of the location in "lat,lon" format.
     /// </summary>
-    /// <returns>A string in the format "latitude,longitude".</returns>
+    /// <returns>A string in the format "latitude,longitude", with the coordinates written with the invariant culture.</returns>
     public override string ToString()
     {
-        return $"{Latitude},{Longitude}";
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Latitude},{Longitude}");
     }
 
     /// <summary>
