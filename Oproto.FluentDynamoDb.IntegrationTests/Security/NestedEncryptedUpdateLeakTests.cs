@@ -193,36 +193,74 @@ public class NestedEncryptedUpdateLeakTests : IntegrationTestBase
         }
     }
     // ---- update: a list of nested entities --------------------------------------------------------------------------------
-    // Proves: a list of nested entities with an [Encrypted] member that an update assigns, appends to or sets by index does not
-    // put the value into the stored item (the elements are not converted by the entity mapper, a separate defect, issue draft
-    // list-of-nested-entities-update).
+    // Proves: a list of nested entities whose element type has an [Encrypted] member cannot be assigned, appended, prepended or
+    // set by index in an update, whatever the encryptor does. NestedEncLine.ToString() returns the encrypted member, so the
+    // element must never be converted by ToString(). Each case: UnsupportedExpressionException naming the element type, no
+    // part of the value in the exception chain, the log or the stored item, the encryptor not called, the item unchanged.
+    private static readonly string[] ListUpdates = { "Assign", "Append", "Prepend", "AppendRange", "PrependRange", "SetAt", "SetAtChained", "ListAppend" };
+    public static IEnumerable<object[]> ListUpdateCases() =>
+        from culture in Cultures from encryptor in Encryptors from update in ListUpdates
+        select new object[] { culture, encryptor, update };
     [Theory]
-    [InlineData("en-US", "Assign")]
-    [InlineData("de-DE", "Assign")]
-    [InlineData("en-US", "Append")]
-    [InlineData("de-DE", "Append")]
-    [InlineData("en-US", "SetAt")]
-    [InlineData("de-DE", "SetAt")]
-    public async Task Update_ListOfNestedEntities_StoresNoPlaintext(string culture, string operation)
+    [MemberData(nameof(ListUpdateCases))]
+    public async Task Update_ListOfNestedEntities_IsRejectedAndStoresNothing(string culture, string encryptorKind, string operation)
     {
         using var _ = new CurrentCultureScope(culture);
         await SeedAsync();
+        var before = await StoredItemAsync(SeedPk);
+        var encryptor = NewEncryptor(encryptorKind);
         var logger = new TestLogger();
-        var table = Table(NewEncryptor("Healthy"), logger);
+        var table = Table(encryptor, logger);
         var line = new NestedEncLine { LineSecret = Secret, LinePlain = "p" };
         var update = table.NestedEncItems.Update(SeedPk);
-        var caught = await TryCatchAsync(() => operation switch
+        var caught = await CatchAsync(() => operation switch
         {
             "Assign" => update.Set(x => new NestedEncItemUpdateModel { Lines = new List<NestedEncLine> { line } }).UpdateAsync(),
             "Append" => update.Set(x => x.Lines.Append(line)).UpdateAsync(),
-            _ => update.Set(x => x.Lines.SetAt(0, line)).UpdateAsync(),
+            "Prepend" => update.Set(x => x.Lines.Prepend(line)).UpdateAsync(),
+            "AppendRange" => update.Set(x => x.Lines.AppendRange(new[] { line })).UpdateAsync(),
+            "PrependRange" => update.Set(x => x.Lines.PrependRange(new[] { line })).UpdateAsync(),
+            "SetAt" => update.Set(x => x.Lines.SetAt(0, line)).UpdateAsync(),
+            "SetAtChained" => update.Set(x => x.Lines.SetAt(0, line).SetAt(1, line)).UpdateAsync(),
+            _ => update.Set(x => x.Lines.ListAppend(line)).UpdateAsync(),
         });
-        if (caught != null)
+        var rejection = ChainOf(caught).OfType<UnsupportedExpressionException>().FirstOrDefault();
+        rejection.Should().NotBeNull($"the element must be rejected with UnsupportedExpressionException, but the call threw {caught.GetType().Name}");
+        rejection!.Message.Should().Contain($"'{nameof(NestedEncLine)}'");
+        rejection.InnerException.Should().BeNull();
+        rejection.Data.Count.Should().Be(0);
+        rejection.OriginalExpression.Should().BeNull();
+        AssertNoMarker(caught, logger, $"list {operation}, encryptor {encryptorKind}, {culture}");
+        if (encryptor is MockFieldEncryptor mock)
         {
-            AssertNoMarker(caught, logger, $"list {operation}, {culture}");
+            mock.EncryptCalls.Should().BeEmpty("the element is rejected before anything is encrypted");
         }
-        AssertNoMarker(await StoredItemAsync(SeedPk), $"stored item after list {operation}");
-        AssertNoMarker(logger, $"log of list {operation}");
+        var after = await StoredItemAsync(SeedPk);
+        ToText(after).Should().Be(ToText(before), "a rejected update does not change the stored item");
+        AssertNoMarker(after, $"stored item after list {operation}");
+    }
+    // Proves: the same rejection inside a transaction, and an update that holds no nested entity still works.
+    [Theory]
+    [MemberData(nameof(CultureCases))]
+    public async Task Update_ListOfNestedEntities_InATransaction_IsRejected_AndOtherListUpdatesStillWork(string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        await SeedAsync();
+        var before = await StoredItemAsync(SeedPk);
+        var logger = new TestLogger();
+        var table = Table(NewEncryptor("Healthy"), logger);
+        var line = new NestedEncLine { LineSecret = Secret };
+        var caught = await CatchAsync(() => DynamoDbTransactions.Write
+            .Add(table.NestedEncItems.Update(SeedPk).Set(x => x.Lines.Append(line)))
+            .ExecuteAsync());
+        ChainOf(caught).OfType<UnsupportedExpressionException>().Should().NotBeEmpty();
+        AssertNoMarker(caught, logger, $"list Append in a transaction, {culture}");
+        ToText(await StoredItemAsync(SeedPk)).Should().Be(ToText(before));
+        await table.NestedEncItems.Update(SeedPk)
+            .Set(x => new NestedEncItemUpdateModel { TopPlain = "still works", Lines = x.Lines.RemoveAt(0) })
+            .UpdateAsync();
+        var item = await StoredItemAsync(SeedPk);
+        item["top_plain"].S.Should().Be("still works");
     }
     // ---- read: an item that an earlier version stored with the value in clear text ---------------------------------------
     // Proves: reading an item whose nested map holds the clear-text value fails (the nested mapper has no sync form) without

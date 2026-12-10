@@ -25,6 +25,8 @@ public partial class NestedEncLine
 {
     [Encrypted] [DynamoDbAttribute("line_secret")] public string? LineSecret { get; set; }
     [DynamoDbAttribute("line_plain")] public string? LinePlain { get; set; }
+    // A valid override that returns the encrypted member: the update translator must not reach it (issue #392 review)
+    public override string ToString() => LineSecret ?? string.Empty;
 }
 /// <summary>Generated table class of <see cref="NestedEncItem"/>.</summary>
 public partial class NestedEncTable;
