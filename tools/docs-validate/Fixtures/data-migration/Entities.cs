@@ -86,3 +86,26 @@ public partial class Shift
     [DynamoDbAttribute("locale")]
     public string Locale { get; set; } = string.Empty;
 }
+
+// Group 5 (nested [Encrypted] member that an update stored in clear text): the entity shape after the fix. The nested type no
+// longer declares the member and the entity has it as a top-level [Encrypted] property.
+[DynamoDbEntity]
+public partial class CustomerProfile
+{
+    [DynamoDbAttribute("display_name")]
+    public string DisplayName { get; set; } = string.Empty;
+}
+[DynamoDbTable("customers")]
+[Scannable]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    [DynamoDbMap]
+    [DynamoDbAttribute("profile")]
+    public CustomerProfile Profile { get; set; } = new();
+    [Encrypted]
+    [DynamoDbAttribute("tax_id")]
+    public string TaxId { get; set; } = string.Empty;
+}

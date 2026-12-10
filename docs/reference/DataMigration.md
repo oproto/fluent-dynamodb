@@ -1,11 +1,12 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Four kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Five kinds of stored data can need a one-time rewrite:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
 3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
 4. A dictionary property that an `Update().Set()` assigned as a whole, which was stored as a list of strings.
+5. A member of a nested map that has `[Encrypted]` and that an `Update().Set()` assigned, which was stored in clear text.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
@@ -17,8 +18,9 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 | [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
+| [5](#5-an-encrypted-member-of-a-nested-map-that-an-update-assigned) | A member of a `[DynamoDbMap]` type that has `[Encrypted]`, assigned through a nested path of `Update().Set()` | The stored attribute is an `S` with the clear text where `[Encrypted]` implies ciphertext; the entity cannot read or write such a map, so a read of the item throws |
 
-Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3).
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5).
 
 ## What Needs Nothing
 
@@ -572,6 +574,80 @@ do
     request.ExclusiveStartKey = page.LastEvaluatedKey;
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
+
+## 5. An Encrypted Member of a Nested Map That an Update Assigned
+
+A `[DynamoDbMap]` type with an `[Encrypted]` member is not supported: the generated mapper of the nested type has only the async form, and the parent entity calls the sync form, so a `Put` and a read of the entity fail with a `DynamoDbMappingException`. In 1.1.1 an update that assigned such a member through a nested path (`Set(x => new CustomerUpdateModel { Profile = new ProfileUpdateModel { TaxId = taxId } })`) sent the value without encryption and stored it in clear text as an `S` attribute inside the map. This release throws `UnsupportedExpressionException` for that assignment and writes nothing.
+
+**Who is affected.** Applications that ran such an update under 1.1.1. The clear text is stored in DynamoDB, in backups and in streams, and a read of the entity through the mapper throws, so the application may have noticed only through its update path. A `Put` of the whole entity was never able to write the member, and an update that assigned `null`, `Remove()` or `NoUpdate()` stored no value.
+
+**Detect.** Scan with a filter for the nested path with the DynamoDB type `S`. The job below prints the key and the path in the dry run, not the value.
+
+**Migrate.** Move the sensitive value to a top-level `[Encrypted]` property of the entity, read each affected item, set the property and write the entity with `Put`. The mapper of `Put` encrypts the value, with the field name, the context id, the text conversion and the failure handling that every other write of the entity uses, so the job never builds ciphertext itself. First change the entity shape: the nested type no longer declares the member, and the entity declares the same attribute name as a top-level `[Encrypted]` property.
+
+```csharp fixture=data-migration
+[DynamoDbEntity]
+public partial class CustomerProfile
+{
+    [DynamoDbAttribute("display_name")]
+    public string DisplayName { get; set; } = string.Empty;
+    // The member "tax_id" that had [Encrypted] is no longer declared here. The Put below does not write it, so the clear text is gone from the item.
+}
+[DynamoDbTable("customers")]
+[Scannable]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    [DynamoDbMap]
+    [DynamoDbAttribute("profile")]
+    public CustomerProfile Profile { get; set; } = new();
+    // The sensitive value now lives here, stored as ciphertext
+    [Encrypted]
+    [DynamoDbAttribute("tax_id")]
+    public string TaxId { get; set; } = string.Empty;
+}
+```
+
+The job scans for the clear text with a raw request (the old shape cannot be read through the mapper), maps each raw item to the new entity (the unknown nested member is ignored), copies the clear text into `TaxId`, and writes the entity. The `Put` is conditional on the nested clear text being unchanged, so an item that another writer changed in the meantime is skipped and found again by the next run. The job prints the key and the path, never the value.
+
+```csharp fixture=data-migration
+using Amazon.DynamoDBv2.Model;
+var dryRun = true;
+var customers = new CustomersTable(client, "customers", new FluentDynamoDbOptions().WithEncryption(encryptor));
+var request = new ScanRequest
+{
+    TableName = "customers",
+    // The nested member that is present and is a string (a clear text value; ciphertext is binary)
+    FilterExpression = "attribute_type(#map.#member, :string)",
+    ExpressionAttributeNames = new() { ["#map"] = "profile", ["#member"] = "tax_id" },
+    ExpressionAttributeValues = new() { [":string"] = new AttributeValue { S = "S" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        Console.WriteLine($"{item["pk"].S} profile.tax_id: stored as S");
+        if (dryRun)
+            continue;
+        var clearText = item["profile"].M["tax_id"].S;
+        var customer = await Customer.FromDynamoDbAsync<Customer>(item, null, encryptor, customers.GetOptions());
+        customer.TaxId = clearText;
+        await customers.Customers.Put(customer)
+            .Where("#map.#member = :old")
+            .WithAttribute("#map", "profile")
+            .WithAttribute("#member", "tax_id")
+            .WithValue(":old", clearText)
+            .PutAsync();
+    }
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+`Put` replaces the whole item. An attribute that the entity does not map is lost, so add every attribute that the item holds to the entity first, or copy it from the raw item before the `Put`. Rotate the secret if the clear text reached places that you cannot clean, such as old backups and stream consumers.
 
 ## After the Migration
 

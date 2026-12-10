@@ -882,6 +882,11 @@ public class UpdateExpressionTranslator
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
+        // A value for an [Encrypted] member of a nested map would be captured without encryption (issue #392)
+        if (pathPrefix.Length > 0 && value != null)
+        {
+            RejectValueForEncryptedNestedMember(pathPrefix.Append(propertyName).ToArray(), context);
+        }
         
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
@@ -3122,9 +3127,31 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
+    /// Throws when <paramref name="path"/> (the C# property names from the entity down to the assigned member) ends at an
+    /// <c>[Encrypted]</c> member of a nested map. The request builder encrypts the parameters that the metadata of a top-level
+    /// property marks, and the nested mapper of such a type has no sync form, so a Put cannot write the member either: the value
+    /// would be stored in clear text (issue #392). Called with a non-null value only, before the value is captured, so a rejected
+    /// lambda leaves nothing behind. The exception names the path, never the value, and carries no expression (the expression
+    /// can hold the value as a literal).
+    /// </summary>
+    private static void RejectValueForEncryptedNestedMember(string[] path, ExpressionContext context)
+    {
+        if (NestedPropertyMetadata.Resolve(context.EntityMetadata, path) is not { IsEncrypted: true })
+        {
+            return;
+        }
+        throw new UnsupportedExpressionException(
+            $"Member '{string.Join(".", path)}' of a nested map is marked [Encrypted], so a value cannot be assigned to it in an update expression. " +
+            "The value would be stored in DynamoDB unencrypted, because only the [Encrypted] properties of the entity are encrypted by an update, " +
+            "and a Put cannot write an [Encrypted] member of a nested map either. " +
+            "Store the sensitive value in an [Encrypted] property of the entity (or in one encrypted string such as serialized JSON), " +
+            "or remove the attribute with Remove().",
+            ExpressionType.MemberInit);
+    }
+    /// <summary>
     /// The metadata that a value assigned to a nested property is converted with (declared kind, format, sensitivity), or null
-    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: the
-    /// request builder encrypts a value from the metadata of the entity, so the value of such a member is captured as before.
+    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: only a null
+    /// value reaches the capture for such a member (<see cref="RejectValueForEncryptedNestedMember"/> rejects every other value).
     /// </summary>
     private static PropertyMetadata? GetNestedValueMetadata(string[] path, ExpressionContext context)
     {
@@ -3681,8 +3708,35 @@ public class UpdateExpressionTranslator
         return value;
     }
 
+    /// <summary>
+    /// Throws when <paramref name="value"/> is a nested entity (an object that the generator made an <see cref="IReadOnlyEntity"/>,
+    /// such as a <c>[DynamoDbEntity]</c> element of a <c>List&lt;T&gt;</c>). The update translator has no conversion for an entity:
+    /// it fell back to <c>value.ToString()</c>, which stores the type name (not readable by the entity mapper), or whatever an
+    /// override returns, which can be the value of an <c>[Encrypted]</c> member of the element. That value reached the item and the
+    /// debug log in clear text (issue #392). Called for the assigned value and for every element while it is converted (the one
+    /// enumeration of the value: a one-shot sequence is not read twice), before anything is captured or logged. The message names
+    /// the element type only; the exception carries no expression (the lambda can hold the value as a literal), no inner
+    /// exception and no data.
+    /// </summary>
+    private static void RejectNestedEntityValue(object? value)
+    {
+        if (value is IReadOnlyEntity)
+        {
+            throw new UnsupportedExpressionException(
+                $"A value of type '{DescribeType(value.GetType())}' is a nested entity and cannot be used in an update expression (as a list element, an appended or set item, or an assigned list). " +
+                "An update has no conversion for a nested entity, so the element would be stored as text, not as a map. " +
+                "If the type has an [Encrypted] member, a Put cannot write it either, and the value would not be encrypted. " +
+                "Write the item with Put, or store the elements as plain values.",
+                ExpressionType.MemberInit);
+        }
+    }
+
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // Before any conversion, capture or logging: the text of a nested entity can hold an [Encrypted] member (issue #392).
+        // The elements of a collection are checked while it is converted (ConvertToAttributeValue), in the one enumeration.
+        RejectNestedEntityValue(value);
+
         // The request builder encrypts a single value: a string (S) or a byte array (B, the raw bytes, like Put does for an
         // [Encrypted] byte[], issue #365). Any other collection has no ciphertext form, and capturing it would send every
         // element in plaintext.
@@ -3774,6 +3828,9 @@ public class UpdateExpressionTranslator
     {
         if (value == null)
             return new AttributeValue { NULL = true };
+
+        // An element of a collection comes through here while the collection is enumerated once: a nested entity has no conversion (issue #392)
+        RejectNestedEntityValue(value);
 
         return value switch
         {
@@ -3979,6 +4036,8 @@ public class UpdateExpressionTranslator
             return new AttributeValue { NULL = true };
         if (value is AttributeValue attributeValue)
             return attributeValue;
+        // A Dictionary<string, object> stores the text of a value: for a nested entity, whatever its ToString() returns (issue #392)
+        RejectNestedEntityValue(value);
         if (declaredValueType == typeof(object))
             return new AttributeValue { S = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty };
         if (value is DateTime dateTime)
