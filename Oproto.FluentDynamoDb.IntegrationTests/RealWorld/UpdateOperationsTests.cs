@@ -178,7 +178,7 @@ public class UpdateOperationsTests : IntegrationTestBase
         var newPrices = new List<decimal> { 15.99m, 25.99m, 35.99m };
         var pricesAttributeValue = new AttributeValue
         {
-            L = newPrices.Select(price => new AttributeValue { N = price.ToString() }).ToList()
+            L = newPrices.Select(price => new AttributeValue { N = price.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
         };
         
         await _table.Update<ComplexEntity>()

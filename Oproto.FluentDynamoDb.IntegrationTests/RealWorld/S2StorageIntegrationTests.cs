@@ -459,12 +459,12 @@ public class S2StorageIntegrationTests : IntegrationTestBase
         item["location"].S.Should().Be(expectedS2Token, "S2 token should be correctly encoded");
         
         // Verify latitude is correct (stored as DynamoDB Number)
-        var storedLatitude = double.Parse(item["location_lat"].N);
+        var storedLatitude = double.Parse(item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture);
         storedLatitude.Should().BeApproximately(originalLocation.Latitude, 0.000001, 
             "Latitude should be stored with full precision");
         
         // Verify longitude is correct (stored as DynamoDB Number)
-        var storedLongitude = double.Parse(item["location_lon"].N);
+        var storedLongitude = double.Parse(item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture);
         storedLongitude.Should().BeApproximately(originalLocation.Longitude, 0.000001,
             "Longitude should be stored with full precision");
     }
@@ -498,8 +498,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
         var response = await DynamoDb.GetItemAsync(TableName, key);
         
         // Assert - Verify exact coordinates are preserved (not just cell center)
-        var storedLatitude = double.Parse(response.Item["location_lat"].N);
-        var storedLongitude = double.Parse(response.Item["location_lon"].N);
+        var storedLatitude = double.Parse(response.Item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+        var storedLongitude = double.Parse(response.Item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture);
         
         storedLatitude.Should().BeApproximately(preciseLocation.Latitude, 0.000001,
             "Latitude should preserve full precision, not just S2 cell center");
@@ -547,8 +547,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
             var expectedToken = S2Extensions.ToS2Token(locations[i], 16);
             item["location"].S.Should().Be(expectedToken, $"Store {i} S2 token should be correct");
             
-            var lat = double.Parse(item["location_lat"].N);
-            var lon = double.Parse(item["location_lon"].N);
+            var lat = double.Parse(item["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+            var lon = double.Parse(item["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture);
             
             lat.Should().BeApproximately(locations[i].Latitude, 0.000001, 
                 $"Store {i} latitude should be correct");
@@ -577,8 +577,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
             ["sk"] = new AttributeValue { S = "west" },
             ["name"] = new AttributeValue { S = "SF Coordinate Read Store" },
             ["location"] = new AttributeValue { S = s2Token },
-            ["location_lat"] = new AttributeValue { N = originalLocation.Latitude.ToString("F10") },
-            ["location_lon"] = new AttributeValue { N = originalLocation.Longitude.ToString("F10") }
+            ["location_lat"] = new AttributeValue { N = originalLocation.Latitude.ToString("F10", System.Globalization.CultureInfo.InvariantCulture) },
+            ["location_lon"] = new AttributeValue { N = originalLocation.Longitude.ToString("F10", System.Globalization.CultureInfo.InvariantCulture) }
         };
         
         // Act - Convert from DynamoDB item
@@ -1009,8 +1009,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
         
         // The coordinates should match the cell center
         var expectedCellCenter = S2Extensions.FromS2Token(s2Token);
-        var lat = double.Parse(reserializedItem["location_lat"].N);
-        var lon = double.Parse(reserializedItem["location_lon"].N);
+        var lat = double.Parse(reserializedItem["location_lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+        var lon = double.Parse(reserializedItem["location_lon"].N, System.Globalization.CultureInfo.InvariantCulture);
         
         lat.Should().BeApproximately(expectedCellCenter.Latitude, 0.000001,
             "Re-serialized latitude should be cell center");
@@ -1089,12 +1089,12 @@ public class S2StorageIntegrationTests : IntegrationTestBase
         item["location"].S.Should().Be(expectedS2Token, "S2 token should be correctly encoded");
         
         // Verify latitude is correct (stored as DynamoDB Number)
-        var storedLatitude = double.Parse(item["lat"].N);
+        var storedLatitude = double.Parse(item["lat"].N, System.Globalization.CultureInfo.InvariantCulture);
         storedLatitude.Should().BeApproximately(originalLocation.Latitude, 0.000001, 
             "Latitude should be stored with full precision");
         
         // Verify longitude is correct (stored as DynamoDB Number)
-        var storedLongitude = double.Parse(item["lon"].N);
+        var storedLongitude = double.Parse(item["lon"].N, System.Globalization.CultureInfo.InvariantCulture);
         storedLongitude.Should().BeApproximately(originalLocation.Longitude, 0.000001,
             "Longitude should be stored with full precision");
     }
@@ -1124,8 +1124,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
         item.Should().ContainKey("lon", "Computed Longitude property should be serialized");
         
         // Verify the computed property values match the Location property values
-        var storedLat = double.Parse(item["lat"].N);
-        var storedLon = double.Parse(item["lon"].N);
+        var storedLat = double.Parse(item["lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+        var storedLon = double.Parse(item["lon"].N, System.Globalization.CultureInfo.InvariantCulture);
         
         storedLat.Should().Be(store.Latitude, "Computed Latitude should match Location.Latitude");
         storedLon.Should().Be(store.Longitude, "Computed Longitude should match Location.Longitude");
@@ -1207,8 +1207,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
             var expectedToken = S2Extensions.ToS2Token(locations[i], 16);
             item["location"].S.Should().Be(expectedToken, $"Store {i} S2 token should be correct");
             
-            var lat = double.Parse(item["lat"].N);
-            var lon = double.Parse(item["lon"].N);
+            var lat = double.Parse(item["lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+            var lon = double.Parse(item["lon"].N, System.Globalization.CultureInfo.InvariantCulture);
             
             lat.Should().BeApproximately(locations[i].Latitude, 0.000001, 
                 $"Store {i} computed latitude should be correct");
@@ -1233,8 +1233,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
             ["sk"] = new AttributeValue { S = "europe" },
             ["name"] = new AttributeValue { S = "Paris Computed Read Store" },
             ["location"] = new AttributeValue { S = s2Token },
-            ["lat"] = new AttributeValue { N = originalLocation.Latitude.ToString("F10") },
-            ["lon"] = new AttributeValue { N = originalLocation.Longitude.ToString("F10") }
+            ["lat"] = new AttributeValue { N = originalLocation.Latitude.ToString("F10", System.Globalization.CultureInfo.InvariantCulture) },
+            ["lon"] = new AttributeValue { N = originalLocation.Longitude.ToString("F10", System.Globalization.CultureInfo.InvariantCulture) }
         };
         
         // Act - Convert from DynamoDB item
@@ -1287,8 +1287,8 @@ public class S2StorageIntegrationTests : IntegrationTestBase
             item.Should().ContainKey("lon", $"Edge case {i} should have computed longitude");
             
             // Verify computed properties are serialized correctly for edge cases
-            var lat = double.Parse(item["lat"].N);
-            var lon = double.Parse(item["lon"].N);
+            var lat = double.Parse(item["lat"].N, System.Globalization.CultureInfo.InvariantCulture);
+            var lon = double.Parse(item["lon"].N, System.Globalization.CultureInfo.InvariantCulture);
             
             lat.Should().BeApproximately(edgeCases[i].Latitude, 0.000001,
                 $"Edge case {i} computed latitude should be correct");
