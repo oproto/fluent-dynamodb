@@ -51,19 +51,22 @@ public sealed class FluentDynamoDbOptions
     /// </summary>
     public IFieldEncryptor? FieldEncryptor { get; private init; }
     
-    /// <summary>The default blind index hasher (STUB).</summary>
-    public IBlindIndexHasher? BlindIndexHasher => throw new NotImplementedException();
+    /// <summary>
+    /// Gets the default blind index hasher, the provider that an index without a <c>Provider</c> uses.
+    /// Null if no default blind index hasher is configured.
+    /// </summary>
+    public IBlindIndexHasher? BlindIndexHasher => DefaultBlindIndex?.Hasher;
 
-    /// <summary>STUB.</summary>
-    public FluentDynamoDbOptions WithBlindIndex(IBlindIndexHasher? hasher) => throw new NotImplementedException();
+    /// <summary>
+    /// Gets the default blind index provider with the key versions that were read when it was registered.
+    /// </summary>
+    internal BlindIndexRegistration? DefaultBlindIndex { get; private init; }
 
-    /// <summary>STUB.</summary>
-    public FluentDynamoDbOptions WithBlindIndex(string name, IBlindIndexHasher hasher) => throw new NotImplementedException();
-
-    /// <summary>STUB.</summary>
-    public IBlindIndexHasher? GetBlindIndexHasher(string? providerName) => throw new NotImplementedException();
-
-    internal IReadOnlyList<int>? GetBlindIndexKeyVersions(string? providerName) => throw new NotImplementedException();
+    /// <summary>
+    /// Gets the registry of named blind index providers.
+    /// </summary>
+    internal ImmutableDictionary<string, BlindIndexRegistration> NamedBlindIndexHashers { get; private init; }
+        = ImmutableDictionary<string, BlindIndexRegistration>.Empty;
 
     /// <summary>
     /// Gets the entity hydrator registry for async entity loading.
@@ -229,6 +232,75 @@ public sealed class FluentDynamoDbOptions
     /// <returns>A new FluentDynamoDbOptions instance with the specified field encryptor.</returns>
     public FluentDynamoDbOptions WithEncryption(IFieldEncryptor? encryptor)
         => CloneWith(fieldEncryptor: encryptor);
+
+    /// <summary>
+    /// Creates a new options instance with the specified default blind index hasher, the provider that every blind index without
+    /// a <c>Provider</c> uses. A sibling of <see cref="WithEncryption(IFieldEncryptor?)"/>.
+    /// </summary>
+    /// <param name="hasher">
+    /// The hasher. <see cref="IBlindIndexHasher.KeyVersions"/> is read once, validated (not empty, distinct, each from 1 to
+    /// <see cref="int.MaxValue"/>) and copied, so a later change of the hasher has no effect.
+    /// <c>null</c> clears the default hasher (unlike <see cref="WithEncryption(IFieldEncryptor?)"/>, where null keeps the encryptor).
+    /// </param>
+    /// <returns>A new FluentDynamoDbOptions instance.</returns>
+    /// <exception cref="ArgumentException">The key versions of the hasher are not valid.</exception>
+    /// <example>
+    /// <code>
+    /// var options = new FluentDynamoDbOptions()
+    ///     .WithBlindIndex(new LocalBlindIndexHasher(new Dictionary&lt;int, byte[]&gt; { [1] = masterKey }));
+    /// </code>
+    /// </example>
+    public FluentDynamoDbOptions WithBlindIndex(IBlindIndexHasher? hasher)
+        => CloneWith(blindIndex: hasher is null ? null : Register(hasher), setBlindIndex: true);
+
+    /// <summary>
+    /// Creates a new options instance with the specified named blind index hasher registered. An index selects it with its
+    /// <c>Provider</c>. Registering a name that exists replaces it in the new options; the options that were cloned are unchanged.
+    /// </summary>
+    /// <param name="name">The provider name: not null, not blank, at most 64 characters, compared ordinally.</param>
+    /// <param name="hasher">The hasher. Must not be null. Its key versions are read once and copied, as for the default hasher.</param>
+    /// <returns>A new FluentDynamoDbOptions instance with the named provider registered.</returns>
+    /// <exception cref="ArgumentException">The name is null, blank or longer than 64 characters, or the key versions of the hasher are not valid.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="hasher"/> is null.</exception>
+    public FluentDynamoDbOptions WithBlindIndex(string name, IBlindIndexHasher hasher)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name.Length > MaxBlindIndexProviderNameLength)
+        {
+            throw new ArgumentException("The provider name must be at most 64 characters.", nameof(name));
+        }
+
+        ArgumentNullException.ThrowIfNull(hasher);
+
+        return CloneWith(namedBlindIndexHashers: NamedBlindIndexHashers.SetItem(name, Register(hasher)));
+    }
+
+    /// <summary>
+    /// Gets the blind index hasher registered under a name.
+    /// </summary>
+    /// <param name="providerName">The provider name, or <c>null</c> for the default provider registered with <see cref="WithBlindIndex(IBlindIndexHasher?)"/>.</param>
+    /// <returns>The hasher, or <c>null</c> when none is registered under the name.</returns>
+    public IBlindIndexHasher? GetBlindIndexHasher(string? providerName)
+        => GetBlindIndexRegistration(providerName)?.Hasher;
+
+    /// <summary>The key versions that were read when the hasher of a provider was registered, or null when it is not registered.</summary>
+    internal IReadOnlyList<int>? GetBlindIndexKeyVersions(string? providerName)
+        => GetBlindIndexRegistration(providerName)?.KeyVersions;
+
+    private BlindIndexRegistration? GetBlindIndexRegistration(string? providerName)
+    {
+        if (providerName is null)
+        {
+            return DefaultBlindIndex;
+        }
+
+        return NamedBlindIndexHashers.TryGetValue(providerName, out var registration) ? registration : null;
+    }
+
+    private const int MaxBlindIndexProviderNameLength = 64;
+
+    private static BlindIndexRegistration Register(IBlindIndexHasher hasher)
+        => new(hasher, BlindIndexKeyVersions.Snapshot(hasher.KeyVersions, nameof(hasher)));
     
     /// <summary>
     /// Creates a new options instance with the specified geospatial provider.
@@ -373,6 +445,9 @@ public sealed class FluentDynamoDbOptions
         ReturnValue? defaultReturnValues = null,
         KeyInputMode? defaultKeyInputMode = null,
         ImmutableDictionary<string, IBlobStorageProvider>? namedBlobProviders = null,
+        BlindIndexRegistration? blindIndex = null,
+        ImmutableDictionary<string, BlindIndexRegistration>? namedBlindIndexHashers = null,
+        bool setBlindIndex = false,
         bool setJsonSerializer = false,
         bool setBlobStorageProvider = false,
         bool setBlobStorageStrategy = false)
@@ -391,7 +466,9 @@ public sealed class FluentDynamoDbOptions
             DefaultReturnItemCollectionMetrics = defaultReturnItemCollectionMetrics ?? DefaultReturnItemCollectionMetrics,
             DefaultReturnValues = defaultReturnValues ?? DefaultReturnValues,
             DefaultKeyInputMode = defaultKeyInputMode ?? DefaultKeyInputMode,
-            NamedBlobProviders = namedBlobProviders ?? NamedBlobProviders
+            NamedBlobProviders = namedBlobProviders ?? NamedBlobProviders,
+            DefaultBlindIndex = setBlindIndex ? blindIndex : (blindIndex ?? DefaultBlindIndex),
+            NamedBlindIndexHashers = namedBlindIndexHashers ?? NamedBlindIndexHashers
         };
     }
 }

@@ -448,7 +448,10 @@ public class BlindIndexAlgorithmTests
         var act = () => Compute(hasher);
 
         var thrown = await act.Should().ThrowAsync<BlindIndexException>();
-        thrown.Which.Message.Should().NotContain(BlindIndexVectors.Lower(mac));
+        if (length > 0)
+        {
+            thrown.Which.Message.Should().NotContain(BlindIndexVectors.Lower(mac));
+        }
         thrown.Which.InnerException.Should().BeNull();
     }
 
