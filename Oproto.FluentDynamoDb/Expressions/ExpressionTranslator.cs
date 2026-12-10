@@ -2119,7 +2119,7 @@ public class ExpressionTranslator
         }
 
         var propertyOperand = (MemberExpression)(propertyOnLeft ? left : right);
-        if (propertyMetadata.IsBlobStored || !StoresNativeCollection(propertyOperand.Member))
+        if (!StoresNativeCollection(propertyOperand, entityParameter, propertyMetadata, context))
         {
             return false;
         }
@@ -2178,16 +2178,24 @@ public class ExpressionTranslator
 
     /// <summary>
     /// A collection property is stored as a native list or map unless an attribute changes its stored shape: <c>[JsonBlob]</c> stores one
-    /// JSON string and <c>[BlobStorage]</c> a reference. (The generator rejects <c>[BlobStorage]</c> and <c>[TimeToLive]</c> on a
-    /// collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.) The attributes are read from the member of
-    /// the lambda, which is the entity property; a projection property carries none of them, so the caller also checks
-    /// <see cref="PropertyMetadata.IsBlobStored"/>, which the generator sets from the source property.
+    /// JSON string, <c>[BlobStorage]</c> a reference and <c>[TimeToLive]</c> a number. (The generator rejects <c>[BlobStorage]</c> and
+    /// <c>[TimeToLive]</c> on a collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.)
+    /// A builder typed on a projection compares the property of the projection class, which carries none of these attributes (the source
+    /// property decides, PROJ008). So the stored shape is read from the metadata, which the generator emits from the source property:
+    /// <see cref="PropertyMetadata.IsBlobStored"/> for <c>[JsonBlob]</c> and <c>[BlobStorage]</c>, and <see cref="EntityMetadata.TtlAttributeName"/>
+    /// for <c>[TimeToLive]</c>. The attributes on the member of the lambda are still checked, for metadata that is built by hand.
     /// </summary>
-    private static bool StoresNativeCollection(System.Reflection.MemberInfo member) =>
-        !member.IsDefined(typeof(JsonBlobAttribute), inherit: true)
-        && !member.IsDefined(typeof(BlobStorageAttribute), inherit: true)
-        && !member.IsDefined(typeof(TimeToLiveAttribute), inherit: true);
-
+    private static bool StoresNativeCollection(MemberExpression propertyOperand, ParameterExpression entityParameter, PropertyMetadata propertyMetadata, ExpressionContext context)
+    {
+        // The TTL attribute is a top-level attribute of the entity; a nested property may have the same attribute name
+        var isTopLevel = propertyOperand.Expression == entityParameter;
+        var member = propertyOperand.Member;
+        return !propertyMetadata.IsBlobStored
+            && !(isTopLevel && context.EntityMetadata?.TtlAttributeName is { } ttlAttributeName && ttlAttributeName == propertyMetadata.AttributeName)
+            && !member.IsDefined(typeof(JsonBlobAttribute), inherit: true)
+            && !member.IsDefined(typeof(BlobStorageAttribute), inherit: true)
+            && !member.IsDefined(typeof(TimeToLiveAttribute), inherit: true);
+    }
     private string FormatDateTimeElement(DateTime value, PropertyMetadata propertyMetadata)
     {
         var dateTime = propertyMetadata.DateTimeKind switch

@@ -46,16 +46,23 @@ public class ExpressionTranslatorDateTimeCollectionTests
         public List<DateTime> Slots { get; set; } = new();
         public List<DateTime> JsonSlots { get; set; } = new();
         public Dictionary<string, DateTime> JsonMoments { get; set; } = new();
+        public List<DateTime> SecretSlots { get; set; } = new();
+        public List<DateTime> TtlSlots { get; set; } = new();
+        public HashSet<DateTime> SetSlots { get; set; } = new();
     }
     private static EntityMetadata ViewMetadata() => new()
     {
         TableName = "Items",
+        TtlAttributeName = "ttl",
         Properties = new[]
         {
             new PropertyMetadata { PropertyName = "Id", AttributeName = "pk", PropertyType = typeof(string), IsPartitionKey = true, SupportedOperations = new[] { DynamoDbOperation.Equals } },
             new PropertyMetadata { PropertyName = "Slots", AttributeName = "slots", PropertyType = typeof(List<DateTime>), IsCollection = true, DateTimeKind = DateTimeKind.Utc, SupportedOperations = new[] { DynamoDbOperation.Equals } },
             new PropertyMetadata { PropertyName = "JsonSlots", AttributeName = "jslots", PropertyType = typeof(List<DateTime>), IsCollection = true, DateTimeKind = DateTimeKind.Utc, IsBlobStored = true, SupportedOperations = new[] { DynamoDbOperation.Equals } },
             new PropertyMetadata { PropertyName = "JsonMoments", AttributeName = "jmoments", PropertyType = typeof(Dictionary<string, DateTime>), IsCollection = true, DateTimeKind = DateTimeKind.Utc, IsBlobStored = true, SupportedOperations = new[] { DynamoDbOperation.Equals } },
+            new PropertyMetadata { PropertyName = "SecretSlots", AttributeName = "secret", PropertyType = typeof(List<DateTime>), IsCollection = true, IsEncrypted = true, SupportedOperations = new[] { DynamoDbOperation.Equals } },
+            new PropertyMetadata { PropertyName = "TtlSlots", AttributeName = "ttl", PropertyType = typeof(List<DateTime>), IsCollection = true, DateTimeKind = DateTimeKind.Utc, SupportedOperations = new[] { DynamoDbOperation.Equals } },
+            new PropertyMetadata { PropertyName = "SetSlots", AttributeName = "set", PropertyType = typeof(HashSet<DateTime>), IsCollection = true, DateTimeKind = DateTimeKind.Utc, SupportedOperations = new[] { DynamoDbOperation.Equals } },
         }
     };
     private static ExpressionContext ViewContext() =>
@@ -300,6 +307,34 @@ public class ExpressionTranslatorDateTimeCollectionTests
         TranslateView(x => x.JsonMoments != emptyMap, mapContext).Should().Be("#attr0 <> :p0");
         mapContext.AttributeValues.AttributeValues[":p0"].NULL.Should().NotBeTrue();
         mapContext.AttributeValues.AttributeValues[":p0"].IsMSet.Should().BeFalse();
+    }
+    [Fact]
+    public void Equal_EncryptedListOnAProjection_StillThrows()
+    {
+        var elements = Elements();
+        var act = () => TranslateView(x => x.SecretSlots == elements, ViewContext());
+        act.Should().Throw<UnsupportedExpressionException>().WithMessage("*SecretSlots*[Encrypted]*");
+    }
+    [Fact]
+    public void Equal_ListOfTheTimeToLiveAttributeOnAProjection_IsNotConvertedToANativeList()
+    {
+        // The projection property has no [TimeToLive]; the metadata of the source names the attribute
+        var context = ViewContext();
+        var elements = Elements();
+        var result = TranslateView(x => x.TtlSlots == elements, context);
+        result.Should().Be("#attr0 = :p0");
+        context.AttributeValues.AttributeValues[":p0"].IsLSet.Should().BeFalse();
+        context.AttributeValues.AttributeValues[":p0"].S.Should().Be(elements.ToString());
+    }
+    [Fact]
+    public void Equal_SetOfDateTimesOnAProjection_IsNotConvertedToANativeList()
+    {
+        var context = ViewContext();
+        var set = new HashSet<DateTime>(Elements());
+        var result = TranslateView(x => x.SetSlots == set, context);
+        result.Should().Be("#attr0 = :p0");
+        context.AttributeValues.AttributeValues[":p0"].IsLSet.Should().BeFalse();
+        context.AttributeValues.AttributeValues[":p0"].IsMSet.Should().BeFalse();
     }
     [Fact]
     public void Equal_NativeListOnAProjection_IsTheListThatAPutWrites()
