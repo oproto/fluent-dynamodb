@@ -43,6 +43,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         public UpdateExpressionProperty<List<NelPlainLine>> PlainLines { get; } = new();
         public UpdateExpressionProperty<List<string>> Tags { get; } = new();
         public UpdateExpressionProperty<IEnumerable<string>> Values { get; } = new();
+        public UpdateExpressionProperty<Dictionary<string, object>> Bag { get; } = new();
         public MetaUpdateExpressions Meta { get; } = new();
     }
     private class MetaUpdateExpressions
@@ -56,6 +57,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         public List<NelPlainLine>? PlainLines { get; set; }
         public List<string>? Tags { get; set; }
         public IEnumerable<string>? Values { get; set; }
+        public Dictionary<string, object>? Bag { get; set; }
         public MetaUpdateModel? Meta { get; set; }
     }
     private class MetaUpdateModel
@@ -80,6 +82,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
             new PropertyMetadata { PropertyName = "PlainLines", AttributeName = "plain_lines", PropertyType = typeof(List<NelPlainLine>), IsCollection = true },
             new PropertyMetadata { PropertyName = "Tags", AttributeName = "tags", PropertyType = typeof(List<string>), IsCollection = true },
             new PropertyMetadata { PropertyName = "Values", AttributeName = "values", PropertyType = typeof(IEnumerable<string>), IsCollection = true },
+            new PropertyMetadata { PropertyName = "Bag", AttributeName = "bag", PropertyType = typeof(Dictionary<string, object>), IsCollection = true },
             new PropertyMetadata
             {
                 PropertyName = "Meta", AttributeName = "meta", PropertyType = typeof(object), NestedMetadata = static () => MetaMetadata,
@@ -264,5 +267,13 @@ public class UpdateExpressionTranslatorNestedEntityListTests
     {
         var lines = new OneShotEnumerable<NelEncryptedLine>(Line());
         AssertRejected(x => new ItemUpdateModel { Lines = x.Lines.AppendRange(lines) }, nameof(NelEncryptedLine));
+    }
+    // A dictionary value is converted by its own path (ConvertMapValue): a Dictionary<string, object> stores the text of a value,
+    // which for a nested entity is whatever ToString() returns.
+    [Fact]
+    public void DictionaryOfObject_WithANestedEntityValue_IsRejected()
+    {
+        var bag = new Dictionary<string, object> { ["line"] = Line() };
+        AssertRejected(x => new ItemUpdateModel { Bag = bag }, nameof(NelEncryptedLine));
     }
 }
