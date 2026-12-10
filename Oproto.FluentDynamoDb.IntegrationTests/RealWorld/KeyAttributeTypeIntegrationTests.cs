@@ -86,8 +86,11 @@ public class ConstantFormatIntegrationTests : IntegrationTestBase
     }
     public override async Task DisposeAsync()
     {
-        try { await DynamoDb.DeleteTableAsync(TableName); }
-        catch (ResourceNotFoundException) { }
+        foreach (var name in new[] { TableName, TableName + "_date" })
+        {
+            try { await DynamoDb.DeleteTableAsync(name); }
+            catch (ResourceNotFoundException) { }
+        }
         await base.DisposeAsync();
     }
     [Fact]
@@ -101,8 +104,14 @@ public class ConstantFormatIntegrationTests : IntegrationTestBase
         var offset = new DateTimeOffset(2025, 3, 4, 22, 30, 0, TimeSpan.FromHours(2));
         await table.ConstantFormatE2eItems.Put(new ConstantFormatE2eItem
         {
-            Pk = "p", Sk = 3.5m, Amount = 12.345m, Count = 42, Weekday = DayOfWeek.Monday, Offset = offset,
-            Date = new DateOnly(2025, 3, 4), Time = new TimeOnly(14, 5), Note = "found"
+            Pk = "p", Sk = 3.5m, Amount = 12.345m, Count = 42, Weekday = DayOfWeek.Monday, Offset = offset, Note = "found"
+        }).PutAsync();
+        var dateTableName = TableName + "_date";
+        await ConstantFormatDateE2eTable.CreateTableAsync(DynamoDb, dateTableName, Creation);
+        var dateTable = new ConstantFormatDateE2eTable(DynamoDb, dateTableName, options: null);
+        await dateTable.ConstantFormatDateE2eItems.Put(new ConstantFormatDateE2eItem
+        {
+            Pk = "p", Date = new DateOnly(2025, 3, 4), Time = new TimeOnly(14, 5)
         }).PutAsync();
         var stored = (await DynamoDb.ScanAsync(new ScanRequest { TableName = TableName })).Items.Single();
         stored["sk"].S.Should().Be("3.50");
@@ -110,17 +119,20 @@ public class ConstantFormatIntegrationTests : IntegrationTestBase
         stored["count"].S.Should().Be("00042");
         stored["day_of_week"].S.Should().Be("1", "Format \"D\" stores the number as text");
         stored["offset"].S.Should().Be(offset.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
-        stored["date"].S.Should().Be("03/04/2025");
-        stored["time"].S.Should().Be("14:05");
+        var storedDates = (await DynamoDb.ScanAsync(new ScanRequest { TableName = dateTableName })).Items.Single();
+        storedDates["date"].S.Should().Be("03/04/2025");
+        storedDates["time"].S.Should().Be("14:05");
         var read = await table.ConstantFormatE2eItems.Get("p", 3.5m).GetItemAsync();
         read.Should().NotBeNull();
         read!.Sk.Should().Be(3.5m);
         read.Amount.Should().Be(12.35m, "the formatted text F2 is what was stored");
         read.Count.Should().Be(42);
         read.Weekday.Should().Be(DayOfWeek.Monday);
-        read.Date.Should().Be(new DateOnly(2025, 3, 4));
-        read.Time.Should().Be(new TimeOnly(14, 5));
         read.Note.Should().Be("found");
+        var readDates = await dateTable.ConstantFormatDateE2eItems.Get("p").GetItemAsync();
+        readDates.Should().NotBeNull();
+        readDates!.Date.Should().Be(new DateOnly(2025, 3, 4));
+        readDates.Time.Should().Be(new TimeOnly(14, 5));
     }
     // An item that an application wrote with 1.1.1 (the constant was ignored) holds N and the enum name. The reader of a
     // formatted property reads text only, so such an item no longer reads until its values are rewritten.

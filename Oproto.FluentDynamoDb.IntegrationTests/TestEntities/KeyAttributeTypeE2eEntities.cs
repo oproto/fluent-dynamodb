@@ -114,7 +114,7 @@ public static class ConstantFormats
 }
 public partial class ConstantFormatE2eTable;
 /// <summary>
-/// <c>Format</c> spelled as a constant on number, enum, <c>DateTimeOffset</c>, <c>DateOnly</c> and <c>TimeOnly</c> properties
+/// <c>Format</c> spelled as a constant on number, enum and <c>DateTimeOffset</c> properties
 /// and on a number sort key (GitHub issue #379). The generator read only a string literal before 1.2, so these properties
 /// were written without their format: numbers as <c>N</c>, an enum as its name, a number key with attribute type <c>N</c>.
 /// </summary>
@@ -127,7 +127,17 @@ public partial class ConstantFormatE2eItem
     [DynamoDbAttribute("count", Format = ConstantFormats.Padded)] public int Count { get; set; }
     [DynamoDbAttribute("day_of_week", Format = ConstantFormats.Number)] public DayOfWeek Weekday { get; set; }
     [DynamoDbAttribute("offset", Format = ConstantFormats.Day)] public DateTimeOffset Offset { get; set; }
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}
+public partial class ConstantFormatDateE2eTable;
+/// <summary>
+/// <c>Format</c> spelled as a constant on <c>DateOnly</c> and <c>TimeOnly</c> properties (GitHub issue #379). It is a second
+/// entity so that no entity has three complex properties (DYNDB027).
+/// </summary>
+[DynamoDbTable(typeof(ConstantFormatDateE2eTable), IsDefault = true)]
+public partial class ConstantFormatDateE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [DynamoDbAttribute("date", Format = ConstantFormats.UsDate)] public DateOnly Date { get; set; }
     [DynamoDbAttribute("time", Format = ConstantFormats.Clock)] public TimeOnly Time { get; set; }
-    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
