@@ -280,16 +280,16 @@ public class DynamicTableKeyOperationsPropertyTests
                 table.GetAsync(pkValue).GetAwaiter().GetResult();
 
                 // Act - call with raw AttributeValue
-                table.GetAsync(new AttributeValue { N = pkValue.ToString() }).GetAwaiter().GetResult();
+                table.GetAsync(new AttributeValue { N = pkValue.ToString(System.Globalization.CultureInfo.InvariantCulture) }).GetAwaiter().GetResult();
 
                 // Assert - both requests should have equivalent keys
                 var typedKeyCorrect = typedRequest?.Key != null &&
                                       typedRequest.Key.ContainsKey("id") &&
-                                      typedRequest.Key["id"].N == pkValue.ToString();
+                                      typedRequest.Key["id"].N == pkValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
                 var rawKeyCorrect = rawRequest?.Key != null &&
                                     rawRequest.Key.ContainsKey("id") &&
-                                    rawRequest.Key["id"].N == pkValue.ToString();
+                                    rawRequest.Key["id"].N == pkValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
                 return (typedKeyCorrect && rawKeyCorrect).ToProperty()
                     .Label($"Typed and raw numeric key requests should be equivalent. " +
