@@ -1299,11 +1299,11 @@ public class H3StorageIntegrationTests : IntegrationTestBase
         
         // Assert - Verify computed latitude property is serialized correctly
         item["lat"].N.Should().NotBeNullOrEmpty("latitude should be stored as number");
-        double.Parse(item["lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Latitude, "latitude should match exactly");
+        double.Parse(item["lat"].N).Should().Be(originalLocation.Latitude, "latitude should match exactly");
         
         // Assert - Verify computed longitude property is serialized correctly
         item["lon"].N.Should().NotBeNullOrEmpty("longitude should be stored as number");
-        double.Parse(item["lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Longitude, "longitude should match exactly");
+        double.Parse(item["lon"].N).Should().Be(originalLocation.Longitude, "longitude should match exactly");
     }
     
     [Fact]
@@ -1339,10 +1339,10 @@ public class H3StorageIntegrationTests : IntegrationTestBase
         response.Item["location"].S.Should().Be(expectedIndex);
         
         // Assert - Verify computed latitude is persisted correctly
-        double.Parse(response.Item["lat"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Latitude);
+        double.Parse(response.Item["lat"].N).Should().Be(originalLocation.Latitude);
         
         // Assert - Verify computed longitude is persisted correctly
-        double.Parse(response.Item["lon"].N, System.Globalization.CultureInfo.InvariantCulture).Should().Be(originalLocation.Longitude);
+        double.Parse(response.Item["lon"].N).Should().Be(originalLocation.Longitude);
     }
     
     [Fact]
@@ -1360,8 +1360,8 @@ public class H3StorageIntegrationTests : IntegrationTestBase
             ["sk"] = new AttributeValue { S = "asia" },
             ["name"] = new AttributeValue { S = "Tokyo Store with Computed Props" },
             ["location"] = new AttributeValue { S = h3Index },
-            ["lat"] = new AttributeValue { N = originalLocation.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-            ["lon"] = new AttributeValue { N = originalLocation.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture) }
+            ["lat"] = new AttributeValue { N = originalLocation.Latitude.ToString() },
+            ["lon"] = new AttributeValue { N = originalLocation.Longitude.ToString() }
         };
         
         // Act - Convert from DynamoDB item
