@@ -19,7 +19,7 @@ An argument that is not a constant, a name that does not resolve (`Modifier = Mi
 
 The C# compiler rejects most of these arguments too (`CS0182`, an attribute argument must be a constant expression). The warning names the argument and the attribute, which the compiler error does not do for the generated code that follows.
 
-`Format` and `DateTimeKind` of `[DynamoDbAttribute]` are not covered by this diagnostic yet; they still need a literal or an `Enum.Member` expression.
+`Format` and `DateTimeKind` of `[DynamoDbAttribute]` are read the same way: `DateTimeKind = Utc` (with `using static System.DateTimeKind`), a `const DateTimeKind` field, a cast such as `(DateTimeKind)1`, a `const string` format, a concatenation or an interpolation of constants all declare what the literal declares. Before, only `DateTimeKind.Utc` (a member access) and a string literal were read, and any other spelling was treated as not written without a message.
 
 ## Example
 

@@ -52,6 +52,32 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-09]
+
+### Corrected Behavior: the attribute name of a nested update path is the `[DynamoDbAttribute]` name
+
+**Affected pages:** `docs/core-features/MapsAndLists.md`, `.kiro/steering/fluentdynamodb.md`
+
+- Corrected: the pages said that a nested update path (`Meta = new MetaUpdateModel { ViewCount = 1 }`, `x.Meta.Keywords.Append("a")`) addresses a nested member by the camel-case form of the C# member name, and told the reader to give the nested member a `[DynamoDbAttribute]` name of that form. The path uses the `[DynamoDbAttribute]` name of the nested property, the name a `Put` writes, and a `DateTime` assigned into a nested member gets its declared `DateTimeKind` and `Format`.
+
+## [2026-12-09]
+
+### Corrected Behavior: `DateTimeKind` and `Format` of `[DynamoDbAttribute]` are read as constants, and DYNDB159 covers them
+
+**Affected pages:** `docs/diagnostics/DYNDB/DYNDB159.md`
+
+- Corrected: the page said that `Format` and `DateTimeKind` of `[DynamoDbAttribute]` are not covered by DYNDB159 and need a literal or an `Enum.Member` expression. They are read as constants like the other arguments (a `const` field, `using static`, a cast, a parenthesized value, a concatenation or an interpolation of constants), and an argument that is not a readable constant is DYNDB159.
+
+## [2026-12-09]
+
+### Corrected Behavior: conditions, filters, key conditions and update values apply the declared `DateTimeKind`
+
+**Affected pages:** `docs/core-features/datetime-kind-guide.md`
+
+- Newly documented: a lambda condition, filter, key condition (including a GSI or LSI sort key) and update value converts a `DateTime` to the declared `DateTimeKind` and then applies the `Format`, the same order a Put uses. Before, the kind guide described only the Put and the read, and the lambda translators wrote the value as it was.
+- The values of a format string (`Where("ts = {0}", value)`), of PartiQL parameters and of `WithValue` have no property and are written as they are.
+- A `DateTime?` value compared with a `DateTime` property (`x.Ts >= since`) is converted like a `DateTime` value.
 ## [2026-12-09]
 ### Corrected Behavior: a projection of an entity with errors, and diagnostics DYNDB160 and DYNDB161
 **Affected pages:** `docs/diagnostics/FDDB/FDDB060.md`, `docs/diagnostics/DYNDB/DYNDB139.md`, `docs/diagnostics/DYNDB/DYNDB160.md`, `docs/diagnostics/DYNDB/DYNDB161.md`, `docs/diagnostics/README.md`, `docs/TroubleshootingGuide.md`, `docs/core-features/ProjectionModels.md`, `.kiro/steering/fluentdynamodb.md`

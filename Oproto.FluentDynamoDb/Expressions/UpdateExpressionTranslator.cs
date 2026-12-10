@@ -872,12 +872,10 @@ public class UpdateExpressionTranslator
             ValidateNotKeyProperty(propertyName, context, valueExpression);
         }
 
-        // Get property metadata (only available for top-level properties)
-        PropertyMetadata? propertyMetadata = null;
-        if (pathPrefix.Length == 0)
-        {
-            propertyMetadata = GetPropertyMetadata(propertyName, context);
-        }
+        // Get property metadata: the property of the entity, or the property of a nested map from the generated nested metadata
+        PropertyMetadata? propertyMetadata = pathPrefix.Length == 0
+            ? GetPropertyMetadata(propertyName, context)
+            : GetNestedValueMetadata(pathPrefix.Append(propertyName).ToArray(), context);
         
         // Get attribute name with path support
         var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, valueExpression);
@@ -885,6 +883,9 @@ public class UpdateExpressionTranslator
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
         
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -1635,6 +1636,9 @@ public class UpdateExpressionTranslator
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
         
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -3079,7 +3083,7 @@ public class UpdateExpressionTranslator
                     {
                         var sourceAttrName = GetAttributeName(sourceName, context);
                         var sourceValue = assignedSources[sourceName];
-                        var sourceParamName = CaptureValue(sourceValue, context, sourcePropertyMetadata);
+                        var sourceParamName = CaptureValue(PrepareDateTimeColumnValue(sourceValue, sourcePropertyMetadata), context, sourcePropertyMetadata);
                         setOperations.Add($"{sourceAttrName} = {sourceParamName}");
                     }
                 }
@@ -3093,12 +3097,39 @@ public class UpdateExpressionTranslator
                     {
                         var extractedAttrName = GetAttributeName(extracted.PropertyName, context);
                         var extractedValue = pendingComputedAssignments[extracted.PropertyName];
-                        var extractedParamName = CaptureValue(extractedValue, context, extracted);
+                        var extractedParamName = CaptureValue(PrepareDateTimeColumnValue(extractedValue, extracted), context, extracted);
                         setOperations.Add($"{extractedAttrName} = {extractedParamName}");
                     }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The value that is written to the column of a source property of a computed key when the update recomputes the key:
+    /// a <see cref="DateTime"/> is converted to the declared kind and then formatted, as a Put writes the column (issue #378).
+    /// The key text is built from the unconverted value, as the mapper builds it. Any other value is returned as it is.
+    /// </summary>
+    private object? PrepareDateTimeColumnValue(object? value, PropertyMetadata metadata)
+    {
+        if (value is not DateTime)
+        {
+            return value;
+        }
+
+        value = DeclaredDateTimeKind.Apply(value, metadata);
+        return metadata.Format != null ? ApplyFormat(value!, metadata.Format, metadata.PropertyName) : value;
+    }
+
+    /// <summary>
+    /// The metadata that a value assigned to a nested property is converted with (declared kind, format, sensitivity), or null
+    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: the
+    /// request builder encrypts a value from the metadata of the entity, so the value of such a member is captured as before.
+    /// </summary>
+    private static PropertyMetadata? GetNestedValueMetadata(string[] path, ExpressionContext context)
+    {
+        var metadata = NestedPropertyMetadata.Resolve(context.EntityMetadata, path);
+        return metadata is { IsEncrypted: true } ? null : metadata;
     }
 
     private PropertyMetadata? GetPropertyMetadata(string propertyName, ExpressionContext context)
@@ -3184,20 +3215,17 @@ public class UpdateExpressionTranslator
 
         // Build document path using DocumentPathBuilder
         var pathBuilder = new DocumentPathBuilder(context.AttributeNames);
-        
-        // Add all path prefix segments
-        foreach (var segment in pathPrefix)
+
+        // The attribute name of each segment comes from the generated nested metadata, the name that the mapper of the nested
+        // type writes (issue #382). A segment that the metadata does not resolve keeps the fallback below.
+        var fullPath = pathPrefix.Append(propertyName).ToArray();
+        var resolvedNames = NestedPropertyMetadata.ResolveAttributeNames(context.EntityMetadata, fullPath);
+        for (var i = 0; i < fullPath.Length; i++)
         {
-            // For nested properties, we use the property name as the attribute name
-            // since we don't have metadata for nested types
-            // Convert to lowercase for DynamoDB convention (camelCase)
-            var attributeName = GetNestedAttributeName(segment, context);
-            pathBuilder.AddProperty(segment, attributeName);
+            // Without nested metadata the property name is the attribute name with a lower-case first letter (camelCase convention)
+            var attributeName = resolvedNames[i] ?? GetNestedAttributeName(fullPath[i], context);
+            pathBuilder.AddProperty(fullPath[i], attributeName);
         }
-        
-        // Add the final property
-        var finalAttributeName = GetNestedAttributeName(propertyName, context);
-        pathBuilder.AddProperty(propertyName, finalAttributeName);
         
         return pathBuilder.Build();
     }

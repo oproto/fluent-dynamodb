@@ -102,3 +102,32 @@ public partial class DateTimePartitionKeyE2eLine
     [PartitionKey] [DynamoDbAttribute("pk")] public DateTime Pk { get; set; }
     [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
 }
+/// <summary>Constants for the <c>Format</c> of <see cref="ConstantFormatE2eItem"/> (GitHub issue #379).</summary>
+public static class ConstantFormats
+{
+    public const string Money = "F2";
+    public const string Padded = "D5";
+    public const string Number = "D";
+    public const string Day = "yyyy-MM-dd";
+    public const string UsDate = "MM/dd/yyyy";
+    public const string Clock = "HH:mm";
+}
+public partial class ConstantFormatE2eTable;
+/// <summary>
+/// <c>Format</c> spelled as a constant on number, enum, <c>DateTimeOffset</c>, <c>DateOnly</c> and <c>TimeOnly</c> properties
+/// and on a number sort key (GitHub issue #379). The generator read only a string literal before 1.2, so these properties
+/// were written without their format: numbers as <c>N</c>, an enum as its name, a number key with attribute type <c>N</c>.
+/// </summary>
+[DynamoDbTable(typeof(ConstantFormatE2eTable), IsDefault = true)]
+public partial class ConstantFormatE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [SortKey] [DynamoDbAttribute("sk", Format = ConstantFormats.Money)] public decimal Sk { get; set; }
+    [DynamoDbAttribute("amount", Format = ConstantFormats.Money)] public decimal Amount { get; set; }
+    [DynamoDbAttribute("count", Format = ConstantFormats.Padded)] public int Count { get; set; }
+    [DynamoDbAttribute("day_of_week", Format = ConstantFormats.Number)] public DayOfWeek Weekday { get; set; }
+    [DynamoDbAttribute("offset", Format = ConstantFormats.Day)] public DateTimeOffset Offset { get; set; }
+    [DynamoDbAttribute("date", Format = ConstantFormats.UsDate)] public DateOnly Date { get; set; }
+    [DynamoDbAttribute("time", Format = ConstantFormats.Clock)] public TimeOnly Time { get; set; }
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}

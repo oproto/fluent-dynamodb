@@ -90,6 +90,11 @@ internal class ComplexTypeAnalyzer
         {
             info.ElementIsEnum = element.TypeKind == TypeKind.Enum;
         }
+        else if (info.IsMap && type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } nestedType
+                 && PropertyTypeShapes.IsNestedEntity(nestedType))
+        {
+            info.NestedEntityType = nestedType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        }
     }
     /// <summary>
     /// Extracts BlobStorage attribute configuration from a property.

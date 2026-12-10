@@ -1243,10 +1243,16 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"                        IsSensitive = true,");
         }
 
+        // Add the provider of the nested metadata for a [DynamoDbMap] property of a nested entity type (issue #382)
+        if (property.ComplexType?.NestedEntityType is { } nestedEntityType)
+        {
+            sb.AppendLine($"                        NestedMetadata = static () => {nestedEntityType}.GetEntityMetadata(),");
+        }
+
         // Add DateTimeKind if specified
         if (property.DateTimeKind.HasValue)
         {
-            sb.AppendLine($"                        DateTimeKind = {dateTimeKindType}.{property.DateTimeKind.Value}");
+            sb.AppendLine($"                        DateTimeKind = {dateTimeKindType}.{property.DateTimeKind.Value},");
         }
 
         // Add ComputedField metadata for non-key computed properties

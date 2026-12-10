@@ -95,6 +95,13 @@ internal class ComplexTypeInfo
     public bool ElementIsEnum { get; set; }
 
     /// <summary>
+    /// Gets or sets the fully qualified name (with <c>global::</c>) of the nested entity type of a single <c>[DynamoDbMap]</c>
+    /// property, for example <c>global::MyApp.Address</c>. It is set only when the type is marked <c>[DynamoDbEntity]</c> or
+    /// <c>[DynamoDbTable]</c>, so that it has a generated <c>GetEntityMetadata()</c>; the property metadata then carries a provider
+    /// of the nested metadata (issue #382). Null for a dictionary, a list and every other property.
+    /// </summary>
+    public string? NestedEntityType { get; set; }
+    /// <summary>
     /// Gets or sets the JSON serializer type (SystemTextJson or NewtonsoftJson).
     /// </summary>
     public string? JsonSerializerType { get; set; }

@@ -5,6 +5,7 @@ using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
+using Oproto.FluentDynamoDb.Utility;
 
 namespace Oproto.FluentDynamoDb.Expressions;
 
@@ -604,19 +605,18 @@ public class ExpressionTranslator
         // to apply formatting correctly
         PropertyMetadata? propertyMetadata = null;
         
-        // Check if left side is entity property access
-        if (IsEntityPropertyAccess(node.Left, entityParameter) && context.EntityMetadata != null)
+        // Check if left side is entity property access (a DateTime property compared with a DateTime? value is lifted by
+        // the compiler to Convert(x.Prop, DateTime?), so that wrapper is looked through)
+        var leftProperty = UnwrapLiftedDateTimeProperty(node.Left);
+        var rightProperty = UnwrapLiftedDateTimeProperty(node.Right);
+        if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Left).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(leftProperty, entityParameter, context);
         }
         // Check if right side is entity property access
-        else if (IsEntityPropertyAccess(node.Right, entityParameter) && context.EntityMetadata != null)
+        else if (IsEntityPropertyAccess(rightProperty, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Right).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(rightProperty, entityParameter, context);
         }
         
         // The compiler widens char to int in expression trees (x.C == 'z' is Convert(x.C, int) == 122).
@@ -1698,9 +1698,24 @@ public class ExpressionTranslator
             return null;
         }
         
-        var propertyName = ((MemberExpression)node).Member.Name;
-        return context.EntityMetadata.Properties
-            .FirstOrDefault(p => p.PropertyName == propertyName);
+        var member = (MemberExpression)node;
+        if (member.Expression == entityParameter)
+        {
+            return context.EntityMetadata.Properties
+                .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+        }
+
+        // A property of a nested map (x.Inner.AtUtc): the generated nested metadata describes it (issue #382). A path that
+        // goes through a list index, or a nested type without generated metadata, has none.
+        var path = new List<string>();
+        Expression? current = member;
+        while (current is MemberExpression segment)
+        {
+            path.Insert(0, segment.Member.Name);
+            current = segment.Expression;
+        }
+
+        return current == entityParameter ? NestedPropertyMetadata.Resolve(context.EntityMetadata, path) : null;
     }
 
     /// <summary>
@@ -1994,6 +2009,9 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -2110,6 +2128,23 @@ public class ExpressionTranslator
         while (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
         {
             node = unary.Operand;
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Returns the property access under the Convert node that the compiler adds when a <see cref="DateTime"/> property is compared
+    /// with a <c>DateTime?</c> value (a lifted comparison: <c>Convert(x.Prop, DateTime?)</c>). Any other operand is returned as it is,
+    /// so the char widening, enum and numeric conversions keep their existing handling.
+    /// </summary>
+    private static Expression UnwrapLiftedDateTimeProperty(Expression node)
+    {
+        if (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: MemberExpression } unary &&
+            unary.Type == typeof(DateTime?) &&
+            unary.Operand.Type == typeof(DateTime))
+        {
+            return unary.Operand;
         }
 
         return node;
