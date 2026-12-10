@@ -231,7 +231,7 @@ public class ComplexTypesIntegrationTests
         var prices = new List<decimal> { 9.99m, 19.99m, 29.99m };
 
         // Act - Convert to DynamoDB format
-        var attributeValue = AttributeValueConverter.ToList(prices, p => new AttributeValue { N = p.ToString() });
+        var attributeValue = AttributeValueConverter.ToList(prices, p => new AttributeValue { N = p.ToString(System.Globalization.CultureInfo.InvariantCulture) });
 
         // Assert - Verify conversion
         attributeValue.Should().NotBeNull();
@@ -241,7 +241,7 @@ public class ComplexTypesIntegrationTests
         attributeValue.L[2].N.Should().Be("29.99");
 
         // Act - Convert back from DynamoDB format
-        var reconstructed = AttributeValueConverter.FromList(attributeValue, av => decimal.Parse(av.N));
+        var reconstructed = AttributeValueConverter.FromList(attributeValue, av => decimal.Parse(av.N, System.Globalization.CultureInfo.InvariantCulture));
 
         // Assert - Verify round-trip preserves data and order
         reconstructed.Should().NotBeNull();
