@@ -3708,8 +3708,59 @@ public class UpdateExpressionTranslator
         return value;
     }
 
+    /// <summary>
+    /// Throws when <paramref name="value"/> is, or holds as an element of a list, set, array or dictionary, a nested entity (an
+    /// object that the generator made an <see cref="IReadOnlyEntity"/>, such as a <c>[DynamoDbEntity]</c> element of a
+    /// <c>List&lt;T&gt;</c>). The update translator has no conversion for an entity: it fell back to <c>value.ToString()</c>, which
+    /// stores the type name (not readable by the entity mapper), or whatever an override returns, which can be the value of an
+    /// <c>[Encrypted]</c> member of the element. That value reached the item and the debug log in clear text (issue #392). Run before
+    /// anything is converted, captured or logged. The message names the element type only; the exception carries no expression
+    /// (the lambda can hold the value as a literal), no inner exception and no data.
+    /// </summary>
+    private static void RejectNestedEntityValue(object? value, int depth = 0)
+    {
+        if (value == null || value is string or byte[] or AttributeValue)
+        {
+            return;
+        }
+        if (value is IReadOnlyEntity)
+        {
+            throw new UnsupportedExpressionException(
+                $"A value of type '{DescribeType(value.GetType())}' is a nested entity and cannot be used in an update expression (as a list element, an appended or set item, or an assigned list). " +
+                "An update has no conversion for a nested entity, so the element would be stored as text, not as a map. " +
+                "If the type has an [Encrypted] member, a Put cannot write it either, and the value would not be encrypted. " +
+                "Write the item with Put, or store the elements as plain values.",
+                ExpressionType.MemberInit);
+        }
+        if (value is not System.Collections.IEnumerable enumerable)
+        {
+            return;
+        }
+        if (depth >= 8)
+        {
+            throw new UnsupportedExpressionException(
+                $"A collection of type '{DescribeType(value.GetType())}' is nested too deeply to be used in an update expression.",
+                ExpressionType.MemberInit);
+        }
+        if (value is System.Collections.IDictionary dictionary)
+        {
+            foreach (System.Collections.DictionaryEntry entry in dictionary)
+            {
+                RejectNestedEntityValue(entry.Value, depth + 1);
+            }
+            return;
+        }
+        foreach (var element in enumerable)
+        {
+            RejectNestedEntityValue(element, depth + 1);
+        }
+    }
+
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // Before any conversion, capture or logging: the text of a nested entity element can hold an [Encrypted] member (issue #392)
+        RejectNestedEntityValue(value);
+
         // The request builder encrypts a single value: a string (S) or a byte array (B, the raw bytes, like Put does for an
         // [Encrypted] byte[], issue #365). Any other collection has no ciphertext form, and capturing it would send every
         // element in plaintext.
