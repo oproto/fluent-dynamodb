@@ -583,12 +583,39 @@ A `[DynamoDbMap]` type with an `[Encrypted]` member is not supported: the genera
 
 **Detect.** Scan with a filter for the nested path with the DynamoDB type `S`. The job below prints the key and the path in the dry run, not the value.
 
-**Migrate.** Keep the value in an `[Encrypted]` property of the entity (or in one encrypted string such as serialized JSON), because the nested member cannot be encrypted. The job below encrypts the clear text into a top-level attribute with your `IFieldEncryptor` and removes the nested one in one conditional update. Pass the name of the new property of the entity (`TaxId`) as the field name, as the generated mapper does. Rotate the secret if the clear text reached places you cannot clean, such as old backups.
+**Migrate.** Move the sensitive value to a top-level `[Encrypted]` property of the entity, read each affected item, set the property and write the entity with `Put`. The mapper of `Put` encrypts the value, with the field name, the context id, the text conversion and the failure handling that every other write of the entity uses, so the job never builds ciphertext itself. First change the entity shape: the nested type no longer declares the member, and the entity declares the same attribute name as a top-level `[Encrypted]` property.
 
 ```csharp fixture=data-migration
-using System.Text;
+[DynamoDbEntity]
+public partial class CustomerProfile
+{
+    [DynamoDbAttribute("display_name")]
+    public string DisplayName { get; set; } = string.Empty;
+    // The member "tax_id" that had [Encrypted] is no longer declared here. The Put below does not write it, so the clear text is gone from the item.
+}
+[DynamoDbTable("customers")]
+[Scannable]
+public partial class Customer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+    [DynamoDbMap]
+    [DynamoDbAttribute("profile")]
+    public CustomerProfile Profile { get; set; } = new();
+    // The sensitive value now lives here, stored as ciphertext
+    [Encrypted]
+    [DynamoDbAttribute("tax_id")]
+    public string TaxId { get; set; } = string.Empty;
+}
+```
+
+The job scans for the clear text with a raw request (the old shape cannot be read through the mapper), maps each raw item to the new entity (the unknown nested member is ignored), copies the clear text into `TaxId`, and writes the entity. The `Put` is conditional on the nested clear text being unchanged, so an item that another writer changed in the meantime is skipped and found again by the next run. The job prints the key and the path, never the value.
+
+```csharp fixture=data-migration
 using Amazon.DynamoDBv2.Model;
 var dryRun = true;
+var customers = new CustomersTable(client, "customers", new FluentDynamoDbOptions().WithEncryption(encryptor));
 var request = new ScanRequest
 {
     TableName = "customers",
@@ -603,28 +630,25 @@ do
     page = await client.ScanAsync(request);
     foreach (var item in page.Items)
     {
-        var stored = item["profile"].M["tax_id"];
         Console.WriteLine($"{item["pk"].S} profile.tax_id: stored as S");
         if (dryRun)
             continue;
-        var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(stored.S), "TaxId", context);
-        await client.UpdateItemAsync(new UpdateItemRequest
-        {
-            TableName = "customers",
-            Key = new() { ["pk"] = item["pk"] },
-            UpdateExpression = "SET #new = :cipher REMOVE #map.#member",
-            ConditionExpression = "#map.#member = :old",
-            ExpressionAttributeNames = new() { ["#new"] = "tax_id", ["#map"] = "profile", ["#member"] = "tax_id" },
-            ExpressionAttributeValues = new()
-            {
-                [":cipher"] = new AttributeValue { B = new MemoryStream(ciphertext) },
-                [":old"] = stored
-            }
-        });
+        var clearText = item["profile"].M["tax_id"].S;
+        var customer = await Customer.FromDynamoDbAsync<Customer>(item, null, encryptor, customers.GetOptions());
+        customer.TaxId = clearText;
+        await customers.Customers.Put(customer)
+            .Where("#map.#member = :old")
+            .WithAttribute("#map", "profile")
+            .WithAttribute("#member", "tax_id")
+            .WithValue(":old", clearText)
+            .PutAsync();
     }
     request.ExclusiveStartKey = page.LastEvaluatedKey;
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
+
+`Put` replaces the whole item. An attribute that the entity does not map is lost, so add every attribute that the item holds to the entity first, or copy it from the raw item before the `Put`. Rotate the secret if the clear text reached places that you cannot clean, such as old backups and stream consumers.
+
 ## After the Migration
 
 Run the read snippet from [The Console App](#the-console-app) again. The scan reads every employee and the timesheet lookup finds the item under the new key. Run every job once more with `dryRun = true`: it prints nothing when no old data is left. A `DateTimeOffset` key at an offset other than 0 is the one case the dry run cannot see, so check those items against what you know about the offsets.

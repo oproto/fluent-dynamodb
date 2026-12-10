@@ -4036,6 +4036,8 @@ public class UpdateExpressionTranslator
             return new AttributeValue { NULL = true };
         if (value is AttributeValue attributeValue)
             return attributeValue;
+        // A Dictionary<string, object> stores the text of a value: for a nested entity, whatever its ToString() returns (issue #392)
+        RejectNestedEntityValue(value);
         if (declaredValueType == typeof(object))
             return new AttributeValue { S = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty };
         if (value is DateTime dateTime)
