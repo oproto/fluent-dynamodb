@@ -51,6 +51,20 @@ public sealed class FluentDynamoDbOptions
     /// </summary>
     public IFieldEncryptor? FieldEncryptor { get; private init; }
     
+    /// <summary>The default blind index hasher (STUB).</summary>
+    public IBlindIndexHasher? BlindIndexHasher => throw new NotImplementedException();
+
+    /// <summary>STUB.</summary>
+    public FluentDynamoDbOptions WithBlindIndex(IBlindIndexHasher? hasher) => throw new NotImplementedException();
+
+    /// <summary>STUB.</summary>
+    public FluentDynamoDbOptions WithBlindIndex(string name, IBlindIndexHasher hasher) => throw new NotImplementedException();
+
+    /// <summary>STUB.</summary>
+    public IBlindIndexHasher? GetBlindIndexHasher(string? providerName) => throw new NotImplementedException();
+
+    internal IReadOnlyList<int>? GetBlindIndexKeyVersions(string? providerName) => throw new NotImplementedException();
+
     /// <summary>
     /// Gets the entity hydrator registry for async entity loading.
     /// </summary>
