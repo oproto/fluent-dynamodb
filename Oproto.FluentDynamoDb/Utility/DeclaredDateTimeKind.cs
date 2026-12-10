@@ -16,7 +16,7 @@ internal static class DeclaredDateTimeKind
     /// Converts <paramref name="value"/> to the declared kind of <paramref name="metadata"/> when the value is a
     /// <see cref="DateTime"/> that is written to a <see cref="DateTime"/> or <see cref="Nullable{T}"/> of
     /// <see cref="DateTime"/> property. Any other value is returned as it is: a null, a <see cref="DateTimeOffset"/>,
-    /// the element of a list or set property (the mapper converts no element), the value of an <c>[Encrypted]</c> property
+    /// a whole list or dictionary (a condition converts it in <c>ExpressionTranslator.TryConvertDateTimeCollection</c>, an update in <c>UpdateExpressionTranslator</c>, as the mapper converts the elements), one element of a list or set property, the value of an <c>[Encrypted]</c> property
     /// (the mapper encrypts the unconverted <c>O</c> text), and a property without a declared kind.
     /// </summary>
     /// <param name="value">The evaluated value, before any <c>Format</c>.</param>

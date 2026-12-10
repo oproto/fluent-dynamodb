@@ -2009,17 +2009,27 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
-        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
-        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+        AttributeValue attributeValue;
 
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        if (TryConvertDateTimeCollection(value, propertyMetadata, out var collectionValue))
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyMetadata.PropertyName);
+            // A whole List<DateTime> or Dictionary<string, DateTime> is the L or M that a Put writes (issues #380, #385)
+            attributeValue = collectionValue;
         }
-        
-        // Convert the value to an AttributeValue
-        var attributeValue = ConvertToAttributeValue(value);
+        else
+        {
+            // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+            // Apply format if specified
+            if (propertyMetadata?.Format != null && value != null)
+            {
+                value = ApplyFormat(value, propertyMetadata.Format, propertyMetadata.PropertyName);
+            }
+
+            // Convert the value to an AttributeValue
+            attributeValue = ConvertToAttributeValue(value);
+        }
 
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
@@ -2050,6 +2060,54 @@ public class ExpressionTranslator
         return parameterName;
     }
     
+    /// <summary>
+    /// Converts a whole <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> that a condition compares with a
+    /// property to the list (<c>L</c>) or map (<c>M</c>) that the generated mapper writes for the same value: each element is
+    /// converted to the declared <c>DateTimeKind</c> of the property, then formatted with its <c>Format</c> or <c>"O"</c>, in the
+    /// invariant culture (issues #378, #380, #385). An empty collection is <c>NULL</c>, as the mapper and an update write it.
+    /// Any other value, an <c>[Encrypted]</c> property and a call without property metadata are not handled here.
+    /// </summary>
+    private bool TryConvertDateTimeCollection(object? value, PropertyMetadata? propertyMetadata, out AttributeValue attributeValue)
+    {
+        attributeValue = null!;
+        if (propertyMetadata == null || propertyMetadata.IsEncrypted)
+            return false;
+
+        // A scalar DateTime property keeps its own conversion; only a collection-typed property takes a whole collection
+        if ((Nullable.GetUnderlyingType(propertyMetadata.PropertyType) ?? propertyMetadata.PropertyType) == typeof(DateTime))
+            return false;
+
+        if (value is IDictionary<string, DateTime> dictionary)
+        {
+            attributeValue = dictionary.Count == 0
+                ? new AttributeValue { NULL = true }
+                : new AttributeValue { M = dictionary.ToDictionary(entry => entry.Key, entry => new AttributeValue { S = FormatDateTimeElement(entry.Value, propertyMetadata) }) };
+            return true;
+        }
+
+        if (value is IEnumerable<DateTime> dateTimes)
+        {
+            var list = dateTimes.Select(dateTime => new AttributeValue { S = FormatDateTimeElement(dateTime, propertyMetadata) }).ToList();
+            attributeValue = list.Count == 0 ? new AttributeValue { NULL = true } : new AttributeValue { L = list };
+            return true;
+        }
+
+        return false;
+    }
+
+    private string FormatDateTimeElement(DateTime value, PropertyMetadata propertyMetadata)
+    {
+        var dateTime = propertyMetadata.DateTimeKind switch
+        {
+            DateTimeKind.Utc => value.ToUniversalTime(),
+            DateTimeKind.Local => value.ToLocalTime(),
+            _ => value
+        };
+        return string.IsNullOrEmpty(propertyMetadata.Format)
+            ? dateTime.ToString("O", CultureInfo.InvariantCulture)
+            : (string)ApplyFormat(dateTime, propertyMetadata.Format, propertyMetadata.PropertyName);
+    }
+
     /// <summary>
     /// Applies a format string to a value.
     /// </summary>
