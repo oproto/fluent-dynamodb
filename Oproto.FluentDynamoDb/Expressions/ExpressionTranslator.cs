@@ -619,6 +619,13 @@ public class ExpressionTranslator
             propertyMetadata = GetPropertyMetadata(rightProperty, entityParameter, context);
         }
         
+        // A whole List<DateTime> or Dictionary<string, DateTime> is compared as the list or map that a Put writes, and an empty one
+        // as the absent attribute or NULL that a Put and a whole-value update write (issues #378, #380, #385)
+        if (TryTranslateWholeDateTimeCollectionComparison(ref node, entityParameter, context, propertyMetadata, out var collectionComparison))
+        {
+            return collectionComparison;
+        }
+
         // The compiler widens char to int in expression trees (x.C == 'z' is Convert(x.C, int) == 122).
         // A char property is stored as a string, so the value side must be converted back to a char.
         var leftIsCharProperty = IsCharPropertyOperand(node.Left, entityParameter);
@@ -2009,28 +2016,30 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
-        AttributeValue attributeValue;
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-        if (TryConvertDateTimeCollection(value, propertyMetadata, out var collectionValue))
+        // Apply format if specified
+        if (propertyMetadata?.Format != null && value != null)
         {
-            // A whole List<DateTime> or Dictionary<string, DateTime> is the L or M that a Put writes (issues #380, #385)
-            attributeValue = collectionValue;
-        }
-        else
-        {
-            // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
-            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
-
-            // Apply format if specified
-            if (propertyMetadata?.Format != null && value != null)
-            {
-                value = ApplyFormat(value, propertyMetadata.Format, propertyMetadata.PropertyName);
-            }
-
-            // Convert the value to an AttributeValue
-            attributeValue = ConvertToAttributeValue(value);
+            value = ApplyFormat(value, propertyMetadata.Format, propertyMetadata.PropertyName);
         }
 
+        // Convert the value to an AttributeValue
+        var attributeValue = ConvertToAttributeValue(value);
+
+        return AddCapturedValue(attributeValue, value, context, propertyMetadata);
+    }
+
+    /// <summary>
+    /// Adds a converted value to the context under a new parameter name and logs it (the value of a sensitive property is redacted).
+    /// </summary>
+    /// <param name="attributeValue">The converted value.</param>
+    /// <param name="value">The value as it is logged.</param>
+    /// <param name="context">The expression context.</param>
+    /// <param name="propertyMetadata">Optional property metadata for the redaction of sensitive values.</param>
+    private string AddCapturedValue(AttributeValue attributeValue, object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    {
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
 
@@ -2046,9 +2055,8 @@ public class ExpressionTranslator
             {
                 isSensitive = _isSensitiveField(propertyMetadata.AttributeName);
             }
-            
+
             var valueToLog = isSensitive ? "[REDACTED]" : (value?.ToString() ?? "null");
-            
             _logger.LogDebug(
                 LogEventIds.ExpressionTranslation,
                 "Expression parameter {ParameterName} = {Value} (Property: {PropertyName})",
@@ -2059,41 +2067,124 @@ public class ExpressionTranslator
 
         return parameterName;
     }
-    
+
     /// <summary>
-    /// Converts a whole <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> that a condition compares with a
-    /// property to the list (<c>L</c>) or map (<c>M</c>) that the generated mapper writes for the same value: each element is
-    /// converted to the declared <c>DateTimeKind</c> of the property, then formatted with its <c>Format</c> or <c>"O"</c>, in the
-    /// invariant culture (issues #378, #380, #385). An empty collection is <c>NULL</c>, as the mapper and an update write it.
-    /// Any other value, an <c>[Encrypted]</c> property and a call without property metadata are not handled here.
+    /// Translates <c>x.Slots == whole</c> and <c>x.Slots != whole</c> (either operand order) when <c>Slots</c> is a native
+    /// <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> property and <c>whole</c> is such a value, to the
+    /// attribute that the generated mapper writes for the same value (issues #378, #380, #385):
+    /// <list type="bullet">
+    /// <item><description>A collection with elements is the list (<c>L</c>) or map (<c>M</c>) of the elements, each converted to the declared
+    /// <c>DateTimeKind</c> of the property and then formatted with its <c>Format</c> or <c>"O"</c>, in the invariant culture:
+    /// <c>attr = :p</c> or <c>attr &lt;&gt; :p</c>.</description></item>
+    /// <item><description>An empty collection has no stored form of its own: a Put omits the attribute (it omits a null collection as well)
+    /// and a whole-value update stores <c>NULL</c>. <c>== empty</c> is <c>(attribute_not_exists(attr) OR attr = :null)</c> and
+    /// <c>!= empty</c> is <c>(attribute_exists(attr) AND attr &lt;&gt; :null)</c>, so both stored forms of "no elements" equal an empty
+    /// collection and neither equals a stored list or map.</description></item>
+    /// </list>
+    /// Not handled here (the comparison keeps its translation from before): an <c>[Encrypted]</c> property, a property whose stored shape
+    /// is not a native list or map (<c>[JsonBlob]</c> is one JSON string, <c>[BlobStorage]</c> a reference), a scalar property, any other
+    /// value (null, one element) and any other operator. The non-property operand is evaluated once; when the comparison is not
+    /// handled here, <paramref name="node"/> carries that value as a constant, so the generic translation does not evaluate it again.
     /// </summary>
-    private bool TryConvertDateTimeCollection(object? value, PropertyMetadata? propertyMetadata, out AttributeValue attributeValue)
+    private bool TryTranslateWholeDateTimeCollectionComparison(
+        ref BinaryExpression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        PropertyMetadata? propertyMetadata,
+        out string translated)
     {
-        attributeValue = null!;
-        if (propertyMetadata == null || propertyMetadata.IsEncrypted)
+        translated = string.Empty;
+        if (propertyMetadata == null
+            || propertyMetadata.IsEncrypted
+            || (node.NodeType != ExpressionType.Equal && node.NodeType != ExpressionType.NotEqual)
+            || !IsDateTimeCollectionType(propertyMetadata.PropertyType))
+        {
             return false;
+        }
 
-        // A scalar DateTime property keeps its own conversion; only a collection-typed property takes a whole collection
-        if ((Nullable.GetUnderlyingType(propertyMetadata.PropertyType) ?? propertyMetadata.PropertyType) == typeof(DateTime))
+        var left = StripConvert(node.Left);
+        var right = StripConvert(node.Right);
+        bool propertyOnLeft;
+        if (IsEntityPropertyAccess(left, entityParameter) && !ReferencesEntityParameter(node.Right, entityParameter))
+        {
+            propertyOnLeft = true;
+        }
+        else if (IsEntityPropertyAccess(right, entityParameter) && !ReferencesEntityParameter(node.Left, entityParameter))
+        {
+            propertyOnLeft = false;
+        }
+        else
+        {
             return false;
+        }
 
+        var propertyOperand = (MemberExpression)(propertyOnLeft ? left : right);
+        if (!StoresNativeCollection(propertyOperand.Member))
+        {
+            return false;
+        }
+
+        // Evaluate the value once and keep it in the node as a constant for the generic translation
+        var valueOperand = propertyOnLeft ? node.Right : node.Left;
+        var value = EvaluateExpression(valueOperand);
+        var frozen = Expression.Constant(value, valueOperand.Type);
+        node = propertyOnLeft
+            ? node.Update(node.Left, node.Conversion, frozen)
+            : node.Update(frozen, node.Conversion, node.Right);
+
+        AttributeValue? whole;
         if (value is IDictionary<string, DateTime> dictionary)
         {
-            attributeValue = dictionary.Count == 0
-                ? new AttributeValue { NULL = true }
+            whole = dictionary.Count == 0
+                ? null
                 : new AttributeValue { M = dictionary.ToDictionary(entry => entry.Key, entry => new AttributeValue { S = FormatDateTimeElement(entry.Value, propertyMetadata) }) };
-            return true;
         }
-
-        if (value is IEnumerable<DateTime> dateTimes)
+        else if (value is IEnumerable<DateTime> dateTimes)
         {
             var list = dateTimes.Select(dateTime => new AttributeValue { S = FormatDateTimeElement(dateTime, propertyMetadata) }).ToList();
-            attributeValue = list.Count == 0 ? new AttributeValue { NULL = true } : new AttributeValue { L = list };
+            whole = list.Count == 0 ? null : new AttributeValue { L = list };
+        }
+        else
+        {
+            return false;
+        }
+
+        var attributeName = Visit(propertyOperand, entityParameter, context);
+        var isEqual = node.NodeType == ExpressionType.Equal;
+        if (whole != null)
+        {
+            var parameter = AddCapturedValue(whole, value, context, propertyMetadata);
+            translated = attributeName + (isEqual ? " = " : " <> ") + parameter;
             return true;
         }
 
-        return false;
+        var nullParameter = AddCapturedValue(new AttributeValue { NULL = true }, value, context, propertyMetadata);
+        translated = isEqual
+            ? "(attribute_not_exists(" + attributeName + ") OR " + attributeName + " = " + nullParameter + ")"
+            : "(attribute_exists(" + attributeName + ") AND " + attributeName + " <> " + nullParameter + ")";
+        return true;
     }
+
+    /// <summary>
+    /// Checks whether a property type is a list of <see cref="DateTime"/> (<c>List&lt;DateTime&gt;</c>, <c>IList&lt;DateTime&gt;</c>,
+    /// <c>IEnumerable&lt;DateTime&gt;</c> ...) or a <c>Dictionary&lt;string, DateTime&gt;</c>. A scalar <see cref="DateTime"/> and a set (stored as <c>SS</c>, rejected by the generator) are not.
+    /// </summary>
+    private static bool IsDateTimeCollectionType(Type propertyType) =>
+        propertyType != typeof(string)
+        && !typeof(ISet<DateTime>).IsAssignableFrom(propertyType)
+        && !typeof(IReadOnlySet<DateTime>).IsAssignableFrom(propertyType)
+        && (typeof(IEnumerable<DateTime>).IsAssignableFrom(propertyType)
+            || typeof(IDictionary<string, DateTime>).IsAssignableFrom(propertyType));
+
+    /// <summary>
+    /// A collection property is stored as a native list or map unless an attribute changes its stored shape: <c>[JsonBlob]</c> stores one
+    /// JSON string and <c>[BlobStorage]</c> a reference. (The generator rejects <c>[BlobStorage]</c> and <c>[TimeToLive]</c> on a
+    /// collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.)
+    /// </summary>
+    private static bool StoresNativeCollection(System.Reflection.MemberInfo member) =>
+        !member.IsDefined(typeof(JsonBlobAttribute), inherit: true)
+        && !member.IsDefined(typeof(BlobStorageAttribute), inherit: true)
+        && !member.IsDefined(typeof(TimeToLiveAttribute), inherit: true);
 
     private string FormatDateTimeElement(DateTime value, PropertyMetadata propertyMetadata)
     {

@@ -73,3 +73,30 @@ public partial class DateTimeJsonBlobE2eItem
     [DynamoDbAttribute("moments_json", DateTimeKind = DateTimeKind.Utc)]
     public Dictionary<string, DateTime> MomentsJson { get; set; } = new();
 }
+
+/// <summary>A nested map with a list of dates that declares <c>Utc</c>, and a dictionary of dates.</summary>
+[DynamoDbEntity]
+public partial class DateTimeNestedColE2eInner
+{
+    [DynamoDbAttribute("slots", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> Slots { get; set; } = new();
+
+    [DynamoDbAttribute("moments", DateTimeKind = DateTimeKind.Utc)] public Dictionary<string, DateTime> Moments { get; set; } = new();
+}
+
+/// <summary>Generated table class for <see cref="DateTimeNestedColE2eItem"/>.</summary>
+public partial class DateTimeNestedColE2eTable;
+
+/// <summary>An item with a nested map that holds a list and a dictionary of dates.</summary>
+[DynamoDbTable(typeof(DateTimeNestedColE2eTable))]
+public partial class DateTimeNestedColE2eItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("marker")] public string Marker { get; set; } = string.Empty;
+
+    [DynamoDbMap]
+    [DynamoDbAttribute("inner")]
+    public DateTimeNestedColE2eInner Inner { get; set; } = new();
+}

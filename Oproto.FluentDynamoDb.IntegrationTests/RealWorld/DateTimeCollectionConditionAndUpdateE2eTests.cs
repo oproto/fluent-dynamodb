@@ -22,16 +22,19 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
     private readonly string _formatTableName;
     private readonly string _dictionaryTableName;
     private readonly string _jsonBlobTableName;
+    private readonly string _nestedTableName;
     private DateTimeListE2eTable _lists = null!;
     private DateTimeListFormatE2eTable _formatLists = null!;
     private DateTimeDictionaryE2eTable _dictionaries = null!;
     private DateTimeJsonBlobE2eTable _jsonBlobs = null!;
+    private DateTimeNestedColE2eTable _nested = null!;
 
     public DateTimeCollectionConditionAndUpdateE2eTests(DynamoDbLocalFixture fixture) : base(fixture)
     {
         _formatTableName = TableName + "_f";
         _dictionaryTableName = TableName + "_d";
         _jsonBlobTableName = TableName + "_j";
+        _nestedTableName = TableName + "_n";
     }
 
     public override async Task InitializeAsync()
@@ -42,15 +45,17 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
         await DateTimeListFormatE2eTable.CreateTableAsync(DynamoDb, _formatTableName, options);
         await DateTimeDictionaryE2eTable.CreateTableAsync(DynamoDb, _dictionaryTableName, options);
         await DateTimeJsonBlobE2eTable.CreateTableAsync(DynamoDb, _jsonBlobTableName, options);
+        await DateTimeNestedColE2eTable.CreateTableAsync(DynamoDb, _nestedTableName, options);
         _lists = new DateTimeListE2eTable(DynamoDb, TableName, options: null);
         _formatLists = new DateTimeListFormatE2eTable(DynamoDb, _formatTableName, options: null);
         _dictionaries = new DateTimeDictionaryE2eTable(DynamoDb, _dictionaryTableName, options: null);
+        _nested = new DateTimeNestedColE2eTable(DynamoDb, _nestedTableName, options: null);
         _jsonBlobs = new DateTimeJsonBlobE2eTable(DynamoDb, _jsonBlobTableName, new FluentDynamoDbOptions().WithSystemTextJson());
     }
 
     public override async Task DisposeAsync()
     {
-        foreach (var name in new[] { TableName, _formatTableName, _dictionaryTableName, _jsonBlobTableName })
+        foreach (var name in new[] { TableName, _formatTableName, _dictionaryTableName, _jsonBlobTableName, _nestedTableName })
         {
             try { await DynamoDb.DeleteTableAsync(name); }
             catch (ResourceNotFoundException) { }
@@ -349,6 +354,36 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
                 request.ConditionExpression.Should().Contain("=");
                 request.ExpressionAttributeValues.Values.Should().OnlyContain(v => !v.IsLSet && !v.IsMSet, $"a [JsonBlob] property is never compared with a native list or map ({zone})");
             }
+        });
+    }
+
+    private Task<bool> NestedHoldsAsync(string pk, System.Linq.Expressions.Expression<Func<DateTimeNestedColE2eItem, bool>> condition) =>
+        HoldsAsync(() => _nested.DateTimeNestedColE2eItems.Update(pk).Set(x => new DateTimeNestedColE2eItemUpdateModel { Marker = "hit" }).Where(condition).UpdateAsync());
+
+    // Proves: a whole list or dictionary of a nested map is compared like a top-level one: the nested mapper writes the same L and M
+    // (with the declared kind of the nested property) and omits them when empty.
+    [Theory]
+    [MemberData(nameof(Zones))]
+    public async Task NestedWholeCollectionCondition_FollowsWhatAPutWrote(string zone)
+    {
+        await ProcessTimeZone.RunAsync(zone, async () =>
+        {
+            var elements = Elements();
+            var entries = Entries();
+            var emptyList = new List<DateTime>();
+            var emptyMap = new Dictionary<string, DateTime>();
+            await _nested.DateTimeNestedColE2eItems.Put(new DateTimeNestedColE2eItem { Pk = "full", Inner = new DateTimeNestedColE2eInner { Slots = elements, Moments = entries } }).PutAsync();
+            await _nested.DateTimeNestedColE2eItems.Put(new DateTimeNestedColE2eItem { Pk = "empty" }).PutAsync();
+
+            (await NestedHoldsAsync("full", x => x.Inner.Slots == elements)).Should().BeTrue($"({zone})");
+            (await NestedHoldsAsync("full", x => x.Inner.Moments == entries)).Should().BeTrue($"({zone})");
+            (await NestedHoldsAsync("full", x => x.Inner.Slots == elements.Take(2).ToList())).Should().BeFalse($"({zone})");
+            (await NestedHoldsAsync("full", x => x.Inner.Slots == emptyList)).Should().BeFalse($"({zone})");
+            (await NestedHoldsAsync("full", x => x.Inner.Moments != emptyMap)).Should().BeTrue($"({zone})");
+            (await NestedHoldsAsync("empty", x => x.Inner.Slots == emptyList)).Should().BeTrue($"({zone})");
+            (await NestedHoldsAsync("empty", x => x.Inner.Moments == emptyMap)).Should().BeTrue($"({zone})");
+            (await NestedHoldsAsync("empty", x => x.Inner.Slots != emptyList)).Should().BeFalse($"({zone})");
+            (await NestedHoldsAsync("empty", x => x.Inner.Slots == elements)).Should().BeFalse($"({zone})");
         });
     }
 }
