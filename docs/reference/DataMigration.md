@@ -1,11 +1,12 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Four kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Five kinds of stored data can need a one-time rewrite:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
 3. Encrypted numbers and booleans that an `Update().Set()` wrote as plaintext.
 4. A dictionary property that an `Update().Set()` assigned as a whole, which was stored as a list of strings.
+5. S3 objects of a `BlobData<T>` number that a process in a decimal-comma culture wrote without a JSON serializer.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
@@ -17,8 +18,9 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 | [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
+| [5](#5-blob-content-of-a-number-written-without-a-json-serializer) | The S3 object of a `BlobData<decimal>`, `BlobData<double>`, `BlobData<float>`, `BlobData<Complex>` or integer property (including `Int128` and `nint`), written without a JSON serializer under a culture with a decimal comma or a non-ASCII minus sign | The JSON serializer fails to read the object (`1234,5` or a U+2212 minus is not a JSON number) |
 
-Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3).
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 5).
 
 ## What Needs Nothing
 
@@ -573,6 +575,16 @@ do
     request.ExclusiveStartKey = page.LastEvaluatedKey;
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
+
+## 5. Blob Content of a Number Written Without a JSON Serializer
+
+Without a JSON serializer in the options, the upload of a `BlobData<T>` value that is not `byte[]` or a `Stream` writes the text of `value.ToString()` as the content of the S3 object. For a number, 1.1.1 wrote that text with the current culture. A process in de-DE or fr-FR wrote `1234,5`, and a process in sv-SE, fi-FI or fa-IR wrote U+2212 as the minus of a negative number. This release writes `1234.5` and `-5` in every culture. DynamoDB itself holds only the reference key, so no item is affected.
+
+**Who is affected:** an application that stores a `BlobData<decimal>`, `BlobData<double>`, `BlobData<float>`, `BlobData<Complex>` or an integer type (`Int128` and `nint` included), did not configure a JSON serializer, and ran a writing process in one of those cultures. A process in en-US or en-GB wrote the text that this release writes.
+
+**Detect:** read the object of each such property (its key is the reference key in the item) as UTF-8 text. The old text contains a comma between digits (`1234,5`) or the character U+2212.
+
+**Migrate:** parse the old text in the culture of the writing process (`decimal.Parse(text, new CultureInfo("de-DE"))`), then write `value.ToString(CultureInfo.InvariantCulture)` back to the same key with the same content type. Do not parse with several cultures: `1.234` is 1234 in de-DE and 1.234 in en-US. A `Complex` is written as `<real; imaginary>` (`<1,5; 2,25>` in de-DE): parse the two parts with the same culture and build the new text from them with `Complex.ToString(null, CultureInfo.InvariantCulture)`. A property with a JSON serializer is not affected, because the serializer writes JSON numbers in every culture.
 
 ## After the Migration
 
