@@ -193,7 +193,7 @@ public class DynamicTable
     /// <summary>
     /// Creates an AttributeValue for a numeric key.
     /// </summary>
-    private static AttributeValue CreateNumericKey(long value) => new() { N = value.ToString() };
+    private static AttributeValue CreateNumericKey(long value) => new() { N = value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
     #endregion
 
