@@ -260,6 +260,7 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
                 (await ListHoldsAsync(pk, x => empty == x.SlotsLocal)).Should().BeTrue($"operand order does not matter for '{pk}' ({zone})");
                 (await ListHoldsAsync(pk, x => x.SlotsUtc != empty)).Should().BeFalse($"'{pk}' holds no list, so != empty is false ({zone})");
                 (await ListHoldsAsync(pk, x => x.SlotsUtc == elements)).Should().BeFalse($"a stored list does not equal the absent or NULL attribute of '{pk}' ({zone})");
+                (await ListHoldsAsync(pk, x => x.SlotsUtc != elements)).Should().BeTrue($"'{pk}' holds no list, so it is not equal to a stored list either ({zone})");
             }
 
             (await ListHoldsAsync("full", x => x.SlotsUtc == empty)).Should().BeFalse($"a stored list is not equal to an empty list ({zone})");
@@ -306,6 +307,7 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
                 (await DictionaryHoldsAsync(pk, x => empty == x.MomentsLocalFormat)).Should().BeTrue($"operand order does not matter for '{pk}' ({zone})");
                 (await DictionaryHoldsAsync(pk, x => x.MomentsUtc != empty)).Should().BeFalse($"'{pk}' holds no map, so != empty is false ({zone})");
                 (await DictionaryHoldsAsync(pk, x => x.MomentsUtc == entries)).Should().BeFalse($"a stored map does not equal the absent or NULL attribute of '{pk}' ({zone})");
+                (await DictionaryHoldsAsync(pk, x => x.MomentsUtc != entries)).Should().BeTrue($"'{pk}' holds no map, so it is not equal to a stored map either ({zone})");
             }
 
             (await DictionaryHoldsAsync("full", x => x.MomentsUtc == empty)).Should().BeFalse($"({zone})");
