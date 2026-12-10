@@ -53,6 +53,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-10]
+### Corrected Behavior: `GeoLocation.ToString()` and `GeoBoundingBox.ToString()` write the coordinates with the invariant culture
+**Affected pages:** XML documentation of `GeoLocation.ToString()` (`Oproto.FluentDynamoDb.Geospatial/GeoLocation.cs`) and `GeoBoundingBox.ToString()` (`Oproto.FluentDynamoDb.Geospatial/GeoBoundingBox.cs`). No page under `docs/` or the README shows the text of a location.
+- `GeoLocation.ToString()` returned the latitude and longitude in the culture of the current thread: in a decimal-comma culture (de-DE, fr-FR) `new GeoLocation(52.5, 13.4)` gave `52,5,13,4`, which cannot be split back into two numbers. It returns `52.5,13.4` in every culture, with `.` as the decimal point and the hyphen-minus for a negative number. The `<returns>` comment now says the coordinates are written with the invariant culture.
+- `GeoBoundingBox.ToString()` (`SW: {Southwest}, NE: {Northeast}`) is built from `GeoLocation.ToString()` and has the same change: its two corners are invariant text in every culture. Its code and XML documentation did not change.
 ### Corrected Behavior: a value assigned to an `[Encrypted]` member of a nested map in an update
 **Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/MapsAndLists.md`, `docs/reference/DataMigration.md`, `.kiro/steering/fluentdynamodb.md`
 - Newly documented: a nested type with an `[Encrypted]` member is not supported (`Put` and reads of the entity fail), and an update that assigns a value to such a member through a nested path throws `UnsupportedExpressionException` naming the path. Before, the update stored the value in clear text. `null`, `Remove()` and `NoUpdate()` work. The guide says to keep the sensitive value in an `[Encrypted]` property of the entity.
