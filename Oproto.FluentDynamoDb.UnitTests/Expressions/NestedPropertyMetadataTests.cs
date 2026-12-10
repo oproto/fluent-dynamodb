@@ -135,15 +135,27 @@ public class NestedPropertyMetadataTests
         context.AttributeValues.AttributeValues.Values.Single().S.Should().Be(local.ToString("O", CultureInfo.InvariantCulture));
     }
 
-    // An [Encrypted] member of a nested map is still captured without the entity's encryption marking: the request builder encrypts
-    // from the metadata of the entity, and this change does not alter that. Its attribute name is resolved.
+    // An [Encrypted] member of a nested map: its attribute name is resolved, and a null value (no data) is captured as before.
+    // A value is rejected (issue #392): this test used to assign "s" and assert that it was captured as clear text.
     [Fact]
-    public void EncryptedNestedMember_ResolvesTheNameAndKeepsTheValueHandling()
+    public void EncryptedNestedMember_NullAssignmentResolvesTheName()
     {
-        var (_, context) = Translate(HostMetadata(withNested: true), x => new HostUpdateModel { Inner = new InnerUpdateModel { Secret = "s" } });
+        var (_, context) = Translate(HostMetadata(withNested: true), x => new HostUpdateModel { Inner = new InnerUpdateModel { Secret = null } });
         context.AttributeNames.AttributeNames.Values.Should().BeEquivalentTo(new[] { "inner_map", "secret_text" });
         context.ParameterMetadata.Should().BeEmpty();
-        context.AttributeValues.AttributeValues.Values.Single().S.Should().Be("s");
+        context.AttributeValues.AttributeValues.Values.Single().NULL.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EncryptedNestedMember_ValueAssignmentIsRejectedWithoutCapturingIt()
+    {
+        var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), HostMetadata(withNested: true), ExpressionValidationMode.None);
+        System.Linq.Expressions.Expression<Func<HostUpdateExpressions, HostUpdateModel>> expression =
+            x => new HostUpdateModel { Inner = new InnerUpdateModel { Secret = "s" } };
+        var translator = new UpdateExpressionTranslator(logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null);
+        var act = () => translator.TranslateUpdateExpression(expression, context);
+        act.Should().Throw<UnsupportedExpressionException>().WithMessage("*'Inner.Secret'*[Encrypted]*");
+        context.AttributeValues.AttributeValues.Should().BeEmpty();
     }
 
     // A nested member whose attribute name is the camel-case form of its member name has the same attribute name before and after

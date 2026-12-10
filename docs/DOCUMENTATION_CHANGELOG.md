@@ -53,10 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-10]
+### Corrected Behavior: a value assigned to an `[Encrypted]` member of a nested map in an update
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/MapsAndLists.md`, `docs/reference/DataMigration.md`, `.kiro/steering/fluentdynamodb.md`
+- Newly documented: a nested type with an `[Encrypted]` member is not supported (`Put` and reads of the entity fail), and an update that assigns a value to such a member through a nested path throws `UnsupportedExpressionException` naming the path. Before, the update stored the value in clear text. `null`, `Remove()` and `NoUpdate()` work. The guide says to keep the sensitive value in an `[Encrypted]` property of the entity.
+- Newly documented: an update that assigns, appends, prepends or sets a nested entity as a list element (`Lines = new List<Line> { ... }`, `Append`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `SetAt`, or a value of a `Dictionary<string, object>`) throws `UnsupportedExpressionException` naming the element type, for every element type. Before, the element was stored as its `ToString()` text (the type name, or the text of an override). Write such items with `Put`.
+- Newly documented: `DataMigration.md` section 5 finds items that an update of 1.1.1 stored with such a member in clear text and rewrites them: change the entity shape to a top-level `[Encrypted]` property, read the raw item, set the property and write the entity with `Put`.
+
 ### Newly Documented: decimal list elements, geospatial coordinates and blob content of a number
 **Affected pages:** `docs/reference/DataMigration.md`
 - The "What Needs Nothing" list names `decimal`, `double` and `float` list elements, the coordinates of `[StoreCoordinates]` and the geohash, S2 and H3 text: the stored text did not change from 1.1.1. It also says that a decimal-comma process on 1.1.1 read `10.5` as `105`, so values that it read and wrote back cannot be found from the stored text.
-- New group 5 describes the S3 object of a `BlobData<T>` number that a process wrote without a JSON serializer: which types and cultures change (a decimal comma or U+066B, a minus sign other than the hyphen-minus, and positive and negative infinity in every culture including en-US and en-GB, and a localized NaN), how to detect text that is not in the invariant form, how to rewrite it with the numeric type of the property (`double.MaxValue`, `Int128`, `BigInteger`, infinity and NaN included), and what a JSON serializer can read afterwards (a `Complex` is not loadable in the old or the new text; `Infinity` and `NaN` load with Newtonsoft.Json only).
+- New group 6 describes the S3 object of a `BlobData<T>` number that a process wrote without a JSON serializer: which types and cultures change (a decimal comma or U+066B, a minus sign other than the hyphen-minus, and positive and negative infinity in every culture including en-US and en-GB, and a localized NaN), how to detect text that is not in the invariant form, how to rewrite it with the numeric type of the property (`double.MaxValue`, `Int128`, `BigInteger`, infinity and NaN included), and what a JSON serializer can read afterwards (a `Complex` is not loadable in the old or the new text; `Infinity` and `NaN` load with Newtonsoft.Json only).
 ## [2026-12-09]
 
 ### Corrected Behavior: the attribute name of a nested update path is the `[DynamoDbAttribute]` name

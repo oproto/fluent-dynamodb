@@ -211,6 +211,8 @@ public class User
 
 An `[Encrypted]` property holds a single value: a `string`, a number, `bool`, `Guid`, `char`, `TimeSpan`, a date or time type, an enum, a nullable of these, or a `byte[]`. A collection, a dictionary, a nested entity (`[DynamoDbMap]`), a `GeoLocation` and a `[JsonBlob]` property have no single value to encrypt, and the generator reports [DYNDB133](../diagnostics/DYNDB/DYNDB133.md) for them. To protect such data, serialize it to one string (for example JSON) and keep that string in an `[Encrypted]` `string` property.
 
+An `[Encrypted]` member of a nested type is not supported either. A `[DynamoDbEntity]` type that has an `[Encrypted]` member and is used as a `[DynamoDbMap]` property (or as the element of a `List<T>` of maps) can not be written or read by the entity: the generated mapper of the nested type has only the async form, and the parent entity calls the sync form, so `Put` and `GetItemAsync` of the entity fail with a `DynamoDbMappingException` that names the property. An update that assigns a value to such a member through a nested path throws `UnsupportedExpressionException` (see [Updates Through a Nested Map](#updates-through-a-nested-map)). Declare the encrypted value as an `[Encrypted]` property of the entity itself.
+
 An enum is encrypted as its name, so renaming an enum member makes an older stored value unreadable.
 
 ### Combining with Other Attributes
@@ -410,6 +412,21 @@ var withSsn = await table.Patients.Query(x => x.PatientId == patientId)
 The rule applies wherever a lambda is translated: `Query(keyCondition)` and `Where()` key conditions, `WithFilter()` on Query and Scan, `Where()` conditions on Put, Update, Delete and `ConditionCheck`, and the same builders inside a transaction. It applies to an entity, to a `[DynamoDbProjection]` type and to a generated KeysOnly record, because a projection takes the `[Encrypted]` flag of its source property. An `[Encrypted]` partition or sort key cannot be queried by value either.
 
 The update `Set()` of an encrypted property is not affected: the value is still encrypted before the request is sent (see [How Encryption Works in Update Expressions](#how-encryption-works-in-update-expressions)). An update expression throws `UnsupportedExpressionException` when it gives an `[Encrypted]` property a collection (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and for `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`. Only a single value is encrypted (a string, a number, a `bool` or a `byte[]`), so the elements would reach DynamoDB as plaintext, and DynamoDB cannot append to or index into ciphertext. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON. Arithmetic and `Add` on an encrypted number build, but DynamoDB rejects it at run time because the stored value is ciphertext.
+
+### Updates Through a Nested Map
+
+An update assigns an `[Encrypted]` property of the entity as a value and encrypts it before the request is sent. It does not encrypt a member of a nested map, so the lambda that assigns a value to an `[Encrypted]` member of a nested map is rejected before anything is captured:
+
+| Update lambda | Result |
+|---|---|
+| `Set(x => new CustomerUpdateModel { Profile = new ProfileUpdateModel { TaxId = taxId } })`, with `[Encrypted]` on `TaxId` | `UnsupportedExpressionException`, and the message names `Profile.TaxId`. The message, `Data` and the log hold no part of the value, and the item is not changed. |
+| The same through a second level (`Profile = new ProfileUpdateModel { Tax = new TaxUpdateModel { Id = taxId } }`) | `UnsupportedExpressionException`, and the message names `Profile.Tax.Id` |
+| A list of maps (`Lines = new List<Line> { ... }`, `Lines.Append(...)`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `Lines.SetAt(...)`), also inside a nested map, or a nested entity as a value of a `Dictionary<string, object>` | `UnsupportedExpressionException` that names the element type, for every element type (an update has no conversion for a nested entity). Nothing is converted, captured or logged, so a `ToString()` override that returns an `[Encrypted]` member is never called. Write such items with `Put`. |
+| `= null`, `= x.Profile.TaxId.Remove()`, `x.Profile.TaxId.NoUpdate()` | Work. No value is sent. |
+| A sibling member without `[Encrypted]` (`Profile = new ProfileUpdateModel { City = "Oslo" }`) | Works as before. |
+| `Set("SET profile.tax_id = {0}", value)` and `WithValue()` | Not checked, as for every format string and manual value. The value is stored as you pass it. |
+
+A `Put` of an entity with such a nested map fails (see above), so the update rule matches it. Items that 1.1.1 stored with the clear text can be found and rewritten with the job in [Data Migration](../reference/DataMigration.md#5-an-encrypted-member-of-a-nested-map-that-an-update-assigned).
 
 ### Format strings and manual values are not checked
 
