@@ -56,7 +56,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ### Newly Documented: decimal list elements, geospatial coordinates and blob content of a number
 **Affected pages:** `docs/reference/DataMigration.md`
 - The "What Needs Nothing" list names `decimal`, `double` and `float` list elements, the coordinates of `[StoreCoordinates]` and the geohash, S2 and H3 text: the stored text did not change from 1.1.1. It also says that a decimal-comma process on 1.1.1 read `10.5` as `105`, so values that it read and wrote back cannot be found from the stored text.
-- New group 5 describes the S3 object of a `BlobData<T>` number that a decimal-comma or U+2212 process wrote without a JSON serializer: how to detect the text and rewrite it with the invariant culture.
+- New group 5 describes the S3 object of a `BlobData<T>` number that a process wrote without a JSON serializer: which types and cultures change (a decimal comma or U+066B, a minus sign other than the hyphen-minus, and positive and negative infinity in every culture including en-US and en-GB, and a localized NaN), how to detect text that is not in the invariant form, how to rewrite it with the numeric type of the property (`double.MaxValue`, `Int128`, `BigInteger`, infinity and NaN included), and what a JSON serializer can read afterwards (a `Complex` is not loadable in the old or the new text; `Infinity` and `NaN` load with Newtonsoft.Json only).
 ## [2026-12-09]
 
 ### Corrected Behavior: the attribute name of a nested update path is the `[DynamoDbAttribute]` name
