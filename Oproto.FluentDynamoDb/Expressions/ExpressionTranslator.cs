@@ -2119,7 +2119,7 @@ public class ExpressionTranslator
         }
 
         var propertyOperand = (MemberExpression)(propertyOnLeft ? left : right);
-        if (!StoresNativeCollection(propertyOperand.Member))
+        if (propertyMetadata.IsBlobStored || !StoresNativeCollection(propertyOperand.Member))
         {
             return false;
         }
@@ -2179,7 +2179,9 @@ public class ExpressionTranslator
     /// <summary>
     /// A collection property is stored as a native list or map unless an attribute changes its stored shape: <c>[JsonBlob]</c> stores one
     /// JSON string and <c>[BlobStorage]</c> a reference. (The generator rejects <c>[BlobStorage]</c> and <c>[TimeToLive]</c> on a
-    /// collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.)
+    /// collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.) The attributes are read from the member of
+    /// the lambda, which is the entity property; a projection property carries none of them, so the caller also checks
+    /// <see cref="PropertyMetadata.IsBlobStored"/>, which the generator sets from the source property.
     /// </summary>
     private static bool StoresNativeCollection(System.Reflection.MemberInfo member) =>
         !member.IsDefined(typeof(JsonBlobAttribute), inherit: true)
