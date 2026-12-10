@@ -52,6 +52,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-10]
+### Newly Documented: decimal list elements and geospatial coordinates need no data migration
+**Affected pages:** `docs/reference/DataMigration.md`
+- The "What Needs Nothing" list names `decimal`, `double` and `float` list elements, the coordinates of `[StoreCoordinates]` and the geohash, S2 and H3 text: the stored text did not change from 1.1.1. It also says that a decimal-comma process on 1.1.1 read `10.5` as `105`, so values that it read and wrote back cannot be found from the stored text.
 
 ## [2026-12-09]
 
