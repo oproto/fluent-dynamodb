@@ -10,9 +10,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 /// <summary>
 /// Issue #395: the text that the library writes in the message of a rejected negative index
 /// (<c>List index must be non-negative. Got: -1</c>) writes the number with the invariant culture. sv-SE writes U+2212 as
-/// the negative sign, so that text read "Got: −1" before. The BCL appends its own "Actual value was ..." line to an
-/// <see cref="ArgumentOutOfRangeException"/> that carries an actual value, in the current culture; the tests assert the
-/// text that the library writes (the start of the message), not that line.
+/// the negative sign, so that text read "Got: −1" before. The exception carries no actual value: the BCL appends an
+/// "Actual value was ..." line for it in the current culture, so the whole message is culture independent.
 /// </summary>
 public class NegativeIndexMessageCultureTests
 {
@@ -60,8 +59,10 @@ public class NegativeIndexMessageCultureTests
 
             var action = () => new ExpressionTranslator().Translate(expression, context);
 
-            action.Should().Throw<ArgumentOutOfRangeException>()
-                .Which.Message.Should().StartWith("List index must be non-negative. Got: -1 ");
+            var thrown = action.Should().Throw<ArgumentOutOfRangeException>().Which;
+            thrown.Message.Should().StartWith("List index must be non-negative. Got: -1 ");
+            thrown.Message.Should().NotContain("Actual value was");
+            thrown.ActualValue.Should().BeNull();
         });
     }
     [Theory]
@@ -78,8 +79,10 @@ public class NegativeIndexMessageCultureTests
             var translator = new UpdateExpressionTranslator(
                 logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null);
             var action = () => translator.TranslateUpdateExpression(expression, context);
-            action.Should().Throw<ArgumentOutOfRangeException>()
-                .Which.Message.Should().StartWith("List index must be non-negative. Got: -1 ");
+            var thrown = action.Should().Throw<ArgumentOutOfRangeException>().Which;
+            thrown.Message.Should().StartWith("List index must be non-negative. Got: -1 ");
+            thrown.Message.Should().NotContain("Actual value was");
+            thrown.ActualValue.Should().BeNull();
         });
     }
 
