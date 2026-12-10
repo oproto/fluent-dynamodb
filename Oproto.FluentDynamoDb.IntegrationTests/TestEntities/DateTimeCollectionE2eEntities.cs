@@ -51,3 +51,25 @@ public partial class DateTimeDictionaryE2eItem
     [DynamoDbAttribute("moments_utc", DateTimeKind = DateTimeKind.Utc)] public Dictionary<string, DateTime> MomentsUtc { get; set; } = new();
     [DynamoDbAttribute("moments_local_fmt", DateTimeKind = DateTimeKind.Local, Format = "yyyy-MM-dd HH:mm:ss")] public Dictionary<string, DateTime> MomentsLocalFormat { get; set; } = new();
 }
+
+/// <summary>Generated table class for <see cref="DateTimeJsonBlobE2eItem"/>.</summary>
+public partial class DateTimeJsonBlobE2eTable;
+
+/// <summary>A list and a dictionary of dates that are stored as one JSON string (<c>[JsonBlob]</c>), not as a native list or map.</summary>
+[DynamoDbTable(typeof(DateTimeJsonBlobE2eTable))]
+public partial class DateTimeJsonBlobE2eItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("marker")] public string Marker { get; set; } = string.Empty;
+
+    [JsonBlob]
+    [DynamoDbAttribute("slots_json", DateTimeKind = DateTimeKind.Utc)]
+    public List<DateTime> SlotsJson { get; set; } = new();
+
+    [JsonBlob]
+    [DynamoDbAttribute("moments_json", DateTimeKind = DateTimeKind.Utc)]
+    public Dictionary<string, DateTime> MomentsJson { get; set; } = new();
+}
