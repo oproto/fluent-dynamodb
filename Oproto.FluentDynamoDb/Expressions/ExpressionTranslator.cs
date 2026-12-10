@@ -2637,7 +2637,7 @@ public class ExpressionTranslator
             throw new ArgumentOutOfRangeException(
                 "index",
                 index,
-                $"List index must be non-negative. Got: {index}");
+                $"List index must be non-negative. Got: {index.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
     }
 
