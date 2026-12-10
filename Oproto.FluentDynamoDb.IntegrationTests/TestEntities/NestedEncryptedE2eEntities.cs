@@ -26,12 +26,6 @@ public partial class NestedEncLine
     [Encrypted] [DynamoDbAttribute("line_secret")] public string? LineSecret { get; set; }
     [DynamoDbAttribute("line_plain")] public string? LinePlain { get; set; }
 }
-/// <summary>Element of a list of nested entities without an encrypted member (control).</summary>
-[DynamoDbEntity]
-public partial class NestedEncPlainLine
-{
-    [DynamoDbAttribute("note")] public string? Note { get; set; }
-}
 /// <summary>Generated table class of <see cref="NestedEncItem"/>.</summary>
 public partial class NestedEncTable;
 /// <summary>The entity of the issue #392 tests: a top-level encrypted property (control), a nested map and a list of nested entities.</summary>
@@ -43,6 +37,5 @@ public partial class NestedEncItem
     [DynamoDbAttribute("top_plain")] public string? TopPlain { get; set; }
     [DynamoDbMap] [DynamoDbAttribute("meta")] public NestedEncMeta? Meta { get; set; }
     [DynamoDbMap] [DynamoDbAttribute("lines")] public List<NestedEncLine> Lines { get; set; } = new();
-    [DynamoDbMap] [DynamoDbAttribute("plain_lines")] public List<NestedEncPlainLine> PlainLines { get; set; } = new();
 }
 #pragma warning restore SEC001
