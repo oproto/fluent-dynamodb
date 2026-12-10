@@ -42,6 +42,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         public UpdateExpressionProperty<List<NelEncryptedLine>> Lines { get; } = new();
         public UpdateExpressionProperty<List<NelPlainLine>> PlainLines { get; } = new();
         public UpdateExpressionProperty<List<string>> Tags { get; } = new();
+        public UpdateExpressionProperty<IEnumerable<string>> Values { get; } = new();
         public MetaUpdateExpressions Meta { get; } = new();
     }
     private class MetaUpdateExpressions
@@ -54,6 +55,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         public List<NelEncryptedLine>? Lines { get; set; }
         public List<NelPlainLine>? PlainLines { get; set; }
         public List<string>? Tags { get; set; }
+        public IEnumerable<string>? Values { get; set; }
         public MetaUpdateModel? Meta { get; set; }
     }
     private class MetaUpdateModel
@@ -77,6 +79,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
             new PropertyMetadata { PropertyName = "Lines", AttributeName = "lines", PropertyType = typeof(List<NelEncryptedLine>), IsCollection = true },
             new PropertyMetadata { PropertyName = "PlainLines", AttributeName = "plain_lines", PropertyType = typeof(List<NelPlainLine>), IsCollection = true },
             new PropertyMetadata { PropertyName = "Tags", AttributeName = "tags", PropertyType = typeof(List<string>), IsCollection = true },
+            new PropertyMetadata { PropertyName = "Values", AttributeName = "values", PropertyType = typeof(IEnumerable<string>), IsCollection = true },
             new PropertyMetadata
             {
                 PropertyName = "Meta", AttributeName = "meta", PropertyType = typeof(object), NestedMetadata = static () => MetaMetadata,
@@ -102,6 +105,18 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         CapturingLogger? logger = null) =>
         new UpdateExpressionTranslator(logger: logger, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null)
             .TranslateUpdateExpression(expression, context);
+    /// <summary>A sequence that can be enumerated once: a second enumeration yields nothing.</summary>
+    private sealed class OneShotEnumerable<T>(params T[] items) : IEnumerable<T>
+    {
+        private bool _used;
+        public IEnumerator<T> GetEnumerator()
+        {
+            if (_used) yield break;
+            _used = true;
+            foreach (var item in items) yield return item;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
     private static NelEncryptedLine Line() => new() { Secret = Secret, Plain = "p" };
     private static void AssertRejected<TModel>(Expression<Func<ItemUpdateExpressions, TModel>> expression, string elementType)
     {
@@ -225,5 +240,29 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         context.AttributeValues.AttributeValues[":p0"].L.Select(v => v.S).Should().Equal("a", "b");
         context.AttributeValues.AttributeValues[":p1"].NULL.Should().BeTrue();
         context.AttributeValues.AttributeValues[":p2"].NULL.Should().BeTrue();
+    }
+    // A one-shot IEnumerable<string> is a supported list property type. The rejection of a nested entity must not enumerate it
+    // before the conversion does (the conversion would then see an empty sequence and store NULL: data loss).
+    [Fact]
+    public void OneShotEnumerableOfStrings_IsStoredWithEveryElement()
+    {
+        var context = CreateContext();
+        var values = new OneShotEnumerable<string>("one", "two", "three");
+        Translate(x => new ItemUpdateModel { Values = values }, context);
+        context.AttributeValues.AttributeValues.Values.Single().L.Select(v => v.S).Should().Equal("one", "two", "three");
+    }
+    [Fact]
+    public void OneShotEnumerableOfStrings_AppendRange_IsStoredWithEveryElement()
+    {
+        var context = CreateContext();
+        var values = new OneShotEnumerable<string>("one", "two");
+        Translate(x => new ItemUpdateModel { Tags = x.Tags.AppendRange(values) }, context);
+        context.AttributeValues.AttributeValues.Values.Single().L.Select(v => v.S).Should().Equal("one", "two");
+    }
+    [Fact]
+    public void OneShotEnumerableOfNestedEntities_IsRejected()
+    {
+        var lines = new OneShotEnumerable<NelEncryptedLine>(Line());
+        AssertRejected(x => new ItemUpdateModel { Lines = x.Lines.AppendRange(lines) }, nameof(NelEncryptedLine));
     }
 }
