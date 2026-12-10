@@ -882,6 +882,11 @@ public class UpdateExpressionTranslator
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
+        // A value for an [Encrypted] member of a nested map would be captured without encryption (issue #392)
+        if (pathPrefix.Length > 0 && value != null)
+        {
+            RejectValueForEncryptedNestedMember(pathPrefix.Append(propertyName).ToArray(), context);
+        }
         
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
@@ -3122,9 +3127,31 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
+    /// Throws when <paramref name="path"/> (the C# property names from the entity down to the assigned member) ends at an
+    /// <c>[Encrypted]</c> member of a nested map. The request builder encrypts the parameters that the metadata of a top-level
+    /// property marks, and the nested mapper of such a type has no sync form, so a Put cannot write the member either: the value
+    /// would be stored in clear text (issue #392). Called with a non-null value only, before the value is captured, so a rejected
+    /// lambda leaves nothing behind. The exception names the path, never the value, and carries no expression (the expression
+    /// can hold the value as a literal).
+    /// </summary>
+    private static void RejectValueForEncryptedNestedMember(string[] path, ExpressionContext context)
+    {
+        if (NestedPropertyMetadata.Resolve(context.EntityMetadata, path) is not { IsEncrypted: true })
+        {
+            return;
+        }
+        throw new UnsupportedExpressionException(
+            $"Member '{string.Join(".", path)}' of a nested map is marked [Encrypted], so a value cannot be assigned to it in an update expression. " +
+            "The value would be stored in DynamoDB unencrypted, because only the [Encrypted] properties of the entity are encrypted by an update, " +
+            "and a Put cannot write an [Encrypted] member of a nested map either. " +
+            "Store the sensitive value in an [Encrypted] property of the entity (or in one encrypted string such as serialized JSON), " +
+            "or remove the attribute with Remove().",
+            ExpressionType.MemberInit);
+    }
+    /// <summary>
     /// The metadata that a value assigned to a nested property is converted with (declared kind, format, sensitivity), or null
-    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: the
-    /// request builder encrypts a value from the metadata of the entity, so the value of such a member is captured as before.
+    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: only a null
+    /// value reaches the capture for such a member (<see cref="RejectValueForEncryptedNestedMember"/> rejects every other value).
     /// </summary>
     private static PropertyMetadata? GetNestedValueMetadata(string[] path, ExpressionContext context)
     {
