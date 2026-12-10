@@ -59,6 +59,11 @@ public class BlobStorageNumericCultureTests
         [BlobStorage] [DynamoDbAttribute("body")] public BlobData<System.Numerics.Complex>? Body { get; set; }
     }
 
+    public class HalfHolder
+    {
+        [BlobStorage] [DynamoDbAttribute("body")] public BlobData<Half>? Body { get; set; }
+    }
+
     public class StringHolder
     {
         [BlobStorage] [DynamoDbAttribute("body")] public BlobData<string>? Body { get; set; }
@@ -66,6 +71,13 @@ public class BlobStorageNumericCultureTests
 
     public static IEnumerable<object[]> Cultures() =>
         new[] { "en-US", "de-DE", "sv-SE", "fr-FR" }.Select(c => new object[] { c });
+
+    /// <summary>
+    /// Cultures for the special floating-point values: every culture writes positive infinity as U+221E (en-US and en-GB
+    /// included), sv-SE and fa-IR write U+2212 in negative infinity, and fa-IR, ar-SA and ru-RU write a localized NaN.
+    /// </summary>
+    public static IEnumerable<object[]> SpecialValueCultures() =>
+        new[] { "en-US", "en-GB", "de-DE", "sv-SE", "fr-FR", "fa-IR", "ar-SA", "ru-RU" }.Select(c => new object[] { c });
 
     private static string UploadedText<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TEntity>(TEntity entity) where TEntity : class
     {
@@ -158,6 +170,52 @@ public class BlobStorageNumericCultureTests
     {
         InCulture(culture, () => UploadedText(new ComplexHolder { Body = BlobData<System.Numerics.Complex>.Create(new System.Numerics.Complex(-1.5, 2.25)) }))
             .Should().Be("<-1.5; 2.25>");
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecialValueCultures))]
+    public void DoubleSpecialValues_AreUploadedWithTheInvariantNames(string culture)
+    {
+        InCulture(culture, () => UploadedText(new DoubleHolder { Body = BlobData<double>.Create(double.PositiveInfinity) })).Should().Be("Infinity");
+        InCulture(culture, () => UploadedText(new DoubleHolder { Body = BlobData<double>.Create(double.NegativeInfinity) })).Should().Be("-Infinity");
+        InCulture(culture, () => UploadedText(new DoubleHolder { Body = BlobData<double>.Create(double.NaN) })).Should().Be("NaN");
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecialValueCultures))]
+    public void FloatSpecialValues_AreUploadedWithTheInvariantNames(string culture)
+    {
+        InCulture(culture, () => UploadedText(new FloatHolder { Body = BlobData<float>.Create(float.PositiveInfinity) })).Should().Be("Infinity");
+        InCulture(culture, () => UploadedText(new FloatHolder { Body = BlobData<float>.Create(float.NegativeInfinity) })).Should().Be("-Infinity");
+        InCulture(culture, () => UploadedText(new FloatHolder { Body = BlobData<float>.Create(float.NaN) })).Should().Be("NaN");
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecialValueCultures))]
+    public void HalfValues_AreUploadedWithTheInvariantCulture(string culture)
+    {
+        InCulture(culture, () => UploadedText(new HalfHolder { Body = BlobData<Half>.Create((Half)(-1.5)) })).Should().Be("-1.5");
+        InCulture(culture, () => UploadedText(new HalfHolder { Body = BlobData<Half>.Create(Half.PositiveInfinity) })).Should().Be("Infinity");
+        InCulture(culture, () => UploadedText(new HalfHolder { Body = BlobData<Half>.Create(Half.NegativeInfinity) })).Should().Be("-Infinity");
+        InCulture(culture, () => UploadedText(new HalfHolder { Body = BlobData<Half>.Create(Half.NaN) })).Should().Be("NaN");
+    }
+
+    [Theory]
+    [MemberData(nameof(SpecialValueCultures))]
+    public void ComplexSpecialValues_AreUploadedWithTheInvariantNames(string culture)
+    {
+        InCulture(culture, () => UploadedText(new ComplexHolder
+        {
+            Body = BlobData<System.Numerics.Complex>.Create(new System.Numerics.Complex(double.PositiveInfinity, double.NaN))
+        })).Should().Be("<Infinity; NaN>");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void ExponentNotation_IsUploadedWithTheInvariantCulture(string culture)
+    {
+        InCulture(culture, () => UploadedText(new DoubleHolder { Body = BlobData<double>.Create(-1.5e-20) })).Should().Be("-1.5E-20");
+        InCulture(culture, () => UploadedText(new DoubleHolder { Body = BlobData<double>.Create(double.MaxValue) })).Should().Be("1.7976931348623157E+308");
     }
 
     [Theory]
