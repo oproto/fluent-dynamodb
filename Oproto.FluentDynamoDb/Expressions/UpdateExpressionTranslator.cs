@@ -3709,20 +3709,17 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
-    /// Throws when <paramref name="value"/> is, or holds as an element of a list, set, array or dictionary, a nested entity (an
-    /// object that the generator made an <see cref="IReadOnlyEntity"/>, such as a <c>[DynamoDbEntity]</c> element of a
-    /// <c>List&lt;T&gt;</c>). The update translator has no conversion for an entity: it fell back to <c>value.ToString()</c>, which
-    /// stores the type name (not readable by the entity mapper), or whatever an override returns, which can be the value of an
-    /// <c>[Encrypted]</c> member of the element. That value reached the item and the debug log in clear text (issue #392). Run before
-    /// anything is converted, captured or logged. The message names the element type only; the exception carries no expression
-    /// (the lambda can hold the value as a literal), no inner exception and no data.
+    /// Throws when <paramref name="value"/> is a nested entity (an object that the generator made an <see cref="IReadOnlyEntity"/>,
+    /// such as a <c>[DynamoDbEntity]</c> element of a <c>List&lt;T&gt;</c>). The update translator has no conversion for an entity:
+    /// it fell back to <c>value.ToString()</c>, which stores the type name (not readable by the entity mapper), or whatever an
+    /// override returns, which can be the value of an <c>[Encrypted]</c> member of the element. That value reached the item and the
+    /// debug log in clear text (issue #392). Called for the assigned value and for every element while it is converted (the one
+    /// enumeration of the value: a one-shot sequence is not read twice), before anything is captured or logged. The message names
+    /// the element type only; the exception carries no expression (the lambda can hold the value as a literal), no inner
+    /// exception and no data.
     /// </summary>
-    private static void RejectNestedEntityValue(object? value, int depth = 0)
+    private static void RejectNestedEntityValue(object? value)
     {
-        if (value == null || value is string or byte[] or AttributeValue)
-        {
-            return;
-        }
         if (value is IReadOnlyEntity)
         {
             throw new UnsupportedExpressionException(
@@ -3732,33 +3729,12 @@ public class UpdateExpressionTranslator
                 "Write the item with Put, or store the elements as plain values.",
                 ExpressionType.MemberInit);
         }
-        if (value is not System.Collections.IEnumerable enumerable)
-        {
-            return;
-        }
-        if (depth >= 8)
-        {
-            throw new UnsupportedExpressionException(
-                $"A collection of type '{DescribeType(value.GetType())}' is nested too deeply to be used in an update expression.",
-                ExpressionType.MemberInit);
-        }
-        if (value is System.Collections.IDictionary dictionary)
-        {
-            foreach (System.Collections.DictionaryEntry entry in dictionary)
-            {
-                RejectNestedEntityValue(entry.Value, depth + 1);
-            }
-            return;
-        }
-        foreach (var element in enumerable)
-        {
-            RejectNestedEntityValue(element, depth + 1);
-        }
     }
 
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
-        // Before any conversion, capture or logging: the text of a nested entity element can hold an [Encrypted] member (issue #392)
+        // Before any conversion, capture or logging: the text of a nested entity can hold an [Encrypted] member (issue #392).
+        // The elements of a collection are checked while it is converted (ConvertToAttributeValue), in the one enumeration.
         RejectNestedEntityValue(value);
 
         // The request builder encrypts a single value: a string (S) or a byte array (B, the raw bytes, like Put does for an
@@ -3852,6 +3828,9 @@ public class UpdateExpressionTranslator
     {
         if (value == null)
             return new AttributeValue { NULL = true };
+
+        // An element of a collection comes through here while the collection is enumerated once: a nested entity has no conversion (issue #392)
+        RejectNestedEntityValue(value);
 
         return value switch
         {
