@@ -511,7 +511,7 @@ await table.Products.Update(productId)
 
 ### Encrypted Members of a Nested Map
 
-A nested type with an `[Encrypted]` member can not be stored by the entity (`Put` and reads fail), and an update does not encrypt a nested member, so assigning a value to such a member throws `UnsupportedExpressionException` that names the path (for example `Profile.TaxId`). `null`, `Remove()` and `NoUpdate()` on the member, and the members without `[Encrypted]`, work as above. Keep a sensitive value in an `[Encrypted]` property of the entity. See [Updates Through a Nested Map](encryption-guide.md#updates-through-a-nested-map).
+A nested type with an `[Encrypted]` member can not be stored by the entity (`Put` and reads fail), and an update does not encrypt a nested member, so assigning a value to such a member throws `UnsupportedExpressionException` that names the path (for example `Profile.TaxId`). `null`, `Remove()` and `NoUpdate()` on the member, and the members without `[Encrypted]`, work as above. Keep a sensitive value in an `[Encrypted]` property of the entity. A list whose elements are nested entities (`List<Line>`) cannot be assigned, appended to or set by index in an update, for any element type: the update throws `UnsupportedExpressionException` that names the element type. Write such items with `Put`. See [Updates Through a Nested Map](encryption-guide.md#updates-through-a-nested-map).
 
 ### Nested Updates in Transactions
 
