@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Oproto.FluentDynamoDb.Attributes;
@@ -66,7 +67,7 @@ public class BlobStorageNumericCultureTests
     public static IEnumerable<object[]> Cultures() =>
         new[] { "en-US", "de-DE", "sv-SE", "fr-FR" }.Select(c => new object[] { c });
 
-    private static string UploadedText<TEntity>(TEntity entity) where TEntity : class
+    private static string UploadedText<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TEntity>(TEntity entity) where TEntity : class
     {
         var contexts = BlobStorageHelper.ExtractBlobProperties(entity, new FluentDynamoDbOptions());
         using var reader = new StreamReader(contexts.Single().Data, Encoding.UTF8);
