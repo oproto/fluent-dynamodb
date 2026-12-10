@@ -484,10 +484,18 @@ internal static class BlobStorageHelper
             return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
         }
         
-        // Fallback: convert to string and encode as UTF-8
-        var stringValue = value.ToString() ?? string.Empty;
+        // Fallback: convert to string and encode as UTF-8. A number is written with the invariant culture, so the content
+        // does not depend on the culture of the writing process (a decimal comma, or U+2212 as the negative sign)
+        var stringValue = value is IFormattable formattable && IsNumber(value)
+            ? formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
+            : value.ToString() ?? string.Empty;
         return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(stringValue));
     }
+
+    private static bool IsNumber(object value) =>
+        value is sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint
+            or Int128 or UInt128 or float or double or decimal or Half
+            or System.Numerics.BigInteger or System.Numerics.Complex;
 
     private static string? DetermineContentType(object value, System.Reflection.PropertyInfo property)
     {
