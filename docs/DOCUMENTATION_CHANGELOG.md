@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-10]
+### Corrected Behavior: a value assigned to an `[Encrypted]` member of a nested map in an update
+**Affected pages:** `docs/core-features/encryption-guide.md`, `docs/core-features/MapsAndLists.md`, `docs/reference/DataMigration.md`, `.kiro/steering/fluentdynamodb.md`
+- Newly documented: a nested type with an `[Encrypted]` member is not supported (`Put` and reads of the entity fail), and an update that assigns a value to such a member through a nested path throws `UnsupportedExpressionException` naming the path. Before, the update stored the value in clear text. `null`, `Remove()` and `NoUpdate()` work. The guide says to keep the sensitive value in an `[Encrypted]` property of the entity.
+- Newly documented: an update that assigns, appends, prepends or sets a nested entity as a list element (`Lines = new List<Line> { ... }`, `Append`, `Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `SetAt`, or a value of a `Dictionary<string, object>`) throws `UnsupportedExpressionException` naming the element type, for every element type. Before, the element was stored as its `ToString()` text (the type name, or the text of an override). Write such items with `Put`.
+- Newly documented: `DataMigration.md` section 5 finds items that an update of 1.1.1 stored with such a member in clear text and rewrites them: change the entity shape to a top-level `[Encrypted]` property, read the raw item, set the property and write the entity with `Put`.
 
 ## [2026-12-09]
 
