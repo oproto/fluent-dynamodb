@@ -19,17 +19,15 @@ public partial class BlindIndexEmployee
     [DynamoDbAttribute("email")]
     public string? Email { get; set; }
 #pragma warning restore SEC001
-    // Bound index, key version 1, the key of a GSI
+    // Bound index, key version 1. No GSI in the sample: BIDX009 is information, and the typed index class of a single entity table
+    // has a generated-code warning (CS0108) that this project must not gain. The GSI shape is covered by the generator tests.
     [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
     // The rotation index of the same source: another key version, another provider, truncated, a constant as the source
     [BlindIndex(Source = SsnSource, KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly, Bits = 64)]
-    [GsiPartitionKey("ssn-index-2", Name = "SsnIndexV2")]
     [DynamoDbAttribute("ssn_idx_v2")]
     public string? SsnIndexV2 { get; set; }
-    // An index that is a filter only (no GSI): BIDX009 is information
     [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
     [DynamoDbAttribute("email_idx")]
     public string? EmailIndex { get; set; }

@@ -22,7 +22,7 @@ public partial class Employee
     [DynamoDbAttribute("ssn")]
     public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", ProjectionType = ProjectionType.KeysOnly)]
+    [GsiPartitionKey("ssn-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -40,7 +40,7 @@ public partial class Employee
     [DynamoDbAttribute("ssn")]
     public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", ProjectionType = ProjectionType.Include,
+    [GsiPartitionKey("ssn-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include,
         ProjectedProperties = new[] { nameof(Ssn) })]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }

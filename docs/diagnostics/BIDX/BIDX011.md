@@ -22,6 +22,20 @@ public partial class EmployeeView
 ## Fix
 Remove the index property from the projection:
 ```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn))]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
 [DynamoDbProjection(typeof(Employee))]
 public partial class EmployeeView
 {
