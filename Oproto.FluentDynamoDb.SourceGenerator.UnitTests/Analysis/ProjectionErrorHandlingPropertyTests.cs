@@ -6,6 +6,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text.RegularExpressions;
 using SourceGenAccessModifier = Oproto.FluentDynamoDb.SourceGenerator.Models.AccessModifier;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Analysis;
 
@@ -157,15 +158,7 @@ public class ProjectionMetadataInheritanceErrorPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static EntityModel CreateSourceEntityWithMissingTableName(string entityName)
     {
@@ -399,15 +392,7 @@ public class ProjectionSourceEntityValidationPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static EntityModel CreateValidSourceEntity(string entityName, string tableName)
     {
