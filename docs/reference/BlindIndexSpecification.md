@@ -101,7 +101,19 @@ The master keys of the vectors are `MK1 = 000102030405060708090a0b0c0d0e0f101112
 
 ### Profile K: a key that stays in a key service
 
-A key service that cannot export its key computes `HMAC-SHA-256(key, M)` for the same message. There is no derivation in this profile: a different key per tenant exists only if the deployment maps each tenant to a different key. The vectors DK1 to DK3 apply the message of this page with a raw key used as it is, `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` (the same octets as MK1), so a port can test the message and the HMAC of this profile without the service.
+A key service that cannot export its key computes `HMAC-SHA-256(key, M)` for the same message. For AWS KMS the call is `GenerateMac` with `MacAlgorithm = HMAC_SHA_256` on a key with key spec `HMAC_256` and key usage `GENERATE_VERIFY_MAC`. KMS accepts a message of at most 4096 octets, and the limits above keep `M` at most 2867 octets.
+
+```text
+keyId = mapping(keyVersion, effectiveContextId)       configuration of the deployment
+tag   = GenerateMac(KeyId = keyId, MacAlgorithm = HMAC_SHA_256, Message = M)
+```
+
+- There is no derivation in this profile: a different key per tenant exists only if the mapping returns a different key for each tenant. A mapping that returns one key for every tenant separates tenants in the message only.
+- **The mapping returns the key id or the key ARN of a fixed key, never an alias.** An alias (`alias/name`, or an ARN whose resource part starts with `alias/`) can be pointed at another key without any change to the mapping, and every stored value of that key version would become unsearchable with nothing in the item to show why. A writer MUST reject an alias. The .NET hasher checks only those two shapes and leaves every other malformed key reference to KMS.
+- For one key version the mapping `(keyVersion, tenant) -> key` MUST NOT change to a key with different key material. A rotation creates a new key version and a new index attribute. Pointing a key version at another key id is acceptable only for a key with identical key material.
+- The mapping is deployment configuration. It is not in the stored text and is not derivable from this page. The operator gives every writer the table `(keyVersion, tenant) -> key id or key ARN` (or the rule that produces it), permission for `kms:GenerateMac` on those keys, and this page for the message. A writer that cannot call KMS cannot write the index and the item stays unindexed.
+- KMS documents that its HMAC conforms to RFC 2104. A key that KMS holds cannot be exported, so a test cannot compare the KMS output with a local HMAC of the same key material: that equality rests on the KMS documentation and is not verified by a test of this repository. The vectors DK1 to DK3 apply the message of this page with a raw key used as it is, `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` (the same octets as MK1), so a port can test the message and the HMAC of this profile without the service. The .NET tests run them through a substitute KMS client whose key holds those octets.
+- An index uses one profile. A KMS key cannot be loaded into a local hasher, so an index written with profile K cannot be searched with profile L, and the reverse. Switching changes every digest and is done with a new index attribute.
 
 A MAC that is not exactly 32 octets MUST NOT be used.
 
@@ -267,6 +279,27 @@ var options = new FluentDynamoDbOptions()
 ```
 
 The steps are public too: `BlindIndexAlgorithm.Normalize`, `BuildMessage` and `FormatStoredValue`. `LocalBlindIndexHasher` takes the master keys as a dictionary by key version, or a function and the list of key versions for keys that come from a key store (the function is called on each use, not by the constructor). Its constructor rejects a master key shorter than 32 octets and a key version below 1. With `requireContextId: true` an operation without a tenant id (null, empty or white space only) fails with `BlindIndexException`.
+
+### With AWS KMS (profile K)
+
+`KmsBlindIndexHasher` (package `Oproto.FluentDynamoDb.Encryption.Kms`) computes the MAC with `GenerateMac`. Its `IKmsBlindIndexKeyResolver` maps (key version, tenant) to the key. `KmsKeyPerVersionResolver` (one key per key version) is the default, `KmsKeyPerTenantResolver` gives a tenant its own key. `KmsKeyPerVersionResolver` and the fallback map of `KmsKeyPerTenantResolver` reject an alias at construction; the hasher rejects an alias that the callback of `KmsKeyPerTenantResolver` or any other resolver returns, on first use, before it calls KMS. See the [package README](https://github.com/oproto/fluent-dynamodb/blob/main/Oproto.FluentDynamoDb.Encryption.Kms/README.md).
+
+```csharp
+using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb.Encryption.Kms;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+// A key id or key ARN of an HMAC_256 key: not an alias
+var kms = new AmazonKeyManagementServiceClient();
+var keyArn = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+var kmsHasher = new KmsBlindIndexHasher(
+    kms,
+    new KmsKeyPerVersionResolver(new Dictionary<int, string> { [1] = keyArn }),
+    keyVersions: new[] { 1 });
+
+// Registered as a named provider
+var kmsOptions = new FluentDynamoDbOptions().WithBlindIndex("kms", kmsHasher);
+```
 
 ## About
 
