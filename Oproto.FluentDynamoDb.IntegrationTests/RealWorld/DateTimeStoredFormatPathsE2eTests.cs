@@ -136,9 +136,9 @@ public class DateTimeStoredFormatPathsE2eTests : IntegrationTestBase
     [Fact]
     public async Task SortKeyWithDifferentZoneDesignators_ComesBackInByteOrderNotInInstantOrder()
     {
-        await DynamoDb.PutItemAsync(TableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "order" }, ["sk"] = new() { S = "2025-03-04T22:00:00.0000000Z" } }).ConfigureAwait(false);
-        await DynamoDb.PutItemAsync(TableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "order" }, ["sk"] = new() { S = "2025-03-04T20:30:00.0000000-06:00" } }).ConfigureAwait(false);
-        var items = await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "order").ToListAsync().ConfigureAwait(false);
+        await DynamoDb.PutItemAsync(TableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "order" }, ["sk"] = new() { S = "2025-03-04T22:00:00.0000000Z" } });
+        await DynamoDb.PutItemAsync(TableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "order" }, ["sk"] = new() { S = "2025-03-04T20:30:00.0000000-06:00" } });
+        var items = await _table.DateTimeConditionE2eItems.Query(x => x.Pk == "order").ToListAsync();
         items.Select(i => i.Sk).Should().Equal(
             new DateTime(2025, 3, 5, 2, 30, 0, DateTimeKind.Utc),
             new DateTime(2025, 3, 4, 22, 0, 0, DateTimeKind.Utc));
