@@ -5,9 +5,9 @@
 | Code | `BIDX006` |
 | Severity | Error |
 ## Message
-`A [BlindIndex] needs a Source in this version: '{0}' has none`
+`A [BlindIndex] needs a Source in this version: '{0}' has none that can be read as a constant`
 ## Description
-In this version a blind index is derived from an `[Encrypted]` property of the same entity, which `Source` names. A `[BlindIndex]` without `Source`, with `Source = null`, or with a `Source` that is not a compile-time constant (the generator also reports `DYNDB159` for that argument) is not supported.
+In this version a blind index is derived from an `[Encrypted]` property of the same entity, which `Source` names. A `[BlindIndex]` without `Source`, with `Source = null`, or with a `Source` that is not a compile-time constant (a `static readonly` field, a method call) is not supported. This is the only diagnostic for such an argument: `DYNDB159` is not reported for `[BlindIndex]`.
 
 **Reserved:** `Source` is optional in the attribute and in the metadata on purpose. A later release can add an index whose value the caller assigns, and it will remove this diagnostic. Nothing else changes for an index that has a `Source`.
 The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).

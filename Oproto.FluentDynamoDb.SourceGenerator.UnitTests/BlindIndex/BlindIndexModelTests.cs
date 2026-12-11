@@ -88,12 +88,14 @@ public class BlindIndexModelTests
         IndexOf($"Source = nameof(Ssn), {argument}").Normalization.Should().Be(expected);
     }
     [Fact]
-    public void Normalization_ThatTheEnumDoesNotDefine_IsReportedWithDyndb159AndKeepsTheDefault()
+    public void Normalization_ThatTheEnumDoesNotDefine_IsBidx005Only_AndTheDeclarationIsInvalid()
     {
         var index = "[BlindIndex(Source = nameof(Ssn), Normalization = (BlindIndexNormalization)99)] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex { get; set; }";
         var (model, diagnostics) = Analyze(EncryptedSsn + index);
-        diagnostics.Select(d => d.Id).Should().Contain("DYNDB159");
-        model!.Properties.Single(p => p.PropertyName == "SsnIndex").BlindIndex!.Normalization.Should().Be("None");
+        diagnostics.Select(d => d.Id).Where(id => id.StartsWith("BIDX") || id.StartsWith("DYNDB")).Should().Equal("BIDX005");
+        var declaration = model!.Properties.Single(p => p.PropertyName == "SsnIndex").BlindIndex!;
+        declaration.IsValid.Should().BeFalse();
+        model.Properties.Single(p => p.PropertyName == "Ssn").BoundBlindIndexes.Should().BeEmpty();
     }
     [Fact]
     public void ReverseLink_OnTheSource_ListsTheValidIndexesByKeyVersion()

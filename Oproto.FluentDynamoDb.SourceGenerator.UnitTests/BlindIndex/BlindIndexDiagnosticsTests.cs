@@ -165,7 +165,7 @@ public class BlindIndexDiagnosticsTests
     {
         var index = "[BlindIndex(Source = nameof(Ssn), Bits = 300)] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex { get; set; }";
         var (_, diagnostics) = Analyze(EncryptedSsn + index);
-        diagnostics.Single(d => d.Id == "BIDX005").GetMessage().Should().Be("Bits 300 on 'SsnIndex' is out of range: use 8 to 256");
+        diagnostics.Single(d => d.Id == "BIDX005").GetMessage().Should().Be("Bits on 'SsnIndex' is not valid: use a compile-time constant from 8 to 256");
     }
     // ---- BIDX006 -----------------------------------------------------------------------------------------------------------
     [Fact]
@@ -184,11 +184,11 @@ public class BlindIndexDiagnosticsTests
         Bidx(EncryptedSsn + index).Should().Equal("BIDX006");
     }
     [Fact]
-    public void Bidx006_SourceThatIsNotAConstant_ReportsDyndb159AndTheMissingSource()
+    public void Bidx006_SourceThatIsNotAConstant_IsBidx006Only()
     {
         var index = "[BlindIndex(Source = NotConstSource)] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex { get; set; }";
         var (_, diagnostics) = Analyze(EncryptedSsn + index);
-        diagnostics.Select(d => d.Id).Should().Contain(new[] { "DYNDB159", "BIDX006" });
+        diagnostics.Select(d => d.Id).Where(id => id.StartsWith("BIDX") || id.StartsWith("DYNDB")).Should().Equal("BIDX006");
     }
     // ---- BIDX007 -----------------------------------------------------------------------------------------------------------
     private static string Second(string settings, string property = "SsnIndex2", string attribute = "ssn_idx2", string gsi = "i2") =>
@@ -234,7 +234,7 @@ public class BlindIndexDiagnosticsTests
         var (_, diagnostics) = Analyze(EncryptedSsn + index);
         var info = diagnostics.Single(d => d.Id == "BIDX009");
         info.Severity.Should().Be(DiagnosticSeverity.Info);
-        info.GetMessage().Should().StartWith("No GSI on 'SsnIndex'");
+        info.GetMessage().Should().StartWith("'SsnIndex' is not the key of a GSI");
     }
     [Fact]
     public void Bidx009_IndexThatIsAGsiKey_HasNoInformation()
@@ -249,7 +249,7 @@ public class BlindIndexDiagnosticsTests
     {
         var (_, diagnostics) = Analyze(EncryptedSsn + Projected(", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly"));
         diagnostics.Where(d => d.Id == "BIDX010").Select(d => d.GetMessage()).Should().ContainSingle()
-            .Which.Should().Be("The index 'i' does not project 'Ssn', so a search by 'SsnIndex' cannot be re-checked");
+            .Which.Should().Be("The index 'i' does not project 'Ssn', so a later search by 'SsnIndex' could not be re-checked");
     }
     [Fact]
     public void Bidx010_IncludeWithoutTheSource_IsAnError_AndWithTheSourceIsValid()
@@ -296,6 +296,69 @@ public class BlindIndexDiagnosticsTests
         var index = $"[BlindIndex(Source = nameof(Ssn), Provider = \"{name}\")] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
         var (_, diagnostics) = Analyze(EncryptedSsn + index);
         diagnostics.Single(d => d.Id == "BIDX005").GetMessage().Should().NotContain(name)
-            .And.Be("Provider (longer than 64 characters) on 'SsnIndex' is out of range: use a name of 1 to 64 characters, or omit it for the default provider");
+            .And.Be("Provider on 'SsnIndex' is not valid: use a constant name of 1 to 64 characters that is not white space, or omit it for the default provider");
+    }
+
+    // ---- an argument that cannot be read is a BIDX error, never DYNDB159 ----------------------------------------------------
+    [Theory]
+    [InlineData("KeyVersion = NotConstInt", "KeyVersion")]
+    [InlineData("Bits = NotConstInt", "Bits")]
+    [InlineData("Provider = NotConstSource", "Provider")]
+    [InlineData("Normalization = (BlindIndexNormalization)99", "Normalization")]
+    [InlineData("Normalization = NotConstNormalization", "Normalization")]
+    public void Bidx005_ArgumentThatCannotBeRead_IsBidx005Only(string setting, string name)
+    {
+        var index = $"[BlindIndex(Source = nameof(Ssn), {setting})] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
+        var (model, diagnostics) = Analyze(EncryptedSsn + index);
+        diagnostics.Where(d => d.Id.StartsWith("BIDX") || d.Id.StartsWith("DYNDB")).Select(d => d.Id).Should().Equal("BIDX005");
+        diagnostics.Single(d => d.Id == "BIDX005").GetMessage().Should().StartWith($"{name} on 'SsnIndex' is not valid: ");
+        model!.Properties.Single(p => p.PropertyName == "SsnIndex").BlindIndex!.IsValid.Should().BeFalse();
+    }
+
+    // ---- a message never contains a value ------------------------------------------------------------------------------------
+    [Fact]
+    public void NoBidxMessage_ContainsTheValueThatWasWritten()
+    {
+        // Sentinels that appear nowhere else in a message: a number, a provider name, an attribute name
+        var members = EncryptedSsn
+            + "[BlindIndex(Source = nameof(Ssn), Bits = 4242, KeyVersion = 7)] [GsiPartitionKey(\"i1\")] [DynamoDbAttribute(\"zz_sentinel_attr\")] public string? A { get; set; }"
+            + "[BlindIndex(Source = nameof(Ssn), KeyVersion = 7)] [GsiPartitionKey(\"i2\")] [DynamoDbAttribute(\"zz_sentinel_attr\")] public string? B { get; set; }"
+            + "[BlindIndex(Source = nameof(Ssn), KeyVersion = -9191, Provider = \"zz-sentinel-provider\" + \"                                                         \")] [GsiPartitionKey(\"i3\")] [DynamoDbAttribute(\"zz_other\")] public string? C { get; set; }"
+            + "[BlindIndex(Source = \"zzSentinelSource\")] [GsiPartitionKey(\"i4\")] [DynamoDbAttribute(\"zz_other4\")] public string? D { get; set; }"
+            + "[BlindIndex(Source = nameof(Ssn), Normalization = (BlindIndexNormalization)8383)] [GsiPartitionKey(\"i5\")] [DynamoDbAttribute(\"zz_other5\")] public string? E2 { get; set; }";
+        var (_, diagnostics) = Analyze(members);
+        var messages = diagnostics.Where(d => d.Id.StartsWith("BIDX")).Select(d => d.GetMessage()).ToArray();
+        messages.Should().NotBeEmpty();
+        foreach (var message in messages)
+        {
+            message.Should().NotContain("4242").And.NotContain("9191").And.NotContain("8383").And.NotContain("zz-sentinel-provider")
+                .And.NotContain("zz_sentinel_attr");
+        }
+        // BIDX002 names the source the user wrote as a name to fix, like any property name; it is a name, not a value of the item
+        messages.Should().Contain(m => m.Contains("'zzSentinelSource'"));
+    }
+
+    // ---- the attribute is recognized by its symbol ---------------------------------------------------------------------------
+    [Fact]
+    public void AnUnrelatedAttributeNamedBlindIndex_IsIgnored()
+    {
+        const string own = "public sealed class BlindIndexAttribute : System.Attribute { public string? Source { get; set; } }";
+        var members = "[BlindIndex(Source = \"anything\")] [DynamoDbAttribute(\"other\")] public string? Other { get; set; }";
+        var (model, diagnostics) = Analyze(members, own);
+        Ids(diagnostics).Should().BeEmpty("an attribute of the same name that is not the library attribute is not a blind index");
+        model!.Properties.Single(p => p.PropertyName == "Other").BlindIndex.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("[BI(Source = nameof(Ssn))]")]
+    [InlineData("[Oproto.FluentDynamoDb.Attributes.BlindIndex(Source = nameof(Ssn))]")]
+    [InlineData("[Oproto.FluentDynamoDb.Attributes.BlindIndexAttribute(Source = nameof(Ssn))]")]
+    [InlineData("[BlindIndexAttribute(Source = nameof(Ssn))]")]
+    public void TheLibraryAttribute_IsRecognizedThroughAnAliasOrAQualifiedName(string attribute)
+    {
+        var index = $"{attribute} [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
+        var (model, diagnostics) = Analyze(EncryptedSsn + index);
+        Ids(diagnostics).Should().BeEmpty();
+        model!.Properties.Single(p => p.PropertyName == "SsnIndex").BlindIndex!.SourcePropertyName.Should().Be("Ssn");
     }
 }

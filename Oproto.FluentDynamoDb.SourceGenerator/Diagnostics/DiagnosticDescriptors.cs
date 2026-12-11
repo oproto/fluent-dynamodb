@@ -2069,7 +2069,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A blind index is stored as lowercase hex text in its own attribute, so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index would never be stored.",
+        description: "A blind index is meant to be stored as lowercase hex text in its own attribute (the write path follows in a later release), so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index could never be stored.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX001"));
 
     /// <summary>
@@ -2082,7 +2082,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Source names the C# property of the same entity that the index is derived from. Use nameof(Property). The property must be a string (or a string?) and must have [DynamoDbAttribute], so that it is stored. The name is the C# property name, not the DynamoDB attribute name.",
+        description: "Source names the C# property of the same entity that the index is derived from. Use nameof(Property). The property must be a string (or a string?) and must have [DynamoDbAttribute], so that it is mapped. The name is the C# property name, not the DynamoDB attribute name.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX002"));
 
     /// <summary>
@@ -2095,7 +2095,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "In this version a blind index exists to search an [Encrypted] property: the encrypted value cannot be compared in DynamoDB, and the index can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
+        description: "In this version a blind index is declared for an [Encrypted] property, to make it searchable when the search is added in a later release: the encrypted value cannot be compared in DynamoDB, and a hash can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX003"));
 
     /// <summary>
@@ -2108,20 +2108,21 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index is searched.",
+        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index will be searched in a later release.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX004"));
 
     /// <summary>
-    /// Error when <c>Bits</c>, <c>KeyVersion</c> or <c>Provider</c> of a <c>[BlindIndex]</c> is outside its range.
+    /// Error when <c>Bits</c>, <c>KeyVersion</c>, <c>Provider</c> or <c>Normalization</c> of a <c>[BlindIndex]</c> is outside its range or
+    /// cannot be read as a constant.
     /// </summary>
     public static readonly DiagnosticDescriptor BlindIndexValueOutOfRange = new(
         "BIDX005",
-        "Blind index setting is out of range",
-        "{1} {2} on '{0}' is out of range: {3}",
+        "Blind index setting is not valid",
+        "{1} on '{0}' is not valid: {2}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Bits is the truncation length and must be 8 to 256 (256 is no truncation). KeyVersion selects the key and must be 1 to 2147483647. Provider names a registered hasher: when it is set it must not be empty or white space and must have at most 64 characters. These are the limits of the algorithm, so a value outside them could never be hashed.",
+        description: "Bits is the truncation length and must be 8 to 256 (256 is no truncation). KeyVersion selects the key and must be 1 to 2147483647. Provider names a registered hasher: when it is set it must not be empty or white space and must have at most 64 characters. Normalization must be a member of BlindIndexNormalization. Each must be a compile-time constant. These are the limits of the algorithm, so a value outside them could never be hashed. The message names the setting and never its value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX005"));
 
     /// <summary>
@@ -2131,11 +2132,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor BlindIndexSourceMissing = new(
         "BIDX006",
         "[BlindIndex] needs a Source",
-        "A [BlindIndex] needs a Source in this version: '{0}' has none",
+        "A [BlindIndex] needs a Source in this version: '{0}' has none that can be read as a constant",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "In this version a blind index is derived from an [Encrypted] property of the same entity: [BlindIndex(Source = nameof(Ssn))]. A [BlindIndex] without a Source (or with a Source that is not a compile-time constant) is not supported. A later release can add an index whose value the caller assigns, and it will remove this diagnostic.",
+        description: "In this version a blind index is derived from an [Encrypted] property of the same entity: [BlindIndex(Source = nameof(Ssn))]. A [BlindIndex] without a Source, with Source = null, or with a Source that is not a compile-time constant is not supported. A later release can add an index whose value the caller assigns, and it will remove this diagnostic.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX006"));
 
     /// <summary>
@@ -2148,7 +2149,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a search by the source property names one index through its key version, so two with the same version would be ambiguous, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is hashed and stored.",
+        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a later search by the source property will name one index through its key version, so two with the same version would be ambiguous, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is an input of the hash.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX007"));
 
     /// <summary>
@@ -2171,11 +2172,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor BlindIndexWithoutGsi = new(
         "BIDX009",
         "Blind index without a GSI",
-        "No GSI on '{0}': a search is a filter that reads every item the key condition or the scan covers",
+        "'{0}' is not the key of a GSI, so a search by it can only be a filter that reads every item the key condition or the scan covers",
         "DynamoDb",
         DiagnosticSeverity.Info,
         isEnabledByDefault: true,
-        description: "A blind index that is not the key of a GSI can only be used as a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. Add [GsiPartitionKey] to the property to search it with a query. This is information, not a problem, when the key condition already narrows the search.",
+        description: "A blind index that is not the key of a GSI can only be searched with a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. A GSI on the property is the way to make a search by a query possible when the search is added in a later release. This is information, not a problem, when the key condition already narrows the search. In this version the attribute is validated only and has no effect at run time.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX009"));
 
     /// <summary>
@@ -2184,11 +2185,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor BlindIndexSourceNotProjected = new(
         "BIDX010",
         "Index does not project the blind index source",
-        "The index '{1}' does not project '{2}', so a search by '{0}' cannot be re-checked",
+        "The index '{1}' does not project '{2}', so a later search by '{0}' could not be re-checked",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A search by a blind index is re-checked after the items are read: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
+        description: "A search by a blind index will be re-checked after the items are read, in a later release: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX010"));
 
     /// <summary>

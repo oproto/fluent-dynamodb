@@ -5,9 +5,9 @@
 | Code | `BIDX009` |
 | Severity | Info |
 ## Message
-`No GSI on '{0}': a search is a filter that reads every item the key condition or the scan covers`
+`'{0}' is not the key of a GSI, so a search by it can only be a filter that reads every item the key condition or the scan covers`
 ## Description
-A blind index that is not the key of a GSI can only be used as a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. This is information, not a problem, when the key condition already narrows the search to a few items. Add `[GsiPartitionKey]` to the property to be able to search it with a query.
+A blind index that is not the key of a GSI can only be searched with a filter, once the search is added in a later release: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. This is information, not a problem, when the key condition already narrows the search to a few items. A GSI on the property is the declaration that makes a search by a query possible.
 The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
@@ -27,7 +27,7 @@ public partial class Employee
 }
 ```
 ## Fix
-Add a GSI on the index property to search it with a query:
+Declare a GSI on the index property:
 ```csharp
 [DynamoDbTable("Employees")]
 public partial class Employee

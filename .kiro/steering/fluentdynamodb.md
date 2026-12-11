@@ -1198,7 +1198,7 @@ A lambda that uses an `[Encrypted]` property for anything except `AttributeExist
 
 ## Blind Index Declaration (`[BlindIndex]`, validated, no effect at run time yet)
 
-`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, stored as hex) of an `[Encrypted]` string property of the same entity. Only the declaration exists: the generator checks it (BIDX001 to BIDX011) and emits nothing, so the index is not written and a search does not use it. Do not write code that relies on the index yet. The algorithm is `BlindIndexAlgorithm` (see `docs/reference/BlindIndexSpecification.md`).
+`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, to be stored as hex by a later release) of an `[Encrypted]` string property of the same entity. Only the declaration exists: the generator checks it (BIDX001 to BIDX011) and emits nothing, so the index is not written and a search does not use it. Do not write code that relies on the index yet. The algorithm is `BlindIndexAlgorithm` (see `docs/reference/BlindIndexSpecification.md`).
 
 ```csharp
 [DynamoDbTable("Employees")]

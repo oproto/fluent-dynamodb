@@ -703,7 +703,7 @@ internal class EntityAnalyzer
         propertyModel.Security = securityAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
 
         // Read [BlindIndex] (validated once the whole entity is known, in ValidateBlindIndexes)
-        propertyModel.BlindIndex = BlindIndexAnalyzer.Read(propertyDecl, propertyModel, semanticModel, reader);
+        propertyModel.BlindIndex = BlindIndexAnalyzer.Read(propertyDecl, propertyModel, semanticModel);
 
         return propertyModel;
     }

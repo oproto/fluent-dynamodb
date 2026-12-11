@@ -29,6 +29,17 @@ internal sealed class BlindIndexModel
     public string Normalization { get; set; } = "None";
     /// <summary>Gets or sets the truncation length in bits, default 256. It is the value as written (BIDX005).</summary>
     public int Bits { get; set; } = 256;
+    /// <summary>
+    /// Gets or sets a value indicating whether <c>Source</c> was written but cannot be read as a compile-time string. It is
+    /// reported as BIDX006, like a missing source, and never with DYNDB159.
+    /// </summary>
+    public bool SourceUnreadable { get; set; }
+    /// <summary>
+    /// Gets the names of the settings (<c>KeyVersion</c>, <c>Provider</c>, <c>Normalization</c>, <c>Bits</c>) whose argument is
+    /// present and cannot be read as a valid constant (not a constant, or an enum value that <c>BlindIndexNormalization</c>
+    /// does not define). They are reported as BIDX005 and keep their default in the model.
+    /// </summary>
+    public HashSet<string> UnreadableSettings { get; } = new(StringComparer.Ordinal);
     /// <summary>Gets or sets the location of the attribute, for the diagnostics.</summary>
     public Location? Location { get; set; }
     /// <summary>

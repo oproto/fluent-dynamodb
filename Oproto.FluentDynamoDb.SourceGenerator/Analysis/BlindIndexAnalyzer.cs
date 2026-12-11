@@ -4,7 +4,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// <summary>
-/// Reads <c>[BlindIndex]</c> and validates the blind indexes of a table entity (BIDX001 to BIDX007, BIDX009 and BIDX010).
+/// Reads <c>[BlindIndex]</c> and validates the blind indexes of a table entity (BIDX001 to BIDX007, BIDX009 and BIDX010; an argument that cannot be read is BIDX005 or BIDX006, never DYNDB159).
 /// BIDX008 (a type that is not a table entity) is reported by <c>BlindIndexTypeAnalyzer</c> and BIDX011 (a projection) by
 /// <see cref="ProjectionModelAnalyzer"/>. Nothing here emits code: the analysis only checks the declaration and records it in the
 /// property models (<see cref="PropertyModel.BlindIndex"/> and the reverse link <see cref="PropertyModel.BoundBlindIndexes"/>).
@@ -18,17 +18,21 @@ internal static class BlindIndexAnalyzer
     {
         "None", "Trim", "AsciiLowercase", "Email", "DigitsOnly"
     };
+    private const string AttributesNamespace = "Oproto.FluentDynamoDb.Attributes";
+    private const string AttributeTypeName = "BlindIndexAttribute";
+
     /// <summary>
     /// Reads the <c>[BlindIndex]</c> attribute of a property with the semantic model, so that a constant, <c>nameof</c>, a
-    /// concatenation and a static import give the same value as a literal. An argument that cannot be read is reported with
-    /// DYNDB159 and keeps its default. Returns null when the property has no <c>[BlindIndex]</c>.
+    /// concatenation and a static import give the same value as a literal. Only the library attribute counts: an unrelated
+    /// attribute of the same name is ignored. An argument that cannot be read is recorded in the model and reported by
+    /// <see cref="Validate"/> as a BIDX error (BIDX006 for <c>Source</c>, BIDX005 for a setting), never as DYNDB159; the
+    /// setting keeps its default. Returns null when the property has no <c>[BlindIndex]</c>.
     /// </summary>
-    public static BlindIndexModel? Read(
-        PropertyDeclarationSyntax propertyDecl, PropertyModel property, SemanticModel semanticModel, AttributeArgumentReader reader)
+    public static BlindIndexModel? Read(PropertyDeclarationSyntax propertyDecl, PropertyModel property, SemanticModel semanticModel)
     {
         var attribute = propertyDecl.AttributeLists
             .SelectMany(list => list.Attributes)
-            .FirstOrDefault(IsBlindIndexAttribute);
+            .FirstOrDefault(a => IsBlindIndexAttribute(a, semanticModel));
         if (attribute == null)
         {
             return null;
@@ -43,12 +47,19 @@ internal static class BlindIndexAnalyzer
         {
             return model;
         }
+        // The shared reader reports an unreadable argument with DYNDB159: its diagnostics are discarded here and the failure
+        // is recorded in the model, so that the blind index family reports it.
+        var discarded = new List<Diagnostic>();
+        var reader = new AttributeArgumentReader(semanticModel, discarded);
         foreach (var argument in attribute.ArgumentList.Arguments)
         {
-            switch (argument.NameEquals?.Name.Identifier.ValueText)
+            var setting = argument.NameEquals?.Name.Identifier.ValueText;
+            var before = discarded.Count;
+            switch (setting)
             {
                 case "Source":
                     model.SourcePropertyName = reader.ReadString(argument, "BlindIndex");
+                    model.SourceUnreadable = discarded.Count != before;
                     break;
                 case "KeyVersion":
                     model.KeyVersion = reader.ReadInt(argument, "BlindIndex") ?? model.KeyVersion;
@@ -62,20 +73,35 @@ internal static class BlindIndexAnalyzer
                     {
                         model.Normalization = name;
                     }
+                    else
+                    {
+                        model.UnreadableSettings.Add("Normalization");
+                    }
                     break;
                 case "Bits":
                     model.Bits = reader.ReadInt(argument, "BlindIndex") ?? model.Bits;
                     break;
             }
+            if (setting is "KeyVersion" or "Provider" or "Bits" && discarded.Count != before)
+            {
+                model.UnreadableSettings.Add(setting);
+            }
         }
         return model;
     }
-    private static bool IsBlindIndexAttribute(AttributeSyntax attribute)
+
+    private static bool IsBlindIndexAttribute(AttributeSyntax attribute, SemanticModel semanticModel)
     {
-        var name = attribute.Name.ToString();
-        return name == "BlindIndexAttribute" || name == "BlindIndex"
-            || name.EndsWith(".BlindIndexAttribute", StringComparison.Ordinal) || name.EndsWith(".BlindIndex", StringComparison.Ordinal);
+        // The library attribute by its symbol, so that an alias or a qualified name is found and an unrelated
+        // BlindIndexAttribute of the user is not
+        var info = semanticModel.GetSymbolInfo(attribute);
+        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        var type = (symbol as IMethodSymbol)?.ContainingType;
+        return type != null
+            && type.Name == AttributeTypeName
+            && type.ContainingNamespace?.ToDisplayString() == AttributesNamespace;
     }
+
     /// <summary>
     /// Validates the blind indexes of a table entity and sets the reverse link on the source properties. Call it after the
     /// indexes and their projections are resolved. A declaration with an error is marked invalid and is not linked.
@@ -130,28 +156,35 @@ internal static class BlindIndexAnalyzer
             model.IsValid = false;
             report(DiagnosticDescriptors.BlindIndexAttributeConflict, location, new object[] { name, conflict });
         }
-        // BIDX005: ranges
-        if (model.Bits < MinBits || model.Bits > MaxBits)
+        // BIDX005: ranges, and settings that are not a readable constant. The message names the setting and the fix, never a value.
+        if (model.UnreadableSettings.Contains("Bits") || model.Bits < MinBits || model.Bits > MaxBits)
         {
             model.IsValid = false;
             report(DiagnosticDescriptors.BlindIndexValueOutOfRange, location,
-                new object[] { name, "Bits", model.Bits.ToString(System.Globalization.CultureInfo.InvariantCulture), "use 8 to 256" });
+                new object[] { name, "Bits", "use a compile-time constant from 8 to 256" });
         }
-        if (model.KeyVersion < 1)
+        if (model.UnreadableSettings.Contains("KeyVersion") || model.KeyVersion < 1)
         {
             model.IsValid = false;
             report(DiagnosticDescriptors.BlindIndexValueOutOfRange, location,
-                new object[] { name, "KeyVersion", model.KeyVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), "use 1 to 2147483647" });
+                new object[] { name, "KeyVersion", "use a compile-time constant from 1 to 2147483647" });
         }
-        if (model.ProviderName != null && (string.IsNullOrWhiteSpace(model.ProviderName) || model.ProviderName.Length > MaxProviderLength))
+        if (model.UnreadableSettings.Contains("Provider")
+            || (model.ProviderName != null && (string.IsNullOrWhiteSpace(model.ProviderName) || model.ProviderName.Length > MaxProviderLength)))
         {
             model.IsValid = false;
-            var reason = string.IsNullOrWhiteSpace(model.ProviderName) ? "empty or white space" : "longer than 64 characters";
             report(DiagnosticDescriptors.BlindIndexValueOutOfRange, location,
-                new object[] { name, "Provider", $"({reason})", "use a name of 1 to 64 characters, or omit it for the default provider" });
+                new object[] { name, "Provider", "use a constant name of 1 to 64 characters that is not white space, or omit it for the default provider" });
         }
+        if (model.UnreadableSettings.Contains("Normalization"))
+        {
+            model.IsValid = false;
+            report(DiagnosticDescriptors.BlindIndexValueOutOfRange, location,
+                new object[] { name, "Normalization", "use a member of BlindIndexNormalization" });
+        }
+
         // BIDX006: the source
-        if (model.SourcePropertyName == null)
+        if (model.SourcePropertyName == null || model.SourceUnreadable)
         {
             model.IsValid = false;
             report(DiagnosticDescriptors.BlindIndexSourceMissing, location, new object[] { name });
@@ -197,7 +230,7 @@ internal static class BlindIndexAnalyzer
                     report(DiagnosticDescriptors.BlindIndexDuplicate, location, new object[]
                     {
                         first.PropertyName, property.PropertyName,
-                        $"of '{model.SourcePropertyName}' both use key version {model.KeyVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)}: a search by it would be ambiguous"
+                        $"of '{model.SourcePropertyName}' both use the same key version: a search by it would be ambiguous"
                     });
                 }
                 else
@@ -214,7 +247,7 @@ internal static class BlindIndexAnalyzer
                     report(DiagnosticDescriptors.BlindIndexDuplicate, location, new object[]
                     {
                         first.PropertyName, property.PropertyName,
-                        $"both have the attribute name '{model.Label}', which is hashed into the index: use a different [DynamoDbAttribute] name for each"
+                        "both have the same attribute name, which is hashed into the index: use a different [DynamoDbAttribute] name for each"
                     });
                 }
                 else

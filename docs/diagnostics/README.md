@@ -55,7 +55,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [BIDX002](BIDX/BIDX002.md) | Error | Blind index source is not a mapped string property |
 | [BIDX003](BIDX/BIDX003.md) | Error | Blind index source must be [Encrypted] |
 | [BIDX004](BIDX/BIDX004.md) | Error | [BlindIndex] cannot be combined with this attribute |
-| [BIDX005](BIDX/BIDX005.md) | Error | Blind index setting is out of range |
+| [BIDX005](BIDX/BIDX005.md) | Error | Blind index setting is not valid |
 | [BIDX006](BIDX/BIDX006.md) | Error | [BlindIndex] needs a Source |
 | [BIDX007](BIDX/BIDX007.md) | Error | Ambiguous blind indexes |
 | [BIDX008](BIDX/BIDX008.md) | Error | [BlindIndex] is supported on table entities only |

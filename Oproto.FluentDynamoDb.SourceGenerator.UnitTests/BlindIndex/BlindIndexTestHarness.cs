@@ -24,6 +24,8 @@ public static class C
     public const int Two = 2;
     public const int Bits64 = 64;
     public static readonly string NotConstSource = ""Ssn"";
+    public static readonly int NotConstInt = 64;
+    public static readonly Oproto.FluentDynamoDb.Attributes.BlindIndexNormalization NotConstNormalization = Oproto.FluentDynamoDb.Attributes.BlindIndexNormalization.Email;
 }";
     /// <summary>The source of a file with one table entity <c>E</c> that has the given members, and the given extra types.</summary>
     public static string Source(string members, string extraTypes = "", string tableAttribute = "[DynamoDbTable(\"employees\")]") => $@"
@@ -32,6 +34,7 @@ using System.Collections.Generic;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Metadata;
 using static Oproto.FluentDynamoDb.Attributes.BlindIndexNormalization;
+using BI = Oproto.FluentDynamoDb.Attributes.BlindIndexAttribute;
 using static TestNamespace.C;
 namespace TestNamespace
 {{

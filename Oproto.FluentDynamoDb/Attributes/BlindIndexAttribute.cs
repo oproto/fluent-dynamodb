@@ -1,20 +1,21 @@
 namespace Oproto.FluentDynamoDb.Attributes;
 /// <summary>
 /// Declares a string property as a blind index of an <c>[Encrypted]</c> string property of the same entity: a keyed hash
-/// (HMAC-SHA-256) of the normalized value, stored as lowercase hex in its own attribute, so that the value can be found by
-/// equality without decrypting every item. The property is the index attribute: declare it with <c>[DynamoDbAttribute]</c> and,
-/// to search it with a query instead of a filter, with <c>[GsiPartitionKey]</c>.
+/// (HMAC-SHA-256) of the normalized value. In this version the declaration is only validated and has no effect at run time:
+/// nothing computes, writes or searches the index yet. The property is the index attribute: declare it with
+/// <c>[DynamoDbAttribute]</c> and, for the later search by a query instead of a filter, with <c>[GsiPartitionKey]</c>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Status in this version.</b> The attribute is accepted and validated by the source generator (diagnostics BIDX001 to BIDX011),
 /// and the generated metadata of the entity does not carry it yet. It has <b>no effect at run time</b>: the generated mapper does
 /// not compute or write the index value, and no query or filter is translated to the index. Only the declaration rules are enforced.
-/// The write path and the search follow in later releases of the blind index feature.
+/// The write path and the search follow in later releases of the blind index feature. The hash is meant to be stored as lowercase hex in
+/// its own attribute, so that a later release can find the value by equality without decrypting every item.
 /// </para>
 /// <para>
 /// The stored text, the normalizers and the key handling are specified in <c>docs/reference/BlindIndexSpecification.md</c>.
-/// The hash is keyed per tenant and per index attribute name, so the same text gives different stored values for different tenants
+/// The hash is keyed per tenant and per index attribute name, so the same text gives different values for different tenants
 /// and different indexes.
 /// </para>
 /// <para>
@@ -46,8 +47,8 @@ public sealed class BlindIndexAttribute : Attribute
     public int KeyVersion { get; set; } = 1;
     /// <summary>
     /// Gets or sets the name of the hasher registered in the options that this index uses. <c>null</c> (the default) is the default
-    /// hasher. A non-null name must not be empty or white space and has at most 64 characters (BIDX005). It is not stored and
-    /// not hashed.
+    /// hasher. A non-null name must not be empty or white space and has at most 64 characters (BIDX005). It is not
+    /// stored and not hashed.
     /// </summary>
     public string? Provider { get; set; }
     /// <summary>

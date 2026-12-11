@@ -1479,7 +1479,7 @@ The `[Sensitive]` attribute affects:
 Declares a string property as a blind index of an `[Encrypted]` string property of the same entity.
 > **Status in this version: validated, and no effect at run time.** The source generator reads `[BlindIndex]` and checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)). It emits no code for it: the generated mapper does not compute or write the index value, the index property is mapped like any other string property, and no query or filter is translated to the index. Declaring an index today does not make the encrypted property searchable. Writing the index and searching with it come in later releases of the blind index feature, and this page is updated with them.
 ### Purpose
-A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so an item can be found by equality without decrypting every item. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
+A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, to be stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so once the later releases add the write path and the search, an item can be found by equality without decrypting every item. The attribute declares the index today; it does nothing else. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
 ### Parameters
 None. The index is configured with named properties.
 ### Properties
@@ -1516,8 +1516,8 @@ public partial class Employee
 | `Source` names a mapped `string` property of the same entity | [BIDX002](../diagnostics/BIDX/BIDX002.md) |
 | The source is `[Encrypted]` | [BIDX003](../diagnostics/BIDX/BIDX003.md) |
 | No `[Encrypted]`, `[PartitionKey]`, `[SortKey]`, `[Computed]`, `[Extracted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[TimeToLive]`, spatial or `[RelatedEntity]` on the index property, and the property is not its own `Source` | [BIDX004](../diagnostics/BIDX/BIDX004.md) |
-| `Bits` 8 to 256, `KeyVersion` 1 to 2147483647, `Provider` 1 to 64 characters when set | [BIDX005](../diagnostics/BIDX/BIDX005.md) |
-| `Source` is set | [BIDX006](../diagnostics/BIDX/BIDX006.md) (reserved for the later form without a source) |
+| `Bits` 8 to 256, `KeyVersion` 1 to 2147483647, `Provider` 1 to 64 characters when set, `Normalization` a defined member, all constants | [BIDX005](../diagnostics/BIDX/BIDX005.md) |
+| `Source` is set and a constant | [BIDX006](../diagnostics/BIDX/BIDX006.md) (reserved for the later form without a source) |
 | One index per source and `KeyVersion`, and one attribute name per index | [BIDX007](../diagnostics/BIDX/BIDX007.md) |
 | Used on a `[DynamoDbTable]` entity only | [BIDX008](../diagnostics/BIDX/BIDX008.md) |
 | The index property is the key of a GSI | [BIDX009](../diagnostics/BIDX/BIDX009.md) (information) |

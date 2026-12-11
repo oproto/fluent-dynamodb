@@ -7,7 +7,7 @@
 ## Message
 `[BlindIndex] cannot be combined with {1} on '{0}'`
 ## Description
-The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be `[Encrypted]`, be a `[PartitionKey]` or `[SortKey]`, be `[Computed]` or `[Extracted]`, be a `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]` or `[TimeToLive]` property, be a spatial property or a `[RelatedEntity]` property, or name itself as its `Source`. `{1}` in the message is the attribute or the form that conflicts. A GSI key (`[GsiPartitionKey]`, `[GsiSortKey]`) and `[Sensitive]` are allowed: the GSI is how the index is searched.
+The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be `[Encrypted]`, be a `[PartitionKey]` or `[SortKey]`, be `[Computed]` or `[Extracted]`, be a `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]` or `[TimeToLive]` property, be a spatial property or a `[RelatedEntity]` property, or name itself as its `Source`. `{1}` in the message is the attribute or the form that conflicts. A GSI key (`[GsiPartitionKey]`, `[GsiSortKey]`) and `[Sensitive]` are allowed: the GSI is how the index will be searched in a later release.
 The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
