@@ -27,6 +27,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The blind index conformance vectors (spec section 7.7), the same file as the main test project loads -->
+        <EmbeddedResource Include="..\Oproto.FluentDynamoDb.UnitTests\BlindIndex\test-vectors.json" LogicalName="test-vectors.json" Link="BlindIndex\test-vectors.json" />
+    </ItemGroup>
+    <ItemGroup>
       <ProjectReference Include="..\Oproto.FluentDynamoDb.Encryption.Kms\Oproto.FluentDynamoDb.Encryption.Kms.csproj" />
     </ItemGroup>
 
