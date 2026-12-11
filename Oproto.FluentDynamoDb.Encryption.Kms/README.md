@@ -411,7 +411,7 @@ FieldEncryptionException: Failed to decrypt field 'SocialSecurityNumber': The ci
 
 A blind index is a second attribute that holds a keyed hash (HMAC-SHA-256) of a plaintext, so that items with the same plaintext can be found by equality without storing the plaintext. `KmsBlindIndexHasher` computes that hash with AWS KMS `GenerateMac`, so the HMAC key never leaves KMS. It is the KMS key profile of the [Blind Index Specification](https://github.com/oproto/fluent-dynamodb/blob/main/docs/reference/BlindIndexSpecification.md), which defines the stored text that every writer must produce.
 
-This release adds the hasher and its registration. The attribute that declares an index, the generated write path and the query translation come in later releases, so for now the hasher is used through `BlindIndexAlgorithm` (the same call that those releases make).
+This release adds the hasher and its registration. The `[BlindIndex]` attribute declares an index and the generator validates it, but it emits no code for it: the generated write path and the query translation come in later releases, so for now the hasher is used through `BlindIndexAlgorithm` (the same call that those releases make).
 
 ### The KMS key
 

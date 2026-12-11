@@ -206,6 +206,17 @@ internal class ProjectionModelAnalyzer
                 continue;
             }
             
+            // BIDX011: a blind index property is derived from its source and does not read back, so it cannot be projected
+            if (sourceProperty.BlindIndex != null)
+            {
+                ReportDiagnostic(
+                    DiagnosticDescriptors.BlindIndexInProjection,
+                    GetPropertyLocation(propertySymbol, classLocation),
+                    propertySymbol.Name,
+                    projectionModel.ClassName);
+                continue;
+            }
+            
             // Type text and nullability in the representation EntityAnalyzer.AnalyzeProperty uses
             var projectionProperty = new ProjectionPropertyModel
             {

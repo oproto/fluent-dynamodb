@@ -1196,6 +1196,29 @@ A lambda that uses an `[Encrypted]` property for anything except `AttributeExist
 .WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
 ```
 
+## Blind Index Declaration (`[BlindIndex]`, validated, no effect at run time yet)
+
+`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, to be stored as hex by a later release) of an `[Encrypted]` string property of the same entity. Only the declaration exists: the generator checks it (BIDX001 to BIDX011) and emits nothing, so the index is not written and a search does not use it. Do not write code that relies on the index yet. The algorithm is `BlindIndexAlgorithm` (see `docs/reference/BlindIndexSpecification.md`).
+
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    // Source is required and [Encrypted]; KeyVersion 1, Normalization None and Bits 256 are the defaults
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")] [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+    // Rotation: a second index of the same source needs another KeyVersion (the same version is BIDX007)
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly, Bits = 64)]
+    [GsiPartitionKey("ssn-index-v2")] [DynamoDbAttribute("ssn_idx_v2")]
+    public string? SsnIndexV2 { get; set; }
+}
+```
+
+The index property must be a mapped `string`, cannot be `[Encrypted]`, a key, `[Computed]`, `[Extracted]`, a blob, a map, a TTL field or a related entity, and is not part of a projection (BIDX011). A GSI on it must project the source (`ProjectionType.All`, or `Include` with the source in `ProjectedProperties`; not `KeysOnly`: BIDX010). Use it on a `[DynamoDbTable]` entity only (BIDX008).
+
 ## Stream Conversion (Lambda DynamoDB Streams)
 
 `[GenerateStreamConversion]` generates a mapper from the Lambda `DynamoDBEvent.AttributeValue` image of a stream record to the entity. It needs the `Amazon.Lambda.DynamoDBEvents` package (SEC002 otherwise). Scalars, nullable forms, enums, `List<T>`, `HashSet<T>` and `Dictionary<string, string>` are read with the same invariant text as the entity mapper. A nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>` of another `T`, a `[JsonBlob]`, a `GeoLocation` and the dynamic fields are read with the code of the entity mapper (the generated code converts those attributes to the SDK `AttributeValue`). A property the stream mapper cannot read gets the warning DYNDB131, a comment in the generated code, and keeps its default value. `[RelatedEntity]` properties are left out without a diagnostic (a stream record is one item). The key properties keep the stored text (`USER#123`), as after a `Get`.
