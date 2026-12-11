@@ -2,6 +2,7 @@ using FsCheck;
 using FsCheck.Xunit;
 using Oproto.FluentDynamoDb.Attributes;
 using System.Text.RegularExpressions;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Analysis;
 
@@ -153,14 +154,5 @@ public class IndexNamePropertyTests
         return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
     }
 
-    private static string SanitizePropertyName(string name)
-    {
-        // C# property names: start with letter or underscore, alphanumeric and underscores
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Index" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizePropertyName(string name) => ValidIdentifierGen.Sanitize(name, "Index");
 }
