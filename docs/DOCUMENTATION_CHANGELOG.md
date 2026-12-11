@@ -53,6 +53,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-10]
+### Newly Documented: the `[BlindIndex]` attribute and the BIDX diagnostics
+**Affected pages:** `docs/reference/AttributeReference.md` (new section `[BlindIndex]`), `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md` (new), `docs/diagnostics/README.md`, `docs/diagnostics/DYNDB/DYNDB159.md`, `docs/INDEX.md`
+- New section for the attribute and its named properties (`Source`, `KeyVersion` default 1, `Provider`, `Normalization`, `Bits` default 256), with the validation rules and the diagnostics that report them. The section and every page say that the attribute is validated and has no effect at run time in this version: the generator emits no code for it, so the index is not written and no search uses it. The pages for searching and writing are not written yet.
+- New diagnostic family `BIDX` (`BIDX001` to `BIDX011`) in the numbering table and the index of `docs/diagnostics/README.md`. `BIDX003` is an error: the source of a blind index must be `[Encrypted]`. `BIDX006` ("a `[BlindIndex]` needs a `Source` in this version") is reserved for a later form without a source and will be removed with it. `BIDX008` is reported by an analyzer. The diagnostics reference now has 163 codes.
+- `DYNDB159` lists `[BlindIndex]` among the attributes whose arguments are read as constants.
 ### Newly Documented: the blind index algorithm and its stored format
 **Affected pages:** `docs/reference/BlindIndexSpecification.md` (new), `docs/reference/README.md`, `docs/README.md`
 - New page with the rules that a client in any language follows to write and search the same stored text as the library: the inputs (key version, tenant id, index attribute name, normalizer, `bits`, value), the canonical tenant id (null, empty and white space only are the same as no tenant), the five normalizers by code point, the HMAC message, the HKDF-SHA-256 key derivation of the local profile, truncation and the lowercase hexadecimal stored text (no version prefix), the order of the checks, the vector tables and the file `test-vectors.json`. It also shows `BlindIndexAlgorithm`, `LocalBlindIndexHasher` and `FluentDynamoDbOptions.WithBlindIndex` computing vectors V01, V02, V04, V08 and V18.

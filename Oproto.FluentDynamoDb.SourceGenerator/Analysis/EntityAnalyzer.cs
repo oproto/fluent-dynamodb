@@ -99,6 +99,12 @@ internal class EntityAnalyzer
         ValidateIndexProjectionConfiguration(entityModel);
         // Validate [UseProjection] types (PROJ005)
         ValidateUseProjectionTypes(entityModel, semanticModel);
+        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010). Nothing is emitted for them in this version.
+        // A nested [DynamoDbEntity] type is not a table entity: BlindIndexTypeAnalyzer reports BIDX008 for it.
+        if (entityModel.TableName?.StartsWith("_entity_") != true)
+        {
+            BlindIndexAnalyzer.Validate(entityModel, ReportDiagnostic);
+        }
 
         // Extract relationship information
         ExtractRelationships(typeDecl, semanticModel, entityModel);
@@ -695,6 +701,9 @@ internal class EntityAnalyzer
         // Analyze security attributes
         var securityAnalyzer = new SecurityAttributeAnalyzer(_diagnostics);
         propertyModel.Security = securityAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
+
+        // Read [BlindIndex] (validated once the whole entity is known, in ValidateBlindIndexes)
+        propertyModel.BlindIndex = BlindIndexAnalyzer.Read(propertyDecl, propertyModel, semanticModel, reader);
 
         return propertyModel;
     }

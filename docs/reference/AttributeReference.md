@@ -1475,6 +1475,63 @@ The `[Sensitive]` attribute affects:
 
 ---
 
+## [BlindIndex]
+Declares a string property as a blind index of an `[Encrypted]` string property of the same entity.
+> **Status in this version: validated, and no effect at run time.** The source generator reads `[BlindIndex]` and checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)). It emits no code for it: the generated mapper does not compute or write the index value, the index property is mapped like any other string property, and no query or filter is translated to the index. Declaring an index today does not make the encrypted property searchable. Writing the index and searching with it come in later releases of the blind index feature, and this page is updated with them.
+### Purpose
+A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so an item can be found by equality without decrypting every item. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
+### Parameters
+None. The index is configured with named properties.
+### Properties
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Source` | `string?` | `null` | Name of the `[Encrypted]` `string` property of the same entity that the index is derived from. Use `nameof`. Required in this version: a `[BlindIndex]` without it is error [BIDX006](../diagnostics/BIDX/BIDX006.md). It is optional in the attribute so that a later release can add an index without a source without a breaking change. |
+| `KeyVersion` | `int` | `1` | Version of the key that the index uses, 1 to 2147483647. It selects the key and is not stored in the item. A second index of the same source needs a different `KeyVersion` (key rotation). |
+| `Provider` | `string?` | `null` | Name of the hasher registered in the options with `WithBlindIndex(name, hasher)`. `null` is the default hasher. A name has 1 to 64 characters. |
+| `Normalization` | `BlindIndexNormalization` | `None` | The rule applied before the value is hashed: `None`, `Trim`, `AsciiLowercase`, `Email` or `DigitsOnly`. The rules are defined by code point in the [specification](BlindIndexSpecification.md). |
+| `Bits` | `int` | `256` | Truncation length in bits, 8 to 256. 256 is no truncation. |
+`KeyVersion`, `Provider`, `Normalization`, `Bits` and the attribute name of the index property are not stored in the item. They are part of the declaration of the index, and none of them can change in place once items exist.
+### Example
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+    // The index of Ssn: its own attribute, and the key of a GSI
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+```
+### Validation Rules
+| Rule | Diagnostic |
+|------|-----------|
+| The index property is a `string` or `string?` with `[DynamoDbAttribute]` | [BIDX001](../diagnostics/BIDX/BIDX001.md) |
+| `Source` names a mapped `string` property of the same entity | [BIDX002](../diagnostics/BIDX/BIDX002.md) |
+| The source is `[Encrypted]` | [BIDX003](../diagnostics/BIDX/BIDX003.md) |
+| No `[Encrypted]`, `[PartitionKey]`, `[SortKey]`, `[Computed]`, `[Extracted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[TimeToLive]`, spatial or `[RelatedEntity]` on the index property, and the property is not its own `Source` | [BIDX004](../diagnostics/BIDX/BIDX004.md) |
+| `Bits` 8 to 256, `KeyVersion` 1 to 2147483647, `Provider` 1 to 64 characters when set | [BIDX005](../diagnostics/BIDX/BIDX005.md) |
+| `Source` is set | [BIDX006](../diagnostics/BIDX/BIDX006.md) (reserved for the later form without a source) |
+| One index per source and `KeyVersion`, and one attribute name per index | [BIDX007](../diagnostics/BIDX/BIDX007.md) |
+| Used on a `[DynamoDbTable]` entity only | [BIDX008](../diagnostics/BIDX/BIDX008.md) |
+| The index property is the key of a GSI | [BIDX009](../diagnostics/BIDX/BIDX009.md) (information) |
+| The index that has the property as its key projects the source | [BIDX010](../diagnostics/BIDX/BIDX010.md) |
+| A projection does not contain the index property | [BIDX011](../diagnostics/BIDX/BIDX011.md) |
+### Behavior
+- The attribute is `AllowMultiple = false`. A source can still have several indexes, one property each with a different `KeyVersion`.
+- A GSI on the index property is declared with the existing `[GsiPartitionKey]`. Its key attribute type is `S` like any string key.
+- An error of the declaration does not stop the generation of the entity, so that the diagnostic is the only error that is reported.
+### See Also
+- [Blind Index Specification](BlindIndexSpecification.md)
+- [Diagnostics Reference](../diagnostics/README.md)
+- [Encryption Guide](../core-features/encryption-guide.md)
+---
 ## [RequireWriteTransaction]
 
 Marks an entity class as requiring write operations within a transaction.
@@ -1982,12 +2039,13 @@ These attributes work together to define your DynamoDB entity schema:
 ### Behavior Attributes
 11. **[Sensitive]**: Mark properties for log redaction
 12. **[RequireWriteTransaction]**: Enforce transactional writes for entity types
+13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (validated, no effect at run time in this version)
 
 ### Metadata Attributes
-13. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*
+14. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*
 
 ### Assembly-Level Attributes
-14. **[FluentDynamoDbSchemaVersion]**: Declares the target schema version for generated code
+15. **[FluentDynamoDbSchemaVersion]**: Declares the target schema version for generated code
 
 The source generator reads these attributes at compile time and generates type-safe code for working with DynamoDB.
 

@@ -152,6 +152,17 @@ public class PropertyMetadata
     /// Null if the property is not extracted.
     /// </summary>
     public ExtractedFieldMetadata? ExtractedField { get; set; }
+    /// <summary>
+    /// If this property is a blind index (<c>[BlindIndex]</c>), contains its declaration. Null for every other property.
+    /// </summary>
+    /// <remarks>The generator does not set it in this version: the attribute is validated and has no effect at run time.</remarks>
+    public BlindIndexMetadata? BlindIndex { get; set; }
+    /// <summary>
+    /// If this property is the source of one or more blind indexes, contains the declaration of each of them (one per key version,
+    /// at least one). Null for every other property. Code that writes, removes or searches must handle every entry.
+    /// </summary>
+    /// <remarks>The generator does not set it in this version: the attribute is validated and has no effect at run time.</remarks>
+    public IReadOnlyList<BlindIndexMetadata>? BoundBlindIndexes { get; set; }
 }
 
 /// <summary>

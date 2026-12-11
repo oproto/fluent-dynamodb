@@ -1,0 +1,45 @@
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Metadata;
+// Issue #320: the declaration of a blind index in a consumer project (a namespace outside Oproto.FluentDynamoDb, no global
+// usings). The project must build without a BIDX error, and the generated code must compile although the generator emits
+// nothing for the attribute in this version.
+namespace ConsumerApp;
+[DynamoDbTable("blind-index-employees")]
+public partial class BlindIndexEmployee
+{
+    private const string SsnSource = "Ssn";
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+#pragma warning disable SEC001 // The Kms package is deliberately not referenced: the sample only needs the attribute.
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+    [Encrypted]
+    [DynamoDbAttribute("email")]
+    public string? Email { get; set; }
+#pragma warning restore SEC001
+    // Bound index, key version 1, the key of a GSI
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+    // The rotation index of the same source: another key version, another provider, truncated, a constant as the source
+    [BlindIndex(Source = SsnSource, KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly, Bits = 64)]
+    [GsiPartitionKey("ssn-index-2", Name = "SsnIndexV2")]
+    [DynamoDbAttribute("ssn_idx_v2")]
+    public string? SsnIndexV2 { get; set; }
+    // An index that is a filter only (no GSI): BIDX009 is information
+    [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
+    [DynamoDbAttribute("email_idx")]
+    public string? EmailIndex { get; set; }
+}
+// A projection of the source entity that holds the source and not the index property
+[DynamoDbProjection(typeof(BlindIndexEmployee))]
+public partial class BlindIndexEmployeeView
+{
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+}

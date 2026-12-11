@@ -2054,4 +2054,153 @@ internal static class DiagnosticDescriptors
         "Non-generic collection types such as ArrayList or raw IEnumerable do not provide a type argument for inference. " +
         "Use a generic collection type (e.g., List<T>) or specify EntityType explicitly on the attribute.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB133"));
+
+    // Blind index diagnostics (BIDX001-BIDX011). The family is separate from DYNDB (decision 19 of the blind index
+    // specification). BIDX006 is reported in this version for a [BlindIndex] without a Source and is removed when the
+    // unbound form is added. No message contains a value: the messages name the property, the attribute and the fix.
+
+    /// <summary>
+    /// Error when the property of a <c>[BlindIndex]</c> is not a string or has no <c>[DynamoDbAttribute]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexPropertyInvalid = new(
+        "BIDX001",
+        "Blind index property must be a string with [DynamoDbAttribute]",
+        "Property '{0}' with [BlindIndex] must be a string and have [DynamoDbAttribute]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index is stored as lowercase hex text in its own attribute, so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index would never be stored.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX001"));
+
+    /// <summary>
+    /// Error when <c>Source</c> does not name a mapped string property of the same entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotFound = new(
+        "BIDX002",
+        "Blind index source is not a mapped string property",
+        "[BlindIndex] Source '{1}' on '{0}' is not a mapped string property of '{2}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Source names the C# property of the same entity that the index is derived from. Use nameof(Property). The property must be a string (or a string?) and must have [DynamoDbAttribute], so that it is stored. The name is the C# property name, not the DynamoDB attribute name.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX002"));
+
+    /// <summary>
+    /// Error when the source of a blind index is not <c>[Encrypted]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotEncrypted = new(
+        "BIDX003",
+        "Blind index source must be [Encrypted]",
+        "Source '{1}' of the blind index '{0}' must be [Encrypted] in this version",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "In this version a blind index exists to search an [Encrypted] property: the encrypted value cannot be compared in DynamoDB, and the index can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX003"));
+
+    /// <summary>
+    /// Error when <c>[BlindIndex]</c> is combined with an attribute that gives the property another storage form or role.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexAttributeConflict = new(
+        "BIDX004",
+        "[BlindIndex] cannot be combined with this attribute",
+        "[BlindIndex] cannot be combined with {1} on '{0}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index is searched.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX004"));
+
+    /// <summary>
+    /// Error when <c>Bits</c>, <c>KeyVersion</c> or <c>Provider</c> of a <c>[BlindIndex]</c> is outside its range.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexValueOutOfRange = new(
+        "BIDX005",
+        "Blind index setting is out of range",
+        "{1} {2} on '{0}' is out of range: {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Bits is the truncation length and must be 8 to 256 (256 is no truncation). KeyVersion selects the key and must be 1 to 2147483647. Provider names a registered hasher: when it is set it must not be empty or white space and must have at most 64 characters. These are the limits of the algorithm, so a value outside them could never be hashed.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX005"));
+
+    /// <summary>
+    /// Error when a <c>[BlindIndex]</c> has no <c>Source</c>. Reserved for the later form in which the caller assigns the plain
+    /// value: a later release removes this diagnostic when it adds that form.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceMissing = new(
+        "BIDX006",
+        "[BlindIndex] needs a Source",
+        "A [BlindIndex] needs a Source in this version: '{0}' has none",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "In this version a blind index is derived from an [Encrypted] property of the same entity: [BlindIndex(Source = nameof(Ssn))]. A [BlindIndex] without a Source (or with a Source that is not a compile-time constant) is not supported. A later release can add an index whose value the caller assigns, and it will remove this diagnostic.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX006"));
+
+    /// <summary>
+    /// Error when two blind indexes of one source use the same key version, or two blind index properties share an attribute name.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexDuplicate = new(
+        "BIDX007",
+        "Ambiguous blind indexes",
+        "Blind indexes '{0}' and '{1}' {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a search by the source property names one index through its key version, so two with the same version would be ambiguous, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is hashed and stored.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX007"));
+
+    /// <summary>
+    /// Error when <c>[BlindIndex]</c> is used on a type that is not a <c>[DynamoDbTable]</c> entity. Reported by
+    /// <c>BlindIndexTypeAnalyzer</c>, not by the generator.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexOnNonTableEntity = new(
+        "BIDX008",
+        "[BlindIndex] is supported on table entities only",
+        "[BlindIndex] on '{0}' is supported on table entities only, and '{1}' is not one",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index is an attribute of the item of a table entity. A nested [DynamoDbEntity] type, a projection or any other type has no item of its own, so the attribute has no meaning there. Declare the index on the [DynamoDbTable] entity that holds the source property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX008"));
+
+    /// <summary>
+    /// Info when a blind index property is not the key of a GSI.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexWithoutGsi = new(
+        "BIDX009",
+        "Blind index without a GSI",
+        "No GSI on '{0}': a search is a filter that reads every item the key condition or the scan covers",
+        "DynamoDb",
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "A blind index that is not the key of a GSI can only be used as a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. Add [GsiPartitionKey] to the property to search it with a query. This is information, not a problem, when the key condition already narrows the search.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX009"));
+
+    /// <summary>
+    /// Error when the GSI (or LSI) of a blind index does not project its source property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotProjected = new(
+        "BIDX010",
+        "Index does not project the blind index source",
+        "The index '{1}' does not project '{2}', so a search by '{0}' cannot be re-checked",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A search by a blind index is re-checked after the items are read: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX010"));
+
+    /// <summary>
+    /// Error when a projection contains a blind index property of its source entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexInProjection = new(
+        "BIDX011",
+        "A projection cannot contain a blind index property",
+        "Projection '{1}' cannot contain the blind index property '{0}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. Remove the property from the projection. A projection can contain the (encrypted) source property of the index.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX011"));
 }

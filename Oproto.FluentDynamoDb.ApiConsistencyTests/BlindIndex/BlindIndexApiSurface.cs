@@ -1,3 +1,6 @@
+using System.Reflection;
+using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.BlindIndex;
 /// <summary>
@@ -56,5 +59,40 @@ public class BlindIndexApiSurface
         IBlindIndexHasher? fromNull = options.GetBlindIndexHasher(null);
         // A null hasher clears the default provider
         options = options.WithBlindIndex((IBlindIndexHasher?)null);
+    }
+    [Fact(Skip = "API Surface Validation")]
+    public void BlindIndexAttributePatterns_ShouldCompile()
+    {
+        // === The attribute (validated, no effect at run time in this version) ===
+        // Every named property: Source (nameof), KeyVersion (default 1), Provider (default null), Normalization, Bits (default 256)
+        var attribute = new BlindIndexAttribute
+        {
+            Source = nameof(BlindIndexEmployee.Ssn),
+            KeyVersion = 2,
+            Provider = "local",
+            Normalization = BlindIndexNormalization.Email,
+            Bits = 64
+        };
+        string? source = attribute.Source;
+        int keyVersion = attribute.KeyVersion;
+        string? provider = attribute.Provider;
+        BlindIndexNormalization normalization = attribute.Normalization;
+        int bits = attribute.Bits;
+        // The declaration is on the compiled entity
+        BlindIndexAttribute? declared = typeof(BlindIndexEmployee).GetProperty(nameof(BlindIndexEmployee.SsnIndex))!
+            .GetCustomAttribute<BlindIndexAttribute>();
+        // === The declaration in the metadata type (set by the generator in a later release) ===
+        var metadata = new BlindIndexMetadata
+        {
+            Label = "ssn_idx",
+            SourcePropertyName = nameof(BlindIndexEmployee.Ssn),
+            KeyVersion = 1,
+            ProviderName = null,
+            Normalization = BlindIndexNormalization.DigitsOnly,
+            Bits = 256
+        };
+        var property = new PropertyMetadata { BlindIndex = metadata, BoundBlindIndexes = new[] { metadata } };
+        BlindIndexMetadata? index = property.BlindIndex;
+        IReadOnlyList<BlindIndexMetadata>? indexes = property.BoundBlindIndexes;
     }
 }
