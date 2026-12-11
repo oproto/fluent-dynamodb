@@ -18,6 +18,7 @@
         <InternalsVisibleTo Include="Oproto.FluentDynamoDb.UnitTests" />
         <InternalsVisibleTo Include="Oproto.FluentDynamoDb.IntegrationTests" />
         <InternalsVisibleTo Include="Oproto.FluentDynamoDb.Geospatial" />
+        <InternalsVisibleTo Include="Oproto.FluentDynamoDb.Encryption.Kms" />
     </ItemGroup>
 
     <PropertyGroup>

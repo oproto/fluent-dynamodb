@@ -18,7 +18,7 @@ public class KmsBlindIndexPublicApiTests
             nameof(IKmsBlindIndexKeyResolver), nameof(KmsBlindIndexHasher), nameof(KmsKeyPerTenantResolver), nameof(KmsKeyPerVersionResolver)
         };
 
-        var actual = KmsAssembly.GetExportedTypes()
+        var actual = KmsAssembly.ExportedTypes
             .Where(t => t.Name.Contains("BlindIndex", StringComparison.Ordinal) || t.Name.StartsWith("KmsKeyPer", StringComparison.Ordinal))
             .Select(t => t.Name);
 
