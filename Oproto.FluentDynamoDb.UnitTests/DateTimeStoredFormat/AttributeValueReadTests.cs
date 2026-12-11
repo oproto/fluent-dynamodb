@@ -23,6 +23,7 @@ public class AttributeValueReadTests
     public static IEnumerable<object[]> S2Rows() => ExpectedRows.Load("S2", 1);
     public static IEnumerable<object[]> E2Rows() => ExpectedRows.Load("E2", 2);
     public static IEnumerable<object[]> X1GetRows() => ExpectedRows.Load("X1get", 2);
+    public static IEnumerable<object[]> ZonesOnly() => StoredFormatEnvironment.Zones.Select(z => new object[] { z });
 
     [ZoneTheory]
     [MemberData(nameof(R1Rows))]
@@ -95,6 +96,32 @@ public class AttributeValueReadTests
             }
             result.Should().Be(expected, $"{key} in {zone} under {culture}");
         }).ConfigureAwait(false);
+    }
+
+    // Q1 (read): default(DateTime) and DateTime.MinValue with a zone-bearing Format (zzz) and no declared kind are written with the offset that the zone has in the
+    // year 1 (+09:18 in Tokyo). The read applies that offset to the clock, and in a zone ahead of UTC the instant lies before 0001-01-01, so the read of the item
+    // throws DynamoDbMappingException. The library cannot read back what it wrote there (draft issue 03 of the #330 preparation, not filed; the cause is the #381 read).
+    [ZoneTheory]
+    [MemberData(nameof(ZonesOnly))]
+    public void Q1_MinValueWithAZoneFormatAndNoDeclaredKind_ReadsBackOnlyWhenTheYearOneOffsetIsBehindUtc(string zone)
+    {
+        StoredFormatEnvironment.Run(zone, culture =>
+        {
+            var item = SfAttr.ToDynamoDb(SfAttrCombos.Make(DateTime.MinValue));
+            var yearOneOffset = TimeZoneInfo.Local.GetUtcOffset(DateTime.MinValue);
+            var stored = item["kn_fzzz"].S;
+            stored.Should().StartWith("0001-01-01T00:00:00" + (yearOneOffset < TimeSpan.Zero ? "-" : "+"), $"the offset of the year 1 in {zone}");
+            var read = () => SfAttr.FromDynamoDb<SfAttr>(item);
+            if (yearOneOffset > TimeSpan.Zero)
+            {
+                read.Should().Throw<Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException>($"{stored} cannot be read in {zone} under {culture}");
+            }
+            else
+            {
+                read.Should().NotThrow($"{stored} can be read in {zone} under {culture}");
+                read().KnFzzz.Should().Be(DateTime.MinValue);
+            }
+        });
     }
 
     // X1 (read): DynamicFields.GetDateTime parses with RoundtripKind: Z gives Utc, an offset gives Local (converted to the zone of the machine),
