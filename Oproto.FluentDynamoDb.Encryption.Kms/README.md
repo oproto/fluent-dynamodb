@@ -483,7 +483,7 @@ The tenant id is the same ambient value that encryption uses (`DynamoDbOperation
 
 ### Errors
 
-Every failure of the resolver or of KMS (throttling, access denied, a disabled or missing key, a network error, a timeout of the client) is a `BlindIndexException`. The message names the type of the cause, for example `the KMS call failed (AmazonKeyManagementServiceException)`, and never the value, the tenant id, the key reference, the message of the AWS SDK or the MAC. The exception has no inner exception and no `Data`, so the original exception is not available to your code or to logs. A MAC from KMS that is not exactly 32 octets is rejected.
+Every failure of the resolver or of KMS (throttling, access denied, a disabled or missing key, a network error, a timeout of the client) is a `BlindIndexException`. The message names the type of the cause, for example `the KMS call failed (AmazonKeyManagementServiceException)`, and never the value, the tenant id, the key reference, the message of the AWS SDK or the MAC. The hasher replaces every exception from the resolver or from KMS, a `BlindIndexException` thrown by your own resolver or client too, so the message of your exception is not kept either (the message of a missing tenant key from `KmsKeyPerTenantResolver` is `the key resolver failed (BlindIndexException)`). The exception has no inner exception and no `Data`, so the original exception is not available to your code or to logs. A MAC from KMS that is not exactly 32 octets is rejected.
 
 A cancelled token ends the operation with a bare `OperationCanceledException`. A timeout of the client while your token is not cancelled is reported as a failure of KMS.
 

@@ -282,7 +282,7 @@ The steps are public too: `BlindIndexAlgorithm.Normalize`, `BuildMessage` and `F
 
 ### With AWS KMS (profile K)
 
-`KmsBlindIndexHasher` (package `Oproto.FluentDynamoDb.Encryption.Kms`) computes the MAC with `GenerateMac`. Its `IKmsBlindIndexKeyResolver` maps (key version, tenant) to the key. `KmsKeyPerVersionResolver` (one key per key version) is the default, `KmsKeyPerTenantResolver` gives a tenant its own key. Both reject an alias, as does the hasher for the result of any other resolver. See the [package README](https://github.com/oproto/fluent-dynamodb/blob/main/Oproto.FluentDynamoDb.Encryption.Kms/README.md).
+`KmsBlindIndexHasher` (package `Oproto.FluentDynamoDb.Encryption.Kms`) computes the MAC with `GenerateMac`. Its `IKmsBlindIndexKeyResolver` maps (key version, tenant) to the key. `KmsKeyPerVersionResolver` (one key per key version) is the default, `KmsKeyPerTenantResolver` gives a tenant its own key. `KmsKeyPerVersionResolver` and the fallback map of `KmsKeyPerTenantResolver` reject an alias at construction; the hasher rejects an alias that the callback of `KmsKeyPerTenantResolver` or any other resolver returns, on first use, before it calls KMS. See the [package README](https://github.com/oproto/fluent-dynamodb/blob/main/Oproto.FluentDynamoDb.Encryption.Kms/README.md).
 
 ```csharp
 using Amazon.KeyManagementService;

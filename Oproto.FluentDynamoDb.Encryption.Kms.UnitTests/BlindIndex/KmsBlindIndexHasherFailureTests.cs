@@ -266,6 +266,92 @@ public class KmsBlindIndexHasherFailureTests
         }
     }
 
+    // ---- a BlindIndexException from a dependency is replaced like any other exception ----------------------------------------
+    // A caller can get a public BlindIndexException from a failing blind index call and attach text to Data, Source and HelpLink
+    // (all settable on Exception). One that crosses the resolver or the KMS boundary must not reach the caller as it is.
+    private static async Task<BlindIndexException> ObtainPublicBlindIndexExceptionAsync()
+    {
+        var thrown = await CatchAsync(() => Compute(NewHasher(NewKms(), requireContextId: true), tenant: null));
+        var exception = thrown.Should().BeOfType<BlindIndexException>().Subject;
+        exception.Data["value"] = $"{Value} {Tenant} {KeyMarker}";
+        exception.Source = Value;
+        exception.HelpLink = Tenant;
+        return exception;
+    }
+    [Theory]
+    [MemberData(nameof(CultureCases))]
+    public async Task ABlindIndexExceptionFromTheResolver_IsReplaced_NotRethrown(string culture)
+    {
+        var carrier = await ObtainPublicBlindIndexExceptionAsync();
+        var resolvers = new IKmsBlindIndexKeyResolver[]
+        {
+            new DelegateKeyResolver((_, _, _) => throw carrier),
+            new DelegateKeyResolver((_, _, _) => Task.FromException<string>(carrier)),
+            new DelegateKeyResolver(async (_, _, _) => { await Task.Yield(); throw carrier; })
+        };
+        foreach (var resolver in resolvers)
+        {
+            var kms = NewKms();
+            var hasher = new KmsBlindIndexHasher(kms.Client, resolver, new[] { 1 });
+            var thrown = await CatchAsync(() => InCulture(culture, () => Compute(hasher)));
+            thrown.Should().NotBeSameAs(carrier);
+            AssertSanitized(thrown);
+            thrown.Source.Should().NotBe(Value);
+            thrown.HelpLink.Should().BeNull();
+            thrown.Message.Should().Contain("resolver").And.Contain(nameof(BlindIndexException));
+            AssertNoMarker(thrown, $"BlindIndexException from the resolver, {culture}");
+            kms.Calls.Should().BeEmpty();
+        }
+    }
+    [Theory]
+    [MemberData(nameof(CultureCases))]
+    public async Task ABlindIndexExceptionFromKms_IsReplaced_NotRethrown(string culture)
+    {
+        var carrier = await ObtainPublicBlindIndexExceptionAsync();
+        var deliveries = new Func<GenerateMacRequest, CancellationToken, Task<GenerateMacResponse>>[]
+        {
+            (_, _) => throw carrier,
+            (_, _) => Task.FromException<GenerateMacResponse>(carrier),
+            async (_, _) => { await Task.Yield(); throw carrier; }
+        };
+        foreach (var delivery in deliveries)
+        {
+            var kms = NewKms();
+            kms.Override = delivery;
+            var hasher = NewHasher(kms);
+            var thrown = await CatchAsync(() => InCulture(culture, () => Compute(hasher)));
+            thrown.Should().NotBeSameAs(carrier);
+            AssertSanitized(thrown);
+            thrown.Source.Should().NotBe(Value);
+            thrown.HelpLink.Should().BeNull();
+            thrown.Message.Should().Contain("KMS").And.Contain(nameof(BlindIndexException));
+            AssertNoMarker(thrown, $"BlindIndexException from KMS, {culture}");
+        }
+    }
+    [Fact]
+    public async Task ABlindIndexExceptionFromADependency_NeverReachesTheLoggerOfTheOptions()
+    {
+        var logger = Substitute.For<IDynamoDbLogger>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        var carrier = await ObtainPublicBlindIndexExceptionAsync();
+        var failingKms = NewKms();
+        failingKms.Override = (_, _) => throw carrier;
+        var options = new FluentDynamoDbOptions()
+            .WithLogger(logger)
+            .WithBlindIndex("resolver", new KmsBlindIndexHasher(NewKms().Client, new DelegateKeyResolver((_, _, _) => throw carrier), new[] { 1 }))
+            .WithBlindIndex("kms", NewHasher(failingKms));
+        var fromResolver = await CatchAsync(() => Compute(options.GetBlindIndexHasher("resolver")!));
+        var fromKms = await CatchAsync(() => Compute(options.GetBlindIndexHasher("kms")!));
+        AssertSanitized(fromResolver);
+        AssertSanitized(fromKms);
+        var logged = logger.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name != nameof(IDynamoDbLogger.IsEnabled))
+            .SelectMany(call => call.GetArguments())
+            .SelectMany(arg => arg is object?[] items ? items : new[] { arg })
+            .Select(arg => arg?.ToString() ?? string.Empty)
+            .ToList();
+        logged.Should().NotContain(text => Markers.Any(m => text.Contains(m, StringComparison.OrdinalIgnoreCase)));
+    }
     [Fact]
     public async Task Throttling_IsASanitizedFailure_ThatTheCallerCanTellFromABadConfiguration()
     {

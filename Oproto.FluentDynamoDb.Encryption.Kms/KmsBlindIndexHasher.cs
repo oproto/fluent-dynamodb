@@ -28,7 +28,7 @@ namespace Oproto.FluentDynamoDb.Encryption.Kms;
 /// calls are not measured here.
 /// </para>
 /// <para>
-/// <b>Failures.</b> Every failure of the resolver or of KMS is a <see cref="BlindIndexException"/> that names the type of the cause
+/// <b>Failures.</b> Every exception of the resolver or of KMS, a <see cref="BlindIndexException"/> thrown by them included, is replaced by a new <see cref="BlindIndexException"/> that names the type of the cause
 /// only: no value, tenant id, key reference, tag or message of the cause, no inner exception, no <see cref="Exception.Data"/>.
 /// A cancelled token ends the operation with a bare <see cref="OperationCanceledException"/>. A timeout of the client while the
 /// token is not cancelled is a failure of KMS, not a cancellation.
@@ -133,17 +133,19 @@ public sealed class KmsBlindIndexHasher : IBlindIndexHasher
 
     private async Task<string> ResolveKeyIdAsync(int keyVersion, string? context, CancellationToken cancellationToken)
     {
-        string? keyId;
+        string? keyId = null;
+        var noTask = false;
         try
         {
-            var task = _keyResolver.ResolveKeyIdAsync(keyVersion, context, cancellationToken)
-                ?? throw new BlindIndexException("Blind index KMS hasher: the key resolver returned no task.");
-            keyId = await task.ConfigureAwait(false);
-        }
-        catch (BlindIndexException)
-        {
-            // Only the blind index code creates one, with a sanitized message.
-            throw;
+            var task = _keyResolver.ResolveKeyIdAsync(keyVersion, context, cancellationToken);
+            if (task is null)
+            {
+                noTask = true;
+            }
+            else
+            {
+                keyId = await task.ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -152,10 +154,15 @@ public sealed class KmsBlindIndexHasher : IBlindIndexHasher
         }
         catch (Exception ex)
         {
-            // The type of the cause only: its message, its Data and its inner exceptions may hold a value, a tenant id or a key reference.
+            // Every exception from the resolver is replaced, a BlindIndexException too: a caller can hold an instance and attach Data,
+            // Source or HelpLink. The type of the cause only: its message, its Data and its inner exceptions may hold a value, a tenant id or a key reference.
             throw new BlindIndexException($"Blind index KMS hasher: the key resolver failed ({ex.GetType().Name}).");
         }
 
+        if (noTask)
+        {
+            throw new BlindIndexException("Blind index KMS hasher: the key resolver returned no task.");
+        }
         if (string.IsNullOrWhiteSpace(keyId))
         {
             throw new BlindIndexException("Blind index KMS hasher: the key resolver returned no key id.");
@@ -173,7 +180,8 @@ public sealed class KmsBlindIndexHasher : IBlindIndexHasher
 
     private async Task<byte[]> GenerateMacAsync(string keyId, ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
-        GenerateMacResponse? response;
+        GenerateMacResponse? response = null;
+        var noTask = false;
         // The request holds its own copy of the message: the caller's buffer is not kept after this call returns.
         using var messageStream = new MemoryStream(message.ToArray());
         try
@@ -184,13 +192,15 @@ public sealed class KmsBlindIndexHasher : IBlindIndexHasher
                 MacAlgorithm = MacAlgorithmSpec.HMAC_SHA_256,
                 Message = messageStream
             };
-            var task = _kms.GenerateMacAsync(request, cancellationToken)
-                ?? throw new BlindIndexException("Blind index KMS hasher: the KMS client returned no task.");
-            response = await task.ConfigureAwait(false);
-        }
-        catch (BlindIndexException)
-        {
-            throw;
+            var task = _kms.GenerateMacAsync(request, cancellationToken);
+            if (task is null)
+            {
+                noTask = true;
+            }
+            else
+            {
+                response = await task.ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -198,8 +208,13 @@ public sealed class KmsBlindIndexHasher : IBlindIndexHasher
         }
         catch (Exception ex)
         {
-            // The type of the cause only: the message of an AWS SDK exception can hold the key reference and the request id.
+            // Every exception from the client is replaced, a BlindIndexException too (see the resolver). The type of the cause only:
+            // the message of an AWS SDK exception can hold the key reference and the request id.
             throw new BlindIndexException($"Blind index KMS hasher: the KMS call failed ({ex.GetType().Name}).");
+        }
+        if (noTask)
+        {
+            throw new BlindIndexException("Blind index KMS hasher: the KMS client returned no task.");
         }
 
         using var macStream = response?.Mac;
