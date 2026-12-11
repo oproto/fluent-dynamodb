@@ -278,6 +278,26 @@ public class AttributeValueWriteTests
         DateTimeOffset.Parse("2025-03-04T15:30:00.1230000Z", Inv).Should().Be(DateTimeOffset.Parse("2025-03-04T09:30:00.1230000-06:00", Inv));
     }
 
+    // Text with the same zone designator and the same number of fraction digits sorts by instant: the stored text of a property declared Utc.
+    [ZoneTheory]
+    [MemberData(nameof(ZonesOnly))]
+    public void O1_TextOfADeclaredUtcProperty_SortsByInstant(string zone)
+    {
+        StoredFormatEnvironment.Run(zone, culture =>
+        {
+            var values = new[]
+            {
+                new DateTime(2025, 12, 31, 23, 59, 59, 999, DateTimeKind.Utc),
+                new DateTime(2025, 3, 4, 9, 30, 0, 123, DateTimeKind.Local),
+                new DateTime(2025, 3, 4, 9, 30, 0, 123, DateTimeKind.Unspecified),
+                new DateTime(2024, 3, 10, 2, 30, 0, 0, DateTimeKind.Utc),
+                new DateTime(2025, 3, 4, 15, 30, 0, 124, DateTimeKind.Utc),
+            };
+            var byText = values.OrderBy(v => SfAttr.ToDynamoDb(new SfAttr { KuFnone = v })["ku_fnone"].S, StringComparer.Ordinal).Select(v => v.ToUniversalTime()).ToList();
+            byText.Should().BeInAscendingOrder($"in {zone} under {culture}");
+        });
+    }
+
     internal sealed class IdentityEncryptor : IFieldEncryptor
     {
         public Task<byte[]> EncryptAsync(byte[] plaintext, string fieldName, FieldEncryptionContext context, CancellationToken cancellationToken = default) => Task.FromResult(plaintext);

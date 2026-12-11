@@ -54,6 +54,7 @@ Detailed reference documentation for attributes, format specifiers, and troubles
 - **[API Reference](reference/ApiReference.md)** - Quick reference for all builder methods and generated code
 - **[Attribute Reference](reference/AttributeReference.md)** - Complete attribute documentation
 - **[Format Specifiers](reference/FormatSpecifiers.md)** - Format specifier reference
+- **[Stored Formats](reference/StoredFormats.md)** - The text and type stored for date and time values, for clients that are not .NET
 - **[Error Handling](reference/ErrorHandling.md)** - Exception handling patterns
 - **[Troubleshooting](reference/Troubleshooting.md)** - Common issues and solutions
 - **[Logging Troubleshooting](reference/LoggingTroubleshooting.md)** - Logging issues and debugging

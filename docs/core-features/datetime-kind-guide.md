@@ -146,6 +146,8 @@ var timestampFormatted = entity.Timestamp.ToString("o", CultureInfo.InvariantCul
 item["timestamp"] = new AttributeValue { S = timestampFormatted };
 ```
 
+[Stored Formats](../reference/StoredFormats.md) lists the text that every combination of declared kind, `Format` and value kind stores, the formats that write a zone designator (`u`, `r`, `R`, a literal `Z` or `GMT`: a `Local` or `Unspecified` clock then carries a UTC designator that is false) and the text of a `DateTime` in a key.
+
 ### Conditions, Filters, Key Conditions and Update Values
 
 A value (a `DateTime` or a `DateTime?`) that a lambda expression compares with a `DateTime` property or assigns to it is written like a Put writes the property: the declared kind converts it first (`Utc` uses `ToUniversalTime()`, `Local` uses `ToLocalTime()`, a declared `Unspecified` converts nothing), then the `Format` is applied. This holds for `Where` and `WithFilter`, for key conditions on the table and on a GSI or LSI sort key, for `Set` and `IfNotExists` in an update, and for `Between`. A property without a declared kind is not converted.
@@ -424,13 +426,12 @@ public class Order
 ```
 
 **Migration Steps:**
-
 1. **Assess Current Data**: Determine what timezone your existing DateTime values represent
 2. **Add DateTimeKind**: Add the appropriate DateTimeKind to your attribute
 3. **Test Thoroughly**: Verify that existing data is read correctly
-4. **No Data Migration Needed**: The DateTimeKind only affects how new data is written and how the Kind property is set on read
+4. **Check the Stored Text Before You Rely on It**: The declared kind changes two things. It converts the values that you write from then on (a `Local` or `Unspecified` value is converted to UTC when the property declares `Utc`), and it decides how every stored text is read (see [What a stored text becomes](#what-a-stored-text-becomes)). Stored items are not rewritten, so a column can hold text with different zone designators (`Z`, `-06:00`, no zone) that DynamoDB does not sort by instant (see [Sort Order](../reference/StoredFormats.md#sort-order))
 
-**Important**: If your existing data is already in UTC but stored without timezone information, adding `DateTimeKind = DateTimeKind.Utc` will correctly set the Kind property on deserialization without requiring data migration.
+**Important**: If your existing data is already in UTC but stored without timezone information, adding `DateTimeKind = DateTimeKind.Utc` will correctly set the Kind property on deserialization, because a text without a zone is taken as a UTC clock. If the stored clocks are local times, they read as UTC clocks and are wrong by the offset of the zone, so rewrite them first. Text that was written with an offset (the text of a `Local` value) is converted to the UTC instant on read and needs no rewrite to read correctly.
 
 ### Handling Mixed Data
 
@@ -536,6 +537,7 @@ The overhead is negligible compared to DynamoDB network latency (typically 1-10 
 
 ## See Also
 
+- [Stored Formats](../reference/StoredFormats.md) - The text and the DynamoDB type that every date and time value is stored as, for clients that are not .NET
 - [Format Strings Guide](format-strings-guide.md) - Control DateTime string representation
 - [DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute) - Complete attribute documentation
 - [.NET DateTime Best Practices](https://learn.microsoft.com/en-us/dotnet/standard/datetime/choosing-between-datetime) - Official .NET guidance
