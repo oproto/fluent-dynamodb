@@ -1,0 +1,12 @@
+UTC	2025-03-04T09:30:00.123Z#m	Extract 2025-03-04T09:30:00.1230000[Utc]	Extracted 2025-03-04T09:30:00.1230000[Utc]
+UTC	2025-03-04T09:30:00.123+01:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+UTC	2025-03-04T09:30:00.123#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+UTC	2025-03-04T09:30:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+America/Chicago	2025-03-04T09:30:00.123Z#m	Extract 2025-03-04T09:30:00.1230000[Utc]	Extracted 2025-03-04T09:30:00.1230000[Utc]
+America/Chicago	2025-03-04T09:30:00.123+01:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+America/Chicago	2025-03-04T09:30:00.123#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+America/Chicago	2025-03-04T09:30:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+Asia/Tokyo	2025-03-04T09:30:00.123Z#m	Extract 2025-03-04T09:30:00.1230000[Utc]	Extracted 2025-03-04T09:30:00.1230000[Utc]
+Asia/Tokyo	2025-03-04T09:30:00.123+01:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+Asia/Tokyo	2025-03-04T09:30:00.123#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.
+Asia/Tokyo	2025-03-04T09:30:00#m	THROWS FormatException: String '' was not recognized as a valid DateTime.	THROWS FormatException: String '' was not recognized as a valid DateTime.

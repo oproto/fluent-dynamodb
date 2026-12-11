@@ -1,0 +1,9 @@
+UTC	Utc	format {0}: 2025-03-04T09:30:00.1230000Z	format {0:yyyy-MM-dd}: 2025-03-04
+UTC	Local	format {0}: 2025-03-04T09:30:00.1230000+00:00	format {0:yyyy-MM-dd}: 2025-03-04
+UTC	Unspecified	format {0}: 2025-03-04T09:30:00.1230000	format {0:yyyy-MM-dd}: 2025-03-04
+America/Chicago	Utc	format {0}: 2025-03-04T09:30:00.1230000Z	format {0:yyyy-MM-dd}: 2025-03-04
+America/Chicago	Local	format {0}: 2025-03-04T09:30:00.1230000-06:00	format {0:yyyy-MM-dd}: 2025-03-04
+America/Chicago	Unspecified	format {0}: 2025-03-04T09:30:00.1230000	format {0:yyyy-MM-dd}: 2025-03-04
+Asia/Tokyo	Utc	format {0}: 2025-03-04T09:30:00.1230000Z	format {0:yyyy-MM-dd}: 2025-03-04
+Asia/Tokyo	Local	format {0}: 2025-03-04T09:30:00.1230000+09:00	format {0:yyyy-MM-dd}: 2025-03-04
+Asia/Tokyo	Unspecified	format {0}: 2025-03-04T09:30:00.1230000	format {0:yyyy-MM-dd}: 2025-03-04
