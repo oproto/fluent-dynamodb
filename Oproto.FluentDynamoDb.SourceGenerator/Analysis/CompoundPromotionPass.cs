@@ -108,13 +108,13 @@ internal static class CompoundPromotionPass
                     {
                         // A non-null, B null: positive to A, exclusion to B
                         AssignPositiveConstraint(entityA, crossKeyAttrName, crossKeyPatternA);
-                        AssignExclusionConstraint(entityB, crossKeyAttrName, crossKeyPatternA, entityA.ClassName);
+                        AssignExclusionConstraint(entityB, crossKeyAttrName, crossKeyPatternA, entityA.ClassName, GetCrossKeyOriginalPattern(entityA, configA.PropertyName));
                     }
                     else
                     {
                         // B non-null, A null: positive to B, exclusion to A
                         AssignPositiveConstraint(entityB, crossKeyAttrName, crossKeyPatternB!);
-                        AssignExclusionConstraint(entityA, crossKeyAttrName, crossKeyPatternB!, entityB.ClassName);
+                        AssignExclusionConstraint(entityA, crossKeyAttrName, crossKeyPatternB!, entityB.ClassName, GetCrossKeyOriginalPattern(entityB, configB.PropertyName));
                     }
 
                     // Mark pair as resolved
@@ -304,7 +304,7 @@ internal static class CompoundPromotionPass
     /// Assigns an exclusion guard CompoundConstraint to an entity.
     /// For multi-overlap: if entity already has an exclusion guard, accumulates additional exclusions.
     /// </summary>
-    private static void AssignExclusionConstraint(EntityModel entity, string crossKeyAttrName, string pattern, string sourceEntityName)
+    private static void AssignExclusionConstraint(EntityModel entity, string crossKeyAttrName, string pattern, string sourceEntityName, string? fullPattern = null)
     {
         var strategy = DiscriminatorAnalyzer.DeterminePatternStrategy(pattern);
         var literalText = DiscriminatorAnalyzer.GetPatternText(pattern, strategy);
@@ -316,7 +316,12 @@ internal static class CompoundPromotionPass
             Strategy = strategy,
             LiteralText = literalText,
             IsExclusion = true,
-            ExclusionSourceEntity = sourceEntityName
+            ExclusionSourceEntity = sourceEntityName,
+            // The reduced pattern is a prefix; the guard is exact when it also tests the complete pattern
+            ExactPattern = !string.IsNullOrEmpty(fullPattern) && !string.Equals(fullPattern, pattern, StringComparison.Ordinal)
+                && DiscriminatorAnalyzer.DeterminePatternStrategy(fullPattern!) == DiscriminatorStrategy.Complex
+                ? fullPattern
+                : null
         };
 
         var existing = entity.Discriminator!.CompoundConstraint;
@@ -569,6 +574,23 @@ internal static class CompoundPromotionPass
     /// are reduced to a synthetic StartsWith pattern using that prefix (e.g., "TENANT#*#ROLE#*" → "TENANT#*").
     /// Complex patterns with no leading prefix (starting with '*') continue to return null.
     /// </summary>
+    private static string? GetCrossKeyOriginalPattern(EntityModel entity, string discriminatorPropertyName)
+    {
+        var pk = entity.PartitionKeyProperty;
+        var sk = entity.SortKeyProperty;
+        if (pk != null && string.Equals(discriminatorPropertyName, pk.AttributeName, StringComparison.Ordinal))
+        {
+            return sk?.DerivedDiscriminatorPattern;
+        }
+
+        if (sk != null && string.Equals(discriminatorPropertyName, sk.AttributeName, StringComparison.Ordinal))
+        {
+            return pk?.DerivedDiscriminatorPattern;
+        }
+
+        return null;
+    }
+
     private static string? GetEffectiveCrossKeyPattern(EntityModel entity, string discriminatorPropertyName)
     {
         // Determine which key property is the cross-key
