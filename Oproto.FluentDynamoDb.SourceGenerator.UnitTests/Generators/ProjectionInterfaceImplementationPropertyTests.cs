@@ -216,15 +216,7 @@ public class ProjectionInterfaceImplementationPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static ProjectionModel CreateTestProjection(string projectionName, string sourceEntityName)
     {
@@ -394,23 +386,7 @@ public class ProjectionExpressionPreservationPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        // A reserved word (do, if, as) is written with a leading @ in the generated code, so the
-        // text assertions of these tests would not find the plain name. Keyword names are covered
-        // by KeywordAccessorNameTests and KeywordEntityTypeTests (#351).
-        if (Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(sanitized) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ||
-            Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind(sanitized) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None)
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static string SanitizeAttributeName(string name)
     {
