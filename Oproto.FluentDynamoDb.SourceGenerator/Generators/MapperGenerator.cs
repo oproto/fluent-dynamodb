@@ -3072,6 +3072,11 @@ internal static class MapperGenerator
         }
 
         sb.AppendLine("        }");
+
+        if (UsesDiscriminatorPartEnd(entity))
+        {
+            GenerateDiscriminatorPartEndHelper(sb);
+        }
     }
 
     private static void GenerateDiscriminatorCheck(StringBuilder sb, EntityModel entity)
@@ -3382,6 +3387,69 @@ internal static class MapperGenerator
     }
 
     /// <summary>
+    /// Name of the generated private helper that finds a literal part of a discriminator pattern.
+    /// </summary>
+    private const string DiscriminatorPartEndMethodName = "DiscriminatorPartEnd";
+
+    /// <summary>
+    /// Builds the expression that places the literal parts of a pattern from left to right: each part is
+    /// searched from the end of the part before it, and the expression is the end of the last part, or a
+    /// negative number when a part is missing, overlaps the part before it or is out of order.
+    /// For the parts <c>INVOICE#</c> and <c>#LINE#</c> it is
+    /// <c>DiscriminatorPartEnd(discriminatorValue.S, DiscriminatorPartEnd(discriminatorValue.S, 0, "INVOICE#"), "#LINE#")</c>.
+    /// </summary>
+    private static string BuildPartsInOrderExpression(List<string> parts)
+    {
+        var expression = "0";
+        foreach (var part in parts)
+        {
+            expression = $"{DiscriminatorPartEndMethodName}(discriminatorValue.S, {expression}, \"{part}\")";
+        }
+
+        return expression;
+    }
+
+    /// <summary>
+    /// Whether the generated <c>MatchesEntity</c> of the entity calls <see cref="DiscriminatorPartEndMethodName"/>:
+    /// a Complex pattern (own or exclusion) with at least two literal parts.
+    /// </summary>
+    private static bool UsesDiscriminatorPartEnd(EntityModel entity)
+    {
+        var disc = entity.Discriminator;
+        if (disc == null || !disc.IsValid)
+        {
+            return false;
+        }
+
+        static bool HasTwoParts(string? pattern) =>
+            pattern != null && pattern.Split('*').Count(s => s.Length > 0) > 1;
+
+        if (disc.Strategy == DiscriminatorStrategy.Complex && HasTwoParts(disc.Pattern))
+        {
+            return true;
+        }
+
+        return disc.OverlappingPatterns.Any(e => e.Strategy == DiscriminatorStrategy.Complex && e.OffsetIndex <= 0 && HasTwoParts(e.Pattern));
+    }
+
+    private static void GenerateDiscriminatorPartEndHelper(StringBuilder sb)
+    {
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Finds a literal part of a discriminator pattern at or after <paramref name=\"start\"/> and returns the index");
+        sb.AppendLine("        /// after it, or -1 when <paramref name=\"start\"/> is negative or the part is not found. Ordinal comparison.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine($"        private static int {DiscriminatorPartEndMethodName}(string value, int start, string part)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (start < 0)");
+        sb.AppendLine("                return -1;");
+        sb.AppendLine();
+        sb.AppendLine("            var index = value.IndexOf(part, start, global::System.StringComparison.Ordinal);");
+        sb.AppendLine("            return index < 0 ? -1 : index + part.Length;");
+        sb.AppendLine("        }");
+    }
+
+    /// <summary>
     /// Generates code for a Complex pattern (multi-wildcard) discriminator check.
     /// Decomposes the pattern into a StartsWith check for the first segment and
     /// Contains checks for each internal segment.
@@ -3413,6 +3481,12 @@ internal static class MapperGenerator
             {
                 var prefixSegment = nonEmptySegments[0];
                 conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+                // Ordering and non-overlap of the literal parts. It follows the StartsWith check and comes
+                // before every IndexOf, which needs a key that is longer than the first part.
+                if (nonEmptySegments.Count > 1)
+                {
+                    conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} >= 0");
+                }
                 for (int i = 1; i < nonEmptySegments.Count; i++)
                 {
                     bool isLastSegment = (i == nonEmptySegments.Count - 1);
@@ -3451,6 +3525,11 @@ internal static class MapperGenerator
                 {
                     conditions.Add($"discriminatorValue.S.Contains(\"{segment}\")");
                 }
+
+                if (nonEmptySegments.Count > 1)
+                {
+                    conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} >= 0");
+                }
             }
 
             sb.AppendLine($"            return {string.Join(" && ", conditions)};");
@@ -3464,6 +3543,10 @@ internal static class MapperGenerator
             {
                 var prefixSegment = nonEmptySegments[0];
                 conditions.Add($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+                if (nonEmptySegments.Count > 1)
+                {
+                    conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} < 0");
+                }
                 for (int i = 1; i < nonEmptySegments.Count; i++)
                 {
                     bool isLastSegment = (i == nonEmptySegments.Count - 1);
@@ -3501,6 +3584,11 @@ internal static class MapperGenerator
                 {
                     conditions.Add($"!discriminatorValue.S.Contains(\"{segment}\")");
                 }
+
+                if (nonEmptySegments.Count > 1)
+                {
+                    conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} < 0");
+                }
             }
 
             sb.AppendLine($"            if ({string.Join(" || ", conditions)})");
@@ -3531,6 +3619,10 @@ internal static class MapperGenerator
         {
             var prefixSegment = nonEmptySegments[0];
             conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+            if (nonEmptySegments.Count > 1)
+            {
+                conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} >= 0");
+            }
             for (int i = 1; i < nonEmptySegments.Count; i++)
             {
                 bool isLastSegment = (i == nonEmptySegments.Count - 1);
@@ -3567,6 +3659,11 @@ internal static class MapperGenerator
             foreach (var segment in nonEmptySegments)
             {
                 conditions.Add($"discriminatorValue.S.Contains(\"{segment}\")");
+            }
+
+            if (nonEmptySegments.Count > 1)
+            {
+                conditions.Add($"{BuildPartsInOrderExpression(nonEmptySegments)} >= 0");
             }
         }
 
