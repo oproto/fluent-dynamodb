@@ -7,6 +7,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text.RegularExpressions;
 using SourceGenAccessModifier = Oproto.FluentDynamoDb.SourceGenerator.Models.AccessModifier;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 
@@ -188,25 +189,9 @@ public class IndexProjectionQueryMethodsPropertyTests
             });
     }
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
-    private static string SanitizeIndexName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "gsi" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeIndexName(string name) => ValidIdentifierGen.Sanitize(name, "gsi", allowUnderscore: false);
 
     private static EntityModel CreateTestEntityWithProjectionType(string entityName, string tableName, string indexName, string projectionTypeName)
     {
