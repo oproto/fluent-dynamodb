@@ -14,6 +14,8 @@ This page defines the text that a blind index stores, independently of .NET. A c
 
 A blind index is a second attribute that holds a keyed hash (HMAC-SHA-256) of a plaintext, so that two items with the same plaintext can be found by equality without storing or sending the plaintext. The text is computed from the plaintext, a tenant id, the DynamoDB attribute name of the index attribute, a normalization rule and a truncation length, with a key that is not the key that encrypts the field.
 
+The stored text of date and time values, which is the other stored-format reference for clients that are not .NET, is on the [Stored Formats](StoredFormats.md) page.
+
 The conformance vectors are in [`test-vectors.json`](../../Oproto.FluentDynamoDb.UnitTests/BlindIndex/test-vectors.json). The .NET tests load that file and compare every field byte for byte. The vectors were computed by a Python reference implementation, recomputed by an independent Node.js implementation that shares no code with it, and checked with the `openssl` command line. The .NET tests recompute them a third time with the BCL types `HMACSHA256` and `HKDF`, without any of the library's blind index code. The reference programs are not part of this repository.
 
 ## Inputs

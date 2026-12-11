@@ -14,8 +14,8 @@ Every statement on this page is pinned by a test (see [Tests That Pin This Page]
 | `DateOnly` | `S` | `yyyy-MM-dd` | |
 | `TimeOnly` | `S` | `HH:mm:ss.fffffff` | |
 | `TimeSpan` | `N` | the tick count (100 ns units) | `TimeSpan.FromHours(2)` is `72000000000`. |
-| `DateTime` with `[TimeToLive]` | `N` | Unix seconds (UTC) | A value before 1970-01-01, `default(DateTime)` included, is not written. |
-| `[Encrypted]` `DateTime` | `B` | the encryption of the UTF-8 text `ToString("O")` of the value as it is | No conversion, no `Format`. |
+| `DateTime` with `[TimeToLive]` | `N` | Unix seconds (UTC) | A value before 1970-01-01, `default(DateTime)` included, is rejected: the mapper throws `DynamoDbMappingException` and the `Put` fails. |
+| `[Encrypted]` `DateTime` | `B` | the encryption of the UTF-8 text `ToString("O")` of the value as it is | No conversion. |
 | `DateTime` in a `[Computed]` key | part of an `S` key | `yyyy-MM-ddTHH:mm:ss.fffZ`: the clock of the value as it is, three fraction digits, a literal `Z`, no conversion | [Date and Time in a Key](#date-and-time-in-a-key). |
 | `DateTime` as a bare key (partition, sort or GSI key property) | the key attribute, `S` | the first row of this table | Not key text. A `Prefix` on it is [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). |
 
@@ -40,7 +40,7 @@ The result for the clock `09:30:00.123`, with no `Format` (Chicago):
 
 A declared `Unspecified` is the same as no declaration on the write side. The two differ on the read side ([What a Read Returns](#what-a-read-returns)). Pass a value that has the declared kind, so that the text does not depend on the time zone of the machine.
 
-The text of a write does not depend on the current culture. The characterization tests run every row under `en-US` and `de-DE`.
+The text of a write does not depend on the current culture. The unit and generator characterization tests run every row under `en-US` and `de-DE`.
 
 ### The effect of a `Format`
 
@@ -105,7 +105,7 @@ A `DateTime` component of a `[Computed]` key is written as the clock of the valu
 
 The same text is written by the mapper (`Put`), by `Keys.Pk` and `Keys.Sk`, by the typed `Get`, `Delete` and `Update` overloads, and by the computed keys of a GSI. A source property that is also a column with a declared kind is converted in its column and not in the key text of the same item: a `Local` 09:30 declared `Utc` is stored as `15:30:00.1230000Z` in the column and as `09:30:00.123Z` in the key. An update that assigns the source properties of a non-key `[Computed]` attribute writes the same key text.
 
-A placeholder with a format specifier (`{Day:u}`) writes `value.ToString(specifier, InvariantCulture)` of the value as it is, so the patterns of [Formats That Write or Convert a Zone](#formats-that-write-or-convert-a-zone) have the same effect in a key, and a key never converts. The mapper and `Keys.Sk` write the same text for every pattern. Pass a `Utc` value for a key component: the text claims `Z`.
+A placeholder with a format specifier (`{Day:u}`) writes `value.ToString(specifier, InvariantCulture)` of the value as it is, so the patterns of [Formats That Write or Convert a Zone](#formats-that-write-or-convert-a-zone) have the same effect in a key. The library adds no conversion of its own to a key component, but a specifier such as `U` converts, as it does anywhere in .NET. The mapper and `Keys.Sk` write the same text for every pattern. Pass a `Utc` value for a key component: the text claims `Z`.
 
 The text is read by `Keys.Extract*Components` and by an `[Extracted]` property with `ParseExact("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", AssumeUniversal | AdjustToUniversal)`. The result has the kind `Utc`. Any other text (an offset, no zone, no milliseconds) throws `FormatException`.
 
@@ -126,7 +126,7 @@ A value that a lambda expression compares with a `DateTime` property or assigns 
 The values that have no property are written as they are, with no declared kind and no `Format` of the schema:
 
 - A format string (`WithFilter("ts = {0}", value)`) writes `ToString("o")` of the value, or the text of `{0:format}`. A `Local` value keeps its offset.
-- `WithValue` takes no `DateTime`, and PartiQL parameters have no property either.
+- A PartiQL parameter (`ExecutePartiQL("... {0}", value)`) is written like a format-string value: `ToString("o")` of the value as it is, with `Z` for a `Utc` value and an offset for a `Local` value (`InvariantValueTextTests`).
 - One element of a list in an update (`Append`, `SetAt`) is written as `ToString("o")` of the value as it is, with no declared kind: a `Local` 09:30 in Chicago is `2025-03-04T09:30:00.1230000-06:00` in a list declared `Utc`. A whole list assigned with `Set` is converted.
 
 Convert such a value yourself with `ToUniversalTime()` when the stored column holds UTC text. A `[TimeToLive]` property is different again: a lambda condition writes ISO text where a `Put` writes Unix seconds ([#391](https://github.com/oproto/fluent-dynamodb/issues/391)).
@@ -144,8 +144,10 @@ A stored text that ends in `Z` or carries an offset denotes an instant, and a te
 
 Only a declared `Local` depends on the time zone of the machine, by design. With no declared kind, `2025-03-04T09:30:00Z`, `2025-03-04T09:30:00+01:00` and `2025-03-04T09:30:00` all read as 09:30, so the instant of a text with an offset is lost. Declare a kind (`Utc` is recommended) to get the instant back.
 
+A list element is the exception when the property declares no kind (with or without `Format = "o"`): it keeps the kind of its text. `Z` gives `Utc`, an offset gives the UTC instant with kind `Utc` (`2025-03-04T09:30:00+01:00` reads as `08:30:00Z`), and no zone gives `Unspecified`. The values of a dictionary, and the elements of a list that declares a kind (without a `Format`), read like the scalar property of the same declaration.
+
 - A property with `Format = "o"` (or `"O"`) is read like a property without a `Format`: any ISO 8601 round-trip text is accepted, with any number of fraction digits. `2025-03-04T09:30:00.123Z` (JavaScript `toISOString()`) and `2025-03-04T09:30:00Z` read as 09:30 with the kind that the declaration gives (`Utc` for a declared `Utc`). Every other `Format` is parsed exactly, and a text that does not match it throws `DynamoDbMappingException`.
-- The elements of a list and the values of a dictionary are read like a scalar property with the same declaration, by the entity mapper, the projection mapper and the stream mapper (`DateTimeCollectionKindTests`).
+- The elements of a list and the values of a dictionary are read like a scalar property with the same declaration, by the entity mapper, the projection mapper and the stream mapper, except for a list element with no declared kind (see above). `DateTimeCollectionKindTests` pins both: `UndeclaredListElement_KeepsTheKindOfTheTextInEveryZone` for the exception and the comparison with the scalar for every declaration else.
 - A stream image (`[GenerateStreamConversion]`) is read with the same rules as an item: every row of the entity read has the same result in the stream read.
 - A key text is read only in the form `yyyy-MM-ddTHH:mm:ss.fffZ` ([A component of a `[Computed]` key](#a-component-of-a-computed-key)).
 - `DynamicFieldCollection.GetDateTime` parses with `RoundtripKind`: `Z` gives `Utc`, an offset gives `Local` converted to the time of the machine, no zone gives `Unspecified`.
@@ -159,7 +161,7 @@ DynamoDB compares `S` values by their UTF-8 bytes. Text with the same number of 
 
 Write text that the property reads correctly:
 
-- For a property with **no `Format`**: any ISO 8601 text with `Z` or an offset is read as the right instant when the property declares `Utc` (offsets are converted to UTC). With no declared kind the clock of the text is read and the offset is dropped, so declare a kind.
+- For a property with **no `Format`**: any ISO 8601 text with `Z` or an offset is read as the right instant when the property declares `Utc` (offsets are converted to UTC). With no declared kind a scalar property reads the clock of the text and drops the offset (a list element keeps the instant, see [What a Read Returns](#what-a-read-returns)), so declare a kind.
 - For a property with **`Format = "o"`**: any ISO 8601 round-trip text is read. The library writes seven fraction digits (`2025-03-04T09:30:00.1230000Z`), so other readers of the same column see that form.
 - For a property with **any other `Format`**: write exactly that format.
 - For a **key**: for a `DateTime` component, write the UTC clock as `yyyy-MM-ddTHH:mm:ss.fffZ` with three fraction digits.
@@ -176,7 +178,7 @@ Write text that the property reads correctly:
 
 ## Tests That Pin This Page
 
-The expected text of each row comes from a probe that ran the code of `develop` in three time zones, and the tests run each row in `UTC`, `America/Chicago` and `Asia/Tokyo` and under `en-US` and `de-DE`. The process time zone is set through the `TZ` environment variable, which works on Linux and macOS, so the zone tests are skipped on Windows.
+The expected text of each row comes from a probe that ran the code of `develop` in three time zones, and the unit and generator tests run each row in `UTC`, `America/Chicago` and `Asia/Tokyo` and under `en-US` and `de-DE`. The DynamoDB Local tests use the culture of the process that runs them. The process time zone is set through the `TZ` environment variable, which works on Linux and macOS, so the zone tests are skipped on Windows.
 
 | Section | Tests |
 |---|---|
@@ -190,4 +192,5 @@ The expected text of each row comes from a probe that ran the code of `develop` 
 
 - [DateTime Kind Guide](../core-features/datetime-kind-guide.md): the declared kind and the reader of each kind
 - [Format Strings Guide](../core-features/format-strings-guide.md)
+- [Blind Index Specification](BlindIndexSpecification.md): the stored-format rules and test vectors of a blind index, for clients in other languages
 - [Attribute Reference](AttributeReference.md#dynamodbattribute)
