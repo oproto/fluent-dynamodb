@@ -1,0 +1,181 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using Amazon.DynamoDBv2.Model;
+using Xunit;
+using static Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators.StreamTestRunner;
+
+namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
+
+/// <summary>
+/// The exclusion guards and the compound constraints of the generated <c>MatchesEntity</c> are exact: for every key of a
+/// corpus, an item is claimed by the most specific entity of its table whose pattern matches it under the rules of
+/// docs/reference/DiscriminatorPatternMatching.md, and by no other entity. No item is claimed by two entities, and an
+/// item that an entity of the table matches is not claimed by none (a guard does not fire for a key that only contains
+/// the literal of the more specific pattern).
+/// </summary>
+[SuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "Source generator tests load generated code by reflection")]
+[SuppressMessage("Trimming", "IL2070:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
+[SuppressMessage("Trimming", "IL2075:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
+[SuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "Source generator tests load generated code by reflection")]
+public class DiscriminatorEntityExclusivityTests
+{
+    private static readonly string Namespace = "Exclusive" + Guid.NewGuid().ToString("N")[..8];
+
+    private static string Entity(string table, string cls, string pattern, bool isDefault, string pkAttributes = "[PartitionKey]") =>
+        $$"""
+            [DynamoDbTable("{{table}}"{{(isDefault ? ", IsDefault = true" : "")}}, DiscriminatorProperty = "sk", DiscriminatorPattern = "{{pattern}}")]
+            public partial class {{cls}}
+            {
+                {{pkAttributes}}[DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+                [SortKey][DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+            }
+
+        """;
+
+    private static string Cross(string cls, string format, string first, string second, bool isDefault) =>
+        $$"""
+            [DynamoDbTable("cross"{{(isDefault ? ", IsDefault = true" : "")}}, DiscriminatorProperty = "sk", DiscriminatorPattern = "CAP#*")]
+            public partial class {{cls}}
+            {
+                [PartitionKey][DynamoDbAttribute("pk")][Computed("{{format}}")] public string Pk { get; set; } = string.Empty;
+                [Extracted("Pk", 0)] public string {{first}} { get; set; } = string.Empty;
+                [Extracted("Pk", 1)] public string {{second}} { get; set; } = string.Empty;
+                [SortKey][DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+            }
+
+        """;
+
+    private static readonly Lazy<StreamCompilation> Compilation = new(() => StreamCompilation.Compile(
+        "using System;\nusing System.Collections.Generic;\nusing Oproto.FluentDynamoDb.Attributes;\n"
+        + $"namespace {Namespace}\n{{\n"
+        // A chain of three patterns that each contain the literal of the next one
+        + Entity("chain", "ChainItem", "ITEM#*", true)
+        + Entity("chain", "ChainSub", "ITEM#*#SUB#*", false)
+        + Entity("chain", "ChainAdj", "ITEM#*#SUB#*#ADJ#*", false)
+        // A pattern with a repeated separator and a pattern that begins like it
+        + Entity("bare", "BareOrder", "ORDER#*", true)
+        + Entity("bare", "BareOrderPair", "ORDER#*#*", false)
+        // A pattern with a leading wildcard
+        + Entity("lead", "LeadAny", "*#A#*", true)
+        + Entity("lead", "LeadOrdered", "*#A#*#B#*", false)
+        // The same sort key pattern and cross-key patterns with the same prefix and an inner wildcard each (the
+        // compound constraint compares the parts after the prefix), and an entity without a cross-key pattern
+        + Cross("CrossRole", "TENANT#{TenantId}#ROLE#{RoleId}", "TenantId", "RoleId", true)
+        + Cross("CrossUser", "TENANT#{TenantId}#USER#{UserId}", "TenantId", "UserId", false)
+        + Entity("cross", "CrossOther", "CAP#*", false)
+        + "}\n"));
+
+    private static readonly (string Table, string[] Entities, string[] Patterns)[] Tables =
+    {
+        ("chain", new[] { "ChainAdj", "ChainSub", "ChainItem" }, new[] { "ITEM#*#SUB#*#ADJ#*", "ITEM#*#SUB#*", "ITEM#*" }),
+        ("bare", new[] { "BareOrderPair", "BareOrder" }, new[] { "ORDER#*#*", "ORDER#*" }),
+        ("lead", new[] { "LeadOrdered", "LeadAny" }, new[] { "*#A#*#B#*", "*#A#*" }),
+    };
+
+    private static bool Claims(string entity, string pk, string sk)
+    {
+        var type = TypeOf(Compilation.Value.RequireAssembly(), Namespace, entity);
+        var item = new Dictionary<string, AttributeValue> { ["pk"] = new() { S = pk }, ["sk"] = new() { S = sk } };
+        return (bool)type.GetMethod("MatchesEntity", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, new object[] { item })!;
+    }
+
+    private static IEnumerable<string> KeysOf(string[] patterns) =>
+        patterns.SelectMany(DiscriminatorMatchingCorpus.KeysFor)
+            .Concat(new[] { "ITEM#1#SUB#2#ADJ#3", "ITEM#SUB#ADJ#", "ITEM#1#ADJ#2#SUB#3", "ITEM#1#SUB#2#ADJ", "ORDER#1#2", "ORDER#1#", "ORDER##2", "#A#B#", "x#A#y#B#z", "x#B#y#A#z", "#A#", "A#B#" })
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    [Fact]
+    public void TheEntitiesCompile()
+    {
+        Compilation.Value.CompileErrors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void EveryItemIsClaimedByTheMostSpecificMatchingEntityAndByNoOther()
+    {
+        var wrong = new List<string>();
+        var keys = 0;
+        foreach (var (table, entities, patterns) in Tables)
+        {
+            foreach (var key in KeysOf(patterns))
+            {
+                keys++;
+                var expected = Enumerable.Range(0, entities.Length)
+                    .Where(i => DiscriminatorReferenceMatcher.Matches(patterns[i], key))
+                    .Select(i => entities[i])
+                    .Take(1)
+                    .ToList();
+                var actual = entities.Where(e => Claims(e, "p", key)).ToList();
+                if (!expected.SequenceEqual(actual))
+                {
+                    wrong.Add($"{table} '{key}': expected [{string.Join(",", expected)}], claimed by [{string.Join(",", actual)}]");
+                }
+            }
+        }
+
+        keys.Should().BeGreaterThan(200);
+        wrong.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("ITEM#1#SUB#2", "ChainSub")]
+    [InlineData("ITEM#SUB#2", "ChainItem")]
+    [InlineData("ITEM#1#SUB#2#ADJ#3", "ChainAdj")]
+    [InlineData("ITEM#1#ADJ#2#SUB#3", "ChainSub")]
+    [InlineData("ITEM#1#SUB#2#ADJ", "ChainSub")]
+    [InlineData("ITEM#1", "ChainItem")]
+    public void Chain_ClaimsAKeyThatContainsALiteralOfAMoreSpecificPatternWithoutMatchingIt(string key, string claimant)
+    {
+        foreach (var entity in new[] { "ChainItem", "ChainSub", "ChainAdj" })
+        {
+            Claims(entity, "p", key).Should().Be(entity == claimant, entity);
+        }
+    }
+
+    [Fact]
+    public void Cross_ClaimsAnItemByTheWholeCrossKeyPattern()
+    {
+        const string rolePattern = "TENANT#*#ROLE#*";
+        const string userPattern = "TENANT#*#USER#*";
+        var wrong = new List<string>();
+        var pks = DiscriminatorMatchingCorpus.KeysFor(rolePattern)
+            .Concat(DiscriminatorMatchingCorpus.KeysFor(userPattern))
+            .Concat(new[] { "TENANT#ROLE#r", "TENANT#USER#u", "TENANT##ROLE#", "OTHER#1", string.Empty })
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        foreach (var pk in pks)
+        {
+            var role = DiscriminatorReferenceMatcher.Matches(rolePattern, pk);
+            var user = DiscriminatorReferenceMatcher.Matches(userPattern, pk);
+            if (role && user)
+            {
+                continue; // two patterns match: no entity is more specific
+            }
+
+            var expected = role ? new[] { "CrossRole" } : user ? new[] { "CrossUser" } : new[] { "CrossOther" };
+            var actual = new[] { "CrossRole", "CrossUser", "CrossOther" }.Where(e => Claims(e, pk, "CAP#x")).ToList();
+            if (!expected.SequenceEqual(actual))
+            {
+                wrong.Add($"pk '{pk}': expected [{string.Join(",", expected)}], claimed by [{string.Join(",", actual)}]");
+            }
+        }
+
+        pks.Should().HaveCountGreaterThan(30);
+        wrong.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("TENANT#t#ROLE#r", "CrossRole")]
+    [InlineData("TENANT#ROLE#r", "CrossOther")]
+    [InlineData("TENANT##ROLE#", "CrossRole")]
+    [InlineData("TENANT#t#USER#u", "CrossUser")]
+    [InlineData("TENANT#USER#u", "CrossOther")]
+    public void Cross_RowsOfTheDocumentation(string pk, string claimant)
+    {
+        foreach (var entity in new[] { "CrossRole", "CrossUser", "CrossOther" })
+        {
+            Claims(entity, pk, "CAP#x").Should().Be(entity == claimant, entity);
+        }
+    }
+}

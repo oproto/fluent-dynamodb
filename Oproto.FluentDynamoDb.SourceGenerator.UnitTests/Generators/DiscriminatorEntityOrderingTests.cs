@@ -144,7 +144,7 @@ public class DiscriminatorEntityOrderingTests
     }
 
     [Fact]
-    public void TheGeneratedEntityDeclaresTheHelperOnce_AndAnEntityWithoutAComplexPatternDoesNot()
+    public void TheGeneratedEntityDeclaresTheHelperOnce_AlsoWhenOnlyTheExclusionGuardUsesIt()
     {
         var generated = Compilation.Value.GeneratedSources;
         var line = generated.Single(s => s.Key.EndsWith("InvoiceLine.g.cs", StringComparison.Ordinal)).Value;
@@ -152,7 +152,8 @@ public class DiscriminatorEntityOrderingTests
 
         line.Split("private static int DiscriminatorPartEnd(", StringSplitOptions.None).Should().HaveCount(2);
         line.Should().Contain("global::System.StringComparison.Ordinal");
-        invoice.Should().NotContain("DiscriminatorPartEnd");
+        // Invoice (INVOICE#*) has no complex pattern, but its exclusion guard for InvoiceLine tests the whole pattern
+        invoice.Split("private static int DiscriminatorPartEnd(", StringSplitOptions.None).Should().HaveCount(2);
     }
 
     [Theory]
