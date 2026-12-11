@@ -216,6 +216,23 @@ public class BlindIndexSdkFailureLeakTests : BlindIndexWriteTestBase
     }
 
     [Fact]
+    public async Task Transaction_AnUpdateItem_RegistersTheIndexAttributeNamesOfItsEntity()
+    {
+        var reasons = new List<CancellationReason> { new() { Code = "ConditionalCheckFailed", Item = OldItem() } };
+        var original = new TransactionCanceledException("cancelled") { CancellationReasons = reasons };
+        TransactionFails(original);
+        Client.UpdateItemAsync(Arg.Any<UpdateItemRequest>(), Arg.Any<CancellationToken>()).Returns(new UpdateItemResponse());
+        var table = new BiPlainTable(Client, "t", LoggedOptions());
+
+        var caught = await Capture(() => DynamoDbTransactions.Write.WithLogger(_logger)
+            .Add(table.BiPlains.Update("p1").Set(x => new BiPlainUpdateModel { Label = "x" })).ExecuteAsync());
+
+        caught.Should().BeSameAs(original);
+        reasons[0].Item.Should().NotContainKey("ssn_idx").And.ContainKey("label");
+        AssertNoTag(caught);
+    }
+
+    [Fact]
     public async Task Batch_AnItemMapFailure_HasTheIndexAttributeRemoved()
     {
         var original = new ConditionalCheckFailedException("clean") { Item = OldItem() };

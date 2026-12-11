@@ -1477,9 +1477,9 @@ The `[Sensitive]` attribute affects:
 
 ## [BlindIndex]
 Declares a string property as a blind index of an `[Encrypted]` string property of the same entity.
-> **Status in this version: validated, and no effect at run time.** The source generator reads `[BlindIndex]` and checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)). It emits no code for it: the generated mapper does not compute or write the index value, the index property is mapped like any other string property, and no query or filter is translated to the index. Declaring an index today does not make the encrypted property searchable. Writing the index and searching with it come in later releases of the blind index feature, and this page is updated with them.
+> **Status in this version: writing is implemented, searching is not yet.** The source generator reads `[BlindIndex]`, checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)) and, for a valid declaration, makes the generated mapper write the index: `Put`, a put in a transaction and a put in a batch store the hash of the source in the index attribute. The index property reads back `null`. An `Update` of the source does not maintain the index yet, and no query or filter is translated to the index, so declaring an index does not make the encrypted property searchable today. Updating and searching come in later releases of the blind index feature, and this page is updated with them. [Writing a blind index in .NET](BlindIndexSpecification.md#writing-a-blind-index-in-net) lists what is written, what is not and how failures are handled.
 ### Purpose
-A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, to be stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so once the later releases add the write path and the search, an item can be found by equality without decrypting every item. The attribute declares the index today; it does nothing else. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
+A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so once the search is added, an item can be found by equality without decrypting every item. The attribute declares the index and the mapper writes it; the search is the later part. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
 ### Parameters
 None. The index is configured with named properties.
 ### Properties
@@ -1526,7 +1526,8 @@ public partial class Employee
 ### Behavior
 - The attribute is `AllowMultiple = false`. A source can still have several indexes, one property each with a different `KeyVersion`.
 - A GSI on the index property is declared with the existing `[GsiPartitionKey]`. Its key attribute type is `S` like any string key.
-- An error of the declaration does not stop the generation of the entity, so that the diagnostic is the only error that is reported.
+- An error of the declaration does not stop the generation of the entity, so that the diagnostic is the only error that is reported. A declaration with an error is not written: its property is mapped like any other string property.
+- The generated update model has no member for the index property, and the metadata marks it sensitive.
 ### See Also
 - [Blind Index Specification](BlindIndexSpecification.md)
 - [Diagnostics Reference](../diagnostics/README.md)
@@ -2039,7 +2040,7 @@ These attributes work together to define your DynamoDB entity schema:
 ### Behavior Attributes
 11. **[Sensitive]**: Mark properties for log redaction
 12. **[RequireWriteTransaction]**: Enforce transactional writes for entity types
-13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (validated, no effect at run time in this version)
+13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (the mapper writes it on a put; updates and searches do not use it yet)
 
 ### Metadata Attributes
 14. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*

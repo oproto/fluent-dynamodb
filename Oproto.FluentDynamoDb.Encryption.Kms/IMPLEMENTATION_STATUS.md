@@ -24,7 +24,7 @@ Field-level encryption using AWS Encryption SDK with KMS keyring support is **co
 - **Clear Error Messages**: Specific messages for access denied, key not found, and decryption failures
 
 ### Blind Index Hasher (KMS profile) ✅
-Part of the blind index for searching `[Encrypted]` properties (#320). Only the hasher is implemented. The `[BlindIndex]` attribute is validated by the generator but has no effect at run time: there is no generated write path or query translation yet.
+Part of the blind index for searching `[Encrypted]` properties (#320). The hasher is implemented and the generated mapper writes the index on a put, a batch put and a transaction put (a substitute KMS client in the tests of the write path). The update path and the query translation are not implemented yet.
 - **KmsBlindIndexHasher**: implements `IBlindIndexHasher`. One KMS `GenerateMac` call (`HMAC_SHA_256`) for each MAC, over the message that `BlindIndexAlgorithm` builds. No caching of a MAC, no retry in the library (the retry policy of the client applies). The result must be exactly 32 octets
 - **IKmsBlindIndexKeyResolver**: maps (key version, canonical tenant id) to a KMS key id or key ARN
 - **KmsKeyPerVersionResolver** (one key per key version, the documented default) and **KmsKeyPerTenantResolver** (a function from key version and tenant to a key, with an optional shared key per key version)

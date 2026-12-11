@@ -168,7 +168,7 @@ public class BlindIndexWriteFailureLeakTests : BlindIndexWriteTestBase
 
         var caught = await Capture(() => table.BiPlains.Put(new BiPlain { Pk = "p1", Ssn = Marker }).ToDynamoDbResponseAsync());
 
-        caught.Should().BeAssignableTo<Exception>();
+        caught.Should().BeOfType<BlindIndexException>();
         caught.Message.Should().NotContain(Marker);
         AssertSanitized(caught);
     }

@@ -97,6 +97,23 @@ public class BlindIndexBypassTests : BlindIndexWriteTestBase
         request.ExpressionAttributeValues.Keys.Should().BeEquivalentTo(":s");
     }
 
+    // ----- W5 (the update path of a later release): an update of the source does not touch the index -----
+
+    [Fact]
+    public async Task AnUpdateThatSetsTheSource_DoesNotWriteOrRemoveTheIndexAttribute_UntilTheUpdatePathMaintainsIt()
+    {
+        var updates = new List<UpdateItemRequest>();
+        Client.UpdateItemAsync(Arg.Do<UpdateItemRequest>(updates.Add), Arg.Any<CancellationToken>()).Returns(new UpdateItemResponse());
+        var table = new BiPlainTable(Client, "t", Options());
+
+        await table.BiPlains.Update("p1").Set(x => new BiPlainUpdateModel { Ssn = Ssn }).UpdateAsync();
+
+        var request = updates.Single();
+        request.ExpressionAttributeNames.Values.Should().BeEquivalentTo("ssn");
+        request.UpdateExpression.Should().NotContain("ssn_idx");
+        request.UpdateExpression.Should().NotContain("REMOVE");
+    }
+
     // ----- W23, W24: the static raw writers hold no entity -----
 
     [Fact]
@@ -174,6 +191,18 @@ public class BlindIndexBypassTests : BlindIndexWriteTestBase
         dynamic.DynamicFields.SetString("ssn_idx", "caller-written");
         (await Capture(() => table.PutAsync(dynamic))).Should().BeSameAs(failure);
         failure.Item.Should().ContainKey("ssn_idx");
+    }
+
+    [Fact]
+    public async Task W25_TheDynamicTable_SendsTheCallersPutRequestUnchanged()
+    {
+        var request = new PutItemRequest { TableName = "t", Item = Raw(true) };
+        var before = Snapshot(request.Item);
+
+        await new DynamicTable(Client, "t").PutAsync(request);
+
+        Puts.Single().Should().BeSameAs(request);
+        Snapshot(request.Item).Should().Be(before);
     }
 
     private static bool UnwrapTo(Exception caught, Exception expected)
