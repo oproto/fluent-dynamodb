@@ -42,9 +42,9 @@ A key matches a pattern when the rule for the pattern's shape holds.
 | One wildcard, at the start (`*text`) | The key ends with `text` |
 | One wildcard, at the end (`text*`) | The key starts with `text` |
 | Two wildcards, one at each end (`*text*`) | The key contains `text` |
-| Every other shape (`A*B`, `A*B*`, `*A*B*`, `**`, `**A`, `***`) | Rules 2 and 3 both hold |
+| Every other shape (`A*B`, `A*B*`, `*A*B*`, `**`, `**A`, `***`) | Rules 2, 3 and 4 all hold |
 
-`*` alone is the shape `*text` with an empty text, so it matches every key. `**` has no part, so rules 2 and 3 hold for every key and it matches every key.
+`*` alone is the shape `*text` with an empty text, so it matches every key. `**` has no part, so rules 2, 3 and 4 hold for every key and it matches every key.
 
 ### Rule 2: the parts are in order and do not overlap
 
@@ -54,8 +54,6 @@ Place the parts from left to right.
 2. Every other part (and the first part of a pattern that starts with a wildcard) is searched from the end of the part placed before it, and the first place where it is found is its place. For the first part of a pattern that starts with a wildcard, the search starts at the beginning of the key.
 
 Every part has to be found. A part never overlaps the one before it, so `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`: `#LINE#` would reuse the `#` that ends `INVOICE#`. The order of the parts is the order of the pattern, so `LINE#1#INVOICE#` does not match it either.
-
-There is no rule for the end of the key. The last part may be followed by more text, also when the pattern ends with a literal (`INVOICE#*#LINE` matches `INVOICE#1#LINE#2`).
 
 An empty wildcard is allowed by rule 2: `INVOICE##LINE#1` matches `INVOICE#*#LINE#*`, because `#LINE#` starts right after `INVOICE#`. Rule 3 is the exception.
 
@@ -70,9 +68,15 @@ A pattern that ends with a literal (`EMPLOYEE#*#`) is the trailing bare separato
 
 Rule 3 does not apply to a part that is not a repeated part (`INVOICE##LINE#1` matches `INVOICE#*#LINE#*`), to a pattern that starts with a wildcard (`*A*A*` matches `AA`), or to a wildcard at the end of the pattern (`USER#*` matches `USER#`).
 
-### Rules 2 and 3 together
+### Rule 4: the end of the key
 
-Both rules have to hold. Rule 3 searches a repeated part on its own, from position *length* + 1 and not from the end of the part before it, so it can find a different place than rule 2 does. For `PREFIX#*#*#`, rule 2 places the second and the third part at two different `#` after `PREFIX#`, and rule 3 asks for at least one character between `PREFIX#` and the first of them.
+Rule 4 applies to a pattern that ends with a literal (no wildcard at the end). The key ends with the last part of the pattern, exactly as it is written in the pattern. No separator is added: `USER#*#PROFILE` needs a key that ends with `#PROFILE`, `ORDER*END` needs a key that ends with `END`.
+
+A pattern that ends with a wildcard has no rule for the end of the key: the last part may be followed by any text (`INVOICE#*#LINE#*` matches `INVOICE#1#LINE#2`). When the pattern ends with a literal, text after that literal is not allowed (`INVOICE#*#LINE` does not match `INVOICE#1#LINE#2`).
+
+### Rules 2, 3 and 4 together
+
+All three rules have to hold. Rule 3 searches a repeated part on its own, from position *length* + 1 and not from the end of the part before it, so it can find a different place than rule 2 does. For `PREFIX#*#*#`, rule 2 places the second and the third part at two different `#` after `PREFIX#`, and rule 3 asks for at least one character between `PREFIX#` and the first of them.
 
 ## What is not part of the pattern rule
 
@@ -101,7 +105,7 @@ Each row is a test. The key `<empty>` is the empty text. The rule column names t
 | 12 | `*` | `<empty>` | yes | 1 |
 | 13 | `**` | `<empty>` | yes | 1 |
 | 14 | `**` | `ANY#TEXT` | yes | 1 |
-| 15 | `**A` | `xAy` | yes | 1, 2 |
+| 15 | `**A` | `xAy` | no | 4 |
 | 16 | `*A` | `xAy` | no | 1 |
 | 17 | `INVOICE#*#LINE#*` | `INVOICE#INV-1#LINE#2` | yes | 2 |
 | 18 | `INVOICE#*#LINE#*` | `INVOICE##LINE#1` | yes | 2 |
@@ -118,11 +122,11 @@ Each row is a test. The key `<empty>` is the empty text. The rule column names t
 | 29 | `*#A#*#B#*` | `#A#B#` | no | 2 |
 | 30 | `*#A#*#B#*` | `X#B#Y#A#Z` | no | 2 |
 | 31 | `*A*B*C` | `xAxBxC` | yes | 2 |
-| 32 | `*A*B*C` | `xAxBxCz` | yes | 2 |
+| 32 | `*A*B*C` | `xAxBxCz` | no | 4 |
 | 33 | `*A*B*C` | `xCxBxA` | no | 2 |
-| 34 | `INVOICE#*#LINE` | `INVOICE#1#LINE#2` | yes | 2 |
+| 34 | `INVOICE#*#LINE` | `INVOICE#1#LINE#2` | no | 4 |
 | 35 | `INVOICE#*#LINE` | `INVOICE#LINE` | no | 2 |
-| 36 | `A*B` | `AxBy` | yes | 2 |
+| 36 | `A*B` | `AxBy` | no | 4 |
 | 37 | `A*B` | `BA` | no | 2 |
 | 38 | `CAP#*#*` | `CAP#a#b` | yes | 3 |
 | 39 | `CAP#*#*` | `CAP#a#b#c` | yes | 3 |
@@ -135,7 +139,7 @@ Each row is a test. The key `<empty>` is the empty text. The rule column names t
 | 46 | `ORDER#*#*` | `ORDER#123#` | no | 3 |
 | 47 | `ORDER#*#*` | `ORDER##LINE1` | no | 3 |
 | 48 | `EMPLOYEE#*#` | `EMPLOYEE#abc123#` | yes | 3 |
-| 49 | `EMPLOYEE#*#` | `EMPLOYEE#a#b` | yes | 3 |
+| 49 | `EMPLOYEE#*#` | `EMPLOYEE#a#b` | no | 4 |
 | 50 | `EMPLOYEE#*#` | `EMPLOYEE#a##` | yes | 3 |
 | 51 | `EMPLOYEE#*#` | `EMPLOYEE##` | no | 3 |
 | 52 | `EMPLOYEE#*#` | `EMPLOYEE#abc` | no | 3 |
@@ -153,3 +157,10 @@ Each row is a test. The key `<empty>` is the empty text. The rule column names t
 | 64 | `*A*A*` | `AA` | yes | 2 |
 | 65 | `*A*A*` | `A` | no | 2 |
 | 66 | `A*A*` | `AA` | no | 3 |
+| 67 | `INVOICE#*#LINE` | `INVOICE#1#LINE` | yes | 4 |
+| 68 | `A*B` | `AxB` | yes | 4 |
+| 69 | `USER#*#PROFILE` | `USER#42#PROFILE` | yes | 4 |
+| 70 | `USER#*#PROFILE` | `USER#42#PROFILE#BACKUP` | no | 4 |
+| 71 | `ORDER*END` | `ORDER#1END` | yes | 4 |
+| 72 | `ORDER*END` | `ORDER#1END#` | no | 4 |
+| 73 | `*A*B*C` | `xAxBxC` | yes | 4 |

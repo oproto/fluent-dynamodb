@@ -32,7 +32,7 @@ internal static class DiscriminatorMatchingCorpus
         "A#*#B#*#C#*", "A#*#BC#*#DEF#*", "PREFIX##*##*", "audit#*#*", "X_*_*", "NS:*:*", "INVOICE_*_LINE_*", "INVOICE:*:LINE:*", "ORD*A", "ORD*B",
         "*#*#*#USER#*#*#*", "***",
         // The pattern ends with a literal after the last wildcard (the trailing bare separator of the unit tests)
-        "EMPLOYEE#*#", "ORDER#*#", "NS:*:", "X_*_", "PREFIX#*#*#", "TYPE#*#VERSION#*#", "CAP#*#*#", "INVOICE#*#LINE",
+        "EMPLOYEE#*#", "ORDER#*#", "NS:*:", "X_*_", "PREFIX#*#*#", "TYPE#*#VERSION#*#", "CAP#*#*#", "INVOICE#*#LINE", "USER#*#PROFILE", "ORDER*END",
     };
 
     /// <summary>Shapes that a pattern can have, with literals that repeat and wildcards that touch.</summary>

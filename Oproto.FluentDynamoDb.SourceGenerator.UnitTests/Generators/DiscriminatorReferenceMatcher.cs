@@ -33,7 +33,7 @@ internal static class DiscriminatorReferenceMatcher
             return key.Contains(text, StringComparison.Ordinal);
         }
 
-        return PartsAreInOrder(pattern, key) && RepeatedPartsHaveTextAround(pattern, key);
+        return PartsAreInOrder(pattern, key) && RepeatedPartsHaveTextAround(pattern, key) && EndsWithTheLastPart(pattern, key);
     }
 
     /// <summary>Rule 1: a pattern that is matched by its literal parts (every shape except none, one wildcard at an end, or both ends).</summary>
@@ -58,7 +58,7 @@ internal static class DiscriminatorReferenceMatcher
 
     /// <summary>
     /// Rule 2, the ordering rule. The first part is a prefix when the pattern does not start with a wildcard. Each further part is
-    /// found from the end of the part before it. A part never overlaps the one before it, and there is no rule for the end of the key.
+    /// found from the end of the part before it. A part never overlaps the one before it.
     /// </summary>
     public static bool PartsAreInOrder(string pattern, string key)
     {
@@ -127,8 +127,21 @@ internal static class DiscriminatorReferenceMatcher
         return true;
     }
 
-    /// <summary>The key follows the pattern in the sense of the ordering rule: the parts are in order and do not overlap.</summary>
-    public static bool Follows(string pattern, string key) => !IsPartsPattern(pattern) ? Matches(pattern, key) : PartsAreInOrder(pattern, key);
+    /// <summary>
+    /// Rule 4, the end of the key. A pattern that ends with a literal needs a key that ends with its last part, as written in the pattern.
+    /// A pattern that ends with a wildcard has no rule for the end of the key.
+    /// </summary>
+    public static bool EndsWithTheLastPart(string pattern, string key)
+    {
+        if (pattern[^1] == '*')
+        {
+            return true;
+        }
+        var parts = Parts(pattern);
+        return parts.Length == 0 || key.EndsWith(parts[^1], StringComparison.Ordinal);
+    }
+    /// <summary>The key follows the pattern in the sense of the ordering and end rules: the parts are in order and do not overlap, and the key ends with the last literal.</summary>
+    public static bool Follows(string pattern, string key) => !IsPartsPattern(pattern) ? Matches(pattern, key) : PartsAreInOrder(pattern, key) && EndsWithTheLastPart(pattern, key);
 
     private static int IndexFrom(string key, string part, int start) =>
         start > key.Length ? -1 : key.IndexOf(part, start, StringComparison.Ordinal);
