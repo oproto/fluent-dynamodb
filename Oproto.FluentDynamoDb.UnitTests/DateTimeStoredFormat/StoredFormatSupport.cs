@@ -165,6 +165,8 @@ internal static class StoredText
     public static string Err(Exception ex)
     {
         while (ex.InnerException is not null && ex is not FormatException) ex = ex.InnerException;
+        // The text of a framework FormatException differs between operating systems (macOS names no input, Linux does), so only its type is part of a row.
+        if (ex is FormatException) return "THROWS FormatException";
         var m = ex.Message.Replace("\n", " ").Replace("\r", " ");
         return "THROWS " + ex.GetType().Name + ": " + (m.Length > 110 ? m[..110] : m);
     }
