@@ -125,6 +125,43 @@ public class AttributeValueWriteTests
         });
     }
 
+    // S1 (other types, no zone dependence): a DateTimeOffset keeps its own offset, written as +00:00 and not Z for offset zero, and a declared DateTimeKind
+    // on it does nothing. A TimeSpan is its tick count in an N.
+    [ZoneTheory]
+    [MemberData(nameof(ZonesOnly))]
+    public void S1_DateTimeOffsetAndTimeSpan_AreWrittenWithTheirOwnOffsetAndAsTicks(string zone)
+    {
+        StoredFormatEnvironment.Run(zone, culture =>
+        {
+            var item = SfShapes.ToDynamoDb(new SfShapes
+            {
+                DtoUtc = new DateTimeOffset(2025, 3, 4, 9, 30, 0, 123, TimeSpan.Zero),
+                DtoDate = new DateTimeOffset(2025, 3, 4, 23, 30, 0, 123, TimeSpan.FromHours(5.5)),
+                Span = TimeSpan.FromHours(2),
+                Ttl = StoredFormatEnvironment.ClockValue("Utc"),
+            });
+            Av(item["dto_utc"]).Should().Be("S:2025-03-04T09:30:00.1230000+00:00", $"in {zone} under {culture}");
+            Av(item["dto_date"]).Should().Be("S:2025-03-04", "Format yyyy-MM-dd drops the offset and keeps the date of the offset clock");
+            Av(item["span"]).Should().Be("N:72000000000", $"in {zone} under {culture}");
+        });
+    }
+
+    // A [TimeToLive] DateTime is Unix seconds in an N, and a value before 1970-01-01 (default(DateTime) included) is not written: the mapper throws.
+    [ZoneTheory]
+    [MemberData(nameof(ZonesOnly))]
+    public void S1_TimeToLiveBeforeTheEpoch_ThrowsAMappingException(string zone)
+    {
+        StoredFormatEnvironment.Run(zone, culture =>
+        {
+            var act = () => SfShapes.ToDynamoDb(new SfShapes());
+            var thrown = act.Should().Throw<Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException>($"default(DateTime) is before the epoch, in {zone} under {culture}").Which;
+            thrown.Message.Should().Contain("'Ttl'");
+            var chain = new List<Exception>();
+            for (Exception? e = thrown; e is not null; e = e.InnerException) chain.Add(e);
+            chain.Should().Contain(e => e is ArgumentOutOfRangeException, "the cause is a value before the Unix epoch");
+        });
+    }
+
     // S1 (map): a Dictionary<string, DateTime> is stored as an M. Kept apart from SfShapes so that no entity has three complex properties.
     [ZoneTheory]
     [MemberData(nameof(ZonesOnly))]

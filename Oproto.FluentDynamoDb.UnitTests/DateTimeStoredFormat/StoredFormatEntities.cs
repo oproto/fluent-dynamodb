@@ -18,6 +18,7 @@ public partial class SfShapes
     [DynamoDbAttribute("date_only")] public DateOnly DateOnlyValue { get; set; }
     [DynamoDbAttribute("time_only")] public TimeOnly TimeOnlyValue { get; set; }
     [TimeToLive] [DynamoDbAttribute("ttl")] public DateTime Ttl { get; set; }
+    [DynamoDbAttribute("span")] public TimeSpan Span { get; set; }
 }
 public partial class SfShapesTable { }
 
