@@ -568,11 +568,7 @@ internal static class CompoundPromotionPass
     }
 
     /// <summary>
-    /// Gets the effective cross-key DerivedDiscriminatorPattern for an entity.
-    /// Requirement 1.5: If discriminator property is SK, inspect PK pattern; if PK, inspect SK pattern.
-    /// Complex patterns (2+ wildcards) with a non-empty leading prefix (text before the first '*')
-    /// are reduced to a synthetic StartsWith pattern using that prefix (e.g., "TENANT#*#ROLE#*" → "TENANT#*").
-    /// Complex patterns with no leading prefix (starting with '*') continue to return null.
+    /// The complete derived pattern of the cross key (the other key attribute) of an entity, or null when it has none.
     /// </summary>
     private static string? GetCrossKeyOriginalPattern(EntityModel entity, string discriminatorPropertyName)
     {
@@ -591,6 +587,13 @@ internal static class CompoundPromotionPass
         return null;
     }
 
+    /// <summary>
+    /// Gets the effective cross-key DerivedDiscriminatorPattern for an entity.
+    /// Requirement 1.5: If discriminator property is SK, inspect PK pattern; if PK, inspect SK pattern.
+    /// Complex patterns (2+ wildcards) with a non-empty leading prefix (text before the first '*')
+    /// are reduced to a synthetic StartsWith pattern using that prefix (e.g., "TENANT#*#ROLE#*" → "TENANT#*").
+    /// Complex patterns with no leading prefix (starting with '*') continue to return null.
+    /// </summary>
     private static string? GetEffectiveCrossKeyPattern(EntityModel entity, string discriminatorPropertyName)
     {
         // Determine which key property is the cross-key

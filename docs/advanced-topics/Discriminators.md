@@ -1316,7 +1316,7 @@ public static bool MatchesEntity(Dictionary<string, AttributeValue> item)
 }
 ```
 
-The exclusion guard ensures that each DynamoDB item is claimed by exactly one entity type. The guard fires exactly when the item matches the more-specific pattern under the rules of [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md). `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, so `Invoice` claims it, and `INVOICE#INV-001#LINE#1` is claimed by `InvoiceLine` only. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
+The exclusion guard keeps an item out of the less specific entity when it belongs to a more specific one. The guard fires exactly when the item matches the more-specific pattern under the rules of [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md). `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, so `Invoice` claims it, and `INVOICE#INV-001#LINE#1` is claimed by `InvoiceLine` only. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
 
 For multi-level hierarchies (three or more overlapping patterns), each entity excludes all patterns with a higher specificity score than its own.
 
@@ -1504,6 +1504,7 @@ The exclusion guard uses pass-through semantics for missing/null cross-key value
 | One entity has pattern, other has null (bare key) | Pattern entity gets positive check; bare-key entity gets exclusion guard |
 | Both entities have null patterns (both bare keys) | **Not resolvable** — FDDB102/DISC004 emitted |
 | Both entities have identical patterns | **Not resolvable** — FDDB102/DISC004 emitted |
+| Both entities have different patterns that both match one item | Both entities claim the item. They have the same specificity, so neither has a guard against the other. Write cross-key patterns that no item matches together, or tell the two apart in the data |
 | Cross-key pattern has Complex strategy (multi-wildcard) | Treated as null — cannot be used for compound promotion |
 
 ### Multi-Entity Groups

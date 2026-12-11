@@ -7,11 +7,13 @@ using static Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators.StreamTe
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 
 /// <summary>
-/// The exclusion guards and the compound constraints of the generated <c>MatchesEntity</c> are exact: for every key of a
-/// corpus, an item is claimed by the most specific entity of its table whose pattern matches it under the rules of
-/// docs/reference/DiscriminatorPatternMatching.md, and by no other entity. No item is claimed by two entities, and an
-/// item that an entity of the table matches is not claimed by none (a guard does not fire for a key that only contains
-/// the literal of the more specific pattern).
+/// The exclusion guards and the compound constraints of the generated <c>MatchesEntity</c> are exact: a guard fires when the key
+/// matches the more specific pattern under the rules of docs/reference/DiscriminatorPatternMatching.md, and not when the key
+/// only contains a literal of that pattern. For every key of the corpus of the three tables below (a chain of patterns, a repeated
+/// separator, a leading wildcard), an item is claimed by the most specific entity of its table whose pattern matches it, and by no
+/// other. The compound table checks the keys that match at most one of the two cross-key patterns. A key that matches both
+/// cross-key patterns of two entities with the same sort key pattern is claimed by both: nothing orders such entities
+/// (<c>CompoundKey_BothCrossKeyPatternsMatch_BothEntitiesClaimTheItem</c> pins this).
 /// </summary>
 [SuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "Source generator tests load generated code by reflection")]
 [SuppressMessage("Trimming", "IL2070:UnrecognizedReflectionPattern", Justification = "Source generator tests load generated code by reflection")]
@@ -150,7 +152,7 @@ public class DiscriminatorEntityExclusivityTests
             var user = DiscriminatorReferenceMatcher.Matches(userPattern, pk);
             if (role && user)
             {
-                continue; // two patterns match: no entity is more specific
+                continue; // two patterns match: no entity is more specific, see CompoundKey_BothCrossKeyPatternsMatch_BothEntitiesClaimTheItem
             }
 
             var expected = role ? new[] { "CrossRole" } : user ? new[] { "CrossUser" } : new[] { "CrossOther" };
@@ -177,5 +179,19 @@ public class DiscriminatorEntityExclusivityTests
         {
             Claims(entity, pk, "CAP#x").Should().Be(entity == claimant, entity);
         }
+    }
+    [Theory]
+    [InlineData("TENANT#t#USER#u#ROLE#r")]
+    [InlineData("TENANT#t#ROLE#r#USER#u")]
+    public void CompoundKey_BothCrossKeyPatternsMatch_BothEntitiesClaimTheItem(string pk)
+    {
+        // Both patterns match, in order and without overlap, and the two entities have the same sort key pattern and the same
+        // specificity: the generator gives neither an exclusion guard against the other, so both claim the item. The entity
+        // without a cross-key pattern excludes it.
+        DiscriminatorReferenceMatcher.Matches("TENANT#*#ROLE#*", pk).Should().BeTrue();
+        DiscriminatorReferenceMatcher.Matches("TENANT#*#USER#*", pk).Should().BeTrue();
+        Claims("CrossRole", pk, "CAP#x").Should().BeTrue();
+        Claims("CrossUser", pk, "CAP#x").Should().BeTrue();
+        Claims("CrossOther", pk, "CAP#x").Should().BeFalse();
     }
 }
