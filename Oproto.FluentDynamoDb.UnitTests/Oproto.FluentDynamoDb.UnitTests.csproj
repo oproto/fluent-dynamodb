@@ -36,6 +36,8 @@
     <ItemGroup>
       <!-- The expected text of the DateTime stored-format characterization tests (GitHub issue #306) -->
       <EmbeddedResource Include="DateTimeStoredFormat\Expected\*.tsv" />
+        <!-- The blind index conformance vectors (spec section 7.7), loaded by the tests under BlindIndex/ -->
+        <EmbeddedResource Include="BlindIndex\test-vectors.json" LogicalName="test-vectors.json" />
     </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="..\Oproto.FluentDynamoDb\Oproto.FluentDynamoDb.csproj" />

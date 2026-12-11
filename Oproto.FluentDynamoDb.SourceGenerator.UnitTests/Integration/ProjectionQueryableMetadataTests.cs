@@ -190,6 +190,7 @@ namespace TestNamespace
         actual.Format.Should().Be(expected.Format, $"Format of {expected.PropertyName}");
         actual.IsEncrypted.Should().Be(expected.IsEncrypted, $"IsEncrypted of {expected.PropertyName}");
         actual.IsSensitive.Should().Be(expected.IsSensitive, $"IsSensitive of {expected.PropertyName}");
+        actual.IsBlobStored.Should().Be(expected.IsBlobStored, $"IsBlobStored of {expected.PropertyName}");
         actual.DateTimeKind.Should().Be(expected.DateTimeKind, $"DateTimeKind of {expected.PropertyName}");
     }
 
@@ -438,5 +439,57 @@ namespace TestNamespace
         var index = record.Indexes.Should().ContainSingle().Subject;
         AssertSameIndexMetadata(index, entity.Indexes.Single());
         index.IndexType.Should().Be(IndexType.LocalSecondaryIndex);
+    }
+
+    // The projection property carries no [JsonBlob] or [BlobStorage] (the source decides), so the metadata is where a lambda condition
+    // on a projection learns that the stored shape is not a native list or map (review of #390).
+    [Fact]
+    public void Projection_OfAJsonBlobAndABlobStorageProperty_HasIsBlobStoredLikeTheEntity()
+    {
+        const string source = @"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+namespace TestNamespace
+{
+    [DynamoDbTable(""items"")]
+    public partial class Item
+    {
+        [PartitionKey]
+        [DynamoDbAttribute(""pk"")]
+        public string Pk { get; set; } = string.Empty;
+        [JsonBlob]
+        [DynamoDbAttribute(""slots_json"", DateTimeKind = DateTimeKind.Utc)]
+        public List<DateTime> SlotsJson { get; set; } = new();
+        [BlobStorage]
+        [DynamoDbAttribute(""doc"")]
+        public BlobData<byte[]>? Document { get; set; }
+        [DynamoDbAttribute(""slots"", DateTimeKind = DateTimeKind.Utc)]
+        public List<DateTime> Slots { get; set; } = new();
+    }
+    [DynamoDbProjection(typeof(Item))]
+    public partial class ItemView
+    {
+        public string Pk { get; set; } = string.Empty;
+        public List<DateTime> SlotsJson { get; set; } = new();
+        public BlobData<byte[]>? Document { get; set; }
+        public List<DateTime> Slots { get; set; } = new();
+    }
+}";
+        var assembly = Compile(source);
+        var entity = Metadata(assembly, "TestNamespace.Item");
+        var projection = Metadata(assembly, "TestNamespace.ItemView");
+        foreach (var metadata in new[] { entity, projection })
+        {
+            metadata.Properties.Single(p => p.PropertyName == "SlotsJson").IsBlobStored.Should().BeTrue();
+            metadata.Properties.Single(p => p.PropertyName == "Document").IsBlobStored.Should().BeTrue();
+            metadata.Properties.Single(p => p.PropertyName == "Slots").IsBlobStored.Should().BeFalse("a native list is stored as L");
+            metadata.Properties.Single(p => p.PropertyName == "Pk").IsBlobStored.Should().BeFalse();
+        }
+        foreach (var property in projection.Properties)
+        {
+            AssertSamePropertyMetadata(property, entity.Properties.Single(p => p.PropertyName == property.PropertyName));
+        }
     }
 }

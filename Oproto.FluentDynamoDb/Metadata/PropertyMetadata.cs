@@ -88,6 +88,18 @@ public class PropertyMetadata
     public bool IsSensitive { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the property is stored as one attribute that is not the native DynamoDB shape of its CLR type:
+    /// <c>[JsonBlob]</c> stores one JSON string and <c>[BlobStorage]</c> stores a reference.
+    /// </summary>
+    /// <remarks>
+    /// The generator sets it on the metadata of an entity and of every projection of it, because a projection property does not
+    /// carry the <c>[JsonBlob]</c> or <c>[BlobStorage]</c> attribute of its source property (the source decides). A lambda condition
+    /// that compares such a property with a whole <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> is not
+    /// converted to a native list or map.
+    /// </remarks>
+    public bool IsBlobStored { get; set; }
+
+    /// <summary>
     /// Gets or sets the DateTimeKind for DateTime properties to control timezone handling during serialization and deserialization.
     /// </summary>
     /// <remarks>

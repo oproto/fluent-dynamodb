@@ -359,6 +359,50 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
         });
     }
 
+    // Proves: the stored shape comes from the source entity, so a builder typed on a projection of a [JsonBlob] collection property
+    // translates the comparison like the entity-typed builder (no L, no M, no NULL, no attribute_not_exists), whatever the item holds:
+    // a JSON string of a list, of an empty list, of null, no attribute, or NULL. Neither builder matches any of them, as before this change.
+    [Theory]
+    [MemberData(nameof(Zones))]
+    public async Task JsonBlobCollectionCondition_OnAProjectionTypedBuilder_IsNotConverted(string zone)
+    {
+        await ProcessTimeZone.RunAsync(zone, async () =>
+        {
+            var elements = Elements();
+            var entries = Entries();
+            var emptyList = new List<DateTime>();
+            var emptyMap = new Dictionary<string, DateTime>();
+            await _jsonBlobs.DateTimeJsonBlobE2eItems.Put(new DateTimeJsonBlobE2eItem { Pk = "full", SlotsJson = elements, MomentsJson = entries }).PutAsync();
+            await _jsonBlobs.DateTimeJsonBlobE2eItems.Put(new DateTimeJsonBlobE2eItem { Pk = "empty" }).PutAsync();
+            await DynamoDb.PutItemAsync(_jsonBlobTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "absent" } });
+            await DynamoDb.PutItemAsync(_jsonBlobTableName, new Dictionary<string, AttributeValue>
+            {
+                ["pk"] = new() { S = "null" },
+                ["slots_json"] = new() { NULL = true },
+                ["moments_json"] = new() { NULL = true },
+            });
+            var views = new[]
+            {
+                _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == "full").WithFilter(x => x.SlotsJson == elements).ToQueryRequest(),
+                _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == "full").WithFilter(x => x.MomentsJson == entries).ToQueryRequest(),
+                _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == "full").WithFilter(x => x.SlotsJson == emptyList).ToQueryRequest(),
+                _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == "full").WithFilter(x => x.MomentsJson != emptyMap).ToQueryRequest(),
+            };
+            foreach (var request in views)
+            {
+                request.FilterExpression.Should().NotContain("attribute_", $"a [JsonBlob] property is compared as before, not as an absent attribute ({zone})");
+                request.ExpressionAttributeValues.Values.Should().OnlyContain(v => !v.IsLSet && !v.IsMSet && v.NULL != true, $"a [JsonBlob] property is never compared with a native list, map or NULL ({zone})");
+            }
+            foreach (var pk in new[] { "full", "empty", "absent", "null" })
+            {
+                (await _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == pk).WithFilter(x => x.SlotsJson == emptyList).ToListAsync()).Should().BeEmpty($"'{pk}' ({zone})");
+                (await _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == pk).WithFilter(x => x.MomentsJson == emptyMap).ToListAsync()).Should().BeEmpty($"'{pk}' ({zone})");
+                (await _jsonBlobs.Query<DateTimeJsonBlobE2eView>().Where(x => x.Pk == pk).WithFilter(x => x.SlotsJson == elements).ToListAsync()).Should().BeEmpty($"'{pk}' ({zone})");
+                (await _jsonBlobs.DateTimeJsonBlobE2eItems.Query(x => x.Pk == pk, x => x.SlotsJson == emptyList).ToListAsync()).Should().BeEmpty($"the entity-typed builder agrees for '{pk}' ({zone})");
+                (await _jsonBlobs.DateTimeJsonBlobE2eItems.Query(x => x.Pk == pk, x => x.MomentsJson == emptyMap).ToListAsync()).Should().BeEmpty($"the entity-typed builder agrees for '{pk}' ({zone})");
+            }
+        });
+    }
     private Task<bool> NestedHoldsAsync(string pk, System.Linq.Expressions.Expression<Func<DateTimeNestedColE2eItem, bool>> condition) =>
         HoldsAsync(() => _nested.DateTimeNestedColE2eItems.Update(pk).Set(x => new DateTimeNestedColE2eItemUpdateModel { Marker = "hit" }).Where(condition).UpdateAsync());
 

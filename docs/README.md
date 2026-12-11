@@ -59,6 +59,7 @@ Detailed reference documentation for attributes, format specifiers, and troubles
 - **[Troubleshooting](reference/Troubleshooting.md)** - Common issues and solutions
 - **[Logging Troubleshooting](reference/LoggingTroubleshooting.md)** - Logging issues and debugging
 - **[Advanced Types Migration](reference/AdvancedTypesMigration.md)** - Migrate to advanced types
+- **[Blind Index Specification](reference/BlindIndexSpecification.md)** - Stored-format rules and test vectors of the blind index
 
 ### 💡 Examples
 Practical code examples for common scenarios.
