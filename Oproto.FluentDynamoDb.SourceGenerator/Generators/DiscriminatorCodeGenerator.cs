@@ -137,12 +137,18 @@ internal static class DiscriminatorCodeGenerator
         {
             // A part that is also written inside the first part is a repeated part: it has text on both sides
             var searchStart = (parts[0].Length + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var lengthChecked = false;
             for (var i = 1; i < parts.Length; i++)
             {
                 if (parts[0].IndexOf(parts[i], StringComparison.Ordinal) < 0)
                     continue;
                 var repeat = $"discRepeat{i}";
-                conditions.Add($"actualDiscriminator.Length >= {searchStart}");
+                if (!lengthChecked)
+                {
+                    // IndexOf throws when the start index is past the end of the text
+                    conditions.Add($"actualDiscriminator.Length >= {searchStart}");
+                    lengthChecked = true;
+                }
                 conditions.Add($"actualDiscriminator.IndexOf(\"{EscapeString(parts[i])}\", {searchStart}, {Ordinal}) is var {repeat} && {repeat} >= 0");
                 var closesThePattern = i == parts.Length - 1 && !trailingWildcard;
                 if (!closesThePattern)
