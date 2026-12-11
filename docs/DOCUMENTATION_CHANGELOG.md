@@ -53,6 +53,9 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-10]
+### Newly Documented: the blind index algorithm and its stored format
+**Affected pages:** `docs/reference/BlindIndexSpecification.md` (new), `docs/reference/README.md`, `docs/README.md`
+- New page with the rules that a client in any language follows to write and search the same stored text as the library: the inputs (key version, tenant id, index attribute name, normalizer, `bits`, value), the canonical tenant id (null, empty and white space only are the same as no tenant), the five normalizers by code point, the HMAC message, the HKDF-SHA-256 key derivation of the local profile, truncation and the lowercase hexadecimal stored text (no version prefix), the order of the checks, the vector tables and the file `test-vectors.json`. It also shows `BlindIndexAlgorithm`, `LocalBlindIndexHasher` and `FluentDynamoDbOptions.WithBlindIndex` computing vectors V01, V02, V04, V08 and V18.
 ### Corrected Behavior: `GeoLocation.ToString()` and `GeoBoundingBox.ToString()` write the coordinates with the invariant culture
 **Affected pages:** XML documentation of `GeoLocation.ToString()` (`Oproto.FluentDynamoDb.Geospatial/GeoLocation.cs`) and `GeoBoundingBox.ToString()` (`Oproto.FluentDynamoDb.Geospatial/GeoBoundingBox.cs`). No page under `docs/` or the README shows the text of a location.
 - `GeoLocation.ToString()` returned the latitude and longitude in the culture of the current thread: in a decimal-comma culture (de-DE, fr-FR) `new GeoLocation(52.5, 13.4)` gave `52,5,13,4`, which cannot be split back into two numbers. It returns `52.5,13.4` in every culture, with `.` as the decimal point and the hyphen-minus for a negative number. The `<returns>` comment now says the coordinates are written with the invariant culture.

@@ -1,0 +1,281 @@
+---
+title: "Blind Index Specification"
+category: "reference"
+order: 10
+keywords: ["blind index", "hmac", "hkdf", "searchable encryption", "interoperability", "test vectors", "normalization"]
+related: ["AttributeReference.md", "ErrorHandling.md"]
+---
+
+[Documentation](../README.md) > [Reference](README.md) > Blind Index Specification
+
+# Blind Index Specification
+
+This page defines the text that a blind index stores, independently of .NET. A client in any language that follows it writes and searches the same bytes as Oproto.FluentDynamoDb. The key words MUST and MUST NOT are used as in RFC 2119.
+
+A blind index is a second attribute that holds a keyed hash (HMAC-SHA-256) of a plaintext, so that two items with the same plaintext can be found by equality without storing or sending the plaintext. The text is computed from the plaintext, a tenant id, the DynamoDB attribute name of the index attribute, a normalization rule and a truncation length, with a key that is not the key that encrypts the field.
+
+The conformance vectors are in [`test-vectors.json`](../../Oproto.FluentDynamoDb.UnitTests/BlindIndex/test-vectors.json). The .NET tests load that file and compare every field byte for byte. The vectors were computed by a Python reference implementation, recomputed by an independent Node.js implementation that shares no code with it, and checked with the `openssl` command line. The .NET tests recompute them a third time with the BCL types `HMACSHA256` and `HKDF`, without any of the library's blind index code. The reference programs are not part of this repository.
+
+## Inputs
+
+For one index attribute of one item a writer needs:
+
+| Input | Rule |
+|---|---|
+| Key | The secret of a key version, never the key that encrypts the field. How the HMAC key is obtained from it is the key profile below. |
+| `keyVersion` | An integer from 1 to 2147483647. It selects the key. It is **not** part of the stored text. |
+| `contextId` | The tenant or context id: a Unicode string or none. See "Canonical context id". At most 512 octets in UTF-8. |
+| `label` | The DynamoDB attribute name of the index attribute, for example `ssn_idx`. It keeps two indexes from sharing digests: the same value under another label gives another digest (V07). At most 255 octets in UTF-8. Renaming the attribute changes every digest. |
+| `normalizer` | One of the five rules below. Fixed per index. |
+| `bits` | An integer from 8 to 256: the truncation length. Fixed per index. It is not stored in the item. |
+| `value` | The plaintext, a Unicode string. |
+
+The tenant id, the label, the normalizer, `bits` and `keyVersion` are the contract between every writer and every searcher of an index. The stored text names none of them.
+
+### Canonical context id
+
+`effectiveContextId` is **none** when `contextId` is null, is empty, or consists only of code points of the White_Space set that `Trim` removes (see Normalization). Otherwise it is `contextId` unchanged: an id that holds other characters is not trimmed or changed. Every later use (the key, the message, the length limit) uses `effectiveContextId`. So `null`, `""` and `" "` can never select different keys (V01, V19, V23 and the key derivation vectors KD1 and KD2 are equal), and a tenant whose id is only white space is the same as no tenant.
+
+### A value that has no index
+
+A `value` that is null, or that is empty after normalization, has **no index** (V18, V20). The writer MUST NOT write the attribute, MUST remove it when the item is updated, and MUST NOT compute a key or a MAC for it. A DynamoDB key attribute cannot be empty, so no text is defined for an empty value.
+
+## Normalization
+
+`normalized = normalizer(value)`. The rules work on Unicode code points and never depend on a locale or a platform setting.
+
+| Name | Definition |
+|---|---|
+| `None` | `normalized = value`. |
+| `Trim` | Remove code points of the Unicode White_Space property from the start and from the end, repeatedly. The set is exactly: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000 (25 code points). Nothing else is removed. Do not use a platform "is white space" or "trim" function: they differ, for example Python `str.strip` also strips U+001C to U+001F. |
+| `AsciiLowercase` | Replace each of the 26 code points U+0041 to U+005A with the code point 32 higher. Every other code point is unchanged: no Unicode case mapping, no locale. `Ä` stays `Ä` (V14). |
+| `Email` | `AsciiLowercase(Trim(value))`. Nothing else: no plus-address handling, no dot removal. |
+| `DigitsOnly` | Keep only U+0030 to U+0039, in order. Other decimal digits, for example U+0661, are dropped. |
+
+No Unicode normalization form (NFC, NFD, NFKC) is applied: `"Jos\u00E9"` and `"Jose\u0301"` give different digests with `None` (V12, V13).
+
+## The message
+
+The message is the concatenation of four fields. Each field is a 4-octet big-endian unsigned length followed by that many octets:
+
+```text
+M = field(DOMAIN) || field(UTF8(effectiveContextId or "")) || field(UTF8(label)) || field(UTF8(normalized))
+field(x) = uint32_be(len(x)) || x
+DOMAIN   = the 36 ASCII octets of "oproto.fluentdynamodb.blind-index.v1"
+```
+
+- `UTF8` is strict. A lone surrogate, or any other value that is not a sequence of Unicode scalar values, is an **error**: the writer MUST fail and MUST NOT substitute U+FFFD (E01, E06). A strict encoder is not the default of every platform: .NET's `Encoding.UTF8.GetBytes` substitutes silently, and the library uses a throwing encoder.
+- `len(normalized)` MUST be at most 2048 octets (V21 is exactly 2048, E03 is 2049). With the other limits the whole message is at most 2867 octets.
+- The message holds only the domain constant, the canonical context id, the label and the normalized value. The key version is not in it.
+- The domain constant is the algorithm version. A later algorithm that is not HMAC-SHA-256 over this message uses another constant and another attribute.
+
+Example (V01: no tenant, `ssn_idx`, `None`, `"123-45-6789"`), the four fields:
+
+```text
+00000024 6f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e7631   DOMAIN (36 octets)
+00000000                                                                           effectiveContextId (none: 0 octets)
+00000007 73736e5f696478                                                           "ssn_idx"
+0000000b 3132332d34352d36373839                                                   "123-45-6789"
+```
+
+## The key and the MAC
+
+`tag = HMAC-SHA-256(effectiveKey, M)` is 32 octets (RFC 2104). `effectiveKey` comes from one of two key profiles. The profile is part of the contract between all writers and searchers of an index. The stored text does not name it.
+
+### Profile L: a master key, a derived key per tenant
+
+```text
+masterKey    = the secret of keyVersion, at least 32 octets
+salt         = 32 octets of 0x00
+info         = field(DOMAIN_KEY) || field(UTF8(effectiveContextId or ""))
+DOMAIN_KEY   = the 40 ASCII octets of "oproto.fluentdynamodb.blind-index.key.v1"
+effectiveKey = HKDF-SHA-256(IKM = masterKey, salt, info, L = 32)      (RFC 5869: Extract, then Expand)
+```
+
+- The key is derived **always**, also when there is no tenant (`info` then holds a zero-length context field). The master key is never used as an HMAC key. A tenant has its own key, and the leak of one derived key exposes that tenant only.
+- Each key version has its own master key. The version is not an input of `info`: version 2 of V16 gives another digest because it uses another master key.
+- The derivation is the same for every index attribute. The label separates attributes through the message, not through the key.
+- An implementation MAY cache derived keys, bounded in size, and MUST NOT let a cache change any result.
+
+The master keys of the vectors are `MK1 = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` for key version 1 and `MK2 = 202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f` for key version 2.
+
+### Profile K: a key that stays in a key service
+
+A key service that cannot export its key computes `HMAC-SHA-256(key, M)` for the same message. There is no derivation in this profile: a different key per tenant exists only if the deployment maps each tenant to a different key. The vectors DK1 to DK3 apply the message of this page with a raw key used as it is, `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` (the same octets as MK1), so a port can test the message and the HMAC of this profile without the service.
+
+A MAC that is not exactly 32 octets MUST NOT be used.
+
+## Truncation and the stored text
+
+Let `b = bits` and `n = ceil(b / 8)`.
+
+```text
+v      = integer value of the first n octets of tag, big-endian
+v      = v >> (8*n - b)                    // keep the top b bits
+digits = ceil(b / 4)
+stored = lowercase hexadecimal of v, zero padded on the left to `digits` digits
+```
+
+The stored text is the whole attribute value, an `S`: no version prefix, no separator and no length or algorithm marker. It is lowercase only (an uppercase text is not a value of this algorithm) and has exactly `ceil(bits / 4)` digits. For `b = 256` it is the 64 digits of the tag. For `b = 64` it is the first 16 digits (V04), for `b = 20` the first five (V05). For `b = 13` it is the top 13 bits as a four-digit number: the tag of V06 starts `a366`, `0xa366 >> 3` is `0x146c`, so the text is `146c` and not the first four digits of the tag.
+
+Because the text does not say which key, normalizer, label or `bits` made it:
+
+- A reader never parses a stored text. A search computes the text of the searched value and compares it with the attribute for equality, as an opaque string. A text made with another key version, `bits`, normalizer or label is simply a text that does not match.
+- One attribute holds one key version for as long as items exist. A new key version gets a new attribute.
+
+## Limits, order of the checks and errors
+
+Two implementations agree on "error" versus "no index" only if they check in the same order. An implementation MUST validate in this order and stop at the first failure:
+
+1. `bits` is from 8 to 256.
+2. The label, the context id and the value are valid Unicode (no lone surrogate), the label is at most 255 octets and the context id at most 512 octets in UTF-8.
+3. The normalizer runs and the normalized value is at most 2048 octets.
+4. A null value, or one that is empty after normalization, has no index. Nothing else happens: no key is obtained and no MAC is computed.
+5. The key is obtained, the message is built and the MAC is computed. A key version that the hasher does not know, a key shorter than 32 octets and a MAC that is not 32 octets are errors.
+
+The order matters in two places that the vectors pin. E02 is an error although `DigitsOnly` would drop the lone surrogate, because the value is validated first. An invalid label or context id is an error even when the value is null.
+
+In .NET, `BlindIndexAlgorithm` throws `ArgumentOutOfRangeException` for `bits` outside 8 to 256 (E07, E08), and `BlindIndexException` for invalid Unicode and for a value over a limit (E01 to E06). `BlindIndexException` names the index and the reason. It never holds a value, a tenant id, a key or a tag, and it has no inner exception and no `Data` entries. A cancellation is a bare `OperationCanceledException`.
+
+## Test vectors
+
+`test-vectors.json` has the sets `vectors`, `kdfVectors`, `directKeyVectors`, `errorVectors` and `primitiveVectors`, with `masterKeys`, `directKeyHex` and the HKDF constants. Each vector has the effective key, the message and the full tag, so a port can find the first wrong step. A text field is a JSON string, null, `{"repeat": "a", "count": 2049}`, or `{"utf16BeHex": "d800"}` (UTF-16 code units, because a lone surrogate cannot be written as UTF-8).
+
+**Conformance set** = V01 to V23, KD1 to KD6, DK1 to DK3 and E01 to E08. `primitiveVectors` (P01) test the framing of an empty value field only: a writer never computes it, because an empty value has no index. The file also holds `futureNormalizerVectors`, which need a normalizer that does not exist (`Nfkc`). They are not part of the conformance set and a port ignores them.
+
+Inputs are shown with `\uXXXX` escapes for anything that is not printable ASCII. "Context id (none)" means null or an empty string. A key version selects the master key and is not in the text.
+
+### Stored-value vectors (profile L)
+
+| Id | Key ver | Context id | Index label | Normalizer | Input text | Bits | Stored value | What it shows |
+|---|---:|---|---|---|---|---:|---|---|
+| V01 | 1 | (none) | `ssn_idx` | None | `"123-45-6789"` | 256 | `a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860` | baseline, no tenant, no truncation |
+| V02 | 1 | `"tenant-a"` | `ssn_idx` | None | `"123-45-6789"` | 256 | `e4089afcd5da012e4ba971db689d4310f6174141b566bfe6302d37b69941824d` | same value, tenant-a: a different key and message, a different digest |
+| V03 | 1 | `"tenant-b"` | `ssn_idx` | None | `"123-45-6789"` | 256 | `c793ac002cad6bece2b67dfab1f1690d6e6466edbaa76654e88710eb5133a7bb` | same value, tenant-b: a different digest |
+| V04 | 1 | (none) | `ssn_idx` | None | `"123-45-6789"` | 64 | `a3663c16c499ac0c` | truncated to 64 bits (first 8 octets of the V01 tag) |
+| V05 | 1 | (none) | `ssn_idx` | None | `"123-45-6789"` | 20 | `a3663` | 20 bits: not a multiple of 8, five hex digits |
+| V06 | 1 | (none) | `ssn_idx` | None | `"123-45-6789"` | 13 | `146c` | 13 bits: four hex digits, top 13 bits as an integer |
+| V07 | 1 | (none) | `other_idx` | None | `"123-45-6789"` | 256 | `d6aae0dc3fa525c3700a112545444562c7e51ffa1b356dc6a7a0a885c71f16ea` | same value, other index label: a different digest |
+| V08 | 1 | (none) | `ssn_idx` | DigitsOnly | `"123-45-6789"` | 256 | `4dfd469eff1a42f1fc3b0dc9fdfe6a541537f6249720dc75d23f75002d5f21dd` | DigitsOnly gives '123456789' |
+| V09 | 1 | (none) | `ssn_idx` | None | `"123456789"` | 256 | `4dfd469eff1a42f1fc3b0dc9fdfe6a541537f6249720dc75d23f75002d5f21dd` | equals V08 (same normalized text) |
+| V10 | 1 | (none) | `email_idx` | Email | `"  Alice@Example.COM "` | 256 | `bba61299360642416e2ad4ef87edf6c4282698c74b9c7a696a37d72403fc81bc` | Email = Trim then AsciiLowercase |
+| V11 | 1 | (none) | `email_idx` | None | `"alice@example.com"` | 256 | `bba61299360642416e2ad4ef87edf6c4282698c74b9c7a696a37d72403fc81bc` | equals V10 (same normalized text) |
+| V12 | 1 | (none) | `name_idx` | None | `"Jos\u00E9"` | 256 | `be27fe3f71a2d01238df135d9f04e538d566240b1ffb34c31055129adf77697c` | NFC text (U+00E9) |
+| V13 | 1 | (none) | `name_idx` | None | `"Jose\u0301"` | 256 | `bad9d64a287ef0573c158908a4d64be3ea1df2370886408b907002b4c7eb5ea5` | NFD text (e + U+0301): a different digest than V12 (no Unicode normalization form is applied) |
+| V14 | 1 | (none) | `email_idx` | Email | `"\u00C4\u00D6@Example.COM"` | 256 | `36e5dcdc6a2d1b5e723b0cbdb3cc85cd75ff4c1caca8c7600a350d6330141170` | AsciiLowercase leaves U+00C4 and U+00D6 unchanged: '\u00C4\u00D6@example.com' |
+| V15 | 1 | (none) | `name_idx` | Trim | `"\u00A0\u3000 x \u2003\u000A"` | 256 | `ef4212cd224f64f8d339504ea07495bcaaac3a63647917904db49f37e22526b0` | Trim removes NBSP, IDEOGRAPHIC SPACE, EM SPACE, LF at both ends: 'x' |
+| V16 | 2 | (none) | `ssn_idx` | None | `"123-45-6789"` | 256 | `66fa3c62d10ad383217235aa4e3406ee104b4676f41e9fb14a9db1e767864729` | key version 2 uses master key MK2: a different tag (the version selects the key and is not in the text) |
+| V17 | 1 | `"t\u00E9nant"` | `ssn_idx` | None | `"123-45-6789"` | 256 | `8f3666447d314ace8b29ca893d8e7c9d972973ce5b047d9791c9c976794322e2` | non-ASCII context id: UTF-8 bytes in the key derivation and in the message |
+| V18 | 1 | (none) | `ssn_idx` | None | `""` | 256 | **no index** | empty value: NO index. The writer writes no attribute and removes an existing one. No HMAC is computed. |
+| V19 | 1 | (null) | `ssn_idx` | None | `"123-45-6789"` | 256 | `a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860` | context id null: identical to V01 (null and empty both mean none) |
+| V20 | 1 | (none) | `ssn_idx` | DigitsOnly | `"n/a"` | 256 | **no index** | empty after normalization: NO index |
+| V21 | 1 | (none) | `name_idx` | None | `'a' x 2048` | 256 | `969010149a6828880b7091a8070d6b9d29a0194677ca3ef95d98f8fee5d0f5b5` | boundary: a normalized value of exactly 2048 octets is accepted |
+| V22 | 1 | (none) | `ssn_idx` | Trim | `"  123-45-6789\u0009"` | 256 | `a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860` | Trim only: '123-45-6789'. Equals V01 |
+| V23 | 1 | `" \u0009\u00A0\u3000"` | `ssn_idx` | None | `"123-45-6789"` | 256 | `a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860` | context id of White_Space code points only: identical to V01 (a whitespace-only id means none) |
+
+### Key derivation vectors (profile L)
+
+`masterKey` of the key version, `salt` = 32 zero octets, `info = field(DOMAIN_KEY) || field(UTF8(effectiveContextId or ""))`, L = 32. `test-vectors.json` also holds `infoHex`.
+
+| Id | Master key version | Context id | Effective key (hex) |
+|---|---:|---|---|
+| KD1 | 1 | (null) | `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00` |
+| KD2 | 1 | (empty string) | `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00` |
+| KD3 | 1 | `"tenant-a"` | `faaf59f3295f595e9742f44d6f139c6be24bd90e66116c96693a3e993bc1ac01` |
+| KD4 | 1 | `"tenant-b"` | `5f6a430b78f81b151e3efe4c224740bcd145b1673cd7e8a11127833844262082` |
+| KD5 | 1 | `"t\u00E9nant"` | `a8e16896c224d3d31513adbcf10f49a268cfd768c2fc9120b400daa547324f58` |
+| KD6 | 2 | `"tenant-a"` | `4307c5852b3f978e4addba70a671ddd9a129a4731d651c6faed8bce48a3f0b2d` |
+
+### Direct-key vectors (profile K stand-in)
+
+The same message as the profile L vectors of the same inputs, with the raw key in place of the derived key.
+
+| Id | Context id | Index label | Normalizer | Input text | Stored value | What it shows |
+|---|---|---|---|---|---|---|
+| DK1 | (none) | `ssn_idx` | None | `"123-45-6789"` | `cef44a5b51f6397e12966819a630291c030c8c17044aef47e117ce363a2587d1` | direct key, no tenant |
+| DK2 | `"tenant-a"` | `ssn_idx` | None | `"123-45-6789"` | `f59af2b7a8658973e0c563af9407036e81ac4433c632d2b1077c4f10b1421aea` | direct key, tenant-a: the tenant is only in the message |
+| DK3 | (none) | `email_idx` | Email | `"  Alice@Example.COM "` | `df357d2892062eebdb1055f6e0be0e0f4b72d0d4ddfa658c8884aec39f6423e9` | direct key, Email |
+
+### Error vectors
+
+A conforming implementation fails for each of these. The inputs are in `test-vectors.json`.
+
+| Id | Input that fails | Result |
+|---|---|---|
+| E01 | a lone high surrogate in the value is an error, not U+FFFD | error |
+| E02 | a lone surrogate is an error even when the normalizer would drop it (the input is validated first) | error |
+| E03 | a normalized value of 2049 octets is an error | error |
+| E04 | a context id of 513 octets is an error | error |
+| E05 | a label of 256 octets is an error | error |
+| E06 | a lone low surrogate in the context id is an error | error |
+| E07 | bits 7 is a configuration error | error |
+| E08 | bits 257 is a configuration error | error |
+
+### Intermediate values
+
+So that a port can find the first wrong step:
+
+| Vector | Normalized text (UTF-8, hex) | Effective key (hex) | Message (hex) | Tag, 32 octets (hex) |
+|---|---|---|---|---|
+| V01 | `3132332d34352d36373839` | `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00` | `000000246f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e7631000000000000000773736e5f6964780000000b3132332d34352d36373839` | `a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860` |
+| V02 | `3132332d34352d36373839` | `faaf59f3295f595e9742f44d6f139c6be24bd90e66116c96693a3e993bc1ac01` | `000000246f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e76310000000874656e616e742d610000000773736e5f6964780000000b3132332d34352d36373839` | `e4089afcd5da012e4ba971db689d4310f6174141b566bfe6302d37b69941824d` |
+| V10 | `616c696365406578616d706c652e636f6d` | `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00` | `000000246f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e76310000000000000009656d61696c5f69647800000011616c696365406578616d706c652e636f6d` | `bba61299360642416e2ad4ef87edf6c4282698c74b9c7a696a37d72403fc81bc` |
+| V12 | `4a6f73c3a9` | `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00` | `000000246f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e763100000000000000086e616d655f696478000000054a6f73c3a9` | `be27fe3f71a2d01238df135d9f04e538d566240b1ffb34c31055129adf77697c` |
+
+### The primitive vector P01
+
+The HMAC of a message whose value field is empty: key `af3bbbda97a38db435b3fc2d440aafa5d284d84fded444f124e161c7d0c7eb00`, message `000000246f70726f746f2e666c75656e7464796e616d6f64622e626c696e642d696e6465782e7631000000000000000773736e5f69647800000000`, tag `8538b1a61065a63e3014ef09b2d626a94a372076ada45d4ded970e12ec9f2ade`.
+
+## Computing a stored text in .NET
+
+`BlindIndexAlgorithm` and `LocalBlindIndexHasher` (profile L, BCL only) compute the text of the vectors. `ComputeStoredValueAsync` returns `null` for a value that has no index and does not call the hasher.
+
+```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+// MK1 of the test vectors: the octets 0x00 to 0x1f. A real master key is random data.
+var masterKey = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+var hasher = new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = masterKey });
+
+// V01: no tenant, label ssn_idx, no normalization, no truncation
+string? v01 = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    hasher, null, "ssn_idx", BlindIndexNormalization.None, 256, 1, "123-45-6789");
+// a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860
+
+// V02: the same value for tenant-a
+string? v02 = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    hasher, "tenant-a", "ssn_idx", BlindIndexNormalization.None, 256, 1, "123-45-6789");
+// e4089afcd5da012e4ba971db689d4310f6174141b566bfe6302d37b69941824d
+
+// V08: DigitsOnly, and V04: the first 64 bits
+string? v08 = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    hasher, null, "ssn_idx", BlindIndexNormalization.DigitsOnly, 256, 1, "123-45-6789");
+string? v04 = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    hasher, null, "ssn_idx", BlindIndexNormalization.None, 64, 1, "123-45-6789");
+// 4dfd469eff1a42f1fc3b0dc9fdfe6a541537f6249720dc75d23f75002d5f21dd and a3663c16c499ac0c
+
+// V18: an empty value has no index
+string? v18 = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    hasher, null, "ssn_idx", BlindIndexNormalization.None, 256, 1, "");
+// null
+
+// The hasher is registered in the options, as the default provider or under a name
+var options = new FluentDynamoDbOptions()
+    .WithBlindIndex(hasher)
+    .WithBlindIndex("local", hasher);
+```
+
+The steps are public too: `BlindIndexAlgorithm.Normalize`, `BuildMessage` and `FormatStoredValue`. `LocalBlindIndexHasher` takes the master keys as a dictionary by key version, or a function and the list of key versions for keys that come from a key store (the function is called on each use, not by the constructor). Its constructor rejects a master key shorter than 32 octets and a key version below 1. With `requireContextId: true` an operation without a tenant id (null, empty or white space only) fails with `BlindIndexException`.
+
+## About
+
+**Oproto.FluentDynamoDb** is developed and maintained by [Oproto Inc](https://oproto.com), a company building modern SaaS solutions for small business finance and accounting.
+
+### Links
+- 🏢 **Company**: [oproto.com](https://oproto.com)
+- 👨‍💻 **Developer Portal**: [oproto.io](https://oproto.io)
+- 📚 **Documentation**: [fluentdynamodb.dev](https://fluentdynamodb.dev)
+
+### Maintainer
+- **Dan Guisinger** - [danguisinger.com](https://danguisinger.com)
