@@ -3253,11 +3253,12 @@ internal static class MapperGenerator
         sb.AppendLine($"            if (!item.TryGetValue(\"{constraint.PropertyName}\", out var compoundValue) || compoundValue.S == null)");
         sb.AppendLine("                return false;");
 
-        if (IsComplexPattern(constraint.Pattern))
+        var wholePattern = constraint.ExactPattern ?? constraint.Pattern;
+        if (IsComplexPattern(wholePattern))
         {
             // The cross-key pattern has an inner wildcard: the whole pattern has to match (the literal check below
             // stays), so that the constraint is the exact counterpart of the exclusion guard of the other entity
-            var negated = BuildComplexConditions(constraint.Pattern, "compoundValue.S", negated: true);
+            var negated = BuildComplexConditions(wholePattern, "compoundValue.S", negated: true);
             if (negated.Count > 0)
             {
                 sb.AppendLine($"            if ({string.Join(" || ", negated)})");

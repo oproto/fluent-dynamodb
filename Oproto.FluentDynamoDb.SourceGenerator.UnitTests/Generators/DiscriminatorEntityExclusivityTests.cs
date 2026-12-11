@@ -34,9 +34,9 @@ public class DiscriminatorEntityExclusivityTests
 
         """;
 
-    private static string Cross(string cls, string format, string first, string second, bool isDefault) =>
+    private static string Cross(string cls, string format, string first, string second, bool isDefault, string table = "cross", string skPattern = "CAP#*") =>
         $$"""
-            [DynamoDbTable("cross"{{(isDefault ? ", IsDefault = true" : "")}}, DiscriminatorProperty = "sk", DiscriminatorPattern = "CAP#*")]
+            [DynamoDbTable("{{table}}"{{(isDefault ? ", IsDefault = true" : "")}}, DiscriminatorProperty = "sk", DiscriminatorPattern = "{{skPattern}}")]
             public partial class {{cls}}
             {
                 [PartitionKey][DynamoDbAttribute("pk")][Computed("{{format}}")] public string Pk { get; set; } = string.Empty;
@@ -65,6 +65,11 @@ public class DiscriminatorEntityExclusivityTests
         + Cross("CrossRole", "TENANT#{TenantId}#ROLE#{RoleId}", "TenantId", "RoleId", true)
         + Cross("CrossUser", "TENANT#{TenantId}#USER#{UserId}", "TenantId", "UserId", false)
         + Entity("cross", "CrossOther", "CAP#*", false)
+        // The same sort key pattern and cross-key patterns with different prefixes and an inner wildcard each, and an entity
+        // without a cross-key pattern: a positive constraint tests the whole cross-key pattern, not only its prefix
+        + Cross("DistinctOrgRole", "ORG::{OrgId}::ROLE::{RoleId}", "OrgId", "RoleId", true, "distinct", "NODE2::*")
+        + Cross("DistinctTenantUser", "TENANT::{TenantId}::USER::{UserId}", "TenantId", "UserId", false, "distinct", "NODE2::*")
+        + Entity("distinct", "DistinctOther", "NODE2::*", false)
         + "}\n"));
 
     private static readonly (string Table, string[] Entities, string[] Patterns)[] Tables =
@@ -193,5 +198,26 @@ public class DiscriminatorEntityExclusivityTests
         Claims("CrossRole", pk, "CAP#x").Should().BeTrue();
         Claims("CrossUser", pk, "CAP#x").Should().BeTrue();
         Claims("CrossOther", pk, "CAP#x").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("ORG::o::ROLE::r", "DistinctOrgRole")]
+    [InlineData("ORG::::ROLE::", "DistinctOrgRole")]
+    [InlineData("TENANT::t::USER::u", "DistinctTenantUser")]
+    [InlineData("ORG::o::OTHER::x", "DistinctOther")]
+    [InlineData("ORG::o::USER::u", "DistinctOther")]
+    [InlineData("ORG::ROLE::r", "DistinctOther")]
+    [InlineData("TENANT::t::OTHER::x", "DistinctOther")]
+    [InlineData("TENANT::t::ROLE::r", "DistinctOther")]
+    [InlineData("ORG::o", "DistinctOther")]
+    [InlineData("TENANT::t", "DistinctOther")]
+    [InlineData("OTHER::1", "DistinctOther")]
+    [InlineData("", "DistinctOther")]
+    public void DistinctPrefixes_ClaimAnItemByTheWholeCrossKeyPattern(string pk, string claimant)
+    {
+        // A key that only shares the prefix of a cross-key pattern (ORG:: or TENANT::) is not claimed by the entity of that
+        // pattern, and the entity without a cross-key pattern claims it: exactly one claimant
+        var claimants = new[] { "DistinctOrgRole", "DistinctTenantUser", "DistinctOther" }.Where(e => Claims(e, pk, "NODE2::n")).ToList();
+        claimants.Should().Equal(claimant);
     }
 }
