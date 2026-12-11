@@ -34,6 +34,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The blind index conformance vectors (spec section 7.7), loaded by the tests under BlindIndex/ -->
+        <EmbeddedResource Include="BlindIndex\test-vectors.json" LogicalName="test-vectors.json" />
+    </ItemGroup>
+    <ItemGroup>
       <ProjectReference Include="..\Oproto.FluentDynamoDb\Oproto.FluentDynamoDb.csproj" />
       <ProjectReference Include="..\Oproto.FluentDynamoDb.Geospatial\Oproto.FluentDynamoDb.Geospatial.csproj" />
     </ItemGroup>
