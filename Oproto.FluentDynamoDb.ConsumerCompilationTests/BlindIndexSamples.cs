@@ -1,8 +1,8 @@
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Metadata;
 // Issue #320: the declaration of a blind index in a consumer project (a namespace outside Oproto.FluentDynamoDb, no global
-// usings). The project must build without a BIDX error, and the generated code must compile although the generator emits
-// nothing for the attribute in this version.
+// usings). The project must build without a BIDX error, and the generated code, which now writes the index from its source,
+// must compile there.
 namespace ConsumerApp;
 [DynamoDbTable("blind-index-employees")]
 public partial class BlindIndexEmployee

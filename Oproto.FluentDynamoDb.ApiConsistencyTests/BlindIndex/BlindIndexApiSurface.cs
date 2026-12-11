@@ -63,7 +63,7 @@ public class BlindIndexApiSurface
     [Fact(Skip = "API Surface Validation")]
     public void BlindIndexAttributePatterns_ShouldCompile()
     {
-        // === The attribute (validated, no effect at run time in this version) ===
+        // === The attribute (the generated mapper writes each index from its source) ===
         // Every named property: Source (nameof), KeyVersion (default 1), Provider (default null), Normalization, Bits (default 256)
         var attribute = new BlindIndexAttribute
         {
@@ -81,7 +81,7 @@ public class BlindIndexApiSurface
         // The declaration is on the compiled entity
         BlindIndexAttribute? declared = typeof(BlindIndexEmployee).GetProperty(nameof(BlindIndexEmployee.SsnIndex))!
             .GetCustomAttribute<BlindIndexAttribute>();
-        // === The declaration in the metadata type (set by the generator in a later release) ===
+        // === The declaration in the metadata type (set by the generator) ===
         var metadata = new BlindIndexMetadata
         {
             Label = "ssn_idx",
@@ -94,5 +94,22 @@ public class BlindIndexApiSurface
         var property = new PropertyMetadata { BlindIndex = metadata, BoundBlindIndexes = new[] { metadata } };
         BlindIndexMetadata? index = property.BlindIndex;
         IReadOnlyList<BlindIndexMetadata>? indexes = property.BoundBlindIndexes;
+    }
+
+    [Fact(Skip = "API Surface Validation")]
+    public async Task BlindIndexWritePathPatterns_ShouldCompile()
+    {
+        // === The generated entity gives the un-normalized source text of each index (for the re-check of a search) ===
+        Oproto.FluentDynamoDb.Entities.IBlindIndexSource source = new BlindIndexEmployee { Ssn = "123-45-6789" };
+        string? text = source.GetBlindIndexSourceText("ssn_idx");
+
+        // === The metadata of the generated entity ===
+        PropertyMetadata ssnIndex = BlindIndexEmployee.GetEntityMetadata().Properties.Single(p => p.PropertyName == nameof(BlindIndexEmployee.SsnIndex));
+        BlindIndexMetadata? declaration = ssnIndex.BlindIndex;
+
+        // === The helper that generated code calls (not an API to call directly: it hides from IntelliSense) ===
+        var options = new FluentDynamoDbOptions().WithBlindIndex(new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = new byte[32] }));
+        string? stored = await BlindIndexWriteSupport.ComputeStoredValueAsync(
+            options, "ssn_idx", null, 1, BlindIndexNormalization.None, 256, "123-45-6789", CancellationToken.None);
     }
 }

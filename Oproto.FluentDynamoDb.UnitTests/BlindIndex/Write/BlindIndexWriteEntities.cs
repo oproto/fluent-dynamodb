@@ -4,6 +4,8 @@ using Oproto.FluentDynamoDb.Providers.Encryption;
 
 namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Write;
 
+// The index properties declare no GSI: a GSI makes the generator emit an index class that hides a base member (CS0108), and the
+// write path does not need one.
 // One small entity per combination of label, normalizer and truncation that a test vector of the specification uses.
 // The attribute names, the normalizers and the bits match the vector rows (V01, V04 to V06, V08, V10, V15, V16, V20).
 
@@ -16,7 +18,6 @@ public partial class BiPlain
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [DynamoDbAttribute("label")] public string? Label { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -29,7 +30,6 @@ public partial class BiDigit
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -42,7 +42,6 @@ public partial class BiBits64
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), Bits = 64)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -55,7 +54,6 @@ public partial class BiBits20
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), Bits = 20)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -68,7 +66,6 @@ public partial class BiBits13
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), Bits = 13)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -81,7 +78,6 @@ public partial class BiEmail
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("email")] public string? Email { get; set; }
     [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
-    [GsiPartitionKey("email-index", Name = "EmailIndex")]
     [DynamoDbAttribute("email_idx")]
     public string? EmailIndex { get; set; }
 }
@@ -94,7 +90,6 @@ public partial class BiTrim
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("full_name")] public string? Name { get; set; }
     [BlindIndex(Source = nameof(Name), Normalization = BlindIndexNormalization.Trim)]
-    [GsiPartitionKey("name-index", Name = "NameIndex")]
     [DynamoDbAttribute("name_idx")]
     public string? NameIndex { get; set; }
 }
@@ -107,7 +102,6 @@ public partial class BiKeyVersion2
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), KeyVersion = 2)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -120,7 +114,6 @@ public partial class BiProvider
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), Provider = "unregistered")]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -133,7 +126,6 @@ public partial class BiUnknownVersion
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn), KeyVersion = 9)]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -146,11 +138,9 @@ public partial class BiRotation
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
     [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly, Bits = 64)]
-    [GsiPartitionKey("ssn-index-2", Name = "SsnIndex2")]
     [DynamoDbAttribute("ssn_idx2")]
     public string? SsnIndex2 { get; set; }
 }
@@ -163,15 +153,12 @@ public partial class BiThree
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
     [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Normalization = BlindIndexNormalization.DigitsOnly)]
-    [GsiPartitionKey("ssn-index-2", Name = "SsnIndex2")]
     [DynamoDbAttribute("ssn_idx2")]
     public string? SsnIndex2 { get; set; }
     [BlindIndex(Source = nameof(Ssn), KeyVersion = 3, Normalization = BlindIndexNormalization.Trim, Bits = 128)]
-    [GsiPartitionKey("ssn-index-3", Name = "SsnIndex3")]
     [DynamoDbAttribute("ssn_idx3")]
     public string? SsnIndex3 { get; set; }
 }
@@ -185,7 +172,6 @@ public partial class BiDynamic
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
 }
@@ -199,7 +185,6 @@ public partial class BiParent
     [SortKey(Prefix = "CUSTOMER")] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index", Name = "SsnIndex")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
     [RelatedEntity("CUSTOMER#*#NOTE#*", EntityType = typeof(BiChild))]
@@ -213,9 +198,43 @@ public partial class BiChild
     [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
-    [GsiPartitionKey("ssn-index")]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }
+}
+
+/// <summary>Generated table class of <see cref="BiKmsItem"/>.</summary>
+public partial class BiKmsTable;
+
+/// <summary>
+/// Two KMS-backed indexes (the default provider: <c>ssn_idx</c> is vector DK1 or DK2, <c>email_idx</c> is DK3) and one local
+/// index on the SSN (<c>Provider = "local"</c>, key version 2).
+/// </summary>
+[DynamoDbTable(typeof(BiKmsTable))]
+public partial class BiKmsItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+
+    [Encrypted]
+    [DynamoDbAttribute("email")]
+    public string? Email { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn))]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local")]
+    [DynamoDbAttribute("ssn_idx_local")]
+    public string? SsnIndexLocal { get; set; }
+
+    [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
+    [DynamoDbAttribute("email_idx")]
+    public string? EmailIndex { get; set; }
 }
 
 /// <summary>An entity without a blind index: the control of every boundary test.</summary>
