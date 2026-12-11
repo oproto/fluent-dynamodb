@@ -50,7 +50,7 @@ BIDX001 | DynamoDb | Error | Blind index property must be a string with [DynamoD
 BIDX002 | DynamoDb | Error | Blind index source is not a mapped string property
 BIDX003 | DynamoDb | Error | Blind index source must be [Encrypted]
 BIDX004 | DynamoDb | Error | [BlindIndex] cannot be combined with this attribute
-BIDX005 | DynamoDb | Error | Blind index setting is out of range
+BIDX005 | DynamoDb | Error | Blind index setting is not valid
 BIDX006 | DynamoDb | Error | [BlindIndex] needs a Source
 BIDX007 | DynamoDb | Error | Ambiguous blind indexes
 BIDX008 | DynamoDb | Error | [BlindIndex] is supported on table entities only
