@@ -270,9 +270,13 @@ public class SchemaValidatorPropertyTests
                 // Assert
                 var hasError = result.Errors.Any(e => e.Code == SchemaValidationErrorCode.SortKeyTypeMismatch);
 
+                // A DynamoDB table cannot use one attribute as partition key and sort key (CreateTable rejects
+                // it), and with equal names the table has a single attribute definition, so the sort key type
+                // is the partition key type "S" and there is no mismatch. Such a pair is not a valid table.
                 return hasError.ToProperty()
                     .Label($"Sort key type mismatch should produce error. " +
-                           $"Expected type: S, Actual type: N, HasError: {hasError}");
+                           $"Expected type: S, Actual type: N, HasError: {hasError}")
+                    .When(pkName != skName);
             });
     }
 
