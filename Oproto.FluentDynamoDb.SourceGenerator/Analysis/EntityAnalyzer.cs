@@ -99,11 +99,18 @@ internal class EntityAnalyzer
         ValidateIndexProjectionConfiguration(entityModel);
         // Validate [UseProjection] types (PROJ005)
         ValidateUseProjectionTypes(entityModel, semanticModel);
-        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010). Nothing is emitted for them in this version.
+        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010). Only a valid declaration is emitted.
         // A nested [DynamoDbEntity] type is not a table entity: BlindIndexTypeAnalyzer reports BIDX008 for it.
         if (entityModel.TableName?.StartsWith("_entity_") != true)
         {
             BlindIndexAnalyzer.Validate(entityModel, ReportDiagnostic);
+            // The stored text of a valid blind index is a stable identifier of the plaintext: it is sensitive like the source.
+            // A declaration with an error stays a plain string property.
+            foreach (var indexProperty in entityModel.Properties.Where(p => p.IsEmittedBlindIndex))
+            {
+                indexProperty.Security ??= new SecurityInfo();
+                indexProperty.Security.IsSensitive = true;
+            }
         }
 
         // Extract relationship information

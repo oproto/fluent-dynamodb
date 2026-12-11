@@ -81,7 +81,8 @@ internal static class MapperGenerator
 
         // Type declaration - partial class or record with IDynamoDbEntity interface
         var typeKeyword = entity.IsRecord ? "record" : "class";
-        sb.AppendLine($"    public partial {typeKeyword} {entity.ClassName} : IDynamoDbEntity");
+        var blindIndexInterface = BlindIndexEmitter.EmittedIndexes(entity).Count > 0 ? ", IBlindIndexSource" : string.Empty;
+        sb.AppendLine($"    public partial {typeKeyword} {entity.ClassName} : IDynamoDbEntity{blindIndexInterface}");
         sb.AppendLine("    {");
 
         // Generate dynamic fields support if enabled
@@ -123,6 +124,12 @@ internal static class MapperGenerator
         GenerateMatchesEntityMethod(sb, entity);
         GenerateGetEntityMetadataMethod(sb, entity, target);
         GenerateRequiresWriteTransactionProperty(sb, entity);
+
+        // The source text of each bound blind index, for code that reads an item and compares it with a search text
+        if (BlindIndexEmitter.EmittedIndexes(entity).Count > 0)
+        {
+            BlindIndexEmitter.EmitSourceTextMethod(sb, entity.Properties.Where(p => p.BoundBlindIndexes.Length > 0));
+        }
 
         // Generate helper methods for recursive composite entity assembly if needed
         if (entity.Relationships.Any(r => r.ChildEntityHasRelationships))
@@ -576,6 +583,9 @@ internal static class MapperGenerator
             GeneratePropertyToAttributeValueAsync(sb, property, entity);
         }
 
+        // Generate the blind index of every bound index (after the source is encrypted)
+        BlindIndexEmitter.EmitWrites(sb, entity);
+
         // Generate dynamic fields inclusion if enabled
         if (entity.EnableDynamicFields)
         {
@@ -603,6 +613,12 @@ internal static class MapperGenerator
 
     private static void GeneratePropertyToAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity)
     {
+        // A blind index property is written from its source (BlindIndexEmitter), never from its own value
+        if (property.IsEmittedBlindIndex)
+        {
+            return;
+        }
+
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
         var escapedPropertyName = EscapePropertyName(propertyName);
@@ -726,6 +742,12 @@ internal static class MapperGenerator
 
     private static void GeneratePropertyToAttributeValueAsync(StringBuilder sb, PropertyModel property, EntityModel entity)
     {
+        // A blind index property is written from its source (BlindIndexEmitter), never from its own value
+        if (property.IsEmittedBlindIndex)
+        {
+            return;
+        }
+
         var attributeName = property.AttributeName;
         var propertyName = property.PropertyName;
         var escapedPropertyName = EscapePropertyName(propertyName);

@@ -173,6 +173,13 @@ internal static partial class PropertyMappingEmitter
         var escapedPropertyName = EscapePropertyName(propertyName);
         var varName = propertyName.ToLowerInvariant() + "Value";
 
+        // A blind index property is a hash of its source and reads back null, whatever the item holds
+        if (property.IsEmittedBlindIndex)
+        {
+            BlindIndexEmitter.EmitReadNull(sb, property, indentation);
+            return;
+        }
+
         // Handle constant key properties — validate incoming value, skip property assignment
         if (property.IsConstantKey)
         {
@@ -1242,6 +1249,9 @@ internal static partial class PropertyMappingEmitter
         {
             sb.AppendLine($"                        IsSensitive = true,");
         }
+
+        // Add the blind index declaration of an index property and the declarations that have this property as their source
+        BlindIndexEmitter.EmitMetadata(sb, property, md, op);
 
         // Add IsBlobStored for a property that is stored as one JSON string or as a blob reference, so that a condition on a
         // projection (whose property has no [JsonBlob] or [BlobStorage] of its own) knows the stored shape of the source property
