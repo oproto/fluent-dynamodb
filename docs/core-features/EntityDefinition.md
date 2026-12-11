@@ -220,6 +220,8 @@ Discriminator patterns support wildcard matching:
 | `*#USER#*` | Contains "#USER#" | `TENANT#abc#USER#123` |
 | `USER` | Exact match | `USER` only |
 
+Patterns with a wildcard between two literal parts (`INVOICE#*#LINE#*`) are matched by the rules of [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md).
+
 #### GSI-Specific Discriminators
 
 Different discriminators can be used for GSI queries:

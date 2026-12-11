@@ -269,7 +269,7 @@ The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, se
 
 When the entity has a discriminator (an explicit `DiscriminatorProperty` or one that is derived from a key prefix), the stream mapper checks the attribute of an item that holds it. An item that does not match throws `Oproto.FluentDynamoDb.Mapping.DiscriminatorMismatchException`, which names the entity type and the actual value. The generated `table.OnStream(record)` routes a record to the handler of its entity. See [Discriminators](Discriminators.md).
 
-The stream mapper and `table.OnStream(record).For<T>()` match a pattern the same way:
+The stream mapper, the projection mapper, `table.OnStream(record).For<T>()` and the generated `MatchesEntity` of the entity match a pattern the same way:
 
 | Pattern | Matches a value that |
 |---------|----------------------|
@@ -279,7 +279,7 @@ The stream mapper and `table.OnStream(record).For<T>()` match a pattern the same
 | `*#ORDER#*` | contains `#ORDER#` |
 | `INVOICE#*#LINE#*` (a wildcard between two parts) | starts with `INVOICE#` and has `#LINE#` after it |
 
-With an inner wildcard the literal parts appear in the order of the pattern and do not overlap each other. A wildcard may match no text: `INVOICE##LINE#1` matches `INVOICE#*#LINE#*`, and `INVOICE#LINE#1` does not, because `#LINE#` would reuse the `#` of `INVOICE#`. The first part is a prefix unless the pattern starts with `*`, and the last part is a suffix unless the pattern ends with `*`. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` use this rule. Text is compared by its characters (ordinal), in every culture.
+With an inner wildcard the literal parts appear in the order of the pattern and do not overlap each other. `INVOICE#INV-1#LINE#2` and `INVOICE##LINE#1` match `INVOICE#*#LINE#*`, and `INVOICE#LINE#1` does not, because `#LINE#` would reuse the `#` of `INVOICE#`. A part that is also written inside the first part has text on both sides: `EMPLOYEE#*#` matches `EMPLOYEE#abc#` and does not match `EMPLOYEE##`, and `A*A` does not match `AA`. The first part is a prefix unless the pattern starts with `*`, and a pattern that ends with a literal needs a key that ends with that literal (`USER#*#PROFILE` does not match `USER#42#PROFILE#BACKUP`). Text is compared by its characters (ordinal), in every culture. The rules are the same in all four places, and [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md) is the specification with pattern and key examples that the tests run.
 
 ## Related Documentation
 
