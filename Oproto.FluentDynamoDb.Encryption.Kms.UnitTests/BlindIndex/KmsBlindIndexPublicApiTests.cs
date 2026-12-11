@@ -18,9 +18,11 @@ public class KmsBlindIndexPublicApiTests
             nameof(IKmsBlindIndexKeyResolver), nameof(KmsBlindIndexHasher), nameof(KmsKeyPerTenantResolver), nameof(KmsKeyPerVersionResolver)
         };
 
+#pragma warning disable IL2026 // a test that lists the exported types of the assembly under test; it is never trimmed
         var actual = KmsAssembly.ExportedTypes
             .Where(t => t.Name.Contains("BlindIndex", StringComparison.Ordinal) || t.Name.StartsWith("KmsKeyPer", StringComparison.Ordinal))
             .Select(t => t.Name);
+#pragma warning restore IL2026
 
         actual.Should().BeEquivalentTo(expected);
     }
