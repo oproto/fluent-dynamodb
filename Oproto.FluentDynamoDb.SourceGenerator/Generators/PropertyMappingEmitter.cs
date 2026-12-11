@@ -1243,6 +1243,12 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"                        IsSensitive = true,");
         }
 
+        // Add IsBlobStored for a property that is stored as one JSON string or as a blob reference, so that a condition on a
+        // projection (whose property has no [JsonBlob] or [BlobStorage] of its own) knows the stored shape of the source property
+        if (property.ComplexType?.IsJsonBlob == true || property.ComplexType?.IsBlobStorage == true)
+        {
+            sb.AppendLine($"                        IsBlobStored = true,");
+        }
         // Add the provider of the nested metadata for a [DynamoDbMap] property of a nested entity type (issue #382)
         if (property.ComplexType?.NestedEntityType is { } nestedEntityType)
         {

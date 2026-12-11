@@ -18,4 +18,5 @@ This section provides detailed reference documentation for Oproto.FluentDynamoDb
 4. [Troubleshooting](Troubleshooting.md) - Common issues and solutions
 5. [Logging Troubleshooting](LoggingTroubleshooting.md) - Logging issues and debugging with logs
 6. [Advanced Types Migration](AdvancedTypesMigration.md) - Guide for migrating to advanced types
-7. [Discriminator Pattern Matching](DiscriminatorPatternMatching.md) - What a discriminator pattern matches, in the entity, the stream mapper, the projection mapper and the stream router
+7. [Blind Index Specification](BlindIndexSpecification.md) - Stored-format rules and test vectors of the blind index, for clients in other languages
+8. [Discriminator Pattern Matching](DiscriminatorPatternMatching.md) - What a discriminator pattern matches, in the entity, the stream mapper, the projection mapper and the stream router

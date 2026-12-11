@@ -74,6 +74,14 @@ public partial class DateTimeJsonBlobE2eItem
     public Dictionary<string, DateTime> MomentsJson { get; set; } = new();
 }
 
+/// <summary>Projection of <see cref="DateTimeJsonBlobE2eItem"/>: a projection property does not carry the <c>[JsonBlob]</c> of its source (the source decides).</summary>
+[DynamoDbProjection(typeof(DateTimeJsonBlobE2eItem))]
+public partial class DateTimeJsonBlobE2eView
+{
+    public string Pk { get; set; } = string.Empty;
+    public List<DateTime> SlotsJson { get; set; } = new();
+    public Dictionary<string, DateTime> MomentsJson { get; set; } = new();
+}
 /// <summary>A nested map with a list of dates that declares <c>Utc</c>, and a dictionary of dates.</summary>
 [DynamoDbEntity]
 public partial class DateTimeNestedColE2eInner
