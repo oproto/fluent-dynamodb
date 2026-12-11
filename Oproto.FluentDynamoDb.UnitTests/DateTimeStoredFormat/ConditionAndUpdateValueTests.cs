@@ -3,6 +3,7 @@ using Amazon.DynamoDBv2.Model;
 using AwesomeAssertions;
 using NSubstitute;
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 using Xunit;
 using static Oproto.FluentDynamoDb.UnitTests.DateTimeStoredFormat.StoredText;
@@ -36,6 +37,14 @@ public class ConditionAndUpdateValueTests
 
     private static string Cv(QueryRequest r) =>
         string.Join(",", r.ExpressionAttributeValues.Where(kv => kv.Key != ":p0" || kv.Value.S != "p").Select(kv => kv.Value.S ?? kv.Value.N ?? "?"));
+
+    // The PartiQL builder is a code path of its own: its parameter is the text that the format-string path writes for the same value.
+    private static string PartiQlParameter(DateTime v)
+    {
+        var builder = new PartiQLRequestBuilder<SfAttr>(Client);
+        builder.WithStatement("SELECT * FROM probe_attr WHERE ts = {0}", v);
+        return builder.ToRequest().Parameters[0].S;
+    }
 
     private static (Func<string>, Func<string>, Func<string>) Fns(Func<string> filter, Func<string> update, Func<string> put) => (filter, update, put);
 
@@ -96,7 +105,8 @@ public class ConditionAndUpdateValueTests
             var v = StoredFormatEnvironment.ClockValue(key);
             string.Join("\t",
                 "format {0}: " + Try(() => Cv(attr.SfAttrs.Query(x => x.Pk == "p").WithFilter("ts = {0}", v).ToQueryRequest())),
-                "format {0:yyyy-MM-dd}: " + Try(() => Cv(attr.SfAttrs.Query(x => x.Pk == "p").WithFilter("ts = {0:yyyy-MM-dd}", v).ToQueryRequest())))
+                "format {0:yyyy-MM-dd}: " + Try(() => Cv(attr.SfAttrs.Query(x => x.Pk == "p").WithFilter("ts = {0:yyyy-MM-dd}", v).ToQueryRequest())),
+                "partiql {0}: " + Try(() => PartiQlParameter(v)))
                 .Should().Be(expected, $"{key} in {zone} under {culture}");
         });
     }
