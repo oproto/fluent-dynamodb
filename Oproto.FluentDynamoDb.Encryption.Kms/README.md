@@ -13,6 +13,7 @@ This package provides transparent field-level encryption for DynamoDB entities u
 - ⚡ **Keyring Caching** - Reduce object creation overhead with cached keyrings
 - 🛡️ **AWS Encryption SDK** - Battle-tested encryption library with key commitment
 - 📊 **CloudTrail Integration** - Audit trail of encryption operations
+- 🔎 **Blind Index Hasher** - `KmsBlindIndexHasher` computes the keyed hash of a blind index with KMS `GenerateMac` (see [Blind Index With KMS](#blind-index-with-kms))
 
 ## When to Use This Package
 
@@ -406,6 +407,86 @@ FieldEncryptionException: Failed to decrypt field 'SocialSecurityNumber': The ci
 - Check encryption context matches. A context mismatch has the message `Encryption context validation failed for field '{field}': Expected context '{expected}', found '{actual}'.`
 - Verify data is not corrupted
 
+## Blind Index With KMS
+
+A blind index is a second attribute that holds a keyed hash (HMAC-SHA-256) of a plaintext, so that items with the same plaintext can be found by equality without storing the plaintext. `KmsBlindIndexHasher` computes that hash with AWS KMS `GenerateMac`, so the HMAC key never leaves KMS. It is the KMS key profile of the [Blind Index Specification](https://github.com/oproto/fluent-dynamodb/blob/main/docs/reference/BlindIndexSpecification.md), which defines the stored text that every writer must produce.
+
+This release adds the hasher and its registration. The attribute that declares an index, the generated write path and the query translation come in later releases, so for now the hasher is used through `BlindIndexAlgorithm` (the same call that those releases make).
+
+### The KMS key
+
+- Create an HMAC key: key spec `HMAC_256`, key usage `GENERATE_VERIFY_MAC`. The algorithm is `HMAC_SHA_256`.
+- The principal that writes and searches needs `kms:GenerateMac` on the key.
+- Never use the key that encrypts the field.
+- Give the resolver a **key id or a key ARN, never an alias**. An alias can be pointed at another key without any change to your configuration, and then every stored value of that key version cannot be found any more, with nothing in the item to say why. `KmsBlindIndexHasher` throws a `BlindIndexException` for a key reference that is `alias/...` or an ARN whose resource starts with `alias/`, before it calls KMS. It checks only those two shapes; KMS rejects any other malformed reference.
+- For one key version the mapping from (key version, tenant) to a key must not change to a key with different key material. A rotation uses a new key version and a new index attribute.
+
+### One key per key version (the default)
+
+```csharp
+using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Encryption.Kms;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+var kmsClient = new AmazonKeyManagementServiceClient();
+var ssnKeyArn = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+
+var hasher = new KmsBlindIndexHasher(
+    kmsClient,
+    new KmsKeyPerVersionResolver(new Dictionary<int, string> { [1] = ssnKeyArn }),
+    keyVersions: new[] { 1 });
+
+// Registered under a name, so that an index can select it with its Provider
+var options = new FluentDynamoDbOptions().WithBlindIndex("kms", hasher);
+
+// The text that a blind index stores for a value (null when the value has no index)
+string? stored = await BlindIndexAlgorithm.ComputeStoredValueAsync(
+    options.GetBlindIndexHasher("kms")!, "tenant-a", "ssn_idx", BlindIndexNormalization.DigitsOnly, 256, 1, "123-45-6789");
+```
+
+All tenants of a key version share the KMS key. The tenant id is in the HMAC message, so two tenants still get different text for the same value, but the key is shared: KMS has no key derivation.
+
+### One key per tenant
+
+```csharp
+using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb.Encryption.Kms;
+
+var kmsClient = new AmazonKeyManagementServiceClient();
+var sharedKeyArn = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+var tenantKeyArns = new Dictionary<string, string>
+{
+    ["tenant-a"] = "arn:aws:kms:us-east-1:123456789012:key/aaaaaaaa-12ab-34cd-56ef-1234567890ab"
+};
+
+var resolver = new KmsKeyPerTenantResolver(
+    (keyVersion, tenantId) => tenantId is not null && tenantKeyArns.TryGetValue(tenantId, out var arn) ? arn : null,
+    fallbackByVersion: new Dictionary<int, string> { [1] = sharedKeyArn });
+
+var hasher = new KmsBlindIndexHasher(kmsClient, resolver, new[] { 1 }, requireContextId: true);
+```
+
+A tenant that has no key gets the shared key of the key version when `fallbackByVersion` has one, otherwise the call fails with a `BlindIndexException`. A resolver of your own implements `IKmsBlindIndexKeyResolver`.
+
+The tenant id is the same ambient value that encryption uses (`DynamoDbOperationContext.EncryptionContextId`). `null`, an empty string and a string of white space only are the same: no tenant. With `requireContextId: true` an operation without a tenant fails.
+
+### What to know before you use it
+
+- **KMS receives the message.** It holds the tenant id, the index attribute name and the normalized value, so the value that is indexed is sent to KMS (over TLS, like every KMS request). Decide whether that fits the sensitivity of the field.
+- **One `GenerateMac` call for each hash.** The library does not cache a MAC and does not retry; the retry policy of your `IAmazonKeyManagementService` client applies. The price, the latency and the request quota of those calls are not measured here: check the AWS KMS pricing and quotas pages for your account and region.
+- **KMS and local keys are alternatives.** A KMS key cannot be exported, so an index written with `KmsBlindIndexHasher` cannot be searched with `LocalBlindIndexHasher`, and the reverse. Switching uses a new index attribute.
+- **Region.** The client calls the region it is configured for. Create it for the region of the keys.
+- **The hasher does not own the client.** You create, configure and dispose it.
+- **Nothing is called at construction.** A wrong key mapping, a missing permission or a key that is not an HMAC key fails on the first use. Compute one value per key version at startup if you want to find that early.
+
+### Errors
+
+Every failure of the resolver or of KMS (throttling, access denied, a disabled or missing key, a network error, a timeout of the client) is a `BlindIndexException`. The message names the type of the cause, for example `the KMS call failed (AmazonKeyManagementServiceException)`, and never the value, the tenant id, the key reference, the message of the AWS SDK or the MAC. The hasher replaces every exception from the resolver or from KMS, a `BlindIndexException` thrown by your own resolver or client too, so the message of your exception is not kept either (the message of a missing tenant key from `KmsKeyPerTenantResolver` is `the key resolver failed (BlindIndexException)`). The exception has no inner exception and no `Data`, so the original exception is not available to your code or to logs. A MAC from KMS that is not exactly 32 octets is rejected.
+
+A cancelled token ends the operation with a bare `OperationCanceledException`. A timeout of the client while your token is not cancelled is reported as a failure of KMS.
+
 ## Performance Considerations
 
 ### KMS API Costs
@@ -442,6 +523,8 @@ This package is configured for AOT compatibility:
 
 **Build Status:** ✅ No trim/AOT warnings from encryption code
 
+`KmsBlindIndexHasher` and the two resolvers use the `IAmazonKeyManagementService` client of `AWSSDK.KeyManagementService` and no reflection of their own. A build of this package reports no trim or AOT warning from their source files. A run under Native AOT has not been tested.
+
 ### Transitive Dependencies
 
 The `AWS.Cryptography.EncryptionSDK` package has transitive dependencies that may have AOT limitations:
@@ -470,6 +553,7 @@ For detailed AOT compatibility information, see [IMPLEMENTATION_STATUS.md](https
 3. **Enable CloudTrail** - Monitor KMS API calls for audit trails
 4. **Rotate Keys** - Use KMS automatic key rotation
 5. **Separate Keys** - Use different keys per tenant/environment
+6. **Blind Index Keys** - A blind index uses its own HMAC key (`kms:GenerateMac`), never the encryption key, and the resolver returns a key id or key ARN, not an alias (see [Blind Index With KMS](#blind-index-with-kms))
 
 ### Encryption
 
