@@ -613,6 +613,10 @@ public class PutItemRequestBuilder<TEntity> : IWithAttributeNames<PutItemRequest
                 request.Item.Count);
         }
         
+        // An entity with a blind index records the stored texts it sends (also those of a raw item or a prebuilt request)
+        var blindIndexScope = BlindIndexErrorScope.Create<TEntity>();
+        blindIndexScope?.RecordSentTags(request.Item);
+
         try
         {
             var response = await _dynamoDbClient.PutItemAsync(request, cancellationToken).ConfigureAwait(false);
@@ -625,6 +629,16 @@ public class PutItemRequestBuilder<TEntity> : IWithAttributeNames<PutItemRequest
             }
             
             return response;
+        }
+        catch (Exception ex) when (blindIndexScope != null && ex is not OperationCanceledException)
+        {
+            blindIndexScope.LogFailure(_logger, "PutItem", request.TableName, ex);
+            var replacement = blindIndexScope.Process(ex, "PutItem");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {

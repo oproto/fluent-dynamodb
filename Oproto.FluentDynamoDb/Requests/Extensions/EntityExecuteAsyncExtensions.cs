@@ -576,7 +576,24 @@ public static class EntityExecuteAsyncExtensions
 
             // Call AWS SDK directly instead of builder's ExecuteAsync
             var request = builder.ToPutItemRequest();
-            var response = await builder.GetDynamoDbClient().PutItemAsync(request, cancellationToken).ConfigureAwait(false);
+            // An entity with a blind index records the stored texts it sends and handles a failure of the SDK call (5.11)
+            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            blindIndexScope?.RecordSentTags(request.Item);
+            PutItemResponse response;
+            try
+            {
+                response = await builder.GetDynamoDbClient().PutItemAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception sdkFailure) when (blindIndexScope != null && sdkFailure is not OperationCanceledException)
+            {
+                blindIndexScope.LogFailure(builder.GetOptions().Logger, "PutItem", request.TableName, sdkFailure);
+                var replacement = blindIndexScope.Process(sdkFailure, "PutItem");
+                if (replacement != null)
+                {
+                    throw replacement;
+                }
+                throw;
+            }
 
             // Populate builder.Response with response metadata for direct access
             builder.Response = new PutItemOperationResponse
@@ -683,7 +700,22 @@ public static class EntityExecuteAsyncExtensions
         {
             // Call AWS SDK directly instead of builder's ExecuteAsync
             var request = builder.ToDeleteItemRequest();
-            var response = await builder.GetDynamoDbClient().DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
+            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            DeleteItemResponse response;
+            try
+            {
+                response = await builder.GetDynamoDbClient().DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception sdkFailure) when (blindIndexScope != null && sdkFailure is not OperationCanceledException)
+            {
+                blindIndexScope.LogFailure(builder.GetOptions().Logger, "DeleteItem", request.TableName, sdkFailure);
+                var replacement = blindIndexScope.Process(sdkFailure, "DeleteItem");
+                if (replacement != null)
+                {
+                    throw replacement;
+                }
+                throw;
+            }
 
             // Populate builder.Response with response metadata for direct access
             builder.Response = new DeleteItemOperationResponse

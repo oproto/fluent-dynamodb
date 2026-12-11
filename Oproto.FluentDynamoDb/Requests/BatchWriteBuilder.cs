@@ -33,6 +33,8 @@ public class BatchWriteBuilder
     private FluentDynamoDbOptions? _options;
     private readonly List<BlobWriteContext> _blobWriteContexts = new();
     private readonly List<BlobDeleteContext> _blobDeleteContexts = new();
+    // Set when an entity of the batch declares a blind index: the error boundary of the SDK call (specification, 5.11)
+    private BlindIndexErrorScope? _blindIndexScope;
 
     /// <summary>
     /// Adds a put operation to the batch.
@@ -58,6 +60,7 @@ public class BatchWriteBuilder
         
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var putBuilder = (ITransactablePutBuilder)builder;
         var tableName = putBuilder.GetTableName();
@@ -132,6 +135,7 @@ public class BatchWriteBuilder
         
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var deleteBuilder = (ITransactableDeleteBuilder)builder;
         var tableName = deleteBuilder.GetTableName();
@@ -378,6 +382,18 @@ public class BatchWriteBuilder
             }
         }
 
+        // The stored index texts that this batch sends (a deferred item is resolved above, a raw item is read as it is)
+        if (_blindIndexScope != null)
+        {
+            foreach (var writeRequests in _requestItems.Values)
+            {
+                foreach (var writeRequest in writeRequests)
+                {
+                    _blindIndexScope.RecordSentTags(writeRequest.PutRequest?.Item);
+                }
+            }
+        }
+
         // Handle blob storage if configured
         var strategy = _options?.BlobStorageStrategy;
         var uploadedContexts = new List<BlobWriteContext>();
@@ -453,6 +469,12 @@ public class BatchWriteBuilder
         }
         catch (Exception ex)
         {
+            // An entity with a blind index: item maps are redacted in place, the exception is replaced when it holds a sent tag
+            var replacement = _blindIndexScope != null && ex is not OperationCanceledException
+                ? _blindIndexScope.Process(ex, "BatchWriteItem")
+                : null;
+            var reported = replacement ?? ex;
+
             // Step 4a: Handle failure - cleanup uploaded blobs
             if (strategy != null && uploadedContexts.Count > 0)
             {
@@ -460,7 +482,7 @@ public class BatchWriteBuilder
                 {
                     try
                     {
-                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, ex, cancellationToken).ConfigureAwait(false);
+                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, reported, cancellationToken).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -470,12 +492,24 @@ public class BatchWriteBuilder
             }
             
             // Log error with operation details
-            _logger.LogError(
-                LogEventIds.DynamoDbOperationError,
-                ex,
-                "Batch write failed with {TotalOperations} operations across {TableCount} tables. Error: {ErrorMessage}",
-                totalOperations, _requestItems.Count, ex.Message);
-            
+            if (_blindIndexScope != null)
+            {
+                // Neither the exception object nor its message: the item of a failed conditional write holds the stored index text
+                _blindIndexScope.LogFailure(_logger, "BatchWriteItem", string.Join(",", _requestItems.Keys), ex);
+            }
+            else
+            {
+                _logger.LogError(
+                    LogEventIds.DynamoDbOperationError,
+                    ex,
+                    "Batch write failed with {TotalOperations} operations across {TableCount} tables. Error: {ErrorMessage}",
+                    totalOperations, _requestItems.Count, ex.Message);
+            }
+
+            if (replacement != null)
+            {
+                throw replacement;
+            }
             throw;
         }
         finally

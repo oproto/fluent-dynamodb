@@ -35,6 +35,8 @@ public class TransactionWriteBuilder
     private FluentDynamoDbOptions? _options;
     private readonly List<BlobWriteContext> _blobWriteContexts = new();
     private readonly List<BlobDeleteContext> _blobDeleteContexts = new();
+    // Set when an entity of the transaction declares a blind index: the error boundary of the SDK call (specification, 5.11)
+    private BlindIndexErrorScope? _blindIndexScope;
 
     /// <summary>
     /// Adds a put operation to the transaction.
@@ -52,6 +54,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var putBuilder = (ITransactablePutBuilder)builder;
         
@@ -120,6 +123,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         // Store builder reference for encryption handling before execution
         var updateInterface = (ITransactableUpdateBuilder)builder;
@@ -159,6 +163,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var item = new TransactWriteItem
         {
@@ -507,6 +512,15 @@ public class TransactionWriteBuilder
             ClientRequestToken = _clientRequestToken
         };
 
+        // The stored index texts that this transaction sends (a deferred item is resolved above, a raw item is read as it is)
+        if (_blindIndexScope != null)
+        {
+            foreach (var transactItem in _items)
+            {
+                _blindIndexScope.RecordSentTags(transactItem.Put?.Item);
+            }
+        }
+
         // Handle blob storage if configured
         var strategy = _options?.BlobStorageStrategy;
         var uploadedContexts = new List<BlobWriteContext>();
@@ -582,6 +596,12 @@ public class TransactionWriteBuilder
         }
         catch (Exception ex)
         {
+            // An entity with a blind index: item maps are redacted in place, the exception is replaced when it holds a sent tag
+            var replacement = _blindIndexScope != null && ex is not OperationCanceledException
+                ? _blindIndexScope.Process(ex, "TransactWriteItems")
+                : null;
+            var reported = replacement ?? ex;
+
             // Handle blob storage cleanup on failure
             if (strategy != null && uploadedContexts.Count > 0)
             {
@@ -589,7 +609,7 @@ public class TransactionWriteBuilder
                 {
                     try
                     {
-                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, ex, cancellationToken).ConfigureAwait(false);
+                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, reported, cancellationToken).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -599,7 +619,16 @@ public class TransactionWriteBuilder
             }
 
             // Log error with operation details
-            if (_logger.IsEnabled(LogLevel.Error))
+            if (_blindIndexScope != null)
+            {
+                // Neither the exception object nor its message: a cancellation reason holds the stored item with its index text
+                var tables = _items
+                    .Select(i => i.Put?.TableName ?? i.Update?.TableName ?? i.Delete?.TableName ?? i.ConditionCheck?.TableName)
+                    .Where(t => t != null)
+                    .Distinct();
+                _blindIndexScope.LogFailure(_logger, "TransactWriteItems", string.Join(",", tables), ex);
+            }
+            else if (_logger.IsEnabled(LogLevel.Error))
             {
                 var putCount = _items.Count(i => i.Put != null);
                 var updateCount = _items.Count(i => i.Update != null);
@@ -613,6 +642,10 @@ public class TransactionWriteBuilder
                     _items.Count, putCount, updateCount, deleteCount, checkCount, ex.Message);
             }
             
+            if (replacement != null)
+            {
+                throw replacement;
+            }
             throw;
         }
         finally

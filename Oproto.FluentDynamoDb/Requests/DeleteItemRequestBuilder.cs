@@ -497,6 +497,8 @@ public class DeleteItemRequestBuilder<TEntity> :
                 request.Key.Count);
         }
         
+        var blindIndexScope = BlindIndexErrorScope.Create<TEntity>();
+
         try
         {
             var response = await _dynamoDbClient.DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
@@ -509,6 +511,16 @@ public class DeleteItemRequestBuilder<TEntity> :
             }
             
             return response;
+        }
+        catch (Exception ex) when (blindIndexScope != null && ex is not OperationCanceledException)
+        {
+            blindIndexScope.LogFailure(_logger, "DeleteItem", request.TableName, ex);
+            var replacement = blindIndexScope.Process(ex, "DeleteItem");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {
