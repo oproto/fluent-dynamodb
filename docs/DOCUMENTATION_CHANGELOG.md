@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-11]
+### Corrected Behavior: one set of rules for a discriminator pattern in the entity, the stream mapper, the projection mapper and the router
+**Affected pages:** `docs/reference/DiscriminatorPatternMatching.md` (new specification page), `docs/advanced-topics/Discriminators.md`, `docs/advanced-topics/StreamConversion.md`, `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DISC/DISC003.md`, `.kiro/steering/fluentdynamodb.md`, XML documentation of `DiscriminatorStreamProcessorBuilder.For<T>(pattern)`
+- The pages said that a wildcard in the stream mapper, the projection mapper and `table.OnStream(record).For<T>()` "may match no text" in every position, and that `MatchesEntity` follows another rule (or said nothing about it). All four places follow the same rules now, and the specification page defines them: the literal parts appear in the order of the pattern without overlap; a wildcard may match no text (`INVOICE##LINE#1` matches `INVOICE#*#LINE#*`), except next to a part that is also written inside the first part, where it needs at least one character (`EMPLOYEE#abc#` matches `EMPLOYEE#*#`, `EMPLOYEE##` does not; `A*A` does not match `AA`); a pattern that ends with a literal needs a key that ends with that literal (`USER#*#PROFILE` does not match `USER#42#PROFILE#BACKUP`).
+- `DISC003.md` said the wildcard matches "zero or more characters". It matches any text, including no text, with the exception above.
+- `Discriminators.md` (Generated Exclusion Guards): the guard of the less specific entity fires exactly when the item matches the more specific pattern under these rules, not when the item only contains a literal of it. `INVOICE#LINE#1` is claimed by `INVOICE#*`, not by `INVOICE#*#LINE#*`. Two entities of the same specificity (the same sort key pattern and cross-key patterns that both match an item) have no guard against each other, and both claim such an item.
 ## [2026-12-10]
 ### Newly Documented: the KMS profile of the blind index
 **Affected pages:** `docs/reference/BlindIndexSpecification.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md` (new section "Blind Index With KMS"), `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
@@ -228,7 +234,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 **Affected pages:** `docs/advanced-topics/StreamConversion.md`, `docs/advanced-topics/Discriminators.md`
 
-- `StreamConversion.md` said that with an inner wildcard (`INVOICE#*#LINE#*`) every part "must be contained" and that the order of the inner parts is not checked. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` now match such a pattern as a glob: the literal parts appear in the order of the pattern and do not overlap, a wildcard may match no text, the first part is a prefix unless the pattern starts with `*` and the last part is a suffix unless the pattern ends with `*`. `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, `INVOICE##LINE#1` does.
+- `StreamConversion.md` said that with an inner wildcard (`INVOICE#*#LINE#*`) every part "must be contained" and that the order of the inner parts is not checked. The stream mapper, the projection mapper and `table.OnStream(record).For<T>()` match such a pattern with the literal parts in the order of the pattern without overlap (`INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, `INVOICE##LINE#1` does). The rule for an empty wildcard and for the end of the key is the one of the entry of 2026-12-11 below, not a strict glob.
 - `Discriminators.md` documents the same rule, and that every discriminator comparison is ordinal.
 ## [2026-12-07]
 ### Corrected Behavior: the `Oproto.FluentDynamoDb.Encryption.Kms` README

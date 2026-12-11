@@ -193,7 +193,7 @@ public sealed class DiscriminatorStreamProcessorBuilder
     /// - Leading wildcard (*): EndsWith matching (e.g., "*#USER" matches "ADMIN#USER", "GUEST#USER")
     /// - Both wildcards: Contains matching (e.g., "*#USER#*" matches "ADMIN#USER#123")
     /// - No wildcards: Exact matching (e.g., "USER" matches only "USER")
-    /// - A wildcard between two parts: Multi-segment matching. The parts appear in the order of the pattern and do not overlap, and a wildcard may match no text (e.g., "INVOICE#*#LINE#*" matches "INVOICE#INV-1#LINE#2" and "INVOICE##LINE#2", not "INVOICE#LINE#2")
+    /// - A wildcard between two parts: Multi-segment matching, with the rules of the generated MatchesEntity. The parts appear in the order of the pattern and do not overlap, and a part that is also written inside the first part (the second "#" of "EMPLOYEE#*#") has text on both sides (e.g., "INVOICE#*#LINE#*" matches "INVOICE#INV-1#LINE#2" and "INVOICE##LINE#2", not "INVOICE#LINE#2"; "EMPLOYEE#*#" matches "EMPLOYEE#abc#", not "EMPLOYEE##")
     /// </para>
     /// <para>
     /// When multiple patterns could match a discriminator value, the first registered pattern wins.
@@ -489,12 +489,14 @@ public sealed class DiscriminatorStreamProcessorBuilder
     }
 
     /// <summary>
-    /// Matches a pattern that has an inner wildcard, with the rule of the condition that the source generator writes into the
-    /// stream mapper and the projection mapper (<c>DiscriminatorCodeGenerator</c>): a wildcard is any text, also none, and the
-    /// literal parts appear in the order of the pattern without overlapping each other. The first part is a prefix unless the
-    /// pattern starts with a wildcard, and the last part is a suffix unless the pattern ends with a wildcard. The parts in
-    /// between are searched from left to right, each from the end of the one before, and the suffix must start at or after the
-    /// end of the last part found.
+    /// Matches a pattern that has an inner wildcard, with the rules of the generated <c>MatchesEntity</c> and of the condition that
+    /// the source generator writes into the stream mapper and the projection mapper (<c>DiscriminatorCodeGenerator</c>), which
+    /// <c>docs/reference/DiscriminatorPatternMatching.md</c> defines. The literal parts appear in the order of the pattern without
+    /// overlapping each other: the first part is a prefix unless the pattern starts with a wildcard, and every other part is searched
+    /// from the end of the part before it. When the pattern ends with a literal, the key ends with the last part. A part that is also
+    /// written inside the first part of a pattern that starts with a literal (the second <c>#</c> of <c>EMPLOYEE#*#</c>) has text on
+    /// both sides: it is found at least one character after the first part and, unless it closes a pattern that ends with a literal,
+    /// at least one character before the end of the key.
     /// </summary>
     private static bool MatchesComplexPattern(string discriminatorValue, string pattern)
     {
@@ -537,7 +539,38 @@ public sealed class DiscriminatorStreamProcessorBuilder
             cursor = position + parts[i].Length;
         }
 
-        return suffix == null
-            || (discriminatorValue.EndsWith(suffix, StringComparison.Ordinal) && discriminatorValue.Length - suffix.Length >= cursor);
+        if (suffix != null
+            && !(discriminatorValue.EndsWith(suffix, StringComparison.Ordinal) && discriminatorValue.Length - suffix.Length >= cursor))
+        {
+            return false;
+        }
+        if (pattern.StartsWith('*'))
+        {
+            return true;
+        }
+        // A part that is also written inside the first part is a repeated part: it has text on both sides
+        var searchStart = parts[0].Length + 1;
+        for (var i = 1; i < parts.Length; i++)
+        {
+            if (!parts[0].Contains(parts[i], StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (searchStart > discriminatorValue.Length)
+            {
+                return false;
+            }
+            var found = discriminatorValue.IndexOf(parts[i], searchStart, StringComparison.Ordinal);
+            if (found < 0)
+            {
+                return false;
+            }
+            var closesThePattern = i == parts.Length - 1 && !pattern.EndsWith('*');
+            if (!closesThePattern && found >= discriminatorValue.Length - 1)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }
