@@ -1,0 +1,9 @@
+UTC	value	2025-03-03T22:30:00.0000000[Local]	UTC instant 2025-03-03T22:30:00.0000000
+UTC	write (ToDynamoDb)	S:2025-03-03
+UTC	filter / update value	2025-03-03	2025-03-03
+America/Chicago	value	2025-03-03T22:30:00.0000000[Local]	UTC instant 2025-03-04T04:30:00.0000000
+America/Chicago	write (ToDynamoDb)	S:2025-03-04
+America/Chicago	filter / update value	2025-03-04	2025-03-04
+Asia/Tokyo	value	2025-03-03T22:30:00.0000000[Local]	UTC instant 2025-03-03T13:30:00.0000000
+Asia/Tokyo	write (ToDynamoDb)	S:2025-03-03
+Asia/Tokyo	filter / update value	2025-03-03	2025-03-03
