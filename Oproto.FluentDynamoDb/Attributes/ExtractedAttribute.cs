@@ -26,6 +26,26 @@ public class ExtractedAttribute : Attribute
     public string Separator { get; set; } = "#";
 
     /// <summary>
+    /// Gets or sets the <see cref="DateTimeKind"/> that the <see cref="DateTime"/> key component holds. It is an assertion about the
+    /// value and never a conversion: the key text is built from the value as it is.
+    /// </summary>
+    /// <remarks>
+    /// An <c>[Extracted]</c> property cannot also carry <c>[DynamoDbAttribute]</c>, so this is where a key component declares its
+    /// kind. Writing the argument declares the kind, including <see cref="System.DateTimeKind.Unspecified"/>. This version accepts the
+    /// argument and does not act on it.
+    /// </remarks>
+    public DateTimeKind DateTimeKind { get; set; } = DateTimeKind.Unspecified;
+
+    /// <summary>
+    /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> of this key component. It overrides the default of the entity.
+    /// </summary>
+    /// <remarks>
+    /// Valid on a non-nullable <see cref="DateTime"/> only. On any other type it is the build error DYNDB157, and a value that is
+    /// not a member of the enum is DYNDB156. This version accepts and validates the argument and does not act on it.
+    /// </remarks>
+    public DateTimeEnforcement DateTimeEnforcement { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ExtractedAttribute"/> class.
     /// </summary>
     /// <param name="sourceProperty">The name of the source property containing the composite key.</param>

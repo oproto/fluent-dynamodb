@@ -122,6 +122,28 @@ public class DynamoDbAttributeAttribute : Attribute
     /// </example>
     public DateTimeKind DateTimeKind { get; set; } = DateTimeKind.Unspecified;
 
+    /// <summary>
+    /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> of this property. It overrides the default of the entity
+    /// (<see cref="DynamoDbTableAttribute.DateTimeEnforcement"/> or <see cref="DynamoDbEntityAttribute.DateTimeEnforcement"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Writing the argument is what sets the mode: a property that does not write it uses the default of its entity, and an entity
+    /// that does not write one uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>. Writing <c>Lenient</c> on a property
+    /// therefore overrides a <c>Declared</c> or <c>Strict</c> entity.
+    /// </para>
+    /// <para>
+    /// The argument is valid on a <see cref="DateTime"/>, a <c>DateTime?</c>, a list of <see cref="DateTime"/> and a
+    /// <c>Dictionary&lt;string, DateTime&gt;</c>. On any other type it is the build error DYNDB157, and a value that is not a
+    /// member of the enum is DYNDB156.
+    /// </para>
+    /// <para>
+    /// This version accepts and validates the argument and does not act on it: the generated code and the stored text are the same
+    /// for every mode.
+    /// </para>
+    /// </remarks>
+    public DateTimeEnforcement DateTimeEnforcement { get; set; }
+
     private int _geoHashPrecision = 0;
 
     /// <summary>

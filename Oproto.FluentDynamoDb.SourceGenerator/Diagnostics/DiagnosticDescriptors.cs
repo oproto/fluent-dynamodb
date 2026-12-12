@@ -1690,6 +1690,36 @@ internal static class DiagnosticDescriptors
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB147"));
 
     /// <summary>
+    /// Error when a <c>DateTimeEnforcement</c> argument is a value that is not a member of the enum, for example
+    /// <c>(DateTimeEnforcement)99</c>. Reported in every mode, on the argument. The generator continues as if the argument were not
+    /// written, and the error fails the build. Part of the DateTime enforcement feature (DYNDB148 to DYNDB158).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeEnforcementValueNotAMode = new(
+        "DYNDB156",
+        "DateTimeEnforcement value is not a mode",
+        "DateTimeEnforcement on {0} is not Lenient, Declared or Strict",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The DateTimeEnforcement argument of [DynamoDbAttribute], [DynamoDbTable], [DynamoDbEntity] and [Extracted] takes one of the members Lenient, Declared and Strict. A number that is not one of them, such as (DateTimeEnforcement)99, would silently mean Lenient, the opposite of what the author wrote, so it is an error. Use one of the three members.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB156"));
+
+    /// <summary>
+    /// Error when a <c>DateTimeEnforcement</c> argument is written on a property where it has no effect: a type that is not a
+    /// <c>DateTime</c>, a <c>DateTime?</c> or a supported collection of <c>DateTime</c>. Reported in every mode and for every value,
+    /// <c>Lenient</c> included. Part of the DateTime enforcement feature (DYNDB148 to DYNDB158).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeEnforcementHasNoEffect = new(
+        "DYNDB157",
+        "DateTimeEnforcement has no effect on this property",
+        "DateTimeEnforcement on {0} has no effect because its type is {1} and not {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "DateTimeEnforcement concerns the Kind of a DateTime. On a property of another type, such as DateTimeOffset, DateOnly, TimeOnly or string, the argument would be ignored and the author could believe that the value is checked, so it is an error. A property can carry the argument when its type is DateTime, DateTime?, List<DateTime> (or IList, ICollection, IEnumerable, IReadOnlyList, IReadOnlyCollection of DateTime) or Dictionary<string, DateTime>. A key component declared with [Extracted] can carry it when its type is DateTime. A collection shape that the mapper does not support (a set, an array, a nullable element, a map with a key that is not a string) is reported by its own error and not by this one. Remove the argument.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB157"));
+
+    /// <summary>
     /// Warning when an attribute argument that the generator reads is not a compile-time constant of the
     /// expected type, or is an enum value that the enum does not define (GitHub issue #369). The ids DYNDB148 to
     /// DYNDB158 are reserved for the DateTime enforcement feature.
