@@ -68,7 +68,7 @@ public class DateTimeEnforcementAttributeTests
                 .Should().Equal((value.L ?? new List<Amazon.DynamoDBv2.Model.AttributeValue>()).Select(x => x.S), key);
         }
         // A Local value declared Utc is converted exactly as before, and nothing throws: Strict has no effect yet
-        strictItem["local"].S.Should().Be(plainItem["local"].S);
+        strictItem["local_value"].S.Should().Be(plainItem["local_value"].S);
     }
 }
 
@@ -77,9 +77,9 @@ public partial class EnforcementEntity
 {
     [PartitionKey] [DynamoDbAttribute("pk")] public string Id { get; set; } = string.Empty;
     [DynamoDbAttribute("created", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Declared)] public DateTime CreatedAt { get; set; }
-    [DynamoDbAttribute("local", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Lenient)] public DateTime LocalValue { get; set; }
+    [DynamoDbAttribute("local_value", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Lenient)] public DateTime LocalValue { get; set; }
     [DynamoDbAttribute("dates", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> Dates { get; set; } = new();
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
+    [DynamoDbAttribute("display_label")] public string Name { get; set; } = string.Empty;
 }
 
 [DynamoDbTable("plain-entities")]
@@ -87,7 +87,7 @@ public partial class PlainEntity
 {
     [PartitionKey] [DynamoDbAttribute("pk")] public string Id { get; set; } = string.Empty;
     [DynamoDbAttribute("created", DateTimeKind = DateTimeKind.Utc)] public DateTime CreatedAt { get; set; }
-    [DynamoDbAttribute("local", DateTimeKind = DateTimeKind.Utc)] public DateTime LocalValue { get; set; }
+    [DynamoDbAttribute("local_value", DateTimeKind = DateTimeKind.Utc)] public DateTime LocalValue { get; set; }
     [DynamoDbAttribute("dates", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> Dates { get; set; } = new();
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
+    [DynamoDbAttribute("display_label")] public string Name { get; set; } = string.Empty;
 }
