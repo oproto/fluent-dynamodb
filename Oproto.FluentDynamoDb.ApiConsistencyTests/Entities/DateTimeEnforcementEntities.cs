@@ -1,0 +1,55 @@
+namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+
+/// <summary>
+/// The <c>DateTimeEnforcement</c> setting (GitHub issue #330): the entity default on <c>[DynamoDbTable]</c>, the override on a
+/// property, a nested type with its own default and a key component with <c>[Extracted(DateTimeKind, DateTimeEnforcement)]</c>.
+/// The setting is accepted and validated and has no run-time effect in this version.
+/// </summary>
+[DynamoDbTable("enforcementEvents", DateTimeEnforcement = DateTimeEnforcement.Declared)]
+public partial class EnforcementEvent
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Day", "Marker", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public DateTime Day { get; set; }
+
+    [Extracted("Pk", 1)]
+    public string Marker { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    // The entity default applies
+    [DynamoDbAttribute("created", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime CreatedAt { get; set; }
+
+    // A property overrides the entity default, also with Lenient
+    [DynamoDbAttribute("updated", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public DateTime? UpdatedAt { get; set; }
+
+    [DynamoDbAttribute("seen", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Lenient)]
+    public List<DateTime> SeenAt { get; set; } = new();
+
+    [DynamoDbAttribute("marks", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public Dictionary<string, DateTime> Marks { get; set; } = new();
+
+    // A nested type resolves its own setting
+    [DynamoDbMap]
+    [DynamoDbAttribute("window")]
+    public EnforcementWindow Window { get; set; } = new();
+}
+
+/// <summary>A nested map type with its own <c>DateTimeEnforcement</c> default.</summary>
+[DynamoDbEntity(DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class EnforcementWindow
+{
+    [DynamoDbAttribute("from", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime From { get; set; }
+
+    [DynamoDbAttribute("to", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Declared)]
+    public DateTime To { get; set; }
+}

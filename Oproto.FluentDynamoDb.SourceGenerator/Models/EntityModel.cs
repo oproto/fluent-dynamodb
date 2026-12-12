@@ -112,6 +112,12 @@ internal class EntityModel
     /// When multiple entities share the same table, the default entity is used for table-level operations.
     /// </summary>
     public bool IsDefault { get; set; }
+    /// <summary>
+    /// Gets or sets the <c>DateTimeEnforcement</c> argument of the entity's <c>[DynamoDbTable]</c> (or, for a nested type,
+    /// <c>[DynamoDbEntity]</c>), or <c>null</c> when it is not written. It is the default of the properties that do not write
+    /// their own. It is not inherited by a nested type. Nothing reads it yet.
+    /// </summary>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
 
     /// <summary>
     /// Gets or sets the number of entities sharing the same table.

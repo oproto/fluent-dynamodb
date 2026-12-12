@@ -171,6 +171,19 @@ internal class PropertyModel
     public DateTimeKind? DateTimeKind { get; set; }
 
     /// <summary>
+    /// Gets or sets the <c>DateTimeEnforcement</c> argument that is written on the property's <c>[DynamoDbAttribute]</c> or
+    /// <c>[Extracted]</c> attribute, or <c>null</c> when the argument is not written (or is not a member of the enum, which is
+    /// DYNDB156). The presence of the argument decides, so a written <c>Lenient</c> is not the same as no argument.
+    /// </summary>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
+
+    /// <summary>
+    /// Gets or sets the resolved mode of the property: its own argument, else the default of its entity, else
+    /// <see cref="Models.DateTimeEnforcement.Lenient"/>. Nothing reads it yet.
+    /// </summary>
+    public DateTimeEnforcement EffectiveDateTimeEnforcement { get; set; } = Models.DateTimeEnforcement.Lenient;
+
+    /// <summary>
     /// Gets or sets the GeoHash precision for GeoLocation properties.
     /// Valid range is 1-12. If not specified, defaults to 6.
     /// </summary>

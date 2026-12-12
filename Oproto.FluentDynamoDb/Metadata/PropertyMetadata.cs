@@ -111,6 +111,16 @@ public class PropertyMetadata
     public DateTimeKind? DateTimeKind { get; set; }
 
     /// <summary>
+    /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> that applies to this property.
+    /// </summary>
+    /// <remarks>
+    /// The generator does not set it in this version, so it is <c>null</c> for every property, and nothing in the library reads it.
+    /// It is the place where a later release emits the mode of a property for the expression translators, which find a property by
+    /// its metadata at run time.
+    /// </remarks>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
+
+    /// <summary>
     /// Gets or sets a provider of the metadata of the nested entity type of a <c>[DynamoDbMap]</c> property, so that a path
     /// through the map (<c>x.Inner.AtUtc</c>) can be resolved to the attribute name, <see cref="Format"/> and
     /// <see cref="DateTimeKind"/> of the nested property that the mapper of the nested type uses.

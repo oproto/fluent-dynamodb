@@ -254,6 +254,28 @@ A list element with no declared kind and no `Format`, or with `Format = "o"`, is
 
 An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `DateTimeOffset.Parse(text, CultureInfo.InvariantCulture)`, so the current culture and its calendar do not matter. The stored text did not change.
 
+## Enforcement Modes (`DateTimeEnforcement`)
+`DateTimeEnforcement` is a setting that says how strictly the generated code treats the `Kind` of a `DateTime`. It has three values: `Lenient` (the default), `Declared` and `Strict`.
+> **Status in this version: accepted and validated, and no effect.** The generator reads the setting and rejects a value that is not a mode ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md)) and a property where the setting has no meaning ([DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). Nothing acts on it yet. An entity that sets `Declared` or `Strict` generates the same code, stores the same text and reports the same build messages as an entity that sets `Lenient` or nothing, and everything in this guide behaves as described without it. Later releases give `Declared` and `Strict` their effect, and this guide is updated with them.
+The setting is written as a named argument:
+```csharp
+// The default of every DateTime of the entity
+[DynamoDbTable("Appointments", DateTimeEnforcement = DateTimeEnforcement.Declared)]
+public partial class Appointment
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AppointmentId { get; set; } = string.Empty;
+    // Uses the default of the entity
+    [DynamoDbAttribute("starts_at", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime StartsAt { get; set; }
+    // Overrides it for this property
+    [DynamoDbAttribute("booked_at", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public DateTime BookedAt { get; set; }
+}
+```
+The mode of a property is the first match of the argument on the property, the argument on its entity, and `Lenient`. Writing the argument is what sets it, so a property that writes `Lenient` overrides an entity that sets `Strict`. A nested `[DynamoDbEntity]` type uses its own setting and does not take the one of the entity that contains it. A `DateTime` key component declares its kind and its mode on `[Extracted]`; for a key component the declared kind is an assertion and never converts the value.
+The argument is valid on a `DateTime`, a `DateTime?`, a list of `DateTime` and a `Dictionary<string, DateTime>`. On `DateTimeOffset`, `DateOnly`, `TimeOnly` or any other type it is the build error DYNDB157, whatever its value. See the [attribute reference](../reference/AttributeReference.md#datetimeenforcement) for every place the setting can be written.
 ## Best Practices
 
 ### 1. Always Use UTC for Timestamps
@@ -541,4 +563,5 @@ The overhead is negligible compared to DynamoDB network latency (typically 1-10 
 - [Stored Formats](../reference/StoredFormats.md) - The text and the DynamoDB type that every date and time value is stored as, for clients that are not .NET
 - [Format Strings Guide](format-strings-guide.md) - Control DateTime string representation
 - [DynamoDbAttribute API Reference](../reference/AttributeReference.md#dynamodbattribute) - Complete attribute documentation
+- [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement) - The enforcement setting, its values and where it is written
 - [.NET DateTime Best Practices](https://learn.microsoft.com/en-us/dotnet/standard/datetime/choosing-between-datetime) - Official .NET guidance

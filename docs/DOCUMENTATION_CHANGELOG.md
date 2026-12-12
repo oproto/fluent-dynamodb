@@ -53,6 +53,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-12-12]
+### Newly Documented: the `DateTimeEnforcement` setting (accepted and validated, no effect yet)
+**Affected pages:** `docs/reference/AttributeReference.md` (new section "DateTimeEnforcement", new property rows), `docs/core-features/datetime-kind-guide.md` (new section "Enforcement Modes"), `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DYNDB/DYNDB156.md`, `docs/diagnostics/DYNDB/DYNDB157.md`, `docs/diagnostics/README.md`
+- `DateTimeEnforcement { Lenient, Declared, Strict }` is a named argument of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. The mode of a property is the argument on the property, else the argument on its entity, else `Lenient`; the presence of the argument decides, and a nested `[DynamoDbEntity]` type uses its own setting.
+- `[Extracted]` also takes `DateTimeKind`, the declared kind of a `DateTime` key component. It is an assertion and never converts the value.
+- This version validates the setting and does not act on it: the generated code, the stored text and the other build messages are the same for every mode. The pages say so.
+- `DYNDB156` (a value that is not a member of the enum) and `DYNDB157` (the argument on a property where it has no effect) are errors in every mode.
+- `DateTimeKind` on `[DynamoDbAttribute]` is listed in the property table of the attribute reference, with the note that it has no effect on `DateTimeOffset`, `DateOnly` and `TimeOnly`.
 ## [2026-12-11]
 
 ### Corrected Behavior: lambda conditions and update values on a `[TimeToLive]` property
