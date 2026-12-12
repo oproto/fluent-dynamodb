@@ -195,6 +195,8 @@ table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Score >= 50);
 // Translates to: #attr0 >= :p0
 ```
 
+A property is compared with a value of its own type or with a nullable value of its own type (`x.Count == nullableCount`). Both are written like a Put writes the property: the `Format` of the property is applied to the value, so a number with `Format = "D5"` is compared with the text `00007`, whether the value is an `int` or an `int?`. The same holds for a `DateTimeOffset`, `DateOnly`, `TimeOnly` and an enum with `Format = "D"` (compared with an `enum?` value). A number type that C# promotes to `int` first (`byte`, `sbyte`, `short`, `ushort`) is not covered when the value is nullable: compare it with a value that is not nullable.
+
 ### String Comparison Operators
 
 C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `CompareTo()` for string range comparisons:
@@ -297,6 +299,17 @@ table.Users.Query()
     .Where(x => x.PartitionKey == userId && x.SortKey.Between("2024-01", "2024-12"))
     .ToListAsync();
 // Translates to: #attr0 = :p0 AND #attr1 BETWEEN :p1 AND :p2
+```
+
+`Between()` also works on a nullable value type property (`DateTime?`, `int?`, `decimal?`). The bounds are not nullable, and an item that does not have the attribute does not match. The bounds get the same `Format` and declared `DateTimeKind` as a comparison with `>=` and `<=`, and the result is one `BETWEEN`:
+
+```csharp fixture=linq-expressions
+var from = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+var to = new DateTime(2024, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.DeletedAt.Between(from, to))
+    .ToListAsync();
+// Translates to: #attr1 BETWEEN :p1 AND :p2
 ```
 
 ### AttributeExists

@@ -1012,7 +1012,7 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 |-----------|------------------|---------|
 | `StartsWith()` | `begins_with()` | `x => x.Name.StartsWith("John")` |
 | `Contains()` | `contains()` | `x => x.Email.Contains("@example")` |
-| `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)` |
+| `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)`; also on `int?`, `decimal?`, `DateTime?` (bounds not nullable) |
 | `.AttributeExists()` | `attribute_exists()` | `x => x.Field.AttributeExists()` |
 | `.AttributeNotExists()` | `attribute_not_exists()` | `x => x.Id.AttributeNotExists()` |
 | `.Size()` | `size()` | `x => x.Items.Size() > 5` |
@@ -1044,6 +1044,15 @@ C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `Comp
 | `.CompareTo(val) <= 0` | `attr <= val` | Less than or equal |
 | `.CompareTo(val) == 0` | `attr = val` | Equal (prefer `==` directly) |
 | `.CompareTo(val) != 0` | `attr <> val` | Not equal (prefer `!=` directly) |
+
+## Values Compared With a Property
+
+A lambda condition, filter or update value is written like a Put writes the property. A value of the property type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`; an enum with `Format = "D"`: `1`). A `byte`, `sbyte`, `short` or `ushort` property compared with a nullable value is promoted to `int?` by C# and keeps the unformatted value. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970 and a `DateTime` after 2038).
+
+```csharp fixture=advanced-types
+await table.Sessions.Query(x => x.SessionId == "sess-123").WithFilter(x => x.ExpiresAt < DateTime.UtcNow).ToListAsync();
+await table.Sessions.Update("sess-123").Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.AddDays(7) }).UpdateAsync();
+```
 
 ## Nested Map (Object) Expressions
 
