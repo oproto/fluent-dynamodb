@@ -1,6 +1,6 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Six kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Seven kinds of stored data can need a one-time rewrite:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
@@ -8,6 +8,7 @@ This page is for an application that stores data with version 1.1.1 and upgrades
 4. A dictionary property that an `Update().Set()` assigned as a whole, which was stored as a list of strings.
 5. A member of a nested map that has `[Encrypted]` and that an `Update().Set()` assigned, which was stored in clear text.
 6. S3 objects of a `BlobData<T>` floating-point or decimal number, or a negative integer, that a process wrote without a JSON serializer. Positive and negative infinity are affected in nearly every culture, en-US and en-GB included.
+7. A `[TimeToLive]` attribute that an `Update().Set()` or an `IfNotExists()` wrote as ISO text in an `S` attribute, where the mapper writes Unix seconds in an `N` attribute.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
@@ -21,8 +22,9 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
 | [5](#5-an-encrypted-member-of-a-nested-map-that-an-update-assigned) | A member of a `[DynamoDbMap]` type that has `[Encrypted]`, assigned through a nested path of `Update().Set()` | The stored attribute is an `S` with the clear text where `[Encrypted]` implies ciphertext; the entity cannot read or write such a map, so a read of the item throws |
 | [6](#6-blob-content-of-a-number-written-without-a-json-serializer) | The S3 object of a `BlobData<float>`, `BlobData<double>`, `BlobData<Half>`, `BlobData<decimal>`, `BlobData<Complex>` or signed integer property, written without a JSON serializer | The text is not the invariant form: a decimal comma or U+066B, a minus sign other than the hyphen-minus, `∞` or a localized NaN. A JSON serializer fails to read such an object |
+| [7](#7-a-timetolive-attribute-that-an-update-wrote-as-text) | The `[TimeToLive]` attribute of an item that `Update().Set()` or `IfNotExists()` changed | The stored attribute is an `S` with ISO text where the mapper writes an `N`. DynamoDB does not expire the item, and a condition on the number does not match it |
 
-Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6).
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6), [#391](https://github.com/oproto/fluent-dynamodb/issues/391) (group 7).
 
 ## What Needs Nothing
 
@@ -709,6 +711,60 @@ var alreadyNew = NewText<double>("-1234.5", new CultureInfo("de-DE"));       // 
 - A `Complex` is not loadable in either form: neither the old nor the new `<real; imaginary>` is JSON. To load it through the generated reader, replace the content with the JSON that your configured serializer writes for the value and keep the content type `application/json`. Check the round trip first: Newtonsoft.Json reads back what it writes for a `Complex`, System.Text.Json writes `{"Real":1.5,"Imaginary":2.25,...}` and reads it back as `0 + 0i`.
 
 A property with a JSON serializer is not affected, because the serializer writes JSON numbers in every culture.
+
+## 7. A TimeToLive Attribute That an Update Wrote as Text
+
+The generated mapper writes a `[TimeToLive]` property as the Unix seconds of the UTC instant in an `N` attribute, and DynamoDB expires an item only when that attribute is a number. In 1.1.1 a lambda update value of the property (`Update(...).Set(x => new SessionUpdateModel { ExpiresAt = value })`, and `x.ExpiresAt.IfNotExists(value)`) was written as ISO text in an `S` attribute, so the update replaced the number with text that the TTL sweeper ignores. A lambda condition or filter on the property sent text as well, and never matched the stored number. This release writes the number in all of these places.
+
+**Who is affected.** An application that updated the `[TimeToLive]` property of an item through a lambda `Set` or `IfNotExists` under 1.1.1. A `Put` always wrote the number, so an item that only a `Put` wrote is correct. The item is not deleted when its time passes, because DynamoDB ignores the text, so the items stay and cost storage.
+
+**Detect.** Scan with a filter for the TTL attribute with the DynamoDB type `S`. The dry run prints the key, never the value.
+
+**Migrate.** Parse the text and write the Unix seconds back. The text is `value.ToString("o")` of the value that the update assigned, so it is `2025-03-04T09:30:00.1230000Z` for a UTC value, has an offset such as `-06:00` for a local value, and has no designator for a value of kind `Unspecified` (the clock of the writing machine, which the job cannot know: pass its offset instead of UTC). If the property also declared a `Format`, 1.1.1 applied it to the text, so parse with that format. The update is conditional on the old text, so an item that another writer changed meanwhile is skipped and found by the next run.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+var dryRun = true;
+var scan = new ScanRequest
+{
+    TableName = "sessions",
+    FilterExpression = "attribute_type(#ttl, :string)",
+    ExpressionAttributeNames = new() { ["#ttl"] = "ttl" },
+    ExpressionAttributeValues = new() { [":string"] = new AttributeValue { S = "S" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(scan);
+    foreach (var item in page.Items)
+    {
+        var text = item["ttl"].S;
+        Console.WriteLine($"{item["pk"].S} ttl: stored as S");
+        if (dryRun)
+            continue;
+        // A text without an offset is read as UTC; use ParseExact with the declared Format if the property had one
+        var seconds = DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUnixTimeSeconds();
+        await client.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = "sessions",
+            // The partition key of the table; add the sort key if it has one
+            Key = new() { ["pk"] = item["pk"] },
+            UpdateExpression = "SET #ttl = :seconds",
+            ConditionExpression = "#ttl = :old",
+            ExpressionAttributeNames = new() { ["#ttl"] = "ttl" },
+            ExpressionAttributeValues = new()
+            {
+                [":seconds"] = new AttributeValue { N = seconds.ToString(CultureInfo.InvariantCulture) },
+                [":old"] = new AttributeValue { S = text }
+            }
+        });
+    }
+    scan.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+DynamoDB deletes an item whose number lies in the past, so repairing an item whose time has already passed lets the sweeper delete it within the usual 48 hours. Check the dry run output against what you want to keep before you run the job without it.
 
 ## After the Migration
 
