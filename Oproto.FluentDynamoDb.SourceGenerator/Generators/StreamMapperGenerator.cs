@@ -105,7 +105,7 @@ internal static class StreamMapperGenerator
         }
 
         var plans = entity.Properties
-            .Where(p => p.HasAttributeMapping && !p.IsExtracted)
+            .Where(p => p.HasAttributeMapping && !p.IsExtracted && !p.IsEmittedBlindIndex)
             .Select(p => Plan(p, entity))
             .ToList();
 

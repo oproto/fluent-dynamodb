@@ -8,7 +8,7 @@
 `Projection '{1}' cannot contain the blind index property '{0}'`
 ## Description
 A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. A projection can contain the `[Encrypted]` source property of the index.
-The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put and a transaction put; an update and a search do not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

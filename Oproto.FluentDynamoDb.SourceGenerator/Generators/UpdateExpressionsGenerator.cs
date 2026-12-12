@@ -72,8 +72,9 @@ internal static class UpdateExpressionsGenerator
         // Generate properties with exclusion/inclusion filtering
         var alreadyGenerated = new HashSet<string>();
 
-        foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
+        foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping && !p.IsEmittedBlindIndex))
         {
+            // EXCLUSION: Skip blind index properties: the library writes them from their source
             // EXCLUSION: Skip key properties (Req 1)
             if (property.IsPartitionKey || property.IsSortKey)
                 continue;
@@ -183,8 +184,9 @@ internal static class UpdateExpressionsGenerator
         // Generate properties with exclusion/inclusion filtering
         var alreadyGenerated = new HashSet<string>();
 
-        foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping))
+        foreach (var property in entity.Properties.Where(p => p.HasAttributeMapping && !p.IsEmittedBlindIndex))
         {
+            // EXCLUSION: Skip blind index properties: the library writes them from their source
             // EXCLUSION: Skip key properties (Req 1)
             if (property.IsPartitionKey || property.IsSortKey)
                 continue;

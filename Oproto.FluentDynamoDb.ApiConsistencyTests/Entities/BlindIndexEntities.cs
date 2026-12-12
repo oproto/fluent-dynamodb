@@ -1,7 +1,8 @@
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 /// <summary>
 /// Entity with the declaration of a blind index (issue #320): the attribute and its named properties compile in the
-/// patterns of docs/reference/AttributeReference.md. The attribute is validated and has no effect at run time in this version.
+/// patterns of docs/reference/AttributeReference.md. The generated mapper writes each index from its source on every write that
+/// goes through it (Put, batch put, transaction put). Updates and searches do not use the attribute yet.
 /// </summary>
 [DynamoDbTable("blind-index-employees")]
 public partial class BlindIndexEmployee

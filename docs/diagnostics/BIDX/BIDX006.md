@@ -10,7 +10,7 @@
 In this version a blind index is derived from an `[Encrypted]` property of the same entity, which `Source` names. A `[BlindIndex]` without `Source`, with `Source = null`, or with a `Source` that is not a compile-time constant (a `static readonly` field, a method call) is not supported. This is the only diagnostic for such an argument: `DYNDB159` is not reported for `[BlindIndex]`.
 
 **Reserved:** `Source` is optional in the attribute and in the metadata on purpose. A later release can add an index whose value the caller assigns, and it will remove this diagnostic. Nothing else changes for an index that has a `Source`.
-The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put and a transaction put; an update and a search do not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

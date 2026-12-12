@@ -8,7 +8,7 @@
 `Source '{1}' of the blind index '{0}' must be [Encrypted] in this version`
 ## Description
 In this version a blind index is declared for an `[Encrypted]` property, to make it searchable when the search is added in a later release: the encrypted value cannot be compared in DynamoDB, and a hash can. An index of a plain string has no secrecy benefit, because the plain value is stored next to the hash. That is a different feature and it is not offered. Marking the source `[Encrypted]` is the fix. To find items by a plain attribute, query or filter it directly.
-The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put and a transaction put; an update and a search do not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

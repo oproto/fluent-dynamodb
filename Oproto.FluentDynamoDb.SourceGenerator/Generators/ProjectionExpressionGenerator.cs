@@ -85,12 +85,20 @@ internal static class ProjectionExpressionGenerator
             : $"global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projection.ClassName}>";
         
         // Implement both IProjectionModel (or IDiscriminatedProjection) and IReadOnlyEntity
-        sb.AppendLine($"    public partial class {projection.ClassName} : {projectionInterface}, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
+        // A projection that lists the source of a bound blind index can give its text to the re-check of a search
+        var blindIndexSources = projection.MappedProperties.Where(p => p.HasAttributeMapping && p.BoundBlindIndexes.Length > 0).ToArray();
+        var blindIndexInterface = blindIndexSources.Length > 0 ? ", global::Oproto.FluentDynamoDb.Entities.IBlindIndexSource" : string.Empty;
+        sb.AppendLine($"    public partial class {projection.ClassName} : {projectionInterface}, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity{blindIndexInterface}");
         sb.AppendLine("    {");
         
         // Static ProjectedAttributeNames property (required by IProjectionModel)
         EmitProjectedAttributeNames(sb, GetProjectedAttributeNames(projection), "        ");
         sb.AppendLine();
+        if (blindIndexSources.Length > 0)
+        {
+            BlindIndexEmitter.EmitSourceTextMethod(sb, blindIndexSources);
+            sb.AppendLine();
+        }
         
         // Add discriminator properties if applicable (required by IDiscriminatedProjection)
         if (hasDiscriminator)
