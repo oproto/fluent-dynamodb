@@ -142,7 +142,7 @@ public static class BlindIndexAlgorithm
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="bits"/> is outside 8 to 256, or <paramref name="normalization"/> is not defined.</exception>
     /// <exception cref="BlindIndexException">An input is invalid or too long, the hasher failed or returned a MAC that is not 32 octets.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled. Never wrapped.</exception>
-    public static async Task<string?> ComputeStoredValueAsync(
+    public static Task<string?> ComputeStoredValueAsync(
         IBlindIndexHasher hasher,
         string? contextId,
         string label,
@@ -153,6 +153,24 @@ public static class BlindIndexAlgorithm
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(hasher);
+        return ComputeStoredValueAsync(() => hasher, contextId, label, normalization, bits, keyVersion, value, cancellationToken);
+    }
+
+    /// <summary>
+    /// The same computation, with the hasher obtained only at step (5), after the no-index decision of step (4). The write path
+    /// uses it so that a value that has no index needs no registered hasher and no key version (specification 7.8).
+    /// </summary>
+    internal static async Task<string?> ComputeStoredValueAsync(
+        Func<IBlindIndexHasher> resolveHasher,
+        string? contextId,
+        string label,
+        BlindIndexNormalization normalization,
+        int bits,
+        int keyVersion,
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resolveHasher);
         ArgumentNullException.ThrowIfNull(label);
 
         // (1) configuration
@@ -178,6 +196,7 @@ public static class BlindIndexAlgorithm
         var valueBytes = EncodeNormalizedValue(normalized, label);
 
         // (5) the key and the MAC
+        var hasher = resolveHasher();
         cancellationToken.ThrowIfCancellationRequested();
         var message = Frame(contextBytes, labelBytes, valueBytes);
         var mac = await ComputeMacAsync(hasher, message, keyVersion, effectiveContextId, label, cancellationToken).ConfigureAwait(false);

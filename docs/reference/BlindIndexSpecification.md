@@ -280,7 +280,7 @@ var options = new FluentDynamoDbOptions()
     .WithBlindIndex("local", hasher);
 ```
 
-The steps are public too: `BlindIndexAlgorithm.Normalize`, `BuildMessage` and `FormatStoredValue`. `LocalBlindIndexHasher` takes the master keys as a dictionary by key version, or a function and the list of key versions for keys that come from a key store (the function is called on each use, not by the constructor). Its constructor rejects a master key shorter than 32 octets and a key version below 1. With `requireContextId: true` an operation without a tenant id (null, empty or white space only) fails with `BlindIndexException`.
+The generated mapper makes this call for each index of an entity on a write (see "Writing a blind index in .NET"). The steps are public too: `BlindIndexAlgorithm.Normalize`, `BuildMessage` and `FormatStoredValue`. `LocalBlindIndexHasher` takes the master keys as a dictionary by key version, or a function and the list of key versions for keys that come from a key store (the function is called on each use, not by the constructor). Its constructor rejects a master key shorter than 32 octets and a key version below 1. With `requireContextId: true` an operation without a tenant id (null, empty or white space only) fails with `BlindIndexException`.
 
 ### With AWS KMS (profile K)
 
@@ -302,6 +302,81 @@ var kmsHasher = new KmsBlindIndexHasher(
 // Registered as a named provider
 var kmsOptions = new FluentDynamoDbOptions().WithBlindIndex("kms", kmsHasher);
 ```
+
+## Writing a blind index in .NET
+
+Writing is implemented. Updating the index with an `Update` expression, searching with it and the maintenance helper are not part of this release of the feature: the search follows in a later one.
+
+An entity declares the index with `[BlindIndex]` on a string property next to its `[Encrypted]` source, and the options register the hasher (the default provider, or the named provider that `Provider` names). The generated mapper then writes the index.
+
+```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+[DynamoDbTable("employees")]
+public partial class Employee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+
+    // Written from Ssn on every write through the mapper. The caller never assigns it, and it reads back null.
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
+IFieldEncryptor fieldEncryptor = null!;   // for example the AwsEncryptionSdkFieldEncryptor
+var masterKey = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(fieldEncryptor)
+    .WithBlindIndex(new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = masterKey }));
+var employees = new EmployeesTable(client, "employees", options);
+
+DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of the hash
+await employees.Employees.Put(new Employee { Pk = "e1", Ssn = "123-45-6789" }).PutAsync();
+// stored: ssn (B) = the ciphertext, ssn_idx (S) = the lowercase hex text of the hash for tenant-a
+```
+
+### What the mapper writes
+
+- **Which writes.** `Put(entity).PutAsync()`, the `PutAsync(entity)` of the table accessor, `Put(entity).ToDynamoDbResponseAsync()`, a put in a transaction (`DynamoDbTransactions.Write.Add(...)`) and a put in a batch (`DynamoDbBatch.Write.Add(...)`). Each related entity writes its own index when it is put. A parent put does not write its children.
+- **When.** The hash is computed after the source is encrypted, once for each index in declaration order, and one request carries both attributes. A missing encryptor fails first, with its own error. A transaction or a batch serializes its entities when it executes, so the ambient `DynamoDbOperationContext.EncryptionContextId` of that moment is the tenant.
+- **Which key.** Each index uses the hasher of its `Provider` (the default hasher when it is omitted), its `KeyVersion`, `Normalization` and `Bits`, and its attribute name as the label. A source with several indexes (a rotation window) writes all of them, each with its own hasher.
+- **No index.** A `null` source writes no index attribute and does not call the hasher. A source that is empty after normalization writes none for that index, does not call its hasher, and needs no registered hasher or key version for it. Other indexes of the same source are written. A GSI on the index attribute therefore leaves the item out.
+- **Reading.** The index property is never read from the item: it is `null` after every read, also when the item holds the attribute. A value that the caller assigns to it is ignored on write. A dynamic field with the name of the index attribute is not written.
+- **Not in the update model.** The generated `UpdateModel` and `UpdateExpressions` have no member for the index property.
+- **Sensitive.** The index property and its attribute are treated like a `[Sensitive]` property: `IsSensitive` in the metadata and the generated list of sensitive fields, so the generated mapper's logging redacts them.
+- **Metadata.** `PropertyMetadata.BlindIndex` holds the declaration on the index property and `PropertyMetadata.BoundBlindIndexes` lists the indexes on the source. The generated entity, and a projection that lists the source, implement `IBlindIndexSource.GetBlindIndexSourceText`, which returns the un-normalized source text.
+
+### Writes that do not maintain the index
+
+These send what the caller built and do not add, change or remove an index attribute:
+
+- `Put().WithItem(dictionary)`, `WithItem(item, mapper)`, and the generated `Put(Dictionary<string, AttributeValue>)`.
+- `Put().WithRequest(PutItemRequest)`, `Update().WithRequest(UpdateItemRequest)`, and the prebuilt-request forms of the tables.
+- `DynamoDbBatch.WriteAsync(client, request)` and `DynamoDbTransactions.WriteAsync(client, request)`.
+- PartiQL statements and `DynamicTable`.
+- An `Update(...).Set(...)` that sets the source: it writes the source and leaves the index as it was, so the index is stale until the item is written again with `Put`. The update path will maintain it in a later release.
+
+A writer that does not go through the mapper writes the index text itself, in the same request as the source, with `BlindIndexAlgorithm.ComputeStoredValueAsync` (section "Computing a stored text in .NET").
+
+### Errors
+
+- No hasher registered for the provider of an index, or a key version that the hasher does not offer: `InvalidOperationException` that names the index attribute and the provider, never a value, a key or a tenant. It is raised when the index has a value to hash. A source that is `null`, or empty after normalization, has no index and needs no registered hasher and no key version.
+- An invalid value (a lone surrogate, a text that is too long), a tenant id that is too long or missing under `requireContextId`, and a failure of the hasher: `BlindIndexException`, whose message names the index and the reason (the cause type for a failure of the hasher), with no inner exception and no `Data`. A cancellation is a bare `OperationCanceledException`.
+- No request is sent when a hash fails. The typed `PutAsync()` wraps the exception in a `DynamoDbMappingException` like every other failure of that terminal, except a cancellation, which it rethrows as it is.
+
+### Failures of the DynamoDB call
+
+For `Put`, `Delete`, a batch write and a transaction write of an entity that has a blind index, the library handles a failed call as follows. An entity without a blind index keeps the exception object and the log line it had.
+
+- The log line holds the operation, the table, the index attributes, the exception type and, for a service exception, its error code and status. It never holds the exception object or its message.
+- The declared index attributes are removed in place from `ConditionalCheckFailedException.Item` and from the `Item` of every `TransactionCanceledException.CancellationReasons` entry. The SDK exception, its type and the rest of the old item stay as they were, and the same object is thrown.
+- When the message, `ToString()`, `Data`, an inner exception or an aggregate member of the exception holds the text of an index that the operation sent, or an item value (a string, a string set, or a list or map of them) that remains after the removal holds it, the exception is replaced by a `BlindIndexException` that names the operation, the index attribute, the exception type and, for a service exception, the error code and status. The text of a raw item or a prebuilt `PutItemRequest` under a declared index attribute name counts as sent.
+- A cancellation (`OperationCanceledException` or `TaskCanceledException`) is never replaced and never wrapped: the caller gets the original exception object, also from the typed `PutAsync()` and `DeleteAsync()`. It is logged once, like any other failure of the call and in every one of these paths, with the log line above and without the exception object and its message.
+
+What is not covered: a text under another attribute name than a declared index attribute that the operation did not send (a dynamic field of an old item, for example), a changed form of the text, the logging of the AWS SDK, and the writers of the previous list that hold no entity. A stored text of fewer than 16 hex digits (`Bits` below 64) is not recognized by its content, because it would match unrelated text, but its attribute is still removed from the item maps. A response that the caller asked for (`ReturnValues`) holds the stored item with its index text like any item that is read.
 
 ## About
 

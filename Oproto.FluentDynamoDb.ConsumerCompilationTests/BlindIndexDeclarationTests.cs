@@ -1,10 +1,11 @@
+using System.Linq;
 using System.Reflection;
 using Oproto.FluentDynamoDb.Attributes;
 using Xunit;
 namespace ConsumerApp;
 /// <summary>
-/// Issue #320: the attribute is part of the compiled entity and carries the declaration. Nothing is generated for it in this
-/// version, so the property is an ordinary string attribute at run time.
+/// Issue #320: the attribute is part of the compiled entity and carries the declaration. The generator reads it and emits the
+/// write path and the metadata for a valid declaration (generated code in a consumer project that has no global usings).
 /// </summary>
 [Trait("Category", "Unit")]
 public class BlindIndexDeclarationTests
@@ -37,14 +38,37 @@ public class BlindIndexDeclarationTests
         Assert.Equal(256, attribute.Bits);
     }
     [Fact]
-    public void GeneratedEntityMetadata_DoesNotCarryTheBlindIndexYet()
+    public void GeneratedEntityMetadata_CarriesTheBlindIndexDeclarations()
     {
-        var metadata = BlindIndexEmployee.GetEntityMetadata();
-        Assert.Contains(metadata.Properties, p => p.AttributeName == "ssn_idx");
-        Assert.All(metadata.Properties, p =>
-        {
-            Assert.Null(p.BlindIndex);
-            Assert.Null(p.BoundBlindIndexes);
-        });
+        var properties = BlindIndexEmployee.GetEntityMetadata().Properties.ToDictionary(p => p.PropertyName);
+
+        var first = properties[nameof(BlindIndexEmployee.SsnIndex)].BlindIndex;
+        Assert.NotNull(first);
+        Assert.Equal("ssn_idx", first!.Label);
+        Assert.Equal("Ssn", first.SourcePropertyName);
+        Assert.Equal(1, first.KeyVersion);
+        Assert.Null(first.ProviderName);
+        Assert.Equal(BlindIndexNormalization.DigitsOnly, first.Normalization);
+        Assert.Equal(256, first.Bits);
+        Assert.True(properties[nameof(BlindIndexEmployee.SsnIndex)].IsSensitive);
+
+        var second = properties[nameof(BlindIndexEmployee.SsnIndexV2)].BlindIndex;
+        Assert.Equal(2, second!.KeyVersion);
+        Assert.Equal("local", second.ProviderName);
+        Assert.Equal(64, second.Bits);
+
+        var bound = properties[nameof(BlindIndexEmployee.Ssn)].BoundBlindIndexes;
+        Assert.Equal(new[] { "ssn_idx", "ssn_idx_v2" }, bound!.Select(i => i.Label).ToArray());
+        Assert.Null(properties[nameof(BlindIndexEmployee.Pk)].BlindIndex);
+        Assert.Null(properties[nameof(BlindIndexEmployee.Pk)].BoundBlindIndexes);
+    }
+
+    [Fact]
+    public void TheEntityGivesTheSourceTextOfItsIndexes_AndHasNoIndexPropertyInTheUpdateModel()
+    {
+        var entity = new BlindIndexEmployee { Ssn = "123-45-6789" };
+
+        Assert.Equal("123-45-6789", ((Oproto.FluentDynamoDb.Entities.IBlindIndexSource)entity).GetBlindIndexSourceText("ssn_idx"));
+        Assert.Null(typeof(BlindIndexEmployeeUpdateModel).GetProperty(nameof(BlindIndexEmployee.SsnIndex)));
     }
 }

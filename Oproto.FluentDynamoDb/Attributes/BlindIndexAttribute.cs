@@ -1,17 +1,19 @@
 namespace Oproto.FluentDynamoDb.Attributes;
 /// <summary>
 /// Declares a string property as a blind index of an <c>[Encrypted]</c> string property of the same entity: a keyed hash
-/// (HMAC-SHA-256) of the normalized value. In this version the declaration is only validated and has no effect at run time:
-/// nothing computes, writes or searches the index yet. The property is the index attribute: declare it with
-/// <c>[DynamoDbAttribute]</c> and, for the later search by a query instead of a filter, with <c>[GsiPartitionKey]</c>.
+/// (HMAC-SHA-256) of the normalized value. The generated mapper writes the index from its source on every write that goes
+/// through it (<c>Put</c>, a put in a batch or a transaction). Updates and searches do not use the index yet. The property is
+/// the index attribute: declare it with <c>[DynamoDbAttribute]</c> and, for the later search by a query instead of a filter, with
+/// <c>[GsiPartitionKey]</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Status in this version.</b> The attribute is accepted and validated by the source generator (diagnostics BIDX001 to BIDX011),
-/// and the generated metadata of the entity does not carry it yet. It has <b>no effect at run time</b>: the generated mapper does
-/// not compute or write the index value, and no query or filter is translated to the index. Only the declaration rules are enforced.
-/// The write path and the search follow in later releases of the blind index feature. The hash is meant to be stored as lowercase hex in
-/// its own attribute, so that a later release can find the value by equality without decrypting every item.
+/// <b>Status in this version.</b> The attribute is validated by the source generator (diagnostics BIDX001 to BIDX011). For a
+/// valid declaration the generated <c>ToDynamoDbAsync</c> hashes the source after it is encrypted and writes the lowercase hex
+/// text as a string attribute (no attribute when the source is <c>null</c> or empty after normalization), the property reads back
+/// <c>null</c>, and the generated metadata carries the declaration. A hasher registered with
+/// <c>FluentDynamoDbOptions.WithBlindIndex</c> computes the hash, with the ambient tenant id. A <c>Set</c> in an update expression
+/// does not maintain the index yet, and no query or filter is translated to the index: the search follows in a later release.
 /// </para>
 /// <para>
 /// The stored text, the normalizers and the key handling are specified in <c>docs/reference/BlindIndexSpecification.md</c>.

@@ -1205,9 +1205,9 @@ A lambda that uses an `[Encrypted]` property for anything except `AttributeExist
 .WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
 ```
 
-## Blind Index Declaration (`[BlindIndex]`, validated, no effect at run time yet)
+## Blind Index (`[BlindIndex]`: written on a put, no update or search yet)
 
-`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, to be stored as hex by a later release) of an `[Encrypted]` string property of the same entity. Only the declaration exists: the generator checks it (BIDX001 to BIDX011) and emits nothing, so the index is not written and a search does not use it. Do not write code that relies on the index yet. The algorithm is `BlindIndexAlgorithm` (see `docs/reference/BlindIndexSpecification.md`).
+`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, stored as lowercase hex) of an `[Encrypted]` string property of the same entity. The generator checks it (BIDX001 to BIDX011). For a valid declaration the generated mapper writes the index after the source is encrypted: `Put`, a put in a batch and a put in a transaction, with the hasher registered by `WithBlindIndex` and the ambient `DynamoDbOperationContext.EncryptionContextId`. No attribute is written for a `null` source or one that is empty after normalization. The property is never assigned by the caller and reads back `null`. A raw item, a prebuilt request, PartiQL and an `Update` do not maintain it, and no search uses it yet: do not write code that relies on a search. The algorithm is `BlindIndexAlgorithm` and the write path is described in `docs/reference/BlindIndexSpecification.md` ("Writing a blind index in .NET").
 
 ```csharp
 [DynamoDbTable("Employees")]
