@@ -262,6 +262,12 @@ internal class PropertyModel
     /// </summary>
     public BlindIndexModel[] BoundBlindIndexes { get; set; } = Array.Empty<BlindIndexModel>();
     /// <summary>
+    /// Gets a value indicating whether this property is the index property of a valid blind index. Only a valid declaration is
+    /// emitted: the property is written from its source, reads back null and is left out of the update model and the stream
+    /// mapper. A declaration with an error keeps the code of a plain string property.
+    /// </summary>
+    public bool IsEmittedBlindIndex => BlindIndex is { IsValid: true };
+    /// <summary>
     /// Returns a shallow copy of this property model. Nested models and arrays are shared with the original,
     /// so the copy is for reading, with the scalar settings changed on the copy only.
     /// </summary>

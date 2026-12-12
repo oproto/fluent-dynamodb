@@ -497,6 +497,8 @@ public class DeleteItemRequestBuilder<TEntity> :
                 request.Key.Count);
         }
         
+        var blindIndexScope = BlindIndexErrorScope.Create<TEntity>();
+
         try
         {
             var response = await _dynamoDbClient.DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
@@ -509,6 +511,18 @@ public class DeleteItemRequestBuilder<TEntity> :
             }
             
             return response;
+        }
+        catch (Exception ex) when (blindIndexScope != null)
+        {
+            // Every failure, a cancellation too, is logged without the exception object and its message (they can hold the sent text)
+            blindIndexScope.LogFailure(_logger, "DeleteItem", request.TableName, ex);
+            // A cancellation is rethrown as it is
+            var replacement = ex is OperationCanceledException ? null : blindIndexScope.Process(ex, "DeleteItem");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {

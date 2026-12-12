@@ -54,6 +54,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-11]
+### Corrected Behavior: `[BlindIndex]` is written by the generated mapper, and the write path is documented
+**Affected pages:** `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/reference/BlindIndexSpecification.md` (new section "Writing a blind index in .NET"), `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`, and the XML documentation of `BlindIndexAttribute`, `BlindIndexMetadata` and `PropertyMetadata.BlindIndex` / `BoundBlindIndexes`
+- The pages said that `[BlindIndex]` is validated and has no effect at run time, that the generator emits no code for it and that the metadata does not carry it. That is no longer true. For a valid declaration the generated `ToDynamoDbAsync` writes the index (lowercase hex, no prefix) after the source is encrypted, on `Put`, a put in a transaction and a put in a batch. The index property reads back `null`, is sensitive, and is not in the update model. `PropertyMetadata.BlindIndex` and `BoundBlindIndexes` are set. The entity (and a projection that lists the source) implements `IBlindIndexSource`.
+- The pages now say what still does not work: an `Update` of the source does not maintain the index, no query or filter uses it, and a raw item, a prebuilt request, a raw batch or transaction request, PartiQL and `DynamicTable` do not maintain it.
+- New section "Writing a blind index in .NET": which writes carry the index, the order (after the encryption, per index, in declaration order), the tenant at the time of the write (for a batch or a transaction, at execution), no attribute and no hasher call for a `null` or empty source, the configuration errors and the sanitized errors, and what happens to the exception and the log line when the DynamoDB call fails (item attributes removed in place, replacement only when a sent text remains, the cases that are not covered).
 
 ### Corrected Behavior: lambda conditions and update values on a `[TimeToLive]` property
 

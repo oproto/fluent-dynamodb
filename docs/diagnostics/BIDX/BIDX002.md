@@ -8,7 +8,7 @@
 `[BlindIndex] Source '{1}' on '{0}' is not a mapped string property of '{2}'`
 ## Description
 `Source` names the C# property of the same entity that the index is derived from. The property must exist in the entity, must be a `string` (or `string?`) and must have `[DynamoDbAttribute]`, so that it is mapped. The name is the C# property name that `nameof` gives, not the DynamoDB attribute name: `Source = "ssn"` names an attribute, and there is no property of that name.
-The attribute is accepted and validated in this version, and it has no effect at run time yet: the generator emits no code for it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put and a transaction put; an update and a search do not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

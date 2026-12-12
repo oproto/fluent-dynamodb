@@ -5,9 +5,9 @@ namespace Oproto.FluentDynamoDb.Metadata;
 /// holds for a text. It is immutable.
 /// </summary>
 /// <remarks>
-/// In this version the generator does not emit it yet, so <see cref="PropertyMetadata.BlindIndex"/> and
-/// <see cref="PropertyMetadata.BoundBlindIndexes"/> are <c>null</c> in the metadata of every entity. The type exists so that
-/// the later write and search code reads the declaration from one place.
+/// The generator emits it for each valid declaration: <see cref="PropertyMetadata.BlindIndex"/> on the index property and
+/// <see cref="PropertyMetadata.BoundBlindIndexes"/> on its source, so that the write and the search code read the declaration
+/// from one place. Both are <c>null</c> in the metadata of every other property.
 /// </remarks>
 public sealed class BlindIndexMetadata
 {

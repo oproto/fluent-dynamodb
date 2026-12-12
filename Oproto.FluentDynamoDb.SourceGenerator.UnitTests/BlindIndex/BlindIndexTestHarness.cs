@@ -62,13 +62,13 @@ namespace TestNamespace
     public sealed record GeneratorRun(
         ImmutableArray<Diagnostic> Diagnostics, Diagnostic[] CompilationErrors, IReadOnlyList<(string Path, string Text)> Files);
     /// <summary>Runs the generator on the compilation and returns its diagnostics and files.</summary>
-    public static GeneratorRun Generate(string members, string extraTypes = "")
+    public static GeneratorRun Generate(string members, string extraTypes = "", string tableAttribute = "[DynamoDbTable(\"employees\")]")
     {
         var compilation = CSharpCompilation.Create(
             "TestAssembly",
             new[]
             {
-                CSharpSyntaxTree.ParseText(Source(members, extraTypes)),
+                CSharpSyntaxTree.ParseText(Source(members, extraTypes, tableAttribute)),
                 CSharpSyntaxTree.ParseText("[assembly: Oproto.FluentDynamoDb.Attributes.FluentDynamoDbSchemaVersion(1, 0)]")
             },
             DynamicCompilationHelper.GetFluentDynamoDbReferences(),
