@@ -406,6 +406,59 @@ public class DateTimeDeclaredRulesTests
         var inStrict = Run(Entity(StrictMode, members, keyMember: key));
         inStrict.Select(d => d.Id).Should().Equal(strict == null ? Array.Empty<string>() : new[] { strict }, $"Strict: {Describe(inStrict)}");
     }
+    // The 65 cases of the classifier table under each of the three declared kinds, once as the Format of a property and once as the
+    // specifier of a key placeholder. The expected id comes from the verdict table of section 4.6 (written out here, not computed by
+    // the classifier): zone class K never reports; O reports a false claim for Unspecified; C reports a false claim for Local and
+    // Unspecified; V reports zone loss for Local and a false claim for Unspecified; N reports zone loss for Local. A text that
+    // .NET rejects ("-") is not classified. Strict in this version reports only DYNDB154.
+    private static readonly Dictionary<string, (string? Utc, string? Local, string? Unspecified)> VerdictTable = new()
+    {
+        ["K"] = (null, null, null),
+        ["O"] = (null, null, "DYNDB152"),
+        ["C"] = (null, "DYNDB152", "DYNDB152"),
+        ["V"] = (null, "DYNDB154", "DYNDB152"),
+        ["N"] = (null, "DYNDB154", null),
+        ["-"] = (null, null, null),
+    };
+    public static IEnumerable<object?[]> FullMatrix()
+    {
+        foreach (var row in DateTimeFormatClassifierTests.ReferenceCases())
+        {
+            var id = (string)row[0];
+            var pattern = (string)row[1];
+            var zoneClass = (string)row[2];
+            var verdicts = VerdictTable[zoneClass];
+            yield return new object?[] { id, pattern, "Utc", verdicts.Utc };
+            yield return new object?[] { id, pattern, "Local", verdicts.Local };
+            yield return new object?[] { id, pattern, "Unspecified", verdicts.Unspecified };
+        }
+    }
+    [Theory]
+    [MemberData(nameof(FullMatrix))]
+    public void Matrix_PropertyFormat_AllThreeModes(string id, string pattern, string kind, string? declared)
+    {
+        var members = $@"[DynamoDbAttribute(""v"", DateTimeKind = DateTimeKind.{kind}, Format = ""{Escape(pattern)}"")] public DateTime V {{ get; set; }}";
+        AssertMatrixRow(id, pattern, kind, declared, mode => Run(Entity(mode, members)));
+    }
+    [Theory]
+    [MemberData(nameof(FullMatrix))]
+    public void Matrix_KeySpecifier_AllThreeModes(string id, string pattern, string kind, string? declared)
+    {
+        var members = $@"[Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.{kind})] public DateTime Day {{ get; set; }}";
+        var key = $@"[PartitionKey] [DynamoDbAttribute(""pk"")] [Computed(""Day"", ""Marker"", Format = ""G#{{0:{Escape(pattern)}}}#M#{{1}}"")] public string Pk {{ get; set; }} = string.Empty;
+            [Extracted(""Pk"", 1)] public string Marker {{ get; set; }} = string.Empty;";
+        AssertMatrixRow(id, pattern, kind, declared, mode => Run(Entity(mode, members, keyMember: key)));
+    }
+    private static void AssertMatrixRow(string id, string pattern, string kind, string? declared, Func<string, List<Diagnostic>> run)
+    {
+        var where = $"case {id} {pattern} with {kind}";
+        run("").Should().BeEmpty($"Lenient, {where}");
+        var inDeclared = run(Declared);
+        inDeclared.Select(d => d.Id).Should().Equal(declared == null ? Array.Empty<string>() : new[] { declared }, $"Declared, {where}: {Describe(inDeclared)}");
+        var strict = declared == "DYNDB154" ? "DYNDB154" : null;
+        var inStrict = run(StrictMode);
+        inStrict.Select(d => d.Id).Should().Equal(strict == null ? Array.Empty<string>() : new[] { strict }, $"Strict, {where}: {Describe(inStrict)}");
+    }
     [Fact]
     public void C6_Messages_NameTheSubjectTheKindThePatternAndTheReason()
     {

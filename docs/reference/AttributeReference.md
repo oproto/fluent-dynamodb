@@ -432,7 +432,7 @@ public partial class Slot
 }
 ```
 ### Declared
-`Declared` adds warnings and nothing else. Each is reported once, where the fix is written, and only where the mode is `Declared` (a property that writes `Lenient` is not reported, and an entity that leaves the default is not reported).
+`Declared` adds warnings and nothing else. Each is reported once, where the fix is written. DYNDB148, DYNDB150 and DYNDB152 are reported only where the mode is `Declared`; DYNDB154 and DYNDB155 are reported where the mode is `Declared` or `Strict`. A property that writes `Lenient` is not reported, and an entity that leaves the default is not reported.
 | Warning | Rule |
 |---------|------|
 | [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, key, list or dictionary of `DateTime`, or an `[Extracted]` `DateTime` has no declared `DateTimeKind`. A `[TimeToLive]` property is not reported |
