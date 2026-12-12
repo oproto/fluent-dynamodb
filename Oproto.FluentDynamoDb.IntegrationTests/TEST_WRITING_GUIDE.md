@@ -9,6 +9,7 @@ This guide provides templates and best practices for writing tests in the Oproto
 - [Test Data Builders](#test-data-builders)
 - [Best Practices](#best-practices)
 - [Common Scenarios](#common-scenarios)
+- [Running Tests in Parallel](#running-tests-in-parallel)
 - [Naming Conventions](#naming-conventions)
 
 ## Test Organization
@@ -734,6 +735,39 @@ public async Task Update_CollectionProperty_UpdatesCorrectly()
     loaded.Tags.Should().BeEquivalentTo(new[] { "tag3", "tag4" });
 }
 ```
+
+## Running Tests in Parallel
+
+Several test runs on one machine (for example two agents, or a run and a watcher) must not share one DynamoDB Local. A shared instance saturates a CPU core, a full local run takes far longer than in CI, and timing tests such as `PerformanceTests.MultipleOperations_CompleteInUnder3Seconds` fail. Give each concurrent run its own instance on its own port.
+
+The environment variable `DYNAMODB_LOCAL_PORT` (an integer from 1 to 65535, host `localhost`) selects the port. When it is not set, the tests use port 8000, as before. A value that is not a port number fails the run with a message that names the variable.
+
+For the selected port, the test fixture does this:
+
+- If DynamoDB Local answers there, the fixture uses it and never stops it.
+- If nothing answers, the fixture starts DynamoDB Local (`-inMemory -port <port>`), using the jar in `DYNAMODB_LOCAL_PATH` or `./dynamodb-local`, and stops only the process it started.
+
+macOS and Linux:
+
+```bash
+DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DYNAMODB_LOCAL_PORT = "8124"
+dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+Remove-Item Env:DYNAMODB_LOCAL_PORT
+```
+
+To start an instance by hand (from the directory that holds `DynamoDBLocal.jar`):
+
+```bash
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8123
+```
+
+`Examples.Tests` and the example applications read the same variable through `DynamoDbSetup.CreateLocalClient()`. `scripts/run-integration-tests.sh` honors it too. Choose a different port for every run that is active at the same time, and do not use a port that another run owns.
 
 ## Naming Conventions
 
