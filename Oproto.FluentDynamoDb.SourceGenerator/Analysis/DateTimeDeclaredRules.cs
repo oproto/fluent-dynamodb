@@ -16,6 +16,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// <c>Local</c> value, C6b) and DYNDB155 (<c>DateTimeKind</c> on a type that has no kind, C7). For <c>Strict</c> it reports the
 /// two rules that are warnings in both modes, DYNDB154 and DYNDB155. The errors that <c>Strict</c> adds (DYNDB149, 151, 153) and
 /// the warning DYNDB158 belong to later pull requests, so a <c>Strict</c> entity does not get DYNDB148, 150 or 152 yet.</para>
+/// <para>C5, C6a and C6b apply to the key components of a computed table or index key (partition, sort, GSI and LSI keys), not
+/// to a computed attribute that is not a key.</para>
 /// <para>A nested <c>[DynamoDbEntity]</c> type is analyzed as an entity of its own, so it resolves its own setting. An
 /// <c>[Extracted] DateTime?</c> is the error DYNDB132 and gets nothing from these rules.</para>
 /// </remarks>
@@ -53,7 +55,9 @@ internal static class DateTimeDeclaredRules
         }
         foreach (var property in entity.Properties)
         {
-            if (property.ComputedKey?.Attribute != null)
+            // Only a computed table or index key has key components. A computed attribute that is not a key is not a site
+            if (property.ComputedKey?.Attribute != null
+                && (property.IsPartitionKey || property.IsSortKey || property.IsPartOfGsi || property.IsPartOfLsi))
             {
                 AnalyzeComputedKey(entity, property, property.ComputedKey, semanticModel, report);
             }

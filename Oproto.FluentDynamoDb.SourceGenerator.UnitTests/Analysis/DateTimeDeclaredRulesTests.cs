@@ -316,6 +316,36 @@ public class DateTimeDeclaredRulesTests
         // Day is not a component of any key, so nothing is checked for it either
         diagnostics.Should().BeEmpty(Describe(diagnostics));
     }
+    // C5, C6a and C6b apply to key components only: a [Computed] attribute that is not a table or index key is not a site
+    [Theory]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Separator = ""#"")]", "Local")]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Separator = ""#"")]", "Unspecified")]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Format = ""PFX#{0}#SUF#{1}"")]", "Local")]
+    [InlineData(@"[Computed(""G#{Day}#M#{Marker}"")]", "Unspecified")]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Format = ""{0:u}#{1}"")]", "Local")]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Format = ""{0:u}#{1}"")]", "Unspecified")]
+    [InlineData(@"[Computed(""Day"", ""Marker"", Format = ""{0:yyyy-MM-dd}#{1}"")]", "Local")]
+    [InlineData(@"[Computed(""G#{Day:u}#M#{Marker}"")]", "Local")]
+    public void C5_C6_ANonKeyComputedAttribute_IsNotASite_InDeclared(string computed, string kind)
+    {
+        var diagnostics = Run(Entity(Declared,
+            $@"[DynamoDbAttribute(""day"", DateTimeKind = DateTimeKind.{kind})] public DateTime Day {{ get; set; }}
+               [DynamoDbAttribute(""m"")] public string Marker {{ get; set; }} = string.Empty;
+               {computed} [DynamoDbAttribute(""search"")] public string Search {{ get; set; }} = string.Empty;"));
+        diagnostics.Should().BeEmpty(Describe(diagnostics));
+    }
+    [Theory]
+    [InlineData(@"[GsiPartitionKey(""g1"")]")]
+    [InlineData(@"[GsiSortKey(""g1"")]")]
+    [InlineData(@"[LsiSortKey(""l1"")]")]
+    public void C5_C6_AnIndexKeyComputedAttribute_IsASite(string indexAttribute)
+    {
+        var diagnostics = Run(Entity(Declared,
+            $@"[DynamoDbAttribute(""day"", DateTimeKind = DateTimeKind.Local)] public DateTime Day {{ get; set; }}
+               [DynamoDbAttribute(""m"")] public string Marker {{ get; set; }} = string.Empty;
+               {indexAttribute} [DynamoDbAttribute(""idx"")] [Computed(""Day"", ""Marker"", Format = ""{{0:u}}#{{1}}"")] public string Idx {{ get; set; }} = string.Empty;"));
+        diagnostics.Select(d => d.Id).Should().Equal(new[] { "DYNDB152" }, Describe(diagnostics));
+    }
     [Fact]
     public void C5_Lenient_AndStrictInThisVersion_ReportNothing()
     {
