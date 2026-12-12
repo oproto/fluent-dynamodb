@@ -66,8 +66,9 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 **Affected pages:** `docs/core-features/LinqExpressions.md`, `.kiro/steering/fluentdynamodb.md`
 
-- The `Format` of a property applies to a nullable value of the property type (`x.Count == nullableCount`) as it does to a value that is not nullable, for every property type with a `Format`. A `byte`, `sbyte`, `short` or `ushort` property compared with a nullable value is the exception that the pages now state.
+- The `Format` of a property applies to a nullable value of the property type (`x.Count == nullableCount`) as it does to a value that is not nullable, for a number, `DateTimeOffset`, `DateOnly` and `TimeOnly` property. A `byte`, `sbyte`, `short` or `ushort` property compared with a nullable value is the exception that the pages now state.
 - An `enum?` property with a `Format` is formatted when it is compared with an `enum?` value, an enum local or an enum constant.
+- An `enum` property (not nullable) compared with an enum local or constant does not apply the `Format`, and the pages now say so.
 
 ### Newly Documented: `Between` on a nullable value type property
 
