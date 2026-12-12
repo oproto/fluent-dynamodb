@@ -74,6 +74,21 @@ public class BlindIndexUpdatePathTests : BlindIndexUpdateTestBase
     }
 
     [Fact]
+    public async Task W5_TheFourTypeArgumentSetOverload_EncryptsTheSourceAndStoresTheHash_NeverThePlaintext()
+    {
+        var table = new BiPlainTable(Client, "t", Options());
+        var builder = table.BiPlains.Update("p1");
+
+        builder.Set<UpdateItemRequestBuilder<BiPlain>, BiPlain, BiPlainUpdateExpressions, BiPlainUpdateModel>(
+            x => new BiPlainUpdateModel { Ssn = Ssn });
+        await builder.UpdateAsync();
+
+        OneUpdate().Should().Be($"SET ssn = <B>, ssn_idx = <S:{Stored("V01")}>");
+        Updates[0].ExpressionAttributeValues.Values.Where(v => v.S != null).Select(v => v.S).Should().Equal(Stored("V01"));
+        Decrypt(Updates[0].ExpressionAttributeValues.Values.Single(v => v.B != null)).Should().Be(Ssn);
+    }
+
+    [Fact]
     public async Task W5_TheIndexOfAnEmailSource_UsesItsLabelAndNormalizer_V10()
     {
         var table = new BiEmailTable(Client, "t", Options());

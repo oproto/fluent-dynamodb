@@ -40,7 +40,7 @@ namespace Oproto.FluentDynamoDb.Requests;
 /// </code>
 /// </example>
 public class UpdateItemRequestBuilder<TEntity> :
-    IWithKey<UpdateItemRequestBuilder<TEntity>>, IWithConditionExpression<UpdateItemRequestBuilder<TEntity>>, IWithAttributeNames<UpdateItemRequestBuilder<TEntity>>, IWithAttributeValues<UpdateItemRequestBuilder<TEntity>>, IWithUpdateExpression<UpdateItemRequestBuilder<TEntity>>, ITransactableUpdateBuilder, IHasDynamoDbClient
+    IWithKey<UpdateItemRequestBuilder<TEntity>>, IWithConditionExpression<UpdateItemRequestBuilder<TEntity>>, IWithAttributeNames<UpdateItemRequestBuilder<TEntity>>, IWithAttributeValues<UpdateItemRequestBuilder<TEntity>>, IWithUpdateExpression<UpdateItemRequestBuilder<TEntity>>, IExpressionContextSink, ITransactableUpdateBuilder, IHasDynamoDbClient
     where TEntity : class, IDynamoDbEntity
 {
     /// <summary>
@@ -292,6 +292,8 @@ public class UpdateItemRequestBuilder<TEntity> :
         _expressionContext = context;
         return this;
     }
+
+    void IExpressionContextSink.SetExpressionContext(Expressions.ExpressionContext context) => SetExpressionContext(context);
 
     /// <summary>
     /// Sets the field encryptor for this builder.

@@ -328,7 +328,14 @@ public static class WithUpdateExpressionExtensions
         // Translate the expression
         var updateExpression = translator.TranslateUpdateExpression(expression, context);
 
-        // Apply to builder and store context for encryption
+        // Store the context in the builder, as the other overload does: the encrypt and blind index hash steps of the
+        // async terminal read the parameter metadata from it. Without it the assigned text is sent as it is.
+        if (builder is IExpressionContextSink contextSink)
+        {
+            contextSink.SetExpressionContext(context);
+        }
+
+        // Apply to builder
         return builder.SetUpdateExpression(updateExpression, UpdateExpressionSource.ExpressionBased);
     }
 
