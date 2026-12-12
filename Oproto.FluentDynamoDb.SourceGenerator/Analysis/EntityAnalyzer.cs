@@ -162,6 +162,9 @@ internal class EntityAnalyzer
                 // This is a nested entity type - no table name required
                 // Set a placeholder table name to indicate it's an entity
                 entityModel.TableName = $"_entity_{entityModel.ClassName}";
+                // The default mode of the nested type: its own argument, never the one of a parent (nothing reads it yet)
+                entityModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+                    entityAttribute, "DynamoDbEntity", semanticModel, $"entity '{entityModel.ClassName}'", _diagnostics);
                 return true;
             }
             return false;
@@ -219,6 +222,9 @@ internal class EntityAnalyzer
             }
         }
 
+        // The default mode of the entity's DateTime properties (nothing reads it yet)
+        entityModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+            tableAttribute, "DynamoDbTable", semanticModel, $"entity '{entityModel.ClassName}'", _diagnostics);
         // Extract discriminator configuration
         entityModel.Discriminator = DiscriminatorAnalyzer.AnalyzeTableDiscriminator(
             tableAttribute, 
@@ -599,6 +605,12 @@ internal class EntityAnalyzer
         }
 
         entityModel.Properties = properties.ToArray();
+        // Resolve the mode of each property: its argument, else the default of the entity, else Lenient (nothing reads it yet)
+        foreach (var property in entityModel.Properties)
+        {
+            property.EffectiveDateTimeEnforcement = DateTimeEnforcementAnalysis.Resolve(
+                property.DateTimeEnforcement ?? property.ExtractedKey?.DateTimeEnforcement, entityModel.DateTimeEnforcement);
+        }
     }
 
     private PropertyModel? AnalyzeProperty(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel)
@@ -664,6 +676,18 @@ internal class EntityAnalyzer
                     propertyModel.H3Resolution = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.H3Resolution;
                 }
             }
+        }
+
+        // The DateTimeEnforcement argument (nothing reads it yet): DYNDB156 for a value that is not a mode, DYNDB157 for a type
+        // where it has no effect. A value that is not a mode is treated as not written
+        var containingTypeName = propertySymbol.ContainingType?.Name ?? string.Empty;
+        propertyModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+            dynamoDbAttribute, "DynamoDbAttribute", semanticModel, $"property '{propertySymbol.Name}' of '{containingTypeName}'", _diagnostics);
+        if (propertyModel.DateTimeEnforcement.HasValue)
+        {
+            var argumentLocation = dynamoDbAttribute!.ArgumentList!.Arguments
+                .First(a => a.NameEquals?.Name.Identifier.ValueText == DateTimeEnforcementAnalysis.ArgumentName).GetLocation();
+            DateTimeEnforcementAnalysis.ValidateMappedPlacement(propertySymbol, containingTypeName, argumentLocation, _diagnostics);
         }
 
         // Extract key attributes
@@ -1279,7 +1303,27 @@ internal class EntityAnalyzer
                     case "Separator":
                         extractedModel.Separator = ArgumentReader(semanticModel).ReadString(arg, "Extracted") ?? extractedModel.Separator;
                         break;
+                    case "DateTimeKind":
+                        // The declared kind of a key component: an assertion, nothing reads it yet
+                        extractedModel.DateTimeKind = ArgumentReader(semanticModel).ReadEnum<DateTimeKind>(arg, "Extracted");
+                        break;
                 }
+            }
+        }
+
+        // DateTimeEnforcement of a key component. A nullable component is the error DYNDB132 and gets no other diagnostic of this
+        // feature, so its argument is neither read nor validated
+        if (semanticModel.GetDeclaredSymbol(propertyDecl) is IPropertySymbol extractedSymbol
+            && !DateTimeEnforcementAnalysis.IsNullableValueType(extractedSymbol.Type))
+        {
+            var containingTypeName = extractedSymbol.ContainingType?.Name ?? string.Empty;
+            extractedModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+                extractedAttr, "Extracted", semanticModel, $"key component '{extractedSymbol.Name}' of '{containingTypeName}'", _diagnostics);
+            if (extractedModel.DateTimeEnforcement.HasValue)
+            {
+                var argumentLocation = extractedAttr.ArgumentList!.Arguments
+                    .First(a => a.NameEquals?.Name.Identifier.ValueText == DateTimeEnforcementAnalysis.ArgumentName).GetLocation();
+                DateTimeEnforcementAnalysis.ValidateExtractedPlacement(extractedSymbol, containingTypeName, argumentLocation, _diagnostics);
             }
         }
 

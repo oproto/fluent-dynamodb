@@ -19,4 +19,15 @@ internal class ExtractedKeyModel
     /// Gets or sets the separator used to split the composite key.
     /// </summary>
     public string Separator { get; set; } = "#";
+
+    /// <summary>
+    /// Gets or sets the <c>DateTimeKind</c> argument of <c>[Extracted]</c>, or <c>null</c> when it is not written.
+    /// An assertion about the component, never a conversion. Nothing reads it yet.
+    /// </summary>
+    public DateTimeKind? DateTimeKind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <c>DateTimeEnforcement</c> argument of <c>[Extracted]</c>, or <c>null</c> when it is not written.
+    /// </summary>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
 }

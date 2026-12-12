@@ -1,3 +1,4 @@
+using System;
 namespace Oproto.FluentDynamoDb.Attributes;
 
 /// <summary>
@@ -16,4 +17,14 @@ namespace Oproto.FluentDynamoDb.Attributes;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class DynamoDbEntityAttribute : Attribute
 {
+    /// <summary>
+    /// Gets or sets the default <see cref="Attributes.DateTimeEnforcement"/> of the <see cref="DateTime"/> properties of this nested
+    /// type. A property overrides it with <see cref="DynamoDbAttributeAttribute.DateTimeEnforcement"/>.
+    /// </summary>
+    /// <remarks>
+    /// A nested type can be shared by several entities, so it uses its own setting and never the setting of the entity that
+    /// contains it. Without the argument the type uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>. A value that is not a
+    /// member of the enum is the build error DYNDB156. This version accepts and validates the setting and does not act on it.
+    /// </remarks>
+    public DateTimeEnforcement DateTimeEnforcement { get; set; }
 }
