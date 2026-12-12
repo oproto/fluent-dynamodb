@@ -166,6 +166,58 @@ public class BlindIndexWritePathMatrixTests : BlindIndexWriteTestBase
         OnePutItem().Should().NotContainKey("ssn_idx");
     }
 
+    // BI4-001: a value that has no index needs no registered hasher and no key version (specification 7.4 and 7.8, step 4 before step 5)
+    [Fact]
+    public async Task W1_Put_OfASourceThatIsEmptyAfterNormalization_NeedsNoHasherAtAll()
+    {
+        var table = new BiDigitsTable(Client, "t", new FluentDynamoDbOptions().WithEncryption(Encryptor));
+        await table.BiDigits.Put(new BiDigit { Pk = "p1", Ssn = Input("V20") }).PutAsync();
+        var item = OnePutItem();
+        item.Should().ContainKey("ssn");
+        item.Should().NotContainKey("ssn_idx");
+    }
+    [Fact]
+    public async Task W1_Put_OfAnEmptySource_NeedsNoHasherAtAll()
+    {
+        var table = new BiPlainTable(Client, "t", new FluentDynamoDbOptions().WithEncryption(Encryptor));
+        await table.BiPlains.Put(new BiPlain { Pk = "p1", Ssn = "" }).PutAsync();
+        OnePutItem().Should().NotContainKey("ssn_idx");
+    }
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task W1_Put_WithNoIndex_NeedsNoRegisteredProviderAndNoKeyVersion(string? ssn)
+    {
+        // the provider 'unregistered' and the key version 9 are not offered by any registered hasher
+        var options = Options();
+        await new BiProviderTable(Client, "t", options).BiProviders.Put(new BiProvider { Pk = "p1", Ssn = ssn }).PutAsync();
+        await new BiUnknownVersionTable(Client, "t", options).BiUnknownVersions.Put(new BiUnknownVersion { Pk = "p2", Ssn = ssn }).PutAsync();
+        Puts.Should().HaveCount(2);
+        Puts.Should().OnlyContain(p => !p.Item.ContainsKey("ssn_idx"));
+    }
+    [Fact]
+    public async Task W1_Put_OfASourceWithAnIndex_StillNeedsTheProviderAndTheKeyVersion()
+    {
+        var options = Options();
+        var provider = async () => await new BiProviderTable(Client, "t", options).BiProviders.Put(new BiProvider { Pk = "p1", Ssn = Ssn }).PutAsync();
+        var version = async () => await new BiUnknownVersionTable(Client, "t", options).BiUnknownVersions.Put(new BiUnknownVersion { Pk = "p2", Ssn = Ssn }).PutAsync();
+        await provider.Should().ThrowAsync<Exception>();
+        await version.Should().ThrowAsync<Exception>();
+        Puts.Should().BeEmpty();
+    }
+    [Fact]
+    public async Task W1_Put_OfAnInvalidUnicodeSource_FailsBeforeTheNormalizerAndBeforeTheHasherIsNeeded()
+    {
+        // E02: a lone surrogate is an error even when the normalizer would drop it; it is reported before step (5)
+        var table = new BiDigitsTable(Client, "t", new FluentDynamoDbOptions().WithEncryption(Encryptor));
+        var act = async () => await table.BiDigits.Put(new BiDigit { Pk = "p1", Ssn = "\ud800" }).PutAsync();
+        var ex = (await act.Should().ThrowAsync<Exception>()).Which;
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            e.Should().NotBeOfType<InvalidOperationException>("the value is rejected before a hasher is looked for");
+        }
+        Puts.Should().BeEmpty();
+    }
     // ----- W2 -----
 
     [Fact]
