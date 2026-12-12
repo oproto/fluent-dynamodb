@@ -504,6 +504,52 @@ public class BlindIndexUpdatePathTests : BlindIndexUpdateTestBase
         decrypted.Should().Equal(Ssn, Ssn);
     }
 
+    // ----- a builder or transaction that runs again, whether or not the value has an index text (review B-1) -----
+    [Fact]
+    public async Task ABuilderThatRunsTwice_WithAValueThatHasNoIndexText_EncryptsTheCallersTextEachTime()
+    {
+        // "n/a" has no digit, so the DigitsOnly index of BiDigit is removed and no hash parameter exists
+        var table = new BiDigitsTable(Client, "t", Options());
+        var builder = table.BiDigits.Update("p1").Set(x => new BiDigitUpdateModel { Ssn = "n/a" });
+        var decrypted = new List<string>();
+        for (var run = 0; run < 3; run++)
+        {
+            await builder.ToDynamoDbResponseAsync();
+            var sent = Updates.Last();
+            Render(sent).Should().Be("SET ssn = <B> REMOVE ssn_idx");
+            decrypted.Add(Decrypt(sent.ExpressionAttributeValues.Values.Single(v => v.B != null)));
+        }
+        decrypted.Should().Equal("n/a", "n/a", "n/a");
+    }
+    [Fact]
+    public async Task ATransactionThatRunsTwice_WithAValueThatHasNoIndexText_EncryptsTheCallersTextEachTime()
+    {
+        var table = new BiDigitsTable(Client, "t", Options());
+        var builder = DynamoDbTransactions.Write.Add(table.BiDigits.Update("p1").Set(x => new BiDigitUpdateModel { Ssn = "n/a" }));
+        var decrypted = new List<string>();
+        for (var run = 0; run < 3; run++)
+        {
+            await builder.ExecuteAsync();
+            var update = Transactions.Last().TransactItems.Single().Update;
+            Render(update.UpdateExpression, update.ExpressionAttributeNames, update.ExpressionAttributeValues)
+                .Should().Be("SET ssn = <B> REMOVE ssn_idx");
+            decrypted.Add(Decrypt(update.ExpressionAttributeValues.Values.Single(v => v.B != null)));
+        }
+        decrypted.Should().Equal("n/a", "n/a", "n/a");
+    }
+    [Fact]
+    public async Task ABuilderThatRunsTwice_WithAValueThatHasAnIndexText_KeepsTheCallersText()
+    {
+        var table = new BiDigitsTable(Client, "t", Options());
+        var withText = table.BiDigits.Update("p1").Set(x => new BiDigitUpdateModel { Ssn = Ssn });
+        var decrypted = new List<string>();
+        for (var run = 0; run < 2; run++)
+        {
+            await withText.ToDynamoDbResponseAsync();
+            decrypted.Add(Decrypt(Updates.Last().ExpressionAttributeValues.Values.Single(v => v.B != null)));
+        }
+        decrypted.Should().Equal(Ssn, Ssn);
+    }
     [Fact]
     public async Task W7_ATransactionWithAPutAndAnUpdateOfTheSameEntity_WritesTheIndexInBoth()
     {

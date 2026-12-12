@@ -637,6 +637,16 @@ public class UpdateItemRequestBuilder<TEntity> :
         ?? new List<Expressions.ParameterMetadata>();
 
     /// <summary>
+    /// Whether the request works on its own copy of the expression values: when an index is to be hashed, and for any entity with
+    /// a blind index that has a value to encrypt (a source whose value has no index text is encrypted and sets no hash). The
+    /// builder then keeps the caller's text and can run again. An entity without a blind index keeps its path.
+    /// </summary>
+    private bool NeedsRequestLocalValues(List<Expressions.ParameterMetadata> hashParameters) =>
+        hashParameters.Count > 0
+        || (_expressionContext != null
+            && _expressionContext.ParameterMetadata.Any(p => p.RequiresEncryption)
+            && BlindIndexErrorScope.Create<TEntity>() != null);
+    /// <summary>
     /// Gives the request its own copy of the expression values when an index is to be hashed, so that neither the encrypted
     /// source nor the hash replaces the caller's text in the builder.
     /// </summary>
@@ -674,11 +684,13 @@ public class UpdateItemRequestBuilder<TEntity> :
         // An update that sets a blind index works on its own copy of the values, so that the transaction can run again with the
         // caller's text and the tenant of that moment. The encrypted source is handled in the same copy.
         var hashParameters = BlindIndexParameters();
-        if (hashParameters.Count > 0)
+        if (NeedsRequestLocalValues(hashParameters))
         {
             UseRequestLocalValues(request);
             await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
-            _transactionTags = await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false);
+            _transactionTags = hashParameters.Count > 0
+                ? await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false)
+                : Array.Empty<KeyValuePair<string, string>>();
             _transactionValues = request.ExpressionAttributeValues;
             return;
         }
@@ -722,7 +734,7 @@ public class UpdateItemRequestBuilder<TEntity> :
         // An entity with a blind index handles the failure of the SDK call (5.11), whether or not this update sets an index
         var blindIndexScope = BlindIndexErrorScope.Create<TEntity>();
         var hashParameters = BlindIndexParameters();
-        if (hashParameters.Count > 0)
+        if (NeedsRequestLocalValues(hashParameters))
         {
             // the request works on its own copy: the builder keeps the caller's text and can run again
             UseRequestLocalValues(request);
