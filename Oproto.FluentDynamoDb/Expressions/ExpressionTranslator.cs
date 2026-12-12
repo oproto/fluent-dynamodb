@@ -2016,6 +2016,12 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and a condition has to compare with the stored number (issue #391)
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
+        {
+            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata);
+        }
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 

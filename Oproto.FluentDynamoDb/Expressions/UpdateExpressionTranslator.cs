@@ -888,13 +888,22 @@ public class UpdateExpressionTranslator
             RejectValueForEncryptedNestedMember(pathPrefix.Append(propertyName).ToArray(), context);
         }
         
-        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
-        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
-
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and the TTL sweeper ignores a text (issue #391). Any other property: the declared DateTimeKind
+        // first, then the format, the order of a Put (issue #378).
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ttlSeconds;
+        }
+        else
+        {
+            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+            // Apply format if specified
+            if (propertyMetadata?.Format != null && value != null)
+            {
+                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            }
         }
         
         // Capture the value (encryption will be marked in CaptureValue if needed)
@@ -1641,13 +1650,22 @@ public class UpdateExpressionTranslator
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
         
-        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
-        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
-
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and the TTL sweeper ignores a text (issue #391). Any other property: the declared DateTimeKind
+        // first, then the format, the order of a Put (issue #378).
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ttlSeconds;
+        }
+        else
+        {
+            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+            // Apply format if specified
+            if (propertyMetadata?.Format != null && value != null)
+            {
+                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            }
         }
         
         // Capture the value (encryption will be marked in CaptureValue if needed)
