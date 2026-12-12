@@ -137,6 +137,7 @@ public partial class BiRotation
 {
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
     [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [DynamoDbAttribute("label")] public string? Label { get; set; }
     [BlindIndex(Source = nameof(Ssn))]
     [DynamoDbAttribute("ssn_idx")]
     public string? SsnIndex { get; set; }

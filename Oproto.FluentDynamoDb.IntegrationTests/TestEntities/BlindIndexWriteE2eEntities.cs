@@ -106,6 +106,30 @@ public partial class BiE2eStreamItem
     public string? SsnIndex { get; set; } = "initializer";
 }
 
+/// <summary>Generated table class of <see cref="BiE2eDynamicItem"/>.</summary>
+public partial class BiE2eDynamicTable;
+
+/// <summary>W26: an entity with dynamic fields and a blind index, for the update path tests.</summary>
+[DynamoDbTable(typeof(BiE2eDynamicTable))]
+[EnableDynamicFields]
+public partial class BiE2eDynamicItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+
+    [DynamoDbAttribute("label")]
+    public string? Label { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn))]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
 /// <summary>
 /// An in-memory encryptor that round-trips (XOR with a constant), so the stored ciphertext differs from the plaintext. It is
 /// not a security mechanism.

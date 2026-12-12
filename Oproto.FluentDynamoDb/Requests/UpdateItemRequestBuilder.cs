@@ -40,7 +40,7 @@ namespace Oproto.FluentDynamoDb.Requests;
 /// </code>
 /// </example>
 public class UpdateItemRequestBuilder<TEntity> :
-    IWithKey<UpdateItemRequestBuilder<TEntity>>, IWithConditionExpression<UpdateItemRequestBuilder<TEntity>>, IWithAttributeNames<UpdateItemRequestBuilder<TEntity>>, IWithAttributeValues<UpdateItemRequestBuilder<TEntity>>, IWithUpdateExpression<UpdateItemRequestBuilder<TEntity>>, ITransactableUpdateBuilder, IHasDynamoDbClient
+    IWithKey<UpdateItemRequestBuilder<TEntity>>, IWithConditionExpression<UpdateItemRequestBuilder<TEntity>>, IWithAttributeNames<UpdateItemRequestBuilder<TEntity>>, IWithAttributeValues<UpdateItemRequestBuilder<TEntity>>, IWithUpdateExpression<UpdateItemRequestBuilder<TEntity>>, IExpressionContextSink, ITransactableUpdateBuilder, IHasDynamoDbClient
     where TEntity : class, IDynamoDbEntity
 {
     /// <summary>
@@ -81,6 +81,9 @@ public class UpdateItemRequestBuilder<TEntity> :
     private IFieldEncryptor? _fieldEncryptor;
     private List<BlobPropertyContext>? _blobPropertyContexts;
     private KeyCondition _keyCondition = KeyCondition.None;
+    // An update inside a transaction that sets a blind index keeps its resolved values and tags apart from the caller's text
+    private Dictionary<string, AttributeValue>? _transactionValues;
+    private IReadOnlyList<KeyValuePair<string, string>> _transactionTags = Array.Empty<KeyValuePair<string, string>>();
 
     /// <summary>
     /// Gets the response metadata from the most recent UpdateItem execution.
@@ -289,6 +292,8 @@ public class UpdateItemRequestBuilder<TEntity> :
         _expressionContext = context;
         return this;
     }
+
+    void IExpressionContextSink.SetExpressionContext(Expressions.ExpressionContext context) => SetExpressionContext(context);
 
     /// <summary>
     /// Sets the field encryptor for this builder.
@@ -592,6 +597,67 @@ public class UpdateItemRequestBuilder<TEntity> :
         }
     }
 
+    /// <summary>
+    /// Replaces the parameters that hold the source text of a blind index by the stored index text (specification 5.5, W5). Each
+    /// parameter is hashed with the provider, key version, normalizer and bits of its index and the tenant of this moment. It
+    /// works on the values of <paramref name="request"/> only, so the builder keeps the caller's text and can run again.
+    /// </summary>
+    /// <returns>The stored texts that were written, with the index attribute of each, for the error boundary.</returns>
+    private async Task<List<KeyValuePair<string, string>>> ResolveBlindIndexHashesAsync(
+        UpdateItemRequest request,
+        List<Expressions.ParameterMetadata> parameters,
+        CancellationToken cancellationToken)
+    {
+        var tags = new List<KeyValuePair<string, string>>(parameters.Count);
+        foreach (var parameter in parameters)
+        {
+            var index = parameter.BlindIndex!;
+            if (!request.ExpressionAttributeValues.TryGetValue(parameter.ParameterName, out var pending))
+            {
+                continue;
+            }
+
+            var stored = await BlindIndexWriteSupport.ComputeStoredValueAsync(
+                _options, index.Label, index.ProviderName, index.KeyVersion, index.Normalization, index.Bits, pending.S, cancellationToken)
+                .ConfigureAwait(false);
+            if (stored is null)
+            {
+                // The translator removes the index attribute when the normalized text is empty, so a parameter is never empty here.
+                throw new BlindIndexException($"The blind index '{index.Label}' has no value for an update that sets it.");
+            }
+
+            request.ExpressionAttributeValues[parameter.ParameterName] = new AttributeValue { S = stored };
+            tags.Add(new KeyValuePair<string, string>(index.Label, stored));
+        }
+        return tags;
+    }
+
+    private List<Expressions.ParameterMetadata> BlindIndexParameters() =>
+        _expressionContext?.ParameterMetadata.Where(p => p.RequiresBlindIndexHash && p.BlindIndex != null).ToList()
+        ?? new List<Expressions.ParameterMetadata>();
+
+    /// <summary>
+    /// Whether the request works on its own copy of the expression values: when an index is to be hashed, and for any entity with
+    /// a blind index that has a value to encrypt (a source whose value has no index text is encrypted and sets no hash). The
+    /// builder then keeps the caller's text and can run again. An entity without a blind index keeps its path.
+    /// </summary>
+    private bool NeedsRequestLocalValues(List<Expressions.ParameterMetadata> hashParameters) =>
+        hashParameters.Count > 0
+        || (_expressionContext != null
+            && _expressionContext.ParameterMetadata.Any(p => p.RequiresEncryption)
+            && BlindIndexErrorScope.Create<TEntity>() != null);
+    /// <summary>
+    /// Gives the request its own copy of the expression values when an index is to be hashed, so that neither the encrypted
+    /// source nor the hash replaces the caller's text in the builder.
+    /// </summary>
+    private static void UseRequestLocalValues(UpdateItemRequest request)
+    {
+        if (request.ExpressionAttributeValues != null)
+        {
+            request.ExpressionAttributeValues = new Dictionary<string, AttributeValue>(request.ExpressionAttributeValues);
+        }
+    }
+
     // ITransactableUpdateBuilder implementation
     string ITransactableUpdateBuilder.GetTableName() => _req.TableName;
     Dictionary<string, AttributeValue> ITransactableUpdateBuilder.GetKey() => _req.Key;
@@ -606,12 +672,31 @@ public class UpdateItemRequestBuilder<TEntity> :
     Dictionary<string, string>? ITransactableUpdateBuilder.GetExpressionAttributeNames() => 
         _attrN.AttributeNames.Count > 0 ? _attrN.AttributeNames : null;
     Dictionary<string, AttributeValue>? ITransactableUpdateBuilder.GetExpressionAttributeValues() => 
-        _attrV.AttributeValues.Count > 0 ? _attrV.AttributeValues : null;
+        _transactionValues ?? (_attrV.AttributeValues.Count > 0 ? _attrV.AttributeValues : null);
+
+    IReadOnlyList<KeyValuePair<string, string>> ITransactableUpdateBuilder.GetBlindIndexSentTags() => _transactionTags;
 
     async Task ITransactableUpdateBuilder.EncryptParametersIfNeededAsync(CancellationToken cancellationToken)
     {
         // Create a temporary request to encrypt parameters
         var request = ToUpdateItemRequest();
+
+        // An update that sets a blind index works on its own copy of the values, so that the transaction can run again with the
+        // caller's text and the tenant of that moment. The encrypted source is handled in the same copy.
+        var hashParameters = BlindIndexParameters();
+        if (NeedsRequestLocalValues(hashParameters))
+        {
+            UseRequestLocalValues(request);
+            await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
+            _transactionTags = hashParameters.Count > 0
+                ? await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false)
+                : Array.Empty<KeyValuePair<string, string>>();
+            _transactionValues = request.ExpressionAttributeValues;
+            return;
+        }
+
+        _transactionValues = null;
+        _transactionTags = Array.Empty<KeyValuePair<string, string>>();
         await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
         
         // Update the internal attribute values with encrypted values
@@ -645,24 +730,43 @@ public class UpdateItemRequestBuilder<TEntity> :
         }
         
         var request = ToUpdateItemRequest();
+
+        // An entity with a blind index handles the failure of the SDK call (5.11), whether or not this update sets an index
+        var blindIndexScope = BlindIndexErrorScope.Create<TEntity>();
+        var hashParameters = BlindIndexParameters();
+        if (NeedsRequestLocalValues(hashParameters))
+        {
+            // the request works on its own copy: the builder keeps the caller's text and can run again
+            UseRequestLocalValues(request);
+        }
         
         // Encrypt parameters if needed (for expression-based Set() with encrypted properties)
         if (_expressionContext != null && _expressionContext.ParameterMetadata.Any(p => p.RequiresEncryption))
         {
             await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
         }
+
+        // Hash the source text of every blind index that this update sets, with the tenant of this moment
+        if (hashParameters.Count > 0)
+        {
+            foreach (var (attribute, tag) in await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false))
+            {
+                blindIndexScope?.RecordSentTag(tag, attribute);
+            }
+        }
         
         // Check if we have blob properties to upload
         if (_blobPropertyContexts != null && _blobPropertyContexts.Count > 0 && _options.BlobStorageStrategy != null)
         {
-            return await ExecuteWithBlobStorageAsync(request, cancellationToken).ConfigureAwait(false);
+            return await ExecuteWithBlobStorageAsync(request, blindIndexScope, cancellationToken).ConfigureAwait(false);
         }
         
-        return await ExecuteDynamoDbOperationAsync(request, cancellationToken).ConfigureAwait(false);
+        return await ExecuteDynamoDbOperationAsync(request, blindIndexScope, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<UpdateItemResponse> ExecuteWithBlobStorageAsync(
         UpdateItemRequest request,
+        BlindIndexErrorScope? blindIndexScope,
         CancellationToken cancellationToken)
     {
         var strategy = _options.BlobStorageStrategy!;
@@ -695,7 +799,7 @@ public class UpdateItemRequestBuilder<TEntity> :
             UpdateItemResponse response;
             try
             {
-                response = await ExecuteDynamoDbOperationAsync(request, cancellationToken).ConfigureAwait(false);
+                response = await ExecuteDynamoDbOperationAsync(request, blindIndexScope, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -721,6 +825,7 @@ public class UpdateItemRequestBuilder<TEntity> :
 
     private async Task<UpdateItemResponse> ExecuteDynamoDbOperationAsync(
         UpdateItemRequest request,
+        BlindIndexErrorScope? blindIndexScope,
         CancellationToken cancellationToken)
     {
         if (_logger?.IsEnabled(LogLevel.Information) == true)
@@ -751,6 +856,18 @@ public class UpdateItemRequestBuilder<TEntity> :
             }
             
             return response;
+        }
+        catch (Exception ex) when (blindIndexScope != null)
+        {
+            // Every failure, a cancellation too, is logged without the exception object and its message (they can hold the sent text)
+            blindIndexScope.LogFailure(_logger, "UpdateItem", request.TableName, ex);
+            // A cancellation is rethrown as it is
+            var replacement = ex is OperationCanceledException ? null : blindIndexScope.Process(ex, "UpdateItem");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {

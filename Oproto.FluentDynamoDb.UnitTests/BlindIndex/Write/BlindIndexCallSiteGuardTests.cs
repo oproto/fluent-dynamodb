@@ -11,8 +11,7 @@ namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Write;
 ///
 /// Classes: <c>W0</c> the index is computed by the generated ToDynamoDbAsync (W1 to W4, W13); <c>BYPASS</c> the library neither
 /// adds nor changes the index and a test pins it (W9, W21 to W24); <c>OUT</c> no entity metadata, the exception passes
-/// through unchanged (W11, W12, W25); <c>PR5</c> the update path, not part of the write path of this change (W5, W7, W8, W22,
-/// W26); <c>NA</c> writes no index data (delete, plumbing, declarations, nested types); <c>READ</c> is not a write.
+/// through unchanged (W11, W12, W25); <c>W5</c> the update path: the lambda update that keeps the index of its source (W5, W7) and the rejected forms (W26); <c>NA</c> writes no index data (delete, plumbing, declarations, nested types); <c>READ</c> is not a write.
 /// </summary>
 [Trait("Category", "BlindIndex")]
 public class BlindIndexCallSiteGuardTests
@@ -53,9 +52,9 @@ public class BlindIndexCallSiteGuardTests
     {
         ("A", "Oproto.FluentDynamoDb/Requests/Extensions/EntityExecuteAsyncExtensions.cs", "PutItemAsync", 1, "W0", "typed PutAsync: W1, with the error boundary; W9 and W21 when the builder holds a raw item or request (BYPASS)"),
         ("A", "Oproto.FluentDynamoDb/Requests/PutItemRequestBuilder.cs", "PutItemAsync", 1, "W0", "ToDynamoDbResponseAsync: W2, with the error boundary"),
-        ("A", "Oproto.FluentDynamoDb/Requests/UpdateItemRequestBuilder.cs", "UpdateItemAsync", 1, "PR5", "typed Update: W5, W8, W22; the update path and its boundary come with the update path change"),
+        ("A", "Oproto.FluentDynamoDb/Requests/UpdateItemRequestBuilder.cs", "UpdateItemAsync", 1, "W5", "typed Update: W5 (the hash step runs before this call), W8 and W22 are bypasses (the caller's expression or request is sent as written); with the error boundary"),
         ("A", "Oproto.FluentDynamoDb/Requests/BatchWriteBuilder.cs", "BatchWriteItemAsync", 1, "W0", "typed batch: W4 (a put), with the error boundary"),
-        ("A", "Oproto.FluentDynamoDb/Requests/TransactionWriteBuilder.cs", "TransactWriteItemsAsync", 1, "W0", "typed transaction: W3 (a put), PR5 for an update item, with the error boundary"),
+        ("A", "Oproto.FluentDynamoDb/Requests/TransactionWriteBuilder.cs", "TransactWriteItemsAsync", 1, "W0", "typed transaction: W3 (a put), W7 for an update item (its values are resolved by the update builder before the request is built), with the error boundary"),
         ("A", "Oproto.FluentDynamoDb/DynamoDbBatch.cs", "BatchWriteItemAsync", 1, "BYPASS", "W23: the raw writer holds no entity"),
         ("A", "Oproto.FluentDynamoDb/DynamoDbTransactions.cs", "TransactWriteItemsAsync", 1, "BYPASS", "W24: the raw writer holds no entity"),
         ("A", "Oproto.FluentDynamoDb/Requests/DeleteItemRequestBuilder.cs", "DeleteItemAsync", 1, "NA", "W10: a delete writes no index, with the error boundary"),
@@ -99,7 +98,8 @@ public class BlindIndexCallSiteGuardTests
         ("D", "Oproto.FluentDynamoDb/Requests/ScanRequestBuilder.cs", "WithRequest (declaration)", 1, "READ", "a prebuilt scan request: not a write"),
         ("D", "Oproto.FluentDynamoDb/Requests/GetItemRequestBuilder.cs", "WithRequest (declaration)", 1, "READ", "a prebuilt get request: not a write"),
         ("D", "Oproto.FluentDynamoDb/Requests/DeleteItemRequestBuilder.cs", "WithRequest (declaration)", 1, "NA", "W10: a prebuilt delete request carries a key and writes no index"),
-        ("D", "Oproto.FluentDynamoDb/Requests/UpdateItemRequestBuilder.cs", "WithRequest (declaration)", 1, "PR5", "W22: a prebuilt update request is sent unchanged; the update path is not part of this change"),
+        ("D", "Oproto.FluentDynamoDb/Requests/UpdateItemRequestBuilder.cs", "WithRequest (declaration)", 1, "BYPASS", "W22: a prebuilt update request is sent unchanged, with the error boundary (a chained Set(lambda) adds the W5 behavior for its own expression)"),
+        ("D", "Oproto.FluentDynamoDb/Requests/UpdateItemRequestBuilder.cs", MutationToken, 3, "W5", "the expression values of the request (:p0, ...), not an item: the encrypt step and the blind index hash step replace a parameter value in the request's own copy"),
         ("D", "Oproto.FluentDynamoDb/Requests/PutItemRequestBuilder.cs", "SetResolvedItem (declaration or call)", 2, "W0", "W1 to W4: the declaration, and the deferred serialization of the entity inside the builder"),
         ("D", "Oproto.FluentDynamoDb/Requests/PutItemRequestBuilder.cs", "Item = (assignment or initializer)", 4, "W0", "SetResolvedItem (W0), WithItem(entity) with a sync mapper (W0), WithItem(Dictionary) (BYPASS, W9), WithItem(item, mapper) (BYPASS, W9)"),
         ("D", "Oproto.FluentDynamoDb/Requests/PutItemRequestBuilder.cs", "WithRequest (declaration)", 1, "BYPASS", "W21: the prebuilt put request is sent unchanged, with the error boundary"),
@@ -114,7 +114,7 @@ public class BlindIndexCallSiteGuardTests
         ("D", "Oproto.FluentDynamoDb/Storage/DynamicTable.cs", MutationToken, 4, "OUT", "W12: the key of a dynamic table request (partition and sort key), no entity metadata and no blind index"),
         ("D", "Oproto.FluentDynamoDb/Requests/BlindIndexErrorBoundary.cs", MutationToken, 1, "NA", "the boundary removes the declared index attributes from the item of an SDK exception in place; it never writes an index"),
         ("D", "Oproto.FluentDynamoDb/Requests/AttributeValueInternal.cs", MutationToken, 18, "NA", "the expression attribute values of a request (:p0, ...), not an item"),
-        ("D", "Oproto.FluentDynamoDb/Expressions/UpdateExpressionTranslator.cs", MutationToken, 1, "PR5", "the map of a nested update value; the update path comes with the update path change"),
+        ("D", "Oproto.FluentDynamoDb/Expressions/UpdateExpressionTranslator.cs", MutationToken, 1, "W5", "the map of a nested update value (a map attribute, not the item)"),
         ("D", "Oproto.FluentDynamoDb/Logging/SensitiveDataRedactor.cs", MutationToken, 3, "NA", "a redacted copy of an item for the log; never sent"),
         ("D", "Oproto.FluentDynamoDb/Entities/DynamicFieldCollection.cs", MutationToken, 21, "W0", "the dynamic fields of an entity: the generated ToDynamoDbAsync adds them after the mapped properties and skips every mapped attribute name, the index attribute included, so a dynamic field named like the index is ignored (BlindIndexWritePathMatrixTests.W1_Put_OfADynamicFieldNamedLikeTheIndexAttribute_KeepsTheLibraryValue)"),
         ("D", "Oproto.FluentDynamoDb/Utility/AttributeValueConverter.cs", MutationToken, 1, "NA", "converts a string dictionary to a map value; not an item"),
@@ -142,7 +142,7 @@ public class BlindIndexCallSiteGuardTests
         ("D", "examples/OperationSamples/Samples/BatchWriteSamples.cs", "Item = (assignment or initializer)", 3, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
         ("C", "examples/OperationSamples/Samples/BatchWriteSamples.cs", ".WithItem(", 6, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
         ("D", "examples/OperationSamples/Samples/GetSamples.cs", "Item mutation (index or Add/Remove/Clear)", 7, "READ", "reads of response.Item after a GetItem: not a write"),
-        ("A", "examples/OperationSamples/Samples/UpdateSamples.cs", "UpdateItemAsync", 1, "OUT", "a raw UpdateItemRequest that the example builds and sends unchanged (W22); the update path is PR5, and no example declares [BlindIndex]"),
+        ("A", "examples/OperationSamples/Samples/UpdateSamples.cs", "UpdateItemAsync", 1, "OUT", "a raw UpdateItemRequest that the example builds and sends unchanged (W22); a raw request is a bypass (W22), and no example declares [BlindIndex]"),
         ("A", "examples/OperationSamples/Samples/PutSamples.cs", "PutItemAsync", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
         ("C", "examples/OperationSamples/Samples/PutSamples.cs", "new PutItemRequest", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
         ("D", "examples/OperationSamples/Samples/PutSamples.cs", "Item = (assignment or initializer)", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
@@ -151,7 +151,7 @@ public class BlindIndexCallSiteGuardTests
         ("B", "examples/Examples.Tests/JsonBlobDemo/JsonBlobRoundTripTests.cs", "ToDynamoDb", 3, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
     };
 
-    private static readonly HashSet<string> Allowed = new() { "W0", "BYPASS", "OUT", "PR5", "NA", "READ" };
+    private static readonly HashSet<string> Allowed = new() { "W0", "BYPASS", "OUT", "W5", "NA", "READ" };
 
     private static string RepositoryRoot()
     {

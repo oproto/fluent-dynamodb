@@ -450,6 +450,12 @@ public class TransactionWriteBuilder
                             // Update the transaction item with encrypted values
                             _items[i].Update.ExpressionAttributeNames = builder.GetExpressionAttributeNames();
                             _items[i].Update.ExpressionAttributeValues = builder.GetExpressionAttributeValues();
+
+                            // The stored index texts that this update sends are recognized by the error boundary
+                            foreach (var (attribute, tag) in builder.GetBlindIndexSentTags())
+                            {
+                                _blindIndexScope?.RecordSentTag(tag, attribute);
+                            }
                             
                             updateBuilderIndex++;
                         }

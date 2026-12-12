@@ -97,23 +97,18 @@ public class BlindIndexBypassTests : BlindIndexWriteTestBase
         request.ExpressionAttributeValues.Keys.Should().BeEquivalentTo(":s");
     }
 
-    // ----- W5 (the update path of a later release): an update of the source does not touch the index -----
-
+    // ----- W5: a lambda update of the source maintains the index (the update path; the other forms are bypasses) -----
     [Fact]
-    public async Task AnUpdateThatSetsTheSource_DoesNotWriteOrRemoveTheIndexAttribute_UntilTheUpdatePathMaintainsIt()
+    public async Task AnUpdateThatSetsTheSource_WritesTheIndexAttributeInTheSameRequest()
     {
         var updates = new List<UpdateItemRequest>();
         Client.UpdateItemAsync(Arg.Do<UpdateItemRequest>(updates.Add), Arg.Any<CancellationToken>()).Returns(new UpdateItemResponse());
         var table = new BiPlainTable(Client, "t", Options());
-
         await table.BiPlains.Update("p1").Set(x => new BiPlainUpdateModel { Ssn = Ssn }).UpdateAsync();
-
         var request = updates.Single();
-        request.ExpressionAttributeNames.Values.Should().BeEquivalentTo("ssn");
-        request.UpdateExpression.Should().NotContain("ssn_idx");
+        request.ExpressionAttributeNames.Values.Should().BeEquivalentTo("ssn", "ssn_idx");
         request.UpdateExpression.Should().NotContain("REMOVE");
     }
-
     // ----- W23, W24: the static raw writers hold no entity -----
 
     [Fact]

@@ -81,6 +81,15 @@ internal sealed class BlindIndexErrorScope
         }
     }
 
+    /// <summary>Records one stored text that the operation sent under an index attribute (an update resolves its tags at execution).</summary>
+    internal void RecordSentTag(string? text, string attributeName)
+    {
+        if (IsRecognizableTag(text))
+        {
+            _sentTags[text!] = attributeName;
+        }
+    }
+
     internal static bool IsRecognizableTag(string? text)
     {
         if (text is null || text.Length < MinRecognizableTagLength)
