@@ -32,4 +32,6 @@ dotnet test
 dotnet pack
 ```
 
+Concurrent integration test runs need one DynamoDB Local each: set `DYNAMODB_LOCAL_PORT` (default 8000) to a different port per run, for example `DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests`. Never stop an instance you did not start.
+
 The source generator is cached in memory by the build server. After changing it, run `dotnet build-server shutdown` before building again.

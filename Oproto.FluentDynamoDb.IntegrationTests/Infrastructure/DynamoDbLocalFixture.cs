@@ -16,6 +16,41 @@ public class DynamoDbLocalFixture : IAsyncLifetime
     
     public IAmazonDynamoDB Client { get; private set; } = null!;
     public string ServiceUrl { get; private set; } = "http://localhost:8000";
+
+    /// <summary>
+    /// Name of the optional environment variable that selects the port of DynamoDB Local (default 8000).
+    /// Use one instance per concurrent test run: <c>DYNAMODB_LOCAL_PORT=8123 dotnet test ...</c>.
+    /// </summary>
+    public const string PortEnvironmentVariable = "DYNAMODB_LOCAL_PORT";
+
+    /// <summary>
+    /// Port used when <see cref="PortEnvironmentVariable"/> is not set.
+    /// </summary>
+    public const int DefaultPort = 8000;
+
+    private int _port = DefaultPort;
+
+    /// <summary>
+    /// Returns <see cref="DefaultPort"/> when <paramref name="value"/> is null, empty or white space.
+    /// Otherwise parses an integer from 1 to 65535 and throws <see cref="InvalidOperationException"/> if it is anything else.
+    /// </summary>
+    public static int ResolvePort(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DefaultPort;
+        }
+
+        if (!int.TryParse(value.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+            || port < 1 || port > 65535)
+        {
+            throw new InvalidOperationException(
+                $"The environment variable {PortEnvironmentVariable} must be an integer from 1 to 65535 " +
+                $"(the port of DynamoDB Local on localhost), but it is '{value}'. Unset it to use port {DefaultPort}.");
+        }
+
+        return port;
+    }
     
     /// <summary>
     /// Gets the startup time in milliseconds. Returns 0 if reusing an existing instance.
@@ -30,6 +65,14 @@ public class DynamoDbLocalFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _startupTimer.Start();
+
+        // An invalid DYNAMODB_LOCAL_PORT is reported as it is, not wrapped in the start-up failure message below.
+        _port = ResolvePort(Environment.GetEnvironmentVariable(PortEnvironmentVariable));
+        ServiceUrl = $"http://localhost:{_port}";
+        if (_port != DefaultPort)
+        {
+            Console.WriteLine($"[DynamoDB Local] Using port {_port} from {PortEnvironmentVariable}");
+        }
         
         try
         {
@@ -224,7 +267,7 @@ public class DynamoDbLocalFixture : IAsyncLifetime
         var startInfo = new ProcessStartInfo
         {
             FileName = javaPath,
-            Arguments = $"-Djava.library.path=./DynamoDBLocal_lib -jar {Path.GetFileName(dynamoDbJar)} -inMemory -port 8000",
+            Arguments = $"-Djava.library.path=./DynamoDBLocal_lib -jar {Path.GetFileName(dynamoDbJar)} -inMemory -port {_port}",
             WorkingDirectory = dynamoDbDir,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

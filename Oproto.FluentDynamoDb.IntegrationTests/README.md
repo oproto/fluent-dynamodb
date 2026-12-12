@@ -153,6 +153,39 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests --verbosity detailed
 dotnet test Oproto.FluentDynamoDb.IntegrationTests --logger "console;verbosity=detailed"
 ```
 
+## Running tests in parallel
+
+Several test runs on one machine (for example two agents, or a run and a watcher) must not share one DynamoDB Local. A shared instance saturates a CPU core, a full local run takes far longer than in CI, and timing tests such as `PerformanceTests.MultipleOperations_CompleteInUnder3Seconds` fail. Give each concurrent run its own instance on its own port.
+
+The environment variable `DYNAMODB_LOCAL_PORT` (an integer from 1 to 65535, host `localhost`) selects the port. When it is not set, the tests use port 8000, as before. A value that is not a port number fails the run with a message that names the variable.
+
+For the selected port, the test fixture does this:
+
+- If DynamoDB Local answers there, the fixture uses it and never stops it.
+- If nothing answers, the fixture starts DynamoDB Local (`-inMemory -port <port>`), using the jar in `DYNAMODB_LOCAL_PATH` or `./dynamodb-local`, and stops only the process it started.
+
+macOS and Linux:
+
+```bash
+DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DYNAMODB_LOCAL_PORT = "8124"
+dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+Remove-Item Env:DYNAMODB_LOCAL_PORT
+```
+
+To start an instance by hand (from the directory that holds `DynamoDBLocal.jar`):
+
+```bash
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8123
+```
+
+`Examples.Tests` and the example applications read the same variable through `DynamoDbSetup.CreateLocalClient()`. `scripts/run-integration-tests.sh` honors it too. Choose a different port for every run that is active at the same time, and do not use a port that another run owns.
+
 ## Test Filtering Guide
 
 ### Understanding Test Categories
@@ -596,7 +629,7 @@ dotnet test --filter "FullyQualifiedName~SingleTest_CompletesInUnder1Second"
    # Windows
    netstat -ano | findstr :8000
    ```
-   If port is in use, stop the process or configure a different port.
+   If the port is in use, stop the process or choose a different port with `DYNAMODB_LOCAL_PORT` (see [Running tests in parallel](#running-tests-in-parallel)).
 
 3. **Manually download DynamoDB Local**
    ```bash
