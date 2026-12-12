@@ -21,6 +21,7 @@ public class NullableConditionE2eTests : IntegrationTestBase
     private NullableConditionE2eTable _table = null!;
     private FormattedConditionE2eTable _formatted = null!;
     private EnumConditionE2eTable _enums = null!;
+    private NullableEnumConditionE2eTable _nullableEnums = null!;
     private readonly List<string> _tables = new();
 
     public NullableConditionE2eTests(DynamoDbLocalFixture fixture) : base(fixture)
@@ -39,6 +40,9 @@ public class NullableConditionE2eTests : IntegrationTestBase
         await EnumConditionE2eTable.CreateTableAsync(DynamoDb, TableName + "_e", options);
         _tables.Add(TableName + "_e");
         _enums = new EnumConditionE2eTable(DynamoDb, TableName + "_e", options: null);
+        await NullableEnumConditionE2eTable.CreateTableAsync(DynamoDb, TableName + "_n", options);
+        _tables.Add(TableName + "_n");
+        _nullableEnums = new NullableEnumConditionE2eTable(DynamoDb, TableName + "_n", options: null);
     }
 
     public override async Task DisposeAsync()
@@ -118,6 +122,30 @@ public class NullableConditionE2eTests : IntegrationTestBase
         (await CountEnumAsync(x => x.Status == delivered)).Should().Be(0);
         (await CountEnumAsync(x => x.Status != delivered)).Should().Be(1);
         (await CountEnumAsync(x => x.StatusName == shipped)).Should().Be(1, "an enum without a Format and an enum? value");
+    }
+
+    // Proves (DynamoDB Local, #394): a nullable enum column with Format D is found by an enum? value, an enum local and an enum constant.
+    // On develop the E local and the E constant sent the member name ("Shipped"), which matched nothing, and != matched the item.
+    [Fact]
+    public async Task NullableEnumColumn_WithFormat_IsFoundByAnEnumLocalAndConstant()
+    {
+        await _nullableEnums.NullableEnumConditionE2eItems.Put(new NullableEnumConditionE2eItem
+        {
+            Pk = "enum", StatusMaybe = NullableConditionE2eStatus.Shipped,
+        }).PutAsync();
+        (await StoredAsync(TableName + "_n", "enum"))["status_maybe"].S.Should().Be("1");
+        var shipped = NullableConditionE2eStatus.Shipped;
+        var delivered = NullableConditionE2eStatus.Delivered;
+        NullableConditionE2eStatus? shippedMaybe = NullableConditionE2eStatus.Shipped;
+        async Task<int> CountAsync(Expression<Func<NullableEnumConditionE2eItem, bool>> filter) =>
+            (await _nullableEnums.NullableEnumConditionE2eItems.Query(x => x.Pk == "enum").WithFilter(filter).ToListAsync().ConfigureAwait(false)).Count;
+        (await CountAsync(x => x.StatusMaybe == shipped)).Should().Be(1, "an enum local");
+        (await CountAsync(x => x.StatusMaybe != shipped)).Should().Be(0, "!= an enum local");
+        (await CountAsync(x => x.StatusMaybe == NullableConditionE2eStatus.Shipped)).Should().Be(1, "an enum constant");
+        (await CountAsync(x => x.StatusMaybe != NullableConditionE2eStatus.Shipped)).Should().Be(0, "!= an enum constant");
+        (await CountAsync(x => x.StatusMaybe == shippedMaybe)).Should().Be(1, "an enum? value");
+        (await CountAsync(x => x.StatusMaybe == delivered)).Should().Be(0);
+        (await CountAsync(x => x.StatusMaybe != delivered)).Should().Be(1);
     }
 
     // Proves (DynamoDB Local, #393): Between on an int? and a decimal? property is one BETWEEN that finds the items in the range.

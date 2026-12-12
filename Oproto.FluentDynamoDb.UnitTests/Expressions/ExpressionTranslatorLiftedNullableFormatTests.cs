@@ -155,14 +155,28 @@ public class ExpressionTranslatorLiftedNullableFormatTests
         Captured(x => x.Stamp == stamp).S.Should().Be("2025-03-04");
     }
 
-    // A nullable property is not lifted (the value is already of the property type), and keeps its format.
+    // A nullable int property is not lifted (the value is already of the property type) and was formatted before this fix.
     [Fact]
-    public void NullableProperty_WithFormat_IsStillFormatted()
+    public void NullableNumberProperty_WithFormat_IsFormatted_AsBefore()
     {
         int? count = 7;
-        Status? shipped = Status.Shipped;
         Captured(x => x.CountMaybe == count).S.Should().Be("00007");
-        Captured(x => x.StateMaybe == shipped).S.Should().Be("1");
+    }
+
+    // A nullable enum property with a Format changed (#394). The compiler compares Convert(x.StateMaybe, int?) with Convert(value, int?)
+    // for an E? value, an E value and an E constant, and the translator did not look through that conversion, so it sent the member name
+    // ("Shipped") where a Put stores the formatted number text ("1"). It now sends "1" in all four shapes, for == and !=.
+    [Fact]
+    public void NullableEnumProperty_WithFormat_IsFormatted_AgainstNullableValueLocalAndConstant()
+    {
+        Status? shippedMaybe = Status.Shipped;
+        var shipped = Status.Shipped;
+        Captured(x => x.StateMaybe == shippedMaybe).S.Should().Be("1", "E? value");
+        Captured(x => x.StateMaybe == shipped).S.Should().Be("1", "E local");
+        Captured(x => x.StateMaybe == Status.Shipped).S.Should().Be("1", "E constant");
+        Captured(x => x.StateMaybe == (Status?)Status.Shipped).S.Should().Be("1", "E? constant");
+        Captured(x => x.StateMaybe != shipped).S.Should().Be("1", "!= with an E local");
+        Captured(x => x.StateMaybe != Status.Shipped).S.Should().Be("1", "!= with an E constant");
     }
 
     // A property without a Format is sent as it was before: the unwrap finds the metadata and applies no format.

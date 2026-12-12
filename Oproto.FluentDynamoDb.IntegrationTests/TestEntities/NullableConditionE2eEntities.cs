@@ -40,6 +40,17 @@ public partial class EnumConditionE2eItem
     [DynamoDbAttribute("status_name")] public NullableConditionE2eStatus StatusName { get; set; }
 }
 
+/// <summary>Generated table class for <see cref="NullableEnumConditionE2eItem"/> (GitHub issue #394).</summary>
+public partial class NullableEnumConditionE2eTable;
+
+/// <summary>An entity with a nullable enum column that has a <c>Format</c> (a separate entity: three enum columns trip DYNDB027).</summary>
+[DynamoDbTable(typeof(NullableEnumConditionE2eTable))]
+public partial class NullableEnumConditionE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("status_maybe", Format = "D")] public NullableConditionE2eStatus? StatusMaybe { get; set; }
+}
+
 /// <summary>Generated table class for <see cref="NullableConditionE2eItem"/> (GitHub issue #393).</summary>
 public partial class NullableConditionE2eTable;
 
