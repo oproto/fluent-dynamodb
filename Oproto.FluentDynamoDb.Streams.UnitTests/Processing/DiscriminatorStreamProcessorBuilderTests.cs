@@ -266,9 +266,10 @@ public class DiscriminatorStreamProcessorBuilderTests
     }
 
     // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
-    // as the generated stream mapper reads it: the literal parts appear in the order of the pattern and do not overlap, a
-    // wildcard may be empty, the first part is a prefix unless the pattern starts with a wildcard, and the last part is a
-    // suffix unless the pattern ends with a wildcard.
+    // as the generated stream mapper and MatchesEntity read it: the literal parts appear in the order of the pattern and do not
+    // overlap, the first part is a prefix unless the pattern starts with a wildcard, and the last part is a suffix unless the
+    // pattern ends with a wildcard. A wildcard may be empty, except that a part which is also written inside the first part
+    // ("A*A") has text on both sides (docs/reference/DiscriminatorPatternMatching.md).
     [Theory]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
     [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
@@ -286,7 +287,7 @@ public class DiscriminatorStreamProcessorBuilderTests
     [InlineData("*#A#*#B#*", "X#B#Y#A#Z", false)]
     [InlineData("A#*#B", "A#X#B", true)]
     [InlineData("A#*#B", "A#B", false)]
-    [InlineData("A*A", "AA", true)]
+    [InlineData("A*A", "AA", false)]
     [InlineData("A*A", "A", false)]
     [InlineData("A*B*C*", "ACB", false)]
     public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)

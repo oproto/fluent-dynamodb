@@ -19,4 +19,5 @@ This section provides detailed reference documentation for Oproto.FluentDynamoDb
 5. [Logging Troubleshooting](LoggingTroubleshooting.md) - Logging issues and debugging with logs
 6. [Advanced Types Migration](AdvancedTypesMigration.md) - Guide for migrating to advanced types
 7. [Blind Index Specification](BlindIndexSpecification.md) - Stored-format rules and test vectors of the blind index, for clients in other languages
-8. [Stored Formats](StoredFormats.md) - The text and type stored for date and time values, for clients that are not .NET
+8. [Discriminator Pattern Matching](DiscriminatorPatternMatching.md) - What a discriminator pattern matches, in the entity, the stream mapper, the projection mapper and the stream router
+9. [Stored Formats](StoredFormats.md) - The text and type stored for date and time values, for clients that are not .NET

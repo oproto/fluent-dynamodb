@@ -253,6 +253,15 @@ internal class PropertyModel
     public bool IsReadOnlyKeyProperty { get; set; }
 
     /// <summary>
+    /// Gets or sets the blind index declaration when this property has <c>[BlindIndex]</c> (the index property); otherwise null.
+    /// </summary>
+    public BlindIndexModel? BlindIndex { get; set; }
+    /// <summary>
+    /// Gets or sets the valid blind indexes that have this property as their source (the reverse link), ordered by key version.
+    /// Empty when the property is not a source. There is no upper bound: every code path that uses the list handles all entries.
+    /// </summary>
+    public BlindIndexModel[] BoundBlindIndexes { get; set; } = Array.Empty<BlindIndexModel>();
+    /// <summary>
     /// Returns a shallow copy of this property model. Nested models and arrays are shared with the original,
     /// so the copy is for reading, with the scalar settings changed on the copy only.
     /// </summary>

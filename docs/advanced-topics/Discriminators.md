@@ -222,7 +222,7 @@ Discriminator patterns support wildcard matching for flexible entity identificat
 | `*#USER#*` | Contains | Contains substring | `TENANT#abc#USER#123`, `A#USER#B` |
 | `USER` | ExactMatch | Exact match only | `USER` (no other values) |
 
-In the stream mapper, the projection mapper and `table.OnStream(record).For<T>()`, a pattern with literal parts around an inner wildcard (`INVOICE#*#LINE#*`) matches like a glob. The parts appear in the order of the pattern and do not overlap, a wildcard may match no text, the first part is a prefix unless the pattern starts with `*`, and the last part is a suffix unless the pattern ends with `*`. `INVOICE#INV-1#LINE#2` and `INVOICE##LINE#2` match `INVOICE#*#LINE#*`. `INVOICE#LINE#2` does not, because `#LINE#` would reuse the `#` of `INVOICE#`. All comparisons are ordinal, so the stored text is compared by its characters in every culture.
+A pattern with literal parts around an inner wildcard (`INVOICE#*#LINE#*`) follows one set of rules in the generated `MatchesEntity` of the entity, the stream mapper, the projection mapper and `table.OnStream(record).For<T>()` (`DiscriminatorStreamProcessorBuilder`). The literal parts appear in the order of the pattern and do not overlap, the first part is a prefix unless the pattern starts with `*`, and a pattern that ends with a literal needs a key that ends with that literal. A wildcard may match no text (`INVOICE##LINE#1` matches `INVOICE#*#LINE#*`), except next to a part that is also written inside the first part: `EMPLOYEE#*#` matches `EMPLOYEE#abc#` and does not match `EMPLOYEE##`, and `A*A` does not match `AA`. `INVOICE#LINE#2` does not match `INVOICE#*#LINE#*`, because `#LINE#` would reuse the `#` of `INVOICE#`. All comparisons are ordinal, so the stored text is compared by its characters in every culture. The specification page [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md) defines every rule and lists pattern and key examples, each of them a test.
 
 ### Pattern Examples
 
@@ -1295,8 +1295,9 @@ public static bool MatchesEntity(Dictionary<string, AttributeValue> item)
     if (!discriminatorValue.S.StartsWith("INVOICE#"))
         return false;
 
-    // Exclusion: more-specific pattern from InvoiceLine (INVOICE#*#LINE#*)
-    if (discriminatorValue.S.Contains("#LINE#"))
+    // Exclusion: the item matches the more-specific pattern of InvoiceLine (INVOICE#*#LINE#*).
+    // The generated guard evaluates that whole pattern, so #LINE# has to start after the end of INVOICE#.
+    if (discriminatorValue.S.StartsWith("INVOICE#") && discriminatorValue.S.Contains("#LINE#"))
         return false;
 
     return true;
@@ -1310,11 +1311,12 @@ public static bool MatchesEntity(Dictionary<string, AttributeValue> item)
     if (!item.TryGetValue("sk", out var discriminatorValue) || discriminatorValue.S == null)
         return false;
 
+    // The generated check also tests that #LINE# starts after the end of INVOICE#
     return discriminatorValue.S.StartsWith("INVOICE#") && discriminatorValue.S.Contains("#LINE#");
 }
 ```
 
-The exclusion guard ensures that each DynamoDB item is claimed by exactly one entity type. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
+The exclusion guard keeps an item out of the less specific entity when it belongs to a more specific one. The guard fires exactly when the item matches the more-specific pattern under the rules of [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md). `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, so `Invoice` claims it, and `INVOICE#INV-001#LINE#1` is claimed by `InvoiceLine` only. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
 
 For multi-level hierarchies (three or more overlapping patterns), each entity excludes all patterns with a higher specificity score than its own.
 
@@ -1502,6 +1504,7 @@ The exclusion guard uses pass-through semantics for missing/null cross-key value
 | One entity has pattern, other has null (bare key) | Pattern entity gets positive check; bare-key entity gets exclusion guard |
 | Both entities have null patterns (both bare keys) | **Not resolvable** — FDDB102/DISC004 emitted |
 | Both entities have identical patterns | **Not resolvable** — FDDB102/DISC004 emitted |
+| Both entities have different patterns that both match one item | Both entities claim the item. They have the same specificity, so neither has a guard against the other. Write cross-key patterns that no item matches together, or tell the two apart in the data |
 | Cross-key pattern has Complex strategy (multi-wildcard) | Treated as null — cannot be used for compound promotion |
 
 ### Multi-Entity Groups

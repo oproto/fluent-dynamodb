@@ -19,6 +19,13 @@ internal class CompoundConstraint
     public string Pattern { get; set; } = string.Empty;
 
     /// <summary>
+    /// For an exclusion guard whose <see cref="Pattern"/> is the reduced (prefix) pattern of a cross-key pattern with an
+    /// inner wildcard: the complete cross-key pattern of the other entity (e.g., "TENANT#*#ROLE#*"). The guard fires
+    /// exactly when the cross-key value matches this pattern. Null when <see cref="Pattern"/> is the complete pattern.
+    /// </summary>
+    public string? ExactPattern { get; set; }
+
+    /// <summary>
     /// The matching strategy derived from the pattern (StartsWith, ExactMatch, EndsWith, Contains).
     /// </summary>
     public DiscriminatorStrategy Strategy { get; set; }

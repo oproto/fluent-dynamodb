@@ -46,6 +46,17 @@ DYNDB147 | DynamoDb | Warning | Entity with [Encrypted] or [BlobStorage] propert
 DYNDB159 | DynamoDb | Warning | Attribute argument cannot be read as a constant
 DYNDB160 | DynamoDb | Error | Projection source entity has errors
 DYNDB161 | DynamoDb | Error | Index projection has errors
+BIDX001 | DynamoDb | Error | Blind index property must be a string with [DynamoDbAttribute]
+BIDX002 | DynamoDb | Error | Blind index source is not a mapped string property
+BIDX003 | DynamoDb | Error | Blind index source must be [Encrypted]
+BIDX004 | DynamoDb | Error | [BlindIndex] cannot be combined with this attribute
+BIDX005 | DynamoDb | Error | Blind index setting is not valid
+BIDX006 | DynamoDb | Error | [BlindIndex] needs a Source
+BIDX007 | DynamoDb | Error | Ambiguous blind indexes
+BIDX008 | DynamoDb | Error | [BlindIndex] is supported on table entities only
+BIDX009 | DynamoDb | Info | Blind index without a GSI
+BIDX010 | DynamoDb | Error | Index does not project the blind index source
+BIDX011 | DynamoDb | Error | A projection cannot contain a blind index property
 
 ### Removed Rules
 

@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
 using Amazon.Lambda.DynamoDBEvents;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Generators;
@@ -10,11 +9,12 @@ using SdkAttributeValue = Amazon.DynamoDBv2.Model.AttributeValue;
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 
 /// <summary>
-/// GitHub issue #343: a discriminator pattern is matched as a glob. The literal parts between the wildcards appear in the
-/// pattern's order and do not overlap, a wildcard may be empty, and the first part is a prefix and the last part a suffix
-/// unless the pattern starts or ends with a wildcard. The condition that the source generator writes for the stream mapper
-/// and the projection mapper (<c>DiscriminatorCodeGenerator</c>) and the stream processor builder
-/// (<c>DiscriminatorStreamProcessorBuilder</c>) use the same rule, and every case runs through both.
+/// GitHub issue #343: the literal parts of a discriminator pattern between the wildcards appear in the pattern's order and do not
+/// overlap, and the first part is a prefix and the last part a suffix unless the pattern starts or ends with a wildcard. A wildcard
+/// may be empty, except that a part which is also written inside the first part (the second <c>#</c> of <c>EMPLOYEE#*#</c>) has text on
+/// both sides (<c>docs/reference/DiscriminatorPatternMatching.md</c>). The condition that the source generator writes for the stream
+/// mapper and the projection mapper (<c>DiscriminatorCodeGenerator</c>) and the stream processor builder
+/// (<c>DiscriminatorStreamProcessorBuilder</c>) use the same rules as the generated <c>MatchesEntity</c>, and every case runs through both.
 /// </summary>
 [Trait("Category", "Unit")]
 [Collection("OperationContext")]
@@ -81,7 +81,7 @@ public class DiscriminatorPatternSemanticsTests
         new object[] { "A#*#B", "A##B", true },
         new object[] { "A#*#B", "A#B", false },                             // the "#" cannot be the end of "A#" and the start of "#B"
         new object[] { "A#*#B", "A#X#B#", false },
-        new object[] { "A*A", "AA", true },
+        new object[] { "A*A", "AA", false },                                // the repeated part "A" needs text on both sides (rule 3)
         new object[] { "A*A", "A", false },
         new object[] { "A*A", "AXA", true },
         new object[] { "A*B", "AB", true },
@@ -147,9 +147,8 @@ public class DiscriminatorPatternSemanticsTests
             Strategy = DiscriminatorAnalyzer.DeterminePatternStrategy(pattern),
         });
 
-    /// <summary>The meaning of a pattern: every literal part in order, and a wildcard is any text, also none.</summary>
-    private static bool Oracle(string pattern, string value) =>
-        Regex.IsMatch(value, "^" + string.Join(".*", pattern.Split('*').Select(Regex.Escape)) + "$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+    /// <summary>The meaning of a pattern: the matcher that is written from the specification page, not from the library code.</summary>
+    private static bool Oracle(string pattern, string value) => DiscriminatorReferenceMatcher.Matches(pattern, value);
 
     private static bool Builder(string pattern, string value)
     {

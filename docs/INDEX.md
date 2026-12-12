@@ -62,6 +62,10 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Composite entities: [Composite Entities](advanced-topics/CompositeEntities.md#best-practices)
 - Performance: [Performance Optimization](advanced-topics/PerformanceOptimization.md)
 
+**Blind Index**
+- Attribute (validated, no effect at run time yet): [Attribute Reference](reference/AttributeReference.md#blindindex)
+- Stored format and vectors: [Blind Index Specification](reference/BlindIndexSpecification.md)
+- Diagnostics: [Diagnostics Reference](diagnostics/README.md#bidx--blind-index)
 **Breadcrumb Navigation**
 - Template: [Templates](templates/breadcrumb-navigation-template.md)
 

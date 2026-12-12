@@ -3072,6 +3072,11 @@ internal static class MapperGenerator
         }
 
         sb.AppendLine("        }");
+
+        if (UsesDiscriminatorPartEnd(entity))
+        {
+            GenerateDiscriminatorPartEndHelper(sb);
+        }
     }
 
     private static void GenerateDiscriminatorCheck(StringBuilder sb, EntityModel entity)
@@ -3183,7 +3188,7 @@ internal static class MapperGenerator
             // Positional IndexOf exclusions: when OffsetIndex > 0, use IndexOf regardless of strategy
             if (exclusion.OffsetIndex > 0)
             {
-                sb.AppendLine($"            if (discriminatorValue.S.IndexOf(\"{exclusion.LiteralText}\", {exclusion.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0)");
+                sb.AppendLine($"            if (discriminatorValue.S.IndexOf(\"{exclusion.LiteralText}\", {exclusion.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0{ExactMatchSuffix(exclusion.Pattern, "discriminatorValue.S")})");
                 sb.AppendLine("                return false;");
                 sb.AppendLine();
                 continue;
@@ -3202,7 +3207,7 @@ internal static class MapperGenerator
                     break;
 
                 case DiscriminatorStrategy.Contains:
-                    sb.AppendLine($"            if (discriminatorValue.S.Contains(\"{exclusion.LiteralText}\"))");
+                    sb.AppendLine($"            if (discriminatorValue.S.Contains(\"{exclusion.LiteralText}\"){ExactMatchSuffix(exclusion.Pattern, "discriminatorValue.S")})");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3247,6 +3252,19 @@ internal static class MapperGenerator
         sb.AppendLine($"            // Compound constraint: {constraint.PropertyName}");
         sb.AppendLine($"            if (!item.TryGetValue(\"{constraint.PropertyName}\", out var compoundValue) || compoundValue.S == null)");
         sb.AppendLine("                return false;");
+
+        var wholePattern = constraint.ExactPattern ?? constraint.Pattern;
+        if (IsComplexPattern(wholePattern))
+        {
+            // The cross-key pattern has an inner wildcard: the whole pattern has to match (the literal check below
+            // stays), so that the constraint is the exact counterpart of the exclusion guard of the other entity
+            var negated = BuildComplexConditions(wholePattern, "compoundValue.S", negated: true);
+            if (negated.Count > 0)
+            {
+                sb.AppendLine($"            if ({string.Join(" || ", negated)})");
+                sb.AppendLine("                return false;");
+            }
+        }
 
         if (constraint.OffsetIndex > 0)
         {
@@ -3321,11 +3339,20 @@ internal static class MapperGenerator
             : string.Empty;
         sb.AppendLine($"            // Compound exclusion: {constraint.PropertyName} pattern{sourceComment}");
 
+        // The guard fires exactly when the cross-key value matches the whole pattern of the other entity, so an
+        // item is not excluded because of a literal that its value happens to contain
+        var exact = ExactMatchSuffix(constraint.ExactPattern ?? constraint.Pattern, $"{varName}.S");
+
         // OffsetIndex > 0 with Strategy == None: positional exclusion check using IndexOf
         if (constraint.Strategy == DiscriminatorStrategy.None && constraint.OffsetIndex > 0)
         {
             sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-            sb.AppendLine($"                && {varName}.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0)");
+            sb.AppendLine($"                && {varName}.S.IndexOf(\"{EscapeString(constraint.LiteralText)}\", {constraint.OffsetIndex}, global::System.StringComparison.Ordinal) >= 0{exact})");
+            sb.AppendLine("                return false;");
+        }
+        else if (constraint.Strategy == DiscriminatorStrategy.Complex)
+        {
+            sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null{exact})");
             sb.AppendLine("                return false;");
         }
         else
@@ -3334,7 +3361,7 @@ internal static class MapperGenerator
             {
                 case DiscriminatorStrategy.StartsWith:
                     sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-                    sb.AppendLine($"                && {varName}.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
+                    sb.AppendLine($"                && {varName}.S.StartsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal){exact})");
                     sb.AppendLine("                return false;");
                     break;
 
@@ -3346,13 +3373,13 @@ internal static class MapperGenerator
 
                 case DiscriminatorStrategy.EndsWith:
                     sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-                    sb.AppendLine($"                && {varName}.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal))");
+                    sb.AppendLine($"                && {varName}.S.EndsWith(\"{EscapeString(constraint.LiteralText)}\", global::System.StringComparison.Ordinal){exact})");
                     sb.AppendLine("                return false;");
                     break;
 
                 case DiscriminatorStrategy.Contains:
                     sb.AppendLine($"            if (item.TryGetValue(\"{constraint.PropertyName}\", out var {varName}) && {varName}.S != null");
-                    sb.AppendLine($"                && {varName}.S.Contains(\"{EscapeString(constraint.LiteralText)}\"))");
+                    sb.AppendLine($"                && {varName}.S.Contains(\"{EscapeString(constraint.LiteralText)}\"){exact})");
                     sb.AppendLine("                return false;");
                     break;
             }
@@ -3382,19 +3409,196 @@ internal static class MapperGenerator
     }
 
     /// <summary>
+    /// Name of the generated private helper that finds a literal part of a discriminator pattern.
+    /// </summary>
+    private const string DiscriminatorPartEndMethodName = "DiscriminatorPartEnd";
+
+    /// <summary>
+    /// Builds the expression that places the literal parts of a pattern from left to right: each part is
+    /// searched from the end of the part before it, and the expression is the end of the last part, or a
+    /// negative number when a part is missing, overlaps the part before it or is out of order.
+    /// For the parts <c>INVOICE#</c> and <c>#LINE#</c> it is
+    /// <c>DiscriminatorPartEnd(discriminatorValue.S, DiscriminatorPartEnd(discriminatorValue.S, 0, "INVOICE#"), "#LINE#")</c>.
+    /// </summary>
+    private static string BuildPartsInOrderExpression(List<string> parts, string value)
+    {
+        var expression = "0";
+        foreach (var part in parts)
+        {
+            expression = $"{DiscriminatorPartEndMethodName}({value}, {expression}, \"{part}\")";
+        }
+
+        return expression;
+    }
+
+    /// <summary>
+    /// Whether the generated <c>MatchesEntity</c> of the entity calls <see cref="DiscriminatorPartEndMethodName"/>:
+    /// a Complex pattern (own or exclusion) with at least two literal parts.
+    /// </summary>
+    private static bool UsesDiscriminatorPartEnd(EntityModel entity)
+    {
+        var disc = entity.Discriminator;
+        if (disc == null || !disc.IsValid)
+        {
+            return false;
+        }
+
+        static bool HasTwoParts(string? pattern) =>
+            IsComplexPattern(pattern) && pattern!.Split('*').Count(s => s.Length > 0) > 1;
+
+        static IEnumerable<CompoundConstraint> Constraints(CompoundConstraint? constraint)
+        {
+            if (constraint == null)
+            {
+                yield break;
+            }
+
+            yield return constraint;
+            foreach (var additional in constraint.AdditionalExclusions ?? new List<CompoundConstraint>())
+            {
+                yield return additional;
+            }
+        }
+
+        if (disc.Strategy == DiscriminatorStrategy.Complex && HasTwoParts(disc.Pattern))
+        {
+            return true;
+        }
+
+        return disc.OverlappingPatterns.Any(e => HasTwoParts(e.Pattern))
+            || Constraints(disc.CompoundConstraint).Any(c => HasTwoParts(c.ExactPattern ?? c.Pattern));
+    }
+
+    private static void GenerateDiscriminatorPartEndHelper(StringBuilder sb)
+    {
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Finds a literal part of a discriminator pattern at or after <paramref name=\"start\"/> and returns the index");
+        sb.AppendLine("        /// after it, or -1 when <paramref name=\"start\"/> is negative or the part is not found. Ordinal comparison.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine($"        private static int {DiscriminatorPartEndMethodName}(string value, int start, string part)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (start < 0)");
+        sb.AppendLine("                return -1;");
+        sb.AppendLine();
+        sb.AppendLine("            var index = value.IndexOf(part, start, global::System.StringComparison.Ordinal);");
+        sb.AppendLine("            return index < 0 ? -1 : index + part.Length;");
+        sb.AppendLine("        }");
+    }
+
+    /// <summary>
+    /// Builds the conditions that make a text match a Complex pattern (see docs/reference/DiscriminatorPatternMatching.md),
+    /// for the C# expression <paramref name="value"/> (a string). The conditions are meant to be joined with <c>&amp;&amp;</c>,
+    /// or, when <paramref name="negated"/> is true, each of them is true when the text does NOT match for that reason and
+    /// they are meant to be joined with <c>||</c>.
+    /// The first part is a <c>StartsWith</c> (pattern that does not start with a wildcard), a later part is a <c>Contains</c>,
+    /// or a positional <c>IndexOf</c> when the part also occurs in the first part (one-plus rule, trailing bare separator rule).
+    /// For two or more parts one more condition places the parts in order and without overlap. When the pattern ends with a
+    /// literal, the last condition is an <c>EndsWith</c> of the last part.
+    /// </summary>
+    private static List<string> BuildComplexConditions(string pattern, string value, bool negated)
+    {
+        var nonEmptySegments = pattern.Split('*').Where(s => s.Length > 0).ToList();
+        var conditions = new List<string>();
+        if (nonEmptySegments.Count == 0)
+        {
+            return conditions;
+        }
+
+        var not = negated ? "!" : string.Empty;
+        var orderCondition = $"{BuildPartsInOrderExpression(nonEmptySegments, value)} {(negated ? "< 0" : ">= 0")}";
+
+        if (!pattern.StartsWith("*", StringComparison.Ordinal))
+        {
+            var prefixSegment = nonEmptySegments[0];
+            conditions.Add($"{not}{value}.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+
+            // Ordering and non-overlap of the literal parts. It follows the StartsWith check and comes
+            // before every IndexOf, which needs a key that is longer than the first part.
+            if (nonEmptySegments.Count > 1)
+            {
+                conditions.Add(orderCondition);
+            }
+
+            for (int i = 1; i < nonEmptySegments.Count; i++)
+            {
+                var segment = nonEmptySegments[i];
+                bool isLastSegment = (i == nonEmptySegments.Count - 1);
+                bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
+                bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
+
+                if (prefixSegment.Contains(segment))
+                {
+                    var indexOf = $"{value}.IndexOf(\"{segment}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal)";
+                    if (isTrailingBareSeparator)
+                    {
+                        // Trailing bare separator: the pattern ends with this literal (e.g., "EMPLOYEE#*#").
+                        // The separator IS the expected terminal character, so we only check that it exists
+                        // after the prefix, with no Length-1 constraint, which would reject values where the
+                        // separator is the last character.
+                        conditions.Add(negated ? $"{indexOf} < 0" : $"{indexOf} >= 0");
+                    }
+                    else
+                    {
+                        // Non-trailing bare separator: positional check with one-plus wildcard semantics.
+                        // Offset +1 ensures the first wildcard is at least 1 char; the Length-1 bound ensures the
+                        // following wildcard also matches at least 1 char.
+                        conditions.Add(negated
+                            ? $"{indexOf} < 0 || {indexOf} >= {value}.Length - 1"
+                            : $"{indexOf} >= 0 && {indexOf} < {value}.Length - 1");
+                    }
+                }
+                else
+                {
+                    // Meaningful segment: standard Contains
+                    conditions.Add($"{not}{value}.Contains(\"{segment}\")");
+                }
+            }
+        }
+        else
+        {
+            // Pattern starts with a wildcard: all segments use Contains, then the order of the parts
+            foreach (var segment in nonEmptySegments)
+            {
+                conditions.Add($"{not}{value}.Contains(\"{segment}\")");
+            }
+
+            if (nonEmptySegments.Count > 1)
+            {
+                conditions.Add(orderCondition);
+            }
+        }
+
+        // End of the key: a pattern that ends with a literal (no trailing wildcard) needs a key that ends with its
+        // last literal part, exactly as written in the pattern ("USER#*#PROFILE" needs "#PROFILE")
+        if (!pattern.EndsWith("*", StringComparison.Ordinal))
+        {
+            conditions.Add($"{not}{value}.EndsWith(\"{nonEmptySegments[nonEmptySegments.Count - 1]}\", global::System.StringComparison.Ordinal)");
+        }
+
+        return conditions;
+    }
+
+    /// <summary>
+    /// Whether the pattern has the Complex shape (several wildcards, or one inside the text), the shape that
+    /// <see cref="BuildComplexConditions"/> handles.
+    /// </summary>
+    private static bool IsComplexPattern(string? pattern) =>
+        !string.IsNullOrEmpty(pattern) && DiscriminatorAnalyzer.DeterminePatternStrategy(pattern!) == DiscriminatorStrategy.Complex;
+
+    /// <summary>
     /// Generates code for a Complex pattern (multi-wildcard) discriminator check.
-    /// Decomposes the pattern into a StartsWith check for the first segment and
-    /// Contains checks for each internal segment.
+    /// Decomposes the pattern into a StartsWith check for the first segment, Contains checks for each internal
+    /// segment and, for two or more segments, a check that the segments are in order and do not overlap.
     /// </summary>
     /// <param name="sb">The StringBuilder to append to.</param>
     /// <param name="pattern">The complex pattern string (e.g., "INVOICE#*#LINE#*").</param>
     /// <param name="mode">"return" generates a return statement; "negated" generates return false if not matching.</param>
     private static void GenerateComplexPatternCheck(StringBuilder sb, string pattern, string mode)
     {
-        var segments = pattern.Split('*');
-        var nonEmptySegments = segments.Where(s => s.Length > 0).ToList();
+        var conditions = BuildComplexConditions(pattern, "discriminatorValue.S", mode == "negated");
 
-        if (nonEmptySegments.Count == 0)
+        if (conditions.Count == 0)
         {
             if (mode == "return")
             {
@@ -3405,104 +3609,10 @@ internal static class MapperGenerator
 
         if (mode == "return")
         {
-            // Generate: return discriminatorValue.S.StartsWith("X") && discriminatorValue.S.Contains("Y") && ...
-            var conditions = new List<string>();
-
-            // First segment: use StartsWith if it's the actual prefix (pattern doesn't start with *)
-            if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
-            {
-                var prefixSegment = nonEmptySegments[0];
-                conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
-                for (int i = 1; i < nonEmptySegments.Count; i++)
-                {
-                    bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                    bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
-                    bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
-
-                    if (prefixSegment.Contains(nonEmptySegments[i]))
-                    {
-                        if (isTrailingBareSeparator)
-                        {
-                            // Trailing bare separator: the pattern ends with this literal (e.g., "EMPLOYEE#*#").
-                            // The separator IS the expected terminal character, so we only check that it exists
-                            // after the prefix — no < Length-1 constraint, which would incorrectly reject values
-                            // where the separator is the last character.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0");
-                        }
-                        else
-                        {
-                            // Non-trailing bare separator: positional check with one-plus wildcard semantics.
-                            // Offset +1 ensures first wildcard is at least 1 char; < Length-1 ensures the
-                            // following wildcard also matches at least 1 char.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
-                        }
-                    }
-                    else
-                    {
-                        // Meaningful segment: standard Contains
-                        conditions.Add($"discriminatorValue.S.Contains(\"{nonEmptySegments[i]}\")");
-                    }
-                }
-            }
-            else
-            {
-                // Pattern starts with wildcard — all segments use Contains
-                foreach (var segment in nonEmptySegments)
-                {
-                    conditions.Add($"discriminatorValue.S.Contains(\"{segment}\")");
-                }
-            }
-
             sb.AppendLine($"            return {string.Join(" && ", conditions)};");
         }
         else if (mode == "negated")
         {
-            // Generate: if (!StartsWith("X") || !Contains("Y")) return false;
-            var conditions = new List<string>();
-
-            if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
-            {
-                var prefixSegment = nonEmptySegments[0];
-                conditions.Add($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
-                for (int i = 1; i < nonEmptySegments.Count; i++)
-                {
-                    bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                    bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
-                    bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
-
-                    if (prefixSegment.Contains(nonEmptySegments[i]))
-                    {
-                        if (isTrailingBareSeparator)
-                        {
-                            // Trailing bare separator: the pattern ends with this literal (e.g., "EMPLOYEE#*#").
-                            // The separator IS the expected terminal character, so we only check that it is NOT
-                            // found — no >= Length-1 branch, which would incorrectly reject values where the
-                            // separator is the last character.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < 0");
-                        }
-                        else
-                        {
-                            // Non-trailing bare separator: negated positional check with one-plus wildcard semantics.
-                            // Offset +1 ensures first wildcard is at least 1 char; >= Length-1 rejects terminal
-                            // separator to ensure the following wildcard also matches at least 1 char.
-                            conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < 0 || discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= discriminatorValue.S.Length - 1");
-                        }
-                    }
-                    else
-                    {
-                        // Meaningful segment: standard Contains (negated)
-                        conditions.Add($"!discriminatorValue.S.Contains(\"{nonEmptySegments[i]}\")");
-                    }
-                }
-            }
-            else
-            {
-                foreach (var segment in nonEmptySegments)
-                {
-                    conditions.Add($"!discriminatorValue.S.Contains(\"{segment}\")");
-                }
-            }
-
             sb.AppendLine($"            if ({string.Join(" || ", conditions)})");
             sb.AppendLine("                return false;");
         }
@@ -3510,76 +3620,31 @@ internal static class MapperGenerator
 
     /// <summary>
     /// Generates an exclusion guard for a Complex-strategy pattern.
-    /// If the discriminator value matches ALL segments of the more-specific pattern, returns false.
+    /// If the discriminator value matches the more-specific pattern (all segments, in order), returns false.
     /// </summary>
     /// <param name="sb">The StringBuilder to append to.</param>
     /// <param name="pattern">The complex pattern string (e.g., "INVOICE#*#LINE#*").</param>
     private static void GenerateComplexExclusionCheck(StringBuilder sb, string pattern)
     {
-        var segments = pattern.Split('*');
-        var nonEmptySegments = segments.Where(s => s.Length > 0).ToList();
-
-        if (nonEmptySegments.Count == 0)
+        var conditions = BuildComplexConditions(pattern, "discriminatorValue.S", negated: false);
+        if (conditions.Count == 0)
         {
             return;
         }
 
-        // Generate: if (StartsWith("X") && Contains("Y") && ...) return false;
-        var conditions = new List<string>();
-
-        if (!pattern.StartsWith("*", StringComparison.Ordinal) && nonEmptySegments.Count > 0)
-        {
-            var prefixSegment = nonEmptySegments[0];
-            conditions.Add($"discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
-            for (int i = 1; i < nonEmptySegments.Count; i++)
-            {
-                bool isLastSegment = (i == nonEmptySegments.Count - 1);
-                bool patternEndsWithLiteral = !pattern.EndsWith("*", StringComparison.Ordinal);
-                bool isTrailingBareSeparator = isLastSegment && patternEndsWithLiteral;
-
-                if (prefixSegment.Contains(nonEmptySegments[i]))
-                {
-                    if (isTrailingBareSeparator)
-                    {
-                        // Trailing bare separator: the pattern ends with this literal (e.g., "EMPLOYEE#*#").
-                        // The separator IS the expected terminal character, so we only check that it exists
-                        // after the prefix — no < Length-1 constraint, which would incorrectly reject values
-                        // where the separator is the last character.
-                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0");
-                    }
-                    else
-                    {
-                        // Non-trailing bare separator: positional check with one-plus wildcard semantics.
-                        // Offset +1 ensures first wildcard is at least 1 char; < Length-1 ensures the
-                        // following wildcard also matches at least 1 char.
-                        conditions.Add($"discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) >= 0 && discriminatorValue.S.IndexOf(\"{nonEmptySegments[i]}\", {prefixSegment.Length + 1}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
-                    }
-                }
-                else
-                {
-                    // Meaningful segment: standard Contains
-                    conditions.Add($"discriminatorValue.S.Contains(\"{nonEmptySegments[i]}\")");
-                }
-            }
-        }
-        else
-        {
-            foreach (var segment in nonEmptySegments)
-            {
-                conditions.Add($"discriminatorValue.S.Contains(\"{segment}\")");
-            }
-        }
-
-        if (conditions.Count == 1)
-        {
-            sb.AppendLine($"            if ({conditions[0]})");
-        }
-        else
-        {
-            sb.AppendLine($"            if ({string.Join(" && ", conditions)})");
-        }
+        sb.AppendLine($"            if ({string.Join(" && ", conditions)})");
         sb.AppendLine("                return false;");
     }
+
+    /// <summary>
+    /// The text that makes a guard exact: " &amp;&amp; " and the conditions that say the text matches the complete Complex
+    /// pattern, or an empty text when the pattern is not Complex (its single literal check is exact already).
+    /// A guard that fires when "literal check &amp;&amp; exact conditions" holds fires exactly when the text matches the pattern.
+    /// </summary>
+    private static string ExactMatchSuffix(string? pattern, string value) =>
+        IsComplexPattern(pattern)
+            ? " && " + string.Join(" && ", BuildComplexConditions(pattern!, value, negated: false))
+            : string.Empty;
 
     private static void GenerateKeyAttributeOnlyCheck(StringBuilder sb, EntityModel entity, string comment)
     {
