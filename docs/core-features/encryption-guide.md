@@ -434,7 +434,7 @@ A `Put` of an entity with such a nested map fails (see above), so the update rul
 
 ### Finding items by an encrypted value
 
-The library has no searchable encryption yet (a deterministic encryptor or a generated blind index): that decision is open in [#251](https://github.com/oproto/fluent-dynamodb/issues/251). Until then:
+The library has no searchable encryption yet. A `[BlindIndex]` property is written on a put and kept on an update of its source (see [Writing a blind index in .NET](../reference/BlindIndexSpecification.md#writing-a-blind-index-in-net)), but no query or filter uses it, so the encrypted property cannot be searched with it today. The decision on the search is open in [#251](https://github.com/oproto/fluent-dynamodb/issues/251). Until then:
 
 - **Compare after the read.** Query by the key, read the items (the encrypted properties are decrypted), and compare in your code. This suits a result set that the key condition already keeps small.
 - **Store a lookup attribute.** Keep a second attribute that is not encrypted and holds a keyed hash of the value, compute it in your code on every write, and query that attribute, as a GSI key or in a filter. Use an HMAC with a secret key that is not stored in the table: a plain hash of a value with few possibilities, such as a social security number, can be reversed by trying every value. The lookup attribute allows equality only, and everyone who can read the table sees which items hold the same value.

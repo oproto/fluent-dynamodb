@@ -286,6 +286,56 @@ public class UpdateExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
+        // An entity that has a blind index: a lambda that is rejected half way (the third assignment is an IfNotExists on the
+        // source, a dynamic field names the index attribute) must not leave the values and names that its first assignments
+        // captured in the builder (specification 5.5, W26 and C14). Other entities behave as before.
+        if (!HasBlindIndex(context.EntityMetadata))
+        {
+            return TranslateUpdateExpressionCore(expression, context);
+        }
+
+        var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
+        var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
+        var metadataCount = context.ParameterMetadata.Count;
+        try
+        {
+            return TranslateUpdateExpressionCore(expression, context);
+        }
+        catch
+        {
+            foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
+            {
+                context.AttributeValues.AttributeValues.Remove(key);
+            }
+            foreach (var key in context.AttributeNames.AttributeNames.Keys.Where(k => !nameKeys.Contains(k)).ToList())
+            {
+                context.AttributeNames.AttributeNames.Remove(key);
+            }
+            context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
+            throw;
+        }
+    }
+
+    private static bool HasBlindIndex(EntityMetadata? metadata)
+    {
+        if (metadata == null)
+        {
+            return false;
+        }
+        foreach (var property in metadata.Properties)
+        {
+            if (property.BlindIndex != null)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private string TranslateUpdateExpressionCore<TUpdateExpressions, TUpdateModel>(
+        Expression<Func<TUpdateExpressions, TUpdateModel>> expression,
+        ExpressionContext context)
+    {
         var parameter = expression.Parameters[0];
         // The body is either an object initializer (any number of properties) or a single update
         // call on one property, such as x => x.Tags.Append("a"). Both are reduced to
@@ -375,8 +425,16 @@ public class UpdateExpressionTranslator
                 continue; // Skip normal operation classification
             }
 
-            // Determine operation type and translate
-            var operation = ClassifyOperation(valueExpression, parameter, propertyName, context);
+            // Determine operation type and translate. The property of a blind index and the source of one follow their own rules:
+            // the index is only maintained through its source (specification 5.5, W5).
+            var blindIndexProperty = context.EntityMetadata?.Properties.FirstOrDefault(p => p.PropertyName == propertyName);
+            if (blindIndexProperty?.BlindIndex != null)
+            {
+                throw RejectIndexAssignment(blindIndexProperty, valueExpression);
+            }
+            var operation = blindIndexProperty is { BoundBlindIndexes.Count: > 0 }
+                ? TranslateBlindIndexedSource(valueExpression, parameter, blindIndexProperty, context)
+                : ClassifyOperation(valueExpression, parameter, propertyName, context);
             
             // Track this property as directly assigned (for computed field mixed-assignment detection)
             directlyAssignedProperties.Add(propertyName);
@@ -642,6 +700,17 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[] pathPrefix)
     {
+        // Process the appropriate branch based on the condition result
+        // Note: null values in either branch will generate SET NULL operations (consistent null handling)
+        var branchToProcess = SelectConditionalBranch(conditional, parameter, propertyName);
+        return ClassifyOperationWithPath(branchToProcess, parameter, propertyName, context, pathPrefix);
+    }
+
+    /// <summary>
+    /// Evaluates the test of a conditional assignment at translation time and returns the branch that is taken.
+    /// </summary>
+    private Expression SelectConditionalBranch(ConditionalExpression conditional, ParameterExpression parameter, string propertyName)
+    {
         // The condition must not reference the entity parameter - it must be evaluable at translation time
         if (ReferencesEntityParameter(conditional.Test, parameter))
         {
@@ -667,10 +736,165 @@ public class UpdateExpressionTranslator
                 conditional);
         }
 
-        // Process the appropriate branch based on the condition result
-        // Note: null values in either branch will generate SET NULL operations (consistent null handling)
-        var branchToProcess = testResult ? conditional.IfTrue : conditional.IfFalse;
-        return ClassifyOperationWithPath(branchToProcess, parameter, propertyName, context, pathPrefix);
+        return testResult ? conditional.IfTrue : conditional.IfFalse;
+    }
+
+    // ---- blind index (specification 5.5, W5, W26) -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Translates the assignment of the source of a blind index. The source is handled as it is today (a value is set and
+    /// encrypted, <c>null</c> stores NULL, <c>Remove()</c> removes it, <c>NoUpdate()</c> skips it) and every bound index follows:
+    /// a value sets the index attribute (the stored text is computed at execution from a pending parameter), <c>null</c> and a
+    /// value that is empty after normalization remove only the index attribute, <c>Remove()</c> removes the index attribute with
+    /// the source, <c>NoUpdate()</c> touches none. <c>IfNotExists</c>, arithmetic and the collection helpers are rejected
+    /// (decision 15).
+    /// </summary>
+    private Operation TranslateBlindIndexedSource(
+        Expression valueExpression,
+        ParameterExpression parameter,
+        PropertyMetadata source,
+        ExpressionContext context)
+    {
+        var propertyName = source.PropertyName;
+        var unwrapped = UnwrapConvert(valueExpression);
+        while (unwrapped is ConditionalExpression conditional)
+        {
+            unwrapped = UnwrapConvert(SelectConditionalBranch(conditional, parameter, propertyName));
+        }
+
+        if (unwrapped is MethodCallExpression call && IsNoUpdateMethodCall(call))
+        {
+            return new Operation { Type = OperationType.Skip, Expression = string.Empty };
+        }
+
+        if (unwrapped is MethodCallExpression remove
+            && remove.Method.Name == "Remove"
+            && GetUpdateExtensionReceiverPath(remove, parameter) is { Length: 1 })
+        {
+            var parts = new List<Operation> { TranslateRemoveOperation(remove, parameter, propertyName, context) };
+            foreach (var index in source.BoundBlindIndexes!)
+            {
+                parts.Add(new Operation { Type = OperationType.Remove, Expression = CreateNamePlaceholder(index.Label, context) });
+            }
+            return new Operation { Type = OperationType.Multiple, Parts = parts };
+        }
+
+        if (unwrapped is BinaryExpression binary)
+        {
+            throw RejectSourceForm(source, "arithmetic (" + binary.NodeType + ")", context);
+        }
+        if (unwrapped is MethodCallExpression other && ReferencesEntityParameter(other, parameter))
+        {
+            throw RejectSourceForm(source, other.Method.Name + "()", context);
+        }
+        if (ReferencesEntityParameter(unwrapped, parameter))
+        {
+            throw RejectSourceForm(source, "a value that reads the entity", context);
+        }
+
+        // A value, or null
+        ValidateNotKeyProperty(propertyName, context, unwrapped);
+        var value = EvaluateExpression(unwrapped);
+        if (value != null && value is not string)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyName}' has a blind index and takes a string value in an update.");
+        }
+        var text = (string?)value;
+
+        // The normalized text decides, here and now, whether the item has an index (the normalizers are synchronous). An invalid
+        // text throws BlindIndexException before anything is captured. The hash of the text is computed at execution.
+        var normalized = new string?[source.BoundBlindIndexes!.Count];
+        for (var i = 0; i < normalized.Length; i++)
+        {
+            normalized[i] = BlindIndexAlgorithm.Normalize(text, source.BoundBlindIndexes[i].Normalization);
+        }
+
+        var attributeName = GetAttributeName(propertyName, context, unwrapped);
+        var placeholder = CaptureValue(text, context, source);
+        var operations = new List<Operation>
+        {
+            new Operation { Type = OperationType.Set, Expression = $"{attributeName} = {placeholder}" }
+        };
+        for (var i = 0; i < normalized.Length; i++)
+        {
+            var index = source.BoundBlindIndexes[i];
+            var indexAttribute = CreateNamePlaceholder(index.Label, context);
+            if (string.IsNullOrEmpty(normalized[i]))
+            {
+                operations.Add(new Operation { Type = OperationType.Remove, Expression = indexAttribute });
+                continue;
+            }
+
+            var parameterName = context.ParameterGenerator.GenerateParameterName();
+            var pending = new AttributeValue { S = text };
+            context.AttributeValues.AttributeValues.Add(parameterName, pending);
+            context.ParameterMetadata.Add(new ParameterMetadata
+            {
+                ParameterName = parameterName,
+                Value = pending,
+                RequiresBlindIndexHash = true,
+                BlindIndex = index,
+                PropertyName = source.PropertyName,
+                AttributeName = index.Label
+            });
+            operations.Add(new Operation { Type = OperationType.Set, Expression = $"{indexAttribute} = {parameterName}" });
+        }
+        return new Operation { Type = OperationType.Multiple, Parts = operations };
+    }
+
+    private static Expression UnwrapConvert(Expression expression)
+    {
+        while (expression is UnaryExpression unary
+               && (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
+        {
+            expression = unary.Operand;
+        }
+        return expression;
+    }
+
+    private static string DescribeIndexProperties(PropertyMetadata source, ExpressionContext context)
+    {
+        var labels = source.BoundBlindIndexes!.Select(i => i.Label).ToHashSet(StringComparer.Ordinal);
+        var names = context.EntityMetadata!.Properties
+            .Where(p => p.BlindIndex != null && labels.Contains(p.BlindIndex.Label))
+            .Select(p => "'" + p.PropertyName + "'");
+        return string.Join(", ", names);
+    }
+
+    // The messages name the property and never a value. The expression is not attached: it holds the value.
+    private static UnsupportedExpressionException RejectSourceForm(PropertyMetadata source, string form, ExpressionContext context) =>
+        new UnsupportedExpressionException(
+            $"Property '{source.PropertyName}' (DynamoDB attribute: '{source.AttributeName}') has a blind index ({DescribeIndexProperties(source, context)}). " +
+            $"In an update it can be assigned a value or null, removed with Remove() or skipped with NoUpdate(); {form} is not supported on it, " +
+            "because the index attribute could not follow.");
+
+    private UnsupportedExpressionException RejectIndexAssignment(PropertyMetadata index, Expression valueExpression) =>
+        new UnsupportedExpressionException(
+            $"Property '{index.PropertyName}' (DynamoDB attribute: '{index.AttributeName}') is a blind index of '{index.BlindIndex!.SourcePropertyName}' " +
+            "and cannot be assigned in an update. The index is maintained when its source property is assigned.");
+
+    /// <summary>
+    /// W26: a typed dynamic-field update of an entity that has a blind index cannot name the attribute of a blind index or of
+    /// the source of one, because it would set or remove the index, or overwrite the encrypted source with a plaintext value.
+    /// </summary>
+    private static void RejectBlindIndexDynamicFieldName(string fieldName, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null)
+        {
+            return;
+        }
+        foreach (var property in context.EntityMetadata.Properties)
+        {
+            var reserved = property.BlindIndex != null || property.BoundBlindIndexes is { Count: > 0 };
+            if (reserved && string.Equals(property.AttributeName, fieldName, StringComparison.Ordinal))
+            {
+                throw new UnsupportedExpressionException(
+                    $"The dynamic field name '{fieldName}' is the DynamoDB attribute of property '{property.PropertyName}', which " +
+                    (property.BlindIndex != null ? "is a blind index" : "is the source of a blind index") +
+                    ". A dynamic field update cannot set or remove it. Assign the property itself, so that the index follows.");
+            }
+        }
     }
 
     /// <summary>
@@ -2778,6 +3002,7 @@ public class UpdateExpressionTranslator
                 methodCall);
         }
         
+        RejectBlindIndexDynamicFieldName(fieldName, context);
         var value = EvaluateExpression(valueArg);
         
         // Generate attribute name placeholder for the dynamic field
@@ -2845,6 +3070,8 @@ public class UpdateExpressionTranslator
                 methodCall);
         }
         
+        RejectBlindIndexDynamicFieldName(fieldName, context);
+
         // Generate attribute name placeholder for the dynamic field
         var attributeNamePlaceholder = GetDynamicFieldAttributeName(fieldName, context);
         
@@ -2915,6 +3142,16 @@ public class UpdateExpressionTranslator
                 valueExpression);
         }
         
+        // W26: every name is checked before the first value is captured
+        foreach (var name in collection.FieldNames)
+        {
+            RejectBlindIndexDynamicFieldName(name, context);
+        }
+        foreach (var name in collection.RemovedFields)
+        {
+            RejectBlindIndexDynamicFieldName(name, context);
+        }
+
         // Generate SET clauses for each field in the collection
         foreach (var kvp in collection)
         {
@@ -3232,7 +3469,12 @@ public class UpdateExpressionTranslator
             attributeName = propertyMetadata.AttributeName;
         }
 
-        // Generate attribute name placeholder
+        return CreateNamePlaceholder(attributeName, context);
+    }
+
+    /// <summary>Registers a new placeholder (<c>#attrN</c>) for a DynamoDB attribute name and returns it.</summary>
+    private string CreateNamePlaceholder(string attributeName, ExpressionContext context)
+    {
         var count = context.AttributeNames.AttributeNames.Count;
         var attributeNamePlaceholder = count < 10 
             ? string.Concat("#attr", count.ToString()) 

@@ -1564,9 +1564,9 @@ The `[Sensitive]` attribute affects:
 
 ## [BlindIndex]
 Declares a string property as a blind index of an `[Encrypted]` string property of the same entity.
-> **Status in this version: writing is implemented, searching is not yet.** The source generator reads `[BlindIndex]`, checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)) and, for a valid declaration, makes the generated mapper write the index: `Put`, a put in a transaction and a put in a batch store the hash of the source in the index attribute. The index property reads back `null`. An `Update` of the source does not maintain the index yet, and no query or filter is translated to the index, so declaring an index does not make the encrypted property searchable today. Updating and searching come in later releases of the blind index feature, and this page is updated with them. [Writing a blind index in .NET](BlindIndexSpecification.md#writing-a-blind-index-in-net) lists what is written, what is not and how failures are handled.
+> **Status in this version: writing (put and update) is implemented, searching is not yet.** The source generator reads `[BlindIndex]`, checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX011](../diagnostics/BIDX/BIDX011.md)) and, for a valid declaration, makes the generated mapper write the index: `Put`, a put in a transaction and a put in a batch store the hash of the source in the index attribute. An `Update(...).Set(x => new EmployeeUpdateModel { Ssn = ... })` of the source writes or removes the index attribute in the same request. The index property reads back `null`. No query or filter is translated to the index, so declaring an index does not make the encrypted property searchable today. Searching comes in a later release of the blind index feature, and this page is updated with it. [Writing a blind index in .NET](BlindIndexSpecification.md#writing-a-blind-index-in-net) lists what is written, what is not and how failures are handled.
 ### Purpose
-A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so once the search is added, an item can be found by equality without decrypting every item. The attribute declares the index and the mapper writes it; the search is the later part. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
+A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so once the search is added, an item can be found by equality without decrypting every item. The attribute declares the index and the mapper and the update expressions keep it; the search is the later part. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
 ### Parameters
 None. The index is configured with named properties.
 ### Properties
@@ -2127,7 +2127,7 @@ These attributes work together to define your DynamoDB entity schema:
 ### Behavior Attributes
 11. **[Sensitive]**: Mark properties for log redaction
 12. **[RequireWriteTransaction]**: Enforce transactional writes for entity types
-13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (the mapper writes it on a put; updates and searches do not use it yet)
+13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (the mapper writes it on a put and an update of the source keeps it; searches do not use it yet)
 
 ### Metadata Attributes
 14. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*

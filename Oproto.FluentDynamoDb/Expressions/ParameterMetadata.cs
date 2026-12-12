@@ -99,4 +99,21 @@ public class ParameterMetadata
     /// Used for error messages and encryption context.
     /// </remarks>
     public string? AttributeName { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this parameter holds the text that a blind index is computed from, so the request
+    /// builder replaces it with the stored index text before the request is sent.
+    /// </summary>
+    /// <remarks>
+    /// The translator is synchronous and the hasher is not, so the translator records the un-normalized source text under a
+    /// parameter and the update builder hashes it at execution (with the tenant of that moment). The declaration that decides
+    /// the stored text is <see cref="BlindIndex"/>. <see cref="AttributeName"/> is the attribute name of the index.
+    /// </remarks>
+    public bool RequiresBlindIndexHash { get; set; }
+
+    /// <summary>
+    /// Gets or sets the declaration of the blind index whose stored text this parameter receives, or <c>null</c> when
+    /// <see cref="RequiresBlindIndexHash"/> is false.
+    /// </summary>
+    public Oproto.FluentDynamoDb.Metadata.BlindIndexMetadata? BlindIndex { get; set; }
 }

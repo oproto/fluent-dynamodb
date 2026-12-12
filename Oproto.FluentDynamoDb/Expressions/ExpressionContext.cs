@@ -116,6 +116,12 @@ public class ExpressionContext
     /// Everywhere else a reference to an encrypted property throws.
     /// </summary>
     internal bool AllowEncryptedPropertyRead { get; set; }
+
+    /// <summary>
+    /// True for the condition of a write (Put, Update, Delete, ConditionCheck): a property that has a blind index, or that is a
+    /// blind index, cannot be compared there (decision 14). Only the existence checks of the properties are supported.
+    /// </summary>
+    internal bool RejectBlindIndexedProperties { get; set; }
     
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionContext"/> class.
