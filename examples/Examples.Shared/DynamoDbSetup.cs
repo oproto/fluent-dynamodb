@@ -15,15 +15,43 @@ public static class DynamoDbSetup
     public const string DefaultLocalEndpoint = "http://localhost:8000";
 
     /// <summary>
+    /// Name of the optional environment variable that selects the port of DynamoDB Local (default 8000).
+    /// </summary>
+    public const string PortEnvironmentVariable = "DYNAMODB_LOCAL_PORT";
+
+    /// <summary>
+    /// Returns <see cref="DefaultLocalEndpoint"/>, or <c>http://localhost:{port}</c> when
+    /// <c>DYNAMODB_LOCAL_PORT</c> is set to an integer from 1 to 65535.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The variable is set to anything else.</exception>
+    public static string ResolveLocalEndpoint()
+    {
+        var value = Environment.GetEnvironmentVariable(PortEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DefaultLocalEndpoint;
+        }
+
+        if (!int.TryParse(value.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+            || port < 1 || port > 65535)
+        {
+            throw new InvalidOperationException(
+                $"The environment variable {PortEnvironmentVariable} must be an integer from 1 to 65535, but it is '{value}'.");
+        }
+
+        return $"http://localhost:{port}";
+    }
+
+    /// <summary>
     /// Creates a DynamoDB client configured for DynamoDB Local.
     /// </summary>
-    /// <param name="endpoint">The endpoint URL. Defaults to localhost:8000.</param>
+    /// <param name="endpoint">The endpoint URL. Defaults to <see cref="ResolveLocalEndpoint"/>: localhost:8000, or localhost on the port in DYNAMODB_LOCAL_PORT.</param>
     /// <returns>An IAmazonDynamoDB client configured for local development.</returns>
-    public static IAmazonDynamoDB CreateLocalClient(string endpoint = DefaultLocalEndpoint)
+    public static IAmazonDynamoDB CreateLocalClient(string? endpoint = null)
     {
         var config = new AmazonDynamoDBConfig
         {
-            ServiceURL = endpoint
+            ServiceURL = endpoint ?? ResolveLocalEndpoint()
         };
 
         // DynamoDB Local doesn't require real credentials

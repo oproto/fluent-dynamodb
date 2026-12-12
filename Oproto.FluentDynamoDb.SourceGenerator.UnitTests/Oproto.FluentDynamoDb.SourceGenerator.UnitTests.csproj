@@ -40,6 +40,7 @@
 
     <ItemGroup>
         <EmbeddedResource Include="Generators\KeyNullableGolden\*.txt" />
+        <EmbeddedResource Include="Generators\DateTimeStoredFormat\Expected\*.tsv" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\Oproto.FluentDynamoDb.SourceGenerator\Oproto.FluentDynamoDb.SourceGenerator.csproj" />

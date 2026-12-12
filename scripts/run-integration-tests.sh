@@ -13,8 +13,20 @@ NC='\033[0m' # No Color
 
 # Configuration
 DYNAMODB_LOCAL_DIR="./dynamodb-local"
-DYNAMODB_LOCAL_PORT=8000
+# DYNAMODB_LOCAL_PORT selects the port (default 8000); use one port per concurrent run.
+DYNAMODB_LOCAL_PORT="${DYNAMODB_LOCAL_PORT:-8000}"
+if ! [[ "$DYNAMODB_LOCAL_PORT" =~ ^[0-9]+$ ]] || [ "$DYNAMODB_LOCAL_PORT" -lt 1 ] || [ "$DYNAMODB_LOCAL_PORT" -gt 65535 ]; then
+    echo -e "${RED}ERROR: DYNAMODB_LOCAL_PORT must be an integer from 1 to 65535 (got '$DYNAMODB_LOCAL_PORT')${NC}"
+    exit 1
+fi
+export DYNAMODB_LOCAL_PORT
 DYNAMODB_LOCAL_PID_FILE=".dynamodb-local.pid"
+DYNAMODB_LOCAL_LOG_FILE="../dynamodb-local.log"
+if [ "$DYNAMODB_LOCAL_PORT" != "8000" ]; then
+    # Separate files so that concurrent runs on different ports do not overwrite each other's
+    DYNAMODB_LOCAL_PID_FILE=".dynamodb-local-$DYNAMODB_LOCAL_PORT.pid"
+    DYNAMODB_LOCAL_LOG_FILE="../dynamodb-local-$DYNAMODB_LOCAL_PORT.log"
+fi
 TEST_PROJECT="Oproto.FluentDynamoDb.IntegrationTests"
 
 # Flag to track if we started DynamoDB Local
@@ -50,7 +62,7 @@ start_dynamodb() {
     
     # Start DynamoDB Local in background
     cd "$DYNAMODB_LOCAL_DIR"
-    java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port $DYNAMODB_LOCAL_PORT > ../dynamodb-local.log 2>&1 &
+    java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port $DYNAMODB_LOCAL_PORT > "$DYNAMODB_LOCAL_LOG_FILE" 2>&1 &
     DYNAMODB_PID=$!
     cd ..
     

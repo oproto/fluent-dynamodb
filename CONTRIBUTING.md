@@ -106,6 +106,9 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests
 
 # Run specific integration test class
 dotnet test --filter "FullyQualifiedName~QueryOperationsTests"
+
+# Concurrent runs on one machine: one DynamoDB Local port per run (default 8000)
+DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests
 ```
 
 **All Tests**:

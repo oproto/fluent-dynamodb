@@ -1,0 +1,48 @@
+UTC	Utc	nullable_utc	S:2025-03-04T09:30:00.1230000Z
+UTC	Utc	list_utc	L:[S:2025-03-04T09:30:00.1230000Z]
+UTC	Utc	list_none	L:[S:2025-03-04T09:30:00.1230000Z]
+UTC	Utc	ttl	N:1741080600
+UTC	Local	nullable_utc	S:2025-03-04T09:30:00.1230000Z
+UTC	Local	list_utc	L:[S:2025-03-04T09:30:00.1230000Z]
+UTC	Local	list_none	L:[S:2025-03-04T09:30:00.1230000+00:00]
+UTC	Local	ttl	N:1741080600
+UTC	Unspecified	nullable_utc	S:2025-03-04T09:30:00.1230000Z
+UTC	Unspecified	list_utc	L:[S:2025-03-04T09:30:00.1230000Z]
+UTC	Unspecified	list_none	L:[S:2025-03-04T09:30:00.1230000]
+UTC	Unspecified	ttl	N:1741080600
+UTC	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_utc	S:2025-03-04T09:30:00.1230000-06:00
+UTC	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_date	S:2025-03-04
+UTC	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	date_only	S:2025-03-04
+UTC	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	time_only	S:09:30:00.1230000
+America/Chicago	Utc	nullable_utc	S:2025-03-04T09:30:00.1230000Z
+America/Chicago	Utc	list_utc	L:[S:2025-03-04T09:30:00.1230000Z]
+America/Chicago	Utc	list_none	L:[S:2025-03-04T09:30:00.1230000Z]
+America/Chicago	Utc	ttl	N:1741080600
+America/Chicago	Local	nullable_utc	S:2025-03-04T15:30:00.1230000Z
+America/Chicago	Local	list_utc	L:[S:2025-03-04T15:30:00.1230000Z]
+America/Chicago	Local	list_none	L:[S:2025-03-04T09:30:00.1230000-06:00]
+America/Chicago	Local	ttl	N:1741102200
+America/Chicago	Unspecified	nullable_utc	S:2025-03-04T15:30:00.1230000Z
+America/Chicago	Unspecified	list_utc	L:[S:2025-03-04T15:30:00.1230000Z]
+America/Chicago	Unspecified	list_none	L:[S:2025-03-04T09:30:00.1230000]
+America/Chicago	Unspecified	ttl	N:1741102200
+America/Chicago	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_utc	S:2025-03-04T09:30:00.1230000-06:00
+America/Chicago	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_date	S:2025-03-04
+America/Chicago	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	date_only	S:2025-03-04
+America/Chicago	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	time_only	S:09:30:00.1230000
+Asia/Tokyo	Utc	nullable_utc	S:2025-03-04T09:30:00.1230000Z
+Asia/Tokyo	Utc	list_utc	L:[S:2025-03-04T09:30:00.1230000Z]
+Asia/Tokyo	Utc	list_none	L:[S:2025-03-04T09:30:00.1230000Z]
+Asia/Tokyo	Utc	ttl	N:1741080600
+Asia/Tokyo	Local	nullable_utc	S:2025-03-04T00:30:00.1230000Z
+Asia/Tokyo	Local	list_utc	L:[S:2025-03-04T00:30:00.1230000Z]
+Asia/Tokyo	Local	list_none	L:[S:2025-03-04T09:30:00.1230000+09:00]
+Asia/Tokyo	Local	ttl	N:1741048200
+Asia/Tokyo	Unspecified	nullable_utc	S:2025-03-04T00:30:00.1230000Z
+Asia/Tokyo	Unspecified	list_utc	L:[S:2025-03-04T00:30:00.1230000Z]
+Asia/Tokyo	Unspecified	list_none	L:[S:2025-03-04T09:30:00.1230000]
+Asia/Tokyo	Unspecified	ttl	N:1741048200
+Asia/Tokyo	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_utc	S:2025-03-04T09:30:00.1230000-06:00
+Asia/Tokyo	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	dto_date	S:2025-03-04
+Asia/Tokyo	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	date_only	S:2025-03-04
+Asia/Tokyo	(DateTimeOffset -06:00 / DateOnly / TimeOnly)	time_only	S:09:30:00.1230000
