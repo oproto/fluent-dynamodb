@@ -52,7 +52,29 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
 ## [2026-12-11]
+
+### Corrected Behavior: lambda conditions and update values on a `[TimeToLive]` property
+
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md`, `docs/reference/DataMigration.md` (new group 7), `.kiro/steering/fluentdynamodb.md`
+
+- A `[TimeToLive]` property is compared with and assigned as Unix epoch seconds in an `N` attribute, the form a Put writes. A `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` value is converted the way the mapper converts it, a `Format` or `DateTimeKind` on the property is ignored, and the conversion has no range check. The pages did not say how a TTL property is used in a lambda.
+- `DataMigration.md` gains group 7: how to find (`attribute_type(#ttl, :string)`) and repair items whose TTL attribute an update of 1.1.1 wrote as ISO text.
+
+### Corrected Behavior: a property compared with a nullable value of its own type is formatted
+
+**Affected pages:** `docs/core-features/LinqExpressions.md`, `.kiro/steering/fluentdynamodb.md`
+
+- The `Format` of a property applies to a nullable value of the property type (`x.Count == nullableCount`) as it does to a value that is not nullable, for a number, `DateTimeOffset`, `DateOnly` and `TimeOnly` property. A `byte`, `sbyte`, `short` or `ushort` property compared with a nullable value is the exception that the pages now state.
+- An `enum?` property with a `Format` is formatted when it is compared with an `enum?` value, an enum local or an enum constant.
+- An `enum` property (not nullable) compared with an enum local or constant does not apply the `Format`, and the pages now say so.
+
+### Newly Documented: `Between` on a nullable value type property
+
+**Affected pages:** `docs/core-features/LinqExpressions.md`, `.kiro/steering/fluentdynamodb.md`
+
+- `x.SeenAt.Between(from, to)` works for `DateTime?`, `int?`, `decimal?` and other nullable value types; the bounds are not nullable. The overload for a property that is not nullable is unchanged.
 ### Corrected Behavior: one set of rules for a discriminator pattern in the entity, the stream mapper, the projection mapper and the router
 **Affected pages:** `docs/reference/DiscriminatorPatternMatching.md` (new specification page), `docs/advanced-topics/Discriminators.md`, `docs/advanced-topics/StreamConversion.md`, `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DISC/DISC003.md`, `.kiro/steering/fluentdynamodb.md`, XML documentation of `DiscriminatorStreamProcessorBuilder.For<T>(pattern)`
 - The pages said that a wildcard in the stream mapper, the projection mapper and `table.OnStream(record).For<T>()` "may match no text" in every position, and that `MatchesEntity` follows another rule (or said nothing about it). All four places follow the same rules now, and the specification page defines them: the literal parts appear in the order of the pattern without overlap; a wildcard may match no text (`INVOICE##LINE#1` matches `INVOICE#*#LINE#*`), except next to a part that is also written inside the first part, where it needs at least one character (`EMPLOYEE#abc#` matches `EMPLOYEE#*#`, `EMPLOYEE##` does not; `A*A` does not match `AA`); a pattern that ends with a literal needs a key that ends with that literal (`USER#*#PROFILE` does not match `USER#42#PROFILE#BACKUP`).

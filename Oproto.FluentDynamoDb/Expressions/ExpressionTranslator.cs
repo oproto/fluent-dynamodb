@@ -605,10 +605,10 @@ public class ExpressionTranslator
         // to apply formatting correctly
         PropertyMetadata? propertyMetadata = null;
         
-        // Check if left side is entity property access (a DateTime property compared with a DateTime? value is lifted by
-        // the compiler to Convert(x.Prop, DateTime?), so that wrapper is looked through)
-        var leftProperty = UnwrapLiftedDateTimeProperty(node.Left);
-        var rightProperty = UnwrapLiftedDateTimeProperty(node.Right);
+        // Check if left side is entity property access (a property of a value type T compared with a T? value is lifted by
+        // the compiler to Convert(x.Prop, T?), so that wrapper is looked through, issues #378 and #394)
+        var leftProperty = UnwrapLiftedProperty(node.Left, node.Right);
+        var rightProperty = UnwrapLiftedProperty(node.Right, node.Left);
         if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
         {
             propertyMetadata = GetPropertyMetadata(leftProperty, entityParameter, context);
@@ -2016,6 +2016,12 @@ public class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and a condition has to compare with the stored number (issue #391)
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
+        {
+            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata);
+        }
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
@@ -2293,17 +2299,46 @@ public class ExpressionTranslator
     }
 
     /// <summary>
-    /// Returns the property access under the Convert node that the compiler adds when a <see cref="DateTime"/> property is compared
-    /// with a <c>DateTime?</c> value (a lifted comparison: <c>Convert(x.Prop, DateTime?)</c>). Any other operand is returned as it is,
-    /// so the char widening, enum and numeric conversions keep their existing handling.
+    /// Returns the property access under the Convert node that the compiler adds when a property of a value type <c>T</c> is compared
+    /// with a <c>T?</c> value (a lifted comparison: <c>Convert(x.Prop, T?)</c>, issues #378 and #394). The conversion is a lifting one when
+    /// its type is the <see cref="Nullable{T}"/> of the type of its operand. An enum is the one other shape: the compiler lifts a comparison
+    /// of an enum <c>E</c> or <c>E?</c> with an <c>E</c> or <c>E?</c> value to <c>Convert(x.Prop, U?)</c> against <c>Convert(value, U?)</c>
+    /// with <c>U</c> the underlying type of <c>E</c>, so the conversion is looked through when the other operand is the same conversion of a
+    /// value of the same enum. Any other operand is returned as it is, so the widening conversions (char to int, an enum compared with an
+    /// integer or with an enum value that is not nullable, int to long or <c>long?</c>) and the conversions of reference types keep their
+    /// existing handling.
     /// </summary>
-    private static Expression UnwrapLiftedDateTimeProperty(Expression node)
+    /// <param name="node">The operand of the comparison.</param>
+    /// <param name="other">The other operand of the comparison.</param>
+    private static Expression UnwrapLiftedProperty(Expression node, Expression other)
     {
-        if (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: MemberExpression } unary &&
-            unary.Type == typeof(DateTime?) &&
-            unary.Operand.Type == typeof(DateTime))
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: MemberExpression member } unary)
         {
-            return unary.Operand;
+            return node;
+        }
+
+        var memberType = member.Type;
+        var underlyingOfConversion = Nullable.GetUnderlyingType(unary.Type);
+        if (underlyingOfConversion == null)
+        {
+            return node;
+        }
+
+        // T to T?
+        if (memberType.IsValueType && Nullable.GetUnderlyingType(memberType) == null && underlyingOfConversion == memberType)
+        {
+            return member;
+        }
+
+        // E or E? to U?, against the same conversion of an E or E? value
+        var enumType = Nullable.GetUnderlyingType(memberType) ?? memberType;
+        if (enumType.IsEnum
+            && underlyingOfConversion == Enum.GetUnderlyingType(enumType)
+            && other is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } otherUnary
+            && otherUnary.Type == unary.Type
+            && (Nullable.GetUnderlyingType(otherUnary.Operand.Type) ?? otherUnary.Operand.Type) == enumType)
+        {
+            return member;
         }
 
         return node;
