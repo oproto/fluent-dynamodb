@@ -230,6 +230,36 @@ public class Audit
 
 A property with `Format = "o"` reads any ISO 8601 round-trip text, with any number of fraction digits, `Z` or an offset (the text that JavaScript, Python and Go write). Any other format is parsed exactly. See [What a stored text becomes](datetime-kind-guide.md#what-a-stored-text-becomes).
 
+### Zone Behavior of DateTime Patterns
+A `Format` runs after the declared kind has converted the value, and it decides whether any zone is written. Some patterns write a zone by themselves, and one converts the value. The stored text of a `Local` or `Unspecified` clock can then say something the value does not have. The table shows what each pattern writes for the clock 09:30 on a machine in UTC-6, where the `Local` value is the instant 15:30Z:
+| Pattern | Writes | Truthful for |
+|---------|--------|--------------|
+| `o`, `O` | the zone of the value: `Z`, the offset, or nothing for `Unspecified` | every declared kind |
+| `yyyy-MM-ddTHH:mm:ssK` | the same zone, in a custom pattern | every declared kind |
+| `yyyy-MM-ddTHH:mm:sszzz` | an offset: the real one for `Utc` and `Local`, the offset of the machine for `Unspecified` | `Utc`, `Local` |
+| `u` | the clock and a literal `Z`, with no conversion | `Utc` |
+| `r`, `R` | the clock and a literal `GMT`, with no conversion | `Utc` |
+| a literal `Z`, `GMT` or `UTC` word in a custom pattern (`yyyy-MM-ddTHH:mm:ssZ`, `'GMT'`) | the same word as written, with no conversion | `Utc` |
+| `U` | the clock converted to UTC (an `Unspecified` value as local time), with no zone | `Utc` |
+| `s`, `yyyy-MM-dd`, `yyyy-MM-ddTHH:mm:ss` and the other patterns without a zone | the clock | `Utc` by convention, and `Unspecified` |
+With a declared `Local` property and `u`, the stored text is `2025-03-04 09:30:00Z` for the instant 15:30Z. A reader in another language takes it as 09:30 UTC and is six hours wrong, and the .NET read does not show it. A bare `Z` is not a .NET format specifier, so it is copied as a literal and is the same as `'Z'`.
+In a custom pattern a literal counts as a zone claim only when a whole word of it (a run of letters) is `Z`, `GMT` or `UTC`, in any case: `'fizz'`, `'Butcher'`, `'Pizza'` and `'Zulu'` are not claims. A bare word is read by .NET as format specifiers: bare `fizz` is a fraction digit, a literal `i` and an offset. A literal that spells another zone name (`'CET'`) is not detected.
+`DateTimeEnforcement.Declared` reports the false claims as [DYNDB152](../diagnostics/DYNDB/DYNDB152.md) and a `Local` clock that loses its zone as [DYNDB154](../diagnostics/DYNDB/DYNDB154.md). The same rules apply to the specifier of a placeholder of a `[Computed]` key (`{Day:u}`), where the value is never converted. See the [DateTime Kind Guide](datetime-kind-guide.md#what-declared-reports).
+```csharp
+[DynamoDbTable("Readings", DateTimeEnforcement = DateTimeEnforcement.Declared)]
+public partial class Reading
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ReadingId { get; set; } = string.Empty;
+    // The zone is true for every kind: o and K write the zone of the value
+    [DynamoDbAttribute("taken_at", DateTimeKind = DateTimeKind.Local, Format = "o")]
+    public DateTime TakenAt { get; set; }
+    // u writes a literal Z, which is true for a Utc value
+    [DynamoDbAttribute("synced_at", DateTimeKind = DateTimeKind.Utc, Format = "u")]
+    public DateTime SyncedAt { get; set; }
+}
+```
 ## Format Strings in Update Expressions
 
 Format strings are automatically applied in update expressions, ensuring consistency across all operations:

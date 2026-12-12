@@ -280,7 +280,7 @@ public partial class Product
 ```
 
 **Best Practice:** Use short, generic attribute names (like `pk`, `sk`) for single-table design, or descriptive names (like `userId`, `email`) for dedicated tables.
-**`DateTime` properties:** `DateTimeKind` declares the kind that a `DateTime` is converted to and labelled with (see the [DateTime Kind Guide](datetime-kind-guide.md)). `DateTimeEnforcement` is accepted next to it on `[DynamoDbAttribute]`, and as a default on `[DynamoDbTable]` and `[DynamoDbEntity]`. The generator validates it and nothing acts on it yet, see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement).
+**`DateTime` properties:** `DateTimeKind` declares the kind that a `DateTime` is converted to and labelled with (see the [DateTime Kind Guide](datetime-kind-guide.md)). `DateTimeEnforcement` is accepted next to it on `[DynamoDbAttribute]`, and as a default on `[DynamoDbTable]` and `[DynamoDbEntity]`. The generator validates it, and `Declared` reports build warnings for a `DateTime` without a declared kind and for a `Format` that writes a false zone. Nothing else acts on it yet, see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement).
 
 ### Enum Properties
 
@@ -1204,7 +1204,7 @@ public partial class Event
 3. Extract index `1`: `"tenant123"`
 4. Assign to `TenantId`
 
-A `DateTime` component can declare its kind on `[Extracted]`, because an `[Extracted]` property cannot also carry `[DynamoDbAttribute]`: `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]`. The declared kind of a key component is an assertion about the value and never converts it, and this version does not act on it. `[Extracted]` also accepts `DateTimeEnforcement` (see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement)).
+A `DateTime` component can declare its kind on `[Extracted]`, because an `[Extracted]` property cannot also carry `[DynamoDbAttribute]`: `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]`. The declared kind of a key component is an assertion about the value and never converts it; `Declared` checks it against the key text ([DYNDB150](../diagnostics/DYNDB/DYNDB150.md)). `[Extracted]` also accepts `DateTimeEnforcement` (see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement)).
 ### Multiple Extractions
 
 Extract multiple components from the same key:

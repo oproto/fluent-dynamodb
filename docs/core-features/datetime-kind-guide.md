@@ -256,7 +256,7 @@ An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `Date
 
 ## Enforcement Modes (`DateTimeEnforcement`)
 `DateTimeEnforcement` is a setting that says how strictly the generated code treats the `Kind` of a `DateTime`. It has three values: `Lenient` (the default), `Declared` and `Strict`.
-> **Status in this version: accepted and validated, and no effect.** The generator reads the setting and rejects a value that is not a mode ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md)) and a property where the setting has no meaning ([DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). Nothing acts on it yet. An entity that sets `Declared` or `Strict` generates the same code, stores the same text and reports the same build messages as an entity that sets `Lenient` or nothing, and everything in this guide behaves as described without it. Later releases give `Declared` and `Strict` their effect, and this guide is updated with them.
+> **Status in this version.** `Lenient` is today's behavior and reports nothing. `Declared` reports at build time and changes nothing else: the generated code, the stored text and the run-time behavior are the same in every mode. `Strict` is accepted, and in this version it reports only the two warnings that `Declared` also reports ([DYNDB154](../diagnostics/DYNDB/DYNDB154.md) and [DYNDB155](../diagnostics/DYNDB/DYNDB155.md)); it does not yet fail the build for the findings of `Declared` and does not yet check the `Kind` of a value when it is written. Later releases add that, and this guide is updated with them.
 The setting is written as a named argument:
 ```csharp
 // The default of every DateTime of the entity
@@ -276,6 +276,42 @@ public partial class Appointment
 ```
 The mode of a property is the first match of the argument on the property, the argument on its entity, and `Lenient`. Writing the argument is what sets it, so a property that writes `Lenient` overrides an entity that sets `Strict`. A nested `[DynamoDbEntity]` type uses its own setting and does not take the one of the entity that contains it. A `DateTime` key component declares its kind and its mode on `[Extracted]`; for a key component the declared kind is an assertion and never converts the value.
 The argument is valid on a `DateTime`, a `DateTime?`, a list of `DateTime` and a `Dictionary<string, DateTime>`. On `DateTimeOffset`, `DateOnly`, `TimeOnly` or any other type it is the build error DYNDB157, whatever its value. See the [attribute reference](../reference/AttributeReference.md#datetimeenforcement) for every place the setting can be written.
+### What `Declared` Reports
+`Declared` adds build warnings and nothing else. Every warning is reported where the fix is written, and each one has its own page.
+| Finding | Warning |
+|---------|---------|
+| A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, list or dictionary of `DateTime`, bare key or index key, a mapped source property of a `[Computed]` key, or an `[Extracted]` `DateTime` has no declared `DateTimeKind` | [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) |
+| A key component declares `Local` or `Unspecified`, but its placeholder has no format specifier, so the key text ends in a literal `Z` | [DYNDB150](../diagnostics/DYNDB/DYNDB150.md) |
+| A `Format` or a key specifier writes a zone the declared kind does not have: `u`, `r`, `R` or a literal `Z`, `GMT` or `UTC` on `Local` or `Unspecified`; `z`, `zz`, `zzz` or `U` on `Unspecified` | [DYNDB152](../diagnostics/DYNDB/DYNDB152.md) |
+| A `Local` property or key component has a pattern that writes no zone, or converts to UTC and writes no zone (this one is also reported in `Strict`) | [DYNDB154](../diagnostics/DYNDB/DYNDB154.md) |
+| `DateTimeKind` is written on a property whose type is not a `DateTime` or a collection of `DateTime` (this one is also reported in `Strict`) | [DYNDB155](../diagnostics/DYNDB/DYNDB155.md) |
+`Lenient` reports none of them, so an existing build does not get a new message by upgrading. A `[TimeToLive]` property is never reported: its write ignores the declared kind. A declared `Unspecified` is a declaration, so it satisfies DYNDB148.
+```csharp
+[DynamoDbTable("Appointments", DateTimeEnforcement = DateTimeEnforcement.Declared)]
+public partial class Appointment
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AppointmentId { get; set; } = string.Empty;
+    // Declared: no warning
+    [DynamoDbAttribute("starts_at", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime StartsAt { get; set; }
+    // A date with no zone, declared as a wall clock: no warning
+    [DynamoDbAttribute("day", DateTimeKind = DateTimeKind.Unspecified, Format = "yyyy-MM-dd")]
+    public DateTime Day { get; set; }
+    // A local clock stored with its offset: no warning
+    [DynamoDbAttribute("local_at", DateTimeKind = DateTimeKind.Local, Format = "o")]
+    public DateTime LocalAt { get; set; }
+}
+```
+**What the build cannot see.** The pattern check detects the standard formats `o`, `O`, `u`, `r`, `R` and `U`, the specifiers `K`, `z`, `zz` and `zzz`, and a literal whole word `Z`, `GMT` or `UTC` in any case. A literal that spells another zone name, such as `'CET'` or `'PST'`, is not detected, and a `Local` or `Unspecified` property with such a pattern is accepted although its text names a zone that the clock does not have. The check compares what the code declares, not what the value is: it is a guard rail and not a proof. Data that was written before the pattern was fixed stays in the table, and a false `Z` looks like a true one, so no scan finds it. The key-text helpers of a bare `DateTime` key (`GetPartitionKey` and `GetSortKey`) build a label from a value that was read, and no setting changes them.
+### Adopting Declared
+Upgrading changes nothing: the default is `Lenient`. The steps for a team that wants the warnings:
+1. **Set `Declared`** on an entity, a nested type or a property. Each DYNDB148 names a `DateTime` without a declared kind. DYNDB152 and DYNDB154 name a `Format` or key specifier that writes a false zone or loses it.
+2. **Decide the kind from what the code really passes**, not from what is stored. Adding `DateTimeKind = Utc` is a data-behavior change for that property: from then on a `Local` or `Unspecified` value is converted on write (`Unspecified` is taken as local time), and the read labels the result `Utc` and takes a stored clock without a zone as UTC. "No data migration needed" holds for the read label. It does not hold for the write of a value that is not UTC.
+3. **Audit the stored columns** that you declare `Utc`: stored text with an offset (`-06:00`) or without a zone was written with another kind. Rewriting mixed text to `Z` makes range queries correct. A key component is different: the declared kind of a key component is an assertion and never converts a value, so declaring it does not change a key that is stored.
+4. **Run the tests in a zone that is not UTC** (for example `TZ=America/Chicago`). A machine in UTC hides the conversions, because `Local` and `Utc` are then the same instant.
+A date that only holds a day (`{Day:yyyy-MM-dd}` in a key, or a property with `Format = "yyyy-MM-dd"`) is better as a `DateOnly`, which has no `Kind` and is outside the setting.
 ## Best Practices
 
 ### 1. Always Use UTC for Timestamps
