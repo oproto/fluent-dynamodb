@@ -129,7 +129,7 @@ The values that have no property are written as they are, with no declared kind 
 - A PartiQL parameter (`ExecutePartiQL("... {0}", value)`) is written like a format-string value: `ToString("o")` of the value as it is, with `Z` for a `Utc` value, an offset for a `Local` value and no zone for an `Unspecified` value (`C2_FormatStringValue_HasNoPropertyAndIsWrittenAsItIs`, the `partiql {0}` column, in every zone; `InvariantValueTextTests` for the cultures).
 - One element of a list in an update (`Append`, `SetAt`) is written as `ToString("o")` of the value as it is, with no declared kind: a `Local` 09:30 in Chicago is `2025-03-04T09:30:00.1230000-06:00` in a list declared `Utc`. A whole list assigned with `Set` is converted.
 
-Convert such a value yourself with `ToUniversalTime()` when the stored column holds UTC text. A `[TimeToLive]` property is different again: a lambda condition writes ISO text where a `Put` writes Unix seconds ([#391](https://github.com/oproto/fluent-dynamodb/issues/391)).
+Convert such a value yourself with `ToUniversalTime()` when the stored column holds UTC text. A `[TimeToLive]` property is different: a lambda condition, filter or update value on it is the Unix seconds in an `N`, as a `Put` writes it, and not ISO text ([#391](https://github.com/oproto/fluent-dynamodb/issues/391); in 1.1.1 a lambda wrote ISO text in an `S`). The tests of this page do not pin that path; `ExpressionTranslatorTimeToLiveTests` and `TtlConditionAndUpdateE2eTests` do.
 
 ## What a Read Returns
 

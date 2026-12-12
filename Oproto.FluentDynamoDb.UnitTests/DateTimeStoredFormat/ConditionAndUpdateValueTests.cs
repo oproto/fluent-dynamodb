@@ -17,8 +17,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.DateTimeStoredFormat;
 /// converts it first, then the <c>Format</c> is applied, so a <c>Where</c> built from the value that was written finds it. Since #382
 /// an update that assigns into a nested map uses the <c>[DynamoDbAttribute]</c> name and the declaration of the nested property, and
 /// since #385 a whole dictionary is stored as an <c>M</c>. The untyped paths (a format string, <c>WithValue</c>, PartiQL parameters)
-/// have no property and write the value as it is. A <c>[TimeToLive]</c> property is not covered: a lambda writes ISO text where a Put
-/// writes Unix seconds (#391, open).
+/// have no property and write the value as it is. A <c>[TimeToLive]</c> property is not covered here: since #391 a lambda writes the Unix
+/// seconds in an <c>N</c>, like a Put (<c>ExpressionTranslatorTimeToLiveTests</c> pins it).
 /// </summary>
 [Collection(StoredFormatEnvironment.CollectionName)]
 [Trait("Category", "Unit")]
