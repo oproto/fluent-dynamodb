@@ -358,6 +358,42 @@ public class BlindIndexSdkFailureLeakTests : BlindIndexWriteTestBase
         var caught = await Capture(() => table.BiPlains.Put(new BiPlain { Pk = "p1", Ssn = Ssn }).ToDynamoDbResponseAsync());
 
         caught.Should().BeSameAs(original);
+        AssertLoggerHasNeitherExceptionNorTag();
+    }
+
+    [Fact]
+    public async Task ACancelledTypedPut_IsNeverReplaced_AndTheLoggerSeesNoTag()
+    {
+        var original = new OperationCanceledException($"cancelled {Tag}");
+        PutFails(original);
+        var table = new BiPlainTable(Client, "t", LoggedOptions());
+
+        var caught = await Capture(() => table.BiPlains.Put(new BiPlain { Pk = "p1", Ssn = Ssn }).PutAsync());
+
+        caught.Should().BeSameAs(original);
+        _logger.Entries.Should().OnlyContain(e => e.Exception == null);
+        _logger.Strings().Should().NotContain(s => s.Text.Contains(Tag));
+    }
+
+    [Fact]
+    public async Task ACancelledDelete_IsNeverReplaced_AndIsLoggedWithoutTheExceptionObjectOrItsMessage()
+    {
+        var original = new OperationCanceledException($"cancelled {Tag}");
+        DeleteFails(original);
+        var table = new BiPlainTable(Client, "t", LoggedOptions());
+
+        var caught = await Capture(() => table.BiPlains.Delete("p1").ToDynamoDbResponseAsync());
+
+        caught.Should().BeSameAs(original);
+        AssertLoggerHasNeitherExceptionNorTag();
+    }
+
+    private void AssertLoggerHasNeitherExceptionNorTag()
+    {
+        _logger.Entries.Should().Contain(e => e.Level == Oproto.FluentDynamoDb.Logging.LogLevel.Error, "the failure is logged, without the exception");
+        _logger.Entries.Should().OnlyContain(e => e.Exception == null, "BI4-005: the logger never receives the exception object");
+        _logger.Strings().Should().NotContain(s => s.Text.Contains(Tag) || s.Text.Contains(Tag.ToUpperInvariant()) || s.Text.Contains("cancelled"),
+            "nor the message of the exception");
     }
 
     // ----- (d0) raw item and prebuilt request: the tag in the caller's item is recorded -----

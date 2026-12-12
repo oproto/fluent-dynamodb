@@ -28,6 +28,9 @@ public class BlindIndexCallSiteGuardTests
     // List A: the SDK write calls. List B: the serializers. List C: the assembly of an item or a request through a builder or a
     // table. List D: the places that create, replace or mutate the item of a write request, or the item of a put, or that declare
     // a method that does (an assignment such as "request.Item = item" is a write path as much as a call of the serializer is).
+    // The mutation of an item dictionary under any variable name (the "AttributeValue dictionary mutation" token below) is found by
+    // name: a variable declared as Dictionary<string, AttributeValue> in the same file, or a variable whose name ends in "item"
+    // in any casing (item, Item, resolvedItem). A mutation after the serialization could overwrite or remove the index text.
     // The token of a list D entry is fixed, so that the table names the kind of site.
     private static readonly (string List, Regex Pattern, string? FixedToken)[] Lists =
     {
@@ -103,6 +106,18 @@ public class BlindIndexCallSiteGuardTests
         ("D", "Oproto.FluentDynamoDb/Requests/Extensions/EntityExecuteAsyncExtensions.cs", "WithItem (declaration)", 1, "W0", "WithItem(entity) of the typed put delegates to the builder (W1)"),
         ("D", "Oproto.FluentDynamoDb/Requests/Extensions/EntityExecuteAsyncExtensions.cs", "SetResolvedItem (declaration or call)", 1, "W0", "W1: the typed PutAsync hands the serialized entity to the put builder"),
         ("D", "Oproto.FluentDynamoDb.Geospatial/SpatialQueryExtensions.cs", "Item = (assignment or initializer)", 2, "READ", "an anonymous type that pairs a query result item with its distance: not a write"),
+        ("D", "Oproto.FluentDynamoDb/Providers/BlobStorage/BlobStorageHelper.cs", MutationToken, 1, "NA", "UpdateItemWithReferenceKeys: after the serialization (put, batch put, transaction put) it sets the reference key of each [BlobStorage] attribute; a blind index property cannot be a blob (BIDX), so it never touches an index attribute"),
+        ("D", "Oproto.FluentDynamoDb/Storage/DynamicTable.cs", MutationToken, 4, "OUT", "W12: the key of a dynamic table request (partition and sort key), no entity metadata and no blind index"),
+        ("D", "Oproto.FluentDynamoDb/Requests/BlindIndexErrorBoundary.cs", MutationToken, 1, "NA", "the boundary removes the declared index attributes from the item of an SDK exception in place; it never writes an index"),
+        ("D", "Oproto.FluentDynamoDb/Requests/AttributeValueInternal.cs", MutationToken, 18, "NA", "the expression attribute values of a request (:p0, ...), not an item"),
+        ("D", "Oproto.FluentDynamoDb/Expressions/UpdateExpressionTranslator.cs", MutationToken, 1, "PR5", "the map of a nested update value; the update path comes with the update path change"),
+        ("D", "Oproto.FluentDynamoDb/Logging/SensitiveDataRedactor.cs", MutationToken, 3, "NA", "a redacted copy of an item for the log; never sent"),
+        ("D", "Oproto.FluentDynamoDb/Entities/DynamicFieldCollection.cs", MutationToken, 21, "W0", "the dynamic fields of an entity: the generated ToDynamoDbAsync adds them after the mapped properties and skips every mapped attribute name, the index attribute included, so a dynamic field named like the index is ignored (BlindIndexWritePathMatrixTests.W1_Put_OfADynamicFieldNamedLikeTheIndexAttribute_KeepsTheLibraryValue)"),
+        ("D", "Oproto.FluentDynamoDb/Utility/AttributeValueConverter.cs", MutationToken, 1, "NA", "converts a string dictionary to a map value; not an item"),
+        ("D", "Oproto.FluentDynamoDb.Geospatial/SpatialQueryExtensions.cs", MutationToken, 1, "READ", "builds a result of a spatial query: not a write"),
+        ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/BlindIndexEmitter.cs", MutationToken, 1, "W0", "the emitted code that writes the index attribute: the one place the index is put into the item"),
+        ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/MapperGenerator.cs", MutationToken, 37, "W0", "the emitted mappers: each property writes its own attribute, the blind index code after the property loop writes the index attribute, and the dynamic fields skip mapped names"),
+        ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/StreamMapperGenerator.cs", MutationToken, 1, "READ", "the stream mapper builds an AttributeValue image from the SDK type: a read"),
     };
 
     private static readonly HashSet<string> Allowed = new() { "W0", "BYPASS", "OUT", "PR5", "NA", "READ" };
@@ -117,20 +132,55 @@ public class BlindIndexCallSiteGuardTests
         return directory?.FullName ?? throw new InvalidOperationException("The repository root was not found.");
     }
 
+    private const string MutationToken = "AttributeValue dictionary mutation (name[...] = / Add / Remove / Clear / TryAdd)";
+    private static readonly Regex DeclaredDictionary = new(@"Dictionary<string,\s*AttributeValue>\??\s+(\w+)\b", RegexOptions.Compiled);
+    private static readonly Regex AssignedDictionary = new(@"\b(\w+)\s*=\s*new Dictionary<string,\s*AttributeValue>", RegexOptions.Compiled);
+    private static readonly Regex IndexerAssignment = new(@"(?<![\w])(?:\w+\.)*(\w+)\s*\[[^\]]*\]\s*=(?![=>])", RegexOptions.Compiled);
+    private static readonly Regex MutatingCall = new(@"(?<![\w])(?:\w+\.)*(\w+)\.(Add|Remove|Clear|TryAdd)\s*\(", RegexOptions.Compiled);
+    private static readonly Regex ItemName = new(@"[iI]tem$", RegexOptions.Compiled);
     private static void ScanText(string relative, IEnumerable<string> lines, Dictionary<(string, string, string), int> found)
     {
-        foreach (var line in lines)
+        var all = lines.Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToList();
+        // the variables of the file that hold a Dictionary<string, AttributeValue>: a field, a parameter, a local
+        var dictionaries = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in all)
         {
-            if (line.TrimStart().StartsWith("//", StringComparison.Ordinal))
+            foreach (Match m in DeclaredDictionary.Matches(line))
             {
-                continue;
+                dictionaries.Add(m.Groups[1].Value);
             }
+            foreach (Match m in AssignedDictionary.Matches(line))
+            {
+                dictionaries.Add(m.Groups[1].Value);
+            }
+        }
+        bool IsItemDictionary(string name) => dictionaries.Contains(name) || ItemName.IsMatch(name);
+        void Count(string list, string token)
+        {
+            var key = (list, relative, token);
+            found[key] = found.GetValueOrDefault(key) + 1;
+        }
+        foreach (var line in all)
+        {
             foreach (var (list, pattern, fixedToken) in Lists)
             {
                 foreach (Match match in pattern.Matches(line))
                 {
-                    var key = (list, relative, fixedToken ?? match.Groups[1].Value);
-                    found[key] = found.GetValueOrDefault(key) + 1;
+                    Count(list, fixedToken ?? match.Groups[1].Value);
+                }
+            }
+            foreach (Match m in IndexerAssignment.Matches(line))
+            {
+                if (IsItemDictionary(m.Groups[1].Value))
+                {
+                    Count("D", MutationToken);
+                }
+            }
+            foreach (Match m in MutatingCall.Matches(line))
+            {
+                if (IsItemDictionary(m.Groups[1].Value))
+                {
+                    Count("D", MutationToken);
                 }
             }
         }
@@ -155,16 +205,21 @@ public class BlindIndexCallSiteGuardTests
         return found;
     }
 
+    private static List<string> Unclassified(Dictionary<(string List, string File, string Token), int> found)
+    {
+        var expected = Classified.ToDictionary(c => (c.List, c.File, c.Token), c => c.Count);
+        return found
+            .Where(f => !expected.TryGetValue(f.Key, out var count) || count != f.Value)
+            .Select(f => $"{f.Key.List} {f.Key.File} '{f.Key.Token}' x{f.Value} (classified: {(expected.TryGetValue(f.Key, out var c) ? c.ToString() : "none")})")
+            .ToList();
+    }
+
     [Fact]
     public void EverySiteThatWritesOrSerializesAnItem_IsClassified_AndTheTableHasNoStaleEntry()
     {
         var found = Scan();
         var expected = Classified.ToDictionary(c => (c.List, c.File, c.Token), c => c.Count);
-
-        var unclassified = found
-            .Where(f => !expected.TryGetValue(f.Key, out var count) || count != f.Value)
-            .Select(f => $"{f.Key.Item1} {f.Key.Item2} '{f.Key.Item3}' x{f.Value} (classified: {(expected.TryGetValue(f.Key, out var c) ? c.ToString() : "none")})")
-            .ToList();
+        var unclassified = Unclassified(found);
         var stale = expected
             .Where(e => !found.TryGetValue(e.Key, out var count) || count != e.Value)
             .Select(e => $"{e.Key.List} {e.Key.File} '{e.Key.Token}' x{e.Value}")
@@ -172,6 +227,25 @@ public class BlindIndexCallSiteGuardTests
 
         string.Join("\n", unclassified).Should().BeEmpty("a new or changed site must be classified here, and given a test, before it ships (specification 5.5)");
         string.Join("\n", stale).Should().BeEmpty("the classified site moved or was removed: update the table");
+    }
+
+    [Fact]
+    public void AMutationOfAnItemDictionary_InAnUnclassifiedFile_FailsTheGuardUntilItIsClassified()
+    {
+        // BI4-006: the item of a write mutated after the serialization, under a variable name that is not "Item"
+        var lines = new[]
+        {
+            "    private static void Patch(Dictionary<string, AttributeValue> serialized)",
+            "    {",
+            "        serialized[\"ssn_idx\"] = new AttributeValue { S = \"x\" };",
+            "    }",
+        };
+        var found = new Dictionary<(string, string, string), int>();
+        ScanText("Oproto.FluentDynamoDb/Requests/APostSerializationPatch.cs", lines, found);
+
+        found.Should().ContainKey(("D", "Oproto.FluentDynamoDb/Requests/APostSerializationPatch.cs", MutationToken));
+        var unclassified = Unclassified(found.ToDictionary(k => (k.Key.Item1, k.Key.Item2, k.Key.Item3), k => k.Value));
+        unclassified.Should().ContainSingle("the guard fails for a site that nobody classified").Which.Should().Contain("classified: none");
     }
 
     [Fact]
@@ -196,6 +270,10 @@ public class BlindIndexCallSiteGuardTests
     [InlineData("        var request = new PutItemRequest { TableName = t, Item = item };", "Item = (assignment or initializer)")]
     [InlineData("        request.Item[\"ssn_idx\"] = value;", "Item mutation (index or Add/Remove/Clear)")]
     [InlineData("        request.Item.Remove(\"ssn_idx\");", "Item mutation (index or Add/Remove/Clear)")]
+    [InlineData("        item[\"ssn_idx\"] = new AttributeValue { S = value };", MutationToken)]
+    [InlineData("        resolvedItem[\"ssn_idx\"] = value;", MutationToken)]
+    [InlineData("        item.Remove(\"ssn_idx\");", MutationToken)]
+    [InlineData("        Item.TryAdd(\"ssn_idx\", value);", MutationToken)]
     [InlineData("        new WriteRequest { PutRequest = new PutRequest { Item = item } };", "PutRequest = (assignment or initializer)")]
     [InlineData("    public void SetResolvedItem(Dictionary<string, AttributeValue> item)", "SetResolvedItem (declaration or call)")]
     [InlineData("    public MyBuilder<T> WithItem(Dictionary<string, AttributeValue> item)", "WithItem (declaration)")]

@@ -512,10 +512,12 @@ public class DeleteItemRequestBuilder<TEntity> :
             
             return response;
         }
-        catch (Exception ex) when (blindIndexScope != null && ex is not OperationCanceledException)
+        catch (Exception ex) when (blindIndexScope != null)
         {
+            // Every failure, a cancellation too, is logged without the exception object and its message (they can hold the sent text)
             blindIndexScope.LogFailure(_logger, "DeleteItem", request.TableName, ex);
-            var replacement = blindIndexScope.Process(ex, "DeleteItem");
+            // A cancellation is rethrown as it is
+            var replacement = ex is OperationCanceledException ? null : blindIndexScope.Process(ex, "DeleteItem");
             if (replacement != null)
             {
                 throw replacement;
