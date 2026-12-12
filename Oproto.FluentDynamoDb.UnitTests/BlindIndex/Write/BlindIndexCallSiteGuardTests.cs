@@ -5,8 +5,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Write;
 
 /// <summary>
 /// The call-site guard of the specification (5.5): every place in the library projects, and in the generator that emits
-/// code into the consumer's assembly, that sends a write to DynamoDB, serializes an entity, or assembles an item or a request
-/// is classified. A new site fails this test until someone decides how it treats a blind index. A classified site that moved
+/// code into the consumer's assembly, and in the example projects (<c>examples</c>), that sends a write to DynamoDB, serializes
+/// an entity, or assembles an item or a request is classified. A new site fails this test until someone decides how it treats a blind index. A classified site that moved
 /// or disappeared fails too, so the table cannot go stale.
 ///
 /// Classes: <c>W0</c> the index is computed by the generated ToDynamoDbAsync (W1 to W4, W13); <c>BYPASS</c> the library neither
@@ -23,6 +23,10 @@ public class BlindIndexCallSiteGuardTests
         "Oproto.FluentDynamoDb.Geospatial", "Oproto.FluentDynamoDb.Encryption.Kms", "Oproto.FluentDynamoDb.BlobStorage.S3",
         "Oproto.FluentDynamoDb.Logging.Extensions", "Oproto.FluentDynamoDb.SystemTextJson", "Oproto.FluentDynamoDb.NewtonsoftJson",
         "Oproto.FluentDynamoDb.SourceGenerator",
+        // BI4-008: the example projects are scanned too. A user copies an example, so a direct write there must be a decision.
+        // None of them declares a [BlindIndex] entity, and each hit is a call of the AWS SDK (or a raw request) that does not go
+        // through the entity mapper; see the OUT entries of the table.
+        "examples",
     };
 
     // List A: the SDK write calls. List B: the serializers. List C: the assembly of an item or a request through a builder or a
@@ -118,6 +122,33 @@ public class BlindIndexCallSiteGuardTests
         ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/BlindIndexEmitter.cs", MutationToken, 1, "W0", "the emitted code that writes the index attribute: the one place the index is put into the item"),
         ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/MapperGenerator.cs", MutationToken, 37, "W0", "the emitted mappers: each property writes its own attribute, the blind index code after the property loop writes the index attribute, and the dynamic fields skip mapped names"),
         ("D", "Oproto.FluentDynamoDb.SourceGenerator/Generators/StreamMapperGenerator.cs", MutationToken, 1, "READ", "the stream mapper builds an AttributeValue image from the SDK type: a read"),
+        // BI4-008: the example projects (OUT: raw SDK or request code, or an example entity without [BlindIndex])
+        ("A", "examples/DynamicTableDemo/Program.cs", "UpdateItemAsync", 2, "OUT", "the dynamic table has no entity metadata and no blind index (W12, W25); the hits are the example methods named like the SDK call"),
+        ("A", "examples/DynamicTableDemo/Program.cs", "DeleteItemAsync", 2, "OUT", "the dynamic table has no entity metadata and no blind index (W12, W25); the hits are the example methods named like the SDK call"),
+        ("C", "examples/EncryptionDemo/Program.cs", ".WithItem(", 2, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
+        ("A", "examples/TransactionDemo/TransactionComparison.cs", "TransactWriteItemsAsync", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/TransactionDemo/TransactionComparison.cs", "TransactWriteItem", 3, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/TransactionDemo/TransactionComparison.cs", "new Put", 2, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("D", "examples/TransactionDemo/TransactionComparison.cs", "Item = (assignment or initializer)", 2, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("A", "examples/OperationSamples/Samples/TransactionWriteSamples.cs", "TransactWriteItemsAsync", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/TransactionWriteSamples.cs", "TransactWriteItem", 4, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/TransactionWriteSamples.cs", "new Put", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("D", "examples/OperationSamples/Samples/TransactionWriteSamples.cs", "Item = (assignment or initializer)", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/TransactionWriteSamples.cs", ".WithItem(", 2, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
+        ("A", "examples/OperationSamples/Samples/DeleteSamples.cs", "DeleteItemAsync", 1, "OUT", "a raw DeleteItemRequest: a delete writes no index"),
+        ("A", "examples/OperationSamples/Samples/BatchWriteSamples.cs", "BatchWriteItemAsync", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/BatchWriteSamples.cs", "new PutRequest", 3, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("D", "examples/OperationSamples/Samples/BatchWriteSamples.cs", "PutRequest = (assignment or initializer)", 3, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("D", "examples/OperationSamples/Samples/BatchWriteSamples.cs", "Item = (assignment or initializer)", 3, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/BatchWriteSamples.cs", ".WithItem(", 6, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
+        ("D", "examples/OperationSamples/Samples/GetSamples.cs", "Item mutation (index or Add/Remove/Clear)", 7, "READ", "reads of response.Item after a GetItem: not a write"),
+        ("A", "examples/OperationSamples/Samples/UpdateSamples.cs", "UpdateItemAsync", 1, "OUT", "a raw UpdateItemRequest that the example builds and sends unchanged (W22); the update path is PR5, and no example declares [BlindIndex]"),
+        ("A", "examples/OperationSamples/Samples/PutSamples.cs", "PutItemAsync", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/PutSamples.cs", "new PutItemRequest", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("D", "examples/OperationSamples/Samples/PutSamples.cs", "Item = (assignment or initializer)", 1, "OUT", "the example calls the AWS SDK with a request it builds itself and does not use the entity mapper, so no blind index can be involved; a user who copies it and adds a [BlindIndex] entity must write the index text (BlindIndexAlgorithm.ComputeStoredValueAsync) or use the Put builder"),
+        ("C", "examples/OperationSamples/Samples/PutSamples.cs", ".WithItem(", 2, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
+        ("C", "examples/Examples.Tests/TransactionDemo/TransactionAtomicityPropertyTests.cs", ".WithItem(", 2, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
+        ("B", "examples/Examples.Tests/JsonBlobDemo/JsonBlobRoundTripTests.cs", "ToDynamoDb", 3, "OUT", "the example serializes an entity of the example (none declares [BlindIndex], see TheExamples_DeclareNoBlindIndex); an entity that declares one is written by the generated ToDynamoDbAsync like any other"),
     };
 
     private static readonly HashSet<string> Allowed = new() { "W0", "BYPASS", "OUT", "PR5", "NA", "READ" };
@@ -185,12 +216,13 @@ public class BlindIndexCallSiteGuardTests
             }
         }
     }
-    private static Dictionary<(string List, string File, string Token), int> Scan()
+    private static Dictionary<(string List, string File, string Token), int> Scan() => Scan(RepositoryRoot(), Projects);
+    private static Dictionary<(string List, string File, string Token), int> Scan(string root, IEnumerable<string> projects)
     {
-        var root = RepositoryRoot();
         var found = new Dictionary<(string, string, string), int>();
-        foreach (var project in Projects)
+        foreach (var project in projects)
         {
+            // a missing root throws: the guard cannot silently stop scanning a project
             var projectDirectory = Path.Combine(root, project);
             foreach (var file in Directory.EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories))
             {
@@ -204,7 +236,6 @@ public class BlindIndexCallSiteGuardTests
         }
         return found;
     }
-
     private static List<string> Unclassified(Dictionary<(string List, string File, string Token), int> found)
     {
         var expected = Classified.ToDictionary(c => (c.List, c.File, c.Token), c => c.Count);
@@ -248,6 +279,59 @@ public class BlindIndexCallSiteGuardTests
         unclassified.Should().ContainSingle("the guard fails for a site that nobody classified").Which.Should().Contain("classified: none");
     }
 
+    [Fact]
+    public void TheGuard_ScansTheExampleProjects()
+    {
+        // BI4-008: the examples are a scanned root, and the scan really finds their direct SDK writes
+        Projects.Should().Contain("examples");
+        Scan().Keys.Should().Contain(k => k.List == "A" && k.File.StartsWith("examples/", StringComparison.Ordinal) && k.Token == "TransactWriteItemsAsync");
+        Classified.Should().Contain(c => c.File == "examples/OperationSamples/Samples/PutSamples.cs" && c.Token == "PutItemAsync");
+    }
+    [Fact]
+    public void ANewDirectSdkWriteInAnExample_FailsTheGuardUntilItIsClassified()
+    {
+        // BI4-008 negative: a synthetic example with an unclassified SDK write, an item assignment and a mutation
+        var root = Path.Combine(Path.GetTempPath(), "bi-guard-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var directory = Path.Combine(root, "examples", "NewDemo");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "Program.cs"), string.Join("\n", new[]
+            {
+                "var item = new Dictionary<string, AttributeValue>();",
+                "item[\"ssn_idx\"] = new AttributeValue { S = \"x\" };",
+                "await client.PutItemAsync(new PutItemRequest { TableName = \"t\", Item = item });",
+            }));
+            var found = Scan(root, new[] { "examples" });
+            found.Keys.Should().Contain(k => k.List == "A" && k.Token == "PutItemAsync");
+            var unclassified = Unclassified(found);
+            unclassified.Should().NotBeEmpty("a write in an example that nobody classified fails the guard");
+            unclassified.Should().OnlyContain(u => u.Contains("examples/NewDemo/Program.cs") && u.Contains("classified: none"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+    [Fact]
+    public void TheGuard_FailsWhenAScannedRootIsMissing()
+    {
+        var act = () => Scan(Path.Combine(Path.GetTempPath(), "bi-guard-missing-" + Guid.NewGuid().ToString("N")), new[] { "examples" });
+        act.Should().Throw<DirectoryNotFoundException>("a renamed or removed root must not make the guard pass without scanning");
+    }
+    [Fact]
+    public void TheExamples_DeclareNoBlindIndex()
+    {
+        // The classification of the example entity writers (OUT, "no [BlindIndex] entity") holds only while that is true.
+        var root = RepositoryRoot();
+        var files = Directory.EnumerateFiles(Path.Combine(root, "examples"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToList();
+        files.Should().NotBeEmpty();
+        var users = files.Where(f => File.ReadLines(f).Any(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("BlindIndex", StringComparison.Ordinal)))
+            .Select(f => Path.GetRelativePath(root, f)).ToList();
+        string.Join("\n", users).Should().BeEmpty("an example that declares [BlindIndex] must have its write paths classified as W0, not OUT");
+    }
     [Fact]
     public void EveryClassificationIsOneOfTheKnownClasses_AndExplained()
     {

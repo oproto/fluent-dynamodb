@@ -362,7 +362,7 @@ public class BlindIndexSdkFailureLeakTests : BlindIndexWriteTestBase
     }
 
     [Fact]
-    public async Task ACancelledTypedPut_IsNeverReplaced_AndTheLoggerSeesNoTag()
+    public async Task ACancelledTypedPut_IsNeverReplaced_AndIsLoggedWithoutTheExceptionOrItsMessage()
     {
         var original = new OperationCanceledException($"cancelled {Tag}");
         PutFails(original);
@@ -371,8 +371,7 @@ public class BlindIndexSdkFailureLeakTests : BlindIndexWriteTestBase
         var caught = await Capture(() => table.BiPlains.Put(new BiPlain { Pk = "p1", Ssn = Ssn }).PutAsync());
 
         caught.Should().BeSameAs(original);
-        _logger.Entries.Should().OnlyContain(e => e.Exception == null);
-        _logger.Strings().Should().NotContain(s => s.Text.Contains(Tag));
+        AssertLoggerHasNeitherExceptionNorTag();
     }
 
     [Fact]

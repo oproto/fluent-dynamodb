@@ -584,10 +584,12 @@ public static class EntityExecuteAsyncExtensions
             {
                 response = await builder.GetDynamoDbClient().PutItemAsync(request, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception sdkFailure) when (blindIndexScope != null && sdkFailure is not OperationCanceledException)
+            catch (Exception sdkFailure) when (blindIndexScope != null)
             {
+                // Every failure, a cancellation too, is logged without the exception object and its message (as the builders do)
                 blindIndexScope.LogFailure(builder.GetOptions().Logger, "PutItem", request.TableName, sdkFailure);
-                var replacement = blindIndexScope.Process(sdkFailure, "PutItem");
+                // A cancellation is rethrown as it is
+                var replacement = sdkFailure is OperationCanceledException ? null : blindIndexScope.Process(sdkFailure, "PutItem");
                 if (replacement != null)
                 {
                     throw replacement;
@@ -706,10 +708,12 @@ public static class EntityExecuteAsyncExtensions
             {
                 response = await builder.GetDynamoDbClient().DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception sdkFailure) when (blindIndexScope != null && sdkFailure is not OperationCanceledException)
+            catch (Exception sdkFailure) when (blindIndexScope != null)
             {
+                // Every failure, a cancellation too, is logged without the exception object and its message (as the builders do)
                 blindIndexScope.LogFailure(builder.GetOptions().Logger, "DeleteItem", request.TableName, sdkFailure);
-                var replacement = blindIndexScope.Process(sdkFailure, "DeleteItem");
+                // A cancellation is rethrown as it is
+                var replacement = sdkFailure is OperationCanceledException ? null : blindIndexScope.Process(sdkFailure, "DeleteItem");
                 if (replacement != null)
                 {
                     throw replacement;

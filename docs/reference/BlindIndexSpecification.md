@@ -365,7 +365,7 @@ A writer that does not go through the mapper writes the index text itself, in th
 
 - No hasher registered for the provider of an index, or a key version that the hasher does not offer: `InvalidOperationException` that names the index attribute and the provider, never a value, a key or a tenant. It is raised when the index has a value to hash. A source that is `null`, or empty after normalization, has no index and needs no registered hasher and no key version.
 - An invalid value (a lone surrogate, a text that is too long), a tenant id that is too long or missing under `requireContextId`, and a failure of the hasher: `BlindIndexException`, whose message names the index and the reason (the cause type for a failure of the hasher), with no inner exception and no `Data`. A cancellation is a bare `OperationCanceledException`.
-- No request is sent when a hash fails. The typed `PutAsync()` wraps the exception in a `DynamoDbMappingException` like every other failure of that terminal.
+- No request is sent when a hash fails. The typed `PutAsync()` wraps the exception in a `DynamoDbMappingException` like every other failure of that terminal, except a cancellation, which it rethrows as it is.
 
 ### Failures of the DynamoDB call
 
@@ -374,7 +374,7 @@ For `Put`, `Delete`, a batch write and a transaction write of an entity that has
 - The log line holds the operation, the table, the index attributes, the exception type and, for a service exception, its error code and status. It never holds the exception object or its message.
 - The declared index attributes are removed in place from `ConditionalCheckFailedException.Item` and from the `Item` of every `TransactionCanceledException.CancellationReasons` entry. The SDK exception, its type and the rest of the old item stay as they were, and the same object is thrown.
 - When the message, `ToString()`, `Data`, an inner exception or an aggregate member of the exception holds the text of an index that the operation sent, or an item value (a string, a string set, or a list or map of them) that remains after the removal holds it, the exception is replaced by a `BlindIndexException` that names the operation, the index attribute, the exception type and, for a service exception, the error code and status. The text of a raw item or a prebuilt `PutItemRequest` under a declared index attribute name counts as sent.
-- A cancellation is never replaced, and the caller gets the original exception. It is logged like any other failure, without the exception object and its message.
+- A cancellation (`OperationCanceledException` or `TaskCanceledException`) is never replaced and never wrapped: the caller gets the original exception object, also from the typed `PutAsync()` and `DeleteAsync()`. It is logged once, like any other failure of the call and in every one of these paths, with the log line above and without the exception object and its message.
 
 What is not covered: a text under another attribute name than a declared index attribute that the operation did not send (a dynamic field of an old item, for example), a changed form of the text, the logging of the AWS SDK, and the writers of the previous list that hold no entity. A stored text of fewer than 16 hex digits (`Bits` below 64) is not recognized by its content, because it would match unrelated text, but its attribute is still removed from the item maps. A response that the caller asked for (`ReturnValues`) holds the stored item with its index text like any item that is read.
 
