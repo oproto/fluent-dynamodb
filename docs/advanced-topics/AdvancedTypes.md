@@ -488,6 +488,23 @@ await table.AuthTokens.PutAsync(token);
 - Use UTC times to avoid timezone issues
 - DateTimeOffset TTL values must be after Unix epoch (1970-01-01)
 
+### Conditions and Updates on a TTL Property
+A lambda condition, filter or update value on the `[TimeToLive]` property is written like a Put writes it: a `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` value is converted to Unix epoch seconds (the UTC instant, truncated to whole seconds) and sent as an `N` attribute. A `DateTime` of kind `Local` or `Unspecified` is converted with `ToUniversalTime()`. A `Format` or `DateTimeKind` that the property also declares is ignored, as it is on a Put. The conversion has no range check: a Put rejects a value before 1970 and a `DateTime` after 2038, a condition and an update value do not.
+
+```csharp fixture=advanced-types
+// A filter on the expiration: the value is compared as Unix seconds
+var expired = await table.Sessions.Query(x => x.SessionId == "sess-123")
+    .WithFilter(x => x.ExpiresAt < DateTime.UtcNow)
+    .ToListAsync();
+
+// Extend the expiration of one item: the attribute stays a number that the TTL sweeper reads
+await table.Sessions.Update("sess-123")
+    .Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.AddDays(7) })
+    .UpdateAsync();
+```
+
+An item that an earlier version updated this way holds the ISO text in an `S` attribute, which DynamoDB ignores for expiration. [Data Migration](../reference/DataMigration.md#7-a-timetolive-attribute-that-an-update-wrote-as-text) shows how to find and repair such items.
+
 ### Configuring TTL on Your Table
 
 ```bash
