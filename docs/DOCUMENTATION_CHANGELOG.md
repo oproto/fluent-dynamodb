@@ -54,6 +54,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-12]
+### Corrected Behavior: an `Update` of a `[BlindIndex]` source keeps the index
+
+**Affected pages:** `docs/reference/BlindIndexSpecification.md` (new section "Updating a blind index"), `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/core-features/encryption-guide.md`, `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`
+
+- The pages said that an `Update` of the source does not maintain the index and leaves it stale. That is no longer true: `Update(...).Set(x => new M { Ssn = ... })` sets or removes the index attribute in the same request (a value sets both, `null` stores NULL in the source and removes only the index, `Remove()` removes both, `NoUpdate()` touches neither). The pages still say that no search uses the index.
+- The new section lists the rejected forms (`IfNotExists`, arithmetic, collection helpers, assigning the index property, a typed dynamic field named like an index or source attribute, a write condition on a blind-indexed property) and says that a string `Set("SET ...")` expression is not maintained.
+
 ### Newly Documented: the `DateTimeEnforcement` setting (accepted and validated, no effect yet)
 **Affected pages:** `docs/reference/AttributeReference.md` (new section "DateTimeEnforcement", new property rows), `docs/core-features/datetime-kind-guide.md` (new section "Enforcement Modes"), `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DYNDB/DYNDB156.md`, `docs/diagnostics/DYNDB/DYNDB157.md`, `docs/diagnostics/README.md`
 - `DateTimeEnforcement { Lenient, Declared, Strict }` is a named argument of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. The mode of a property is the argument on the property, else the argument on its entity, else `Lenient`; the presence of the argument decides, and a nested `[DynamoDbEntity]` type uses its own setting.
