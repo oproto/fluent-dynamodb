@@ -171,6 +171,13 @@ internal class PropertyModel
     public DateTimeKind? DateTimeKind { get; set; }
 
     /// <summary>
+    /// Gets or sets the <c>DateTimeKind</c> argument of the property's <c>[DynamoDbAttribute]</c> as written, or <c>null</c> when
+    /// it is not written. A written argument is a declaration even when its value could not be read (DYNDB159 reports that), so
+    /// the rules of the <c>Declared</c> mode do not also report the property as undeclared.
+    /// </summary>
+    public Microsoft.CodeAnalysis.CSharp.Syntax.AttributeArgumentSyntax? DateTimeKindArgument { get; set; }
+
+    /// <summary>
     /// Gets or sets the <c>DateTimeEnforcement</c> argument that is written on the property's <c>[DynamoDbAttribute]</c> or
     /// <c>[Extracted]</c> attribute, or <c>null</c> when the argument is not written (or is not a member of the enum, which is
     /// DYNDB156). The presence of the argument decides, so a written <c>Lenient</c> is not the same as no argument.

@@ -39,7 +39,7 @@ public class DateTimeEnforcementArgumentTests
         var expected = Enum.Parse<DateTimeEnforcement>(expectedName);
         var (model, analyzer) = Analyze(
             $"[DynamoDbTable(\"e\", DateTimeEnforcement = DateTimeEnforcement.{entityMode})]",
-            "[DynamoDbAttribute(\"ts\")] public DateTime Ts { get; set; }");
+            "[DynamoDbAttribute(\"ts\", DateTimeKind = DateTimeKind.Utc)] public DateTime Ts { get; set; }");
         model.Should().NotBeNull(Describe(analyzer));
         model!.DateTimeEnforcement.Should().Be(expected);
         var ts = model.Properties.Single(p => p.PropertyName == "Ts");
@@ -59,7 +59,7 @@ public class DateTimeEnforcementArgumentTests
     {
         var (model, analyzer) = Analyze(
             $"[DynamoDbTable(\"e\", DateTimeEnforcement = DateTimeEnforcement.{entityMode})]",
-            $"[DynamoDbAttribute(\"ts\", DateTimeEnforcement = DateTimeEnforcement.{propertyMode})] public DateTime Ts {{ get; set; }}");
+            $"[DynamoDbAttribute(\"ts\", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.{propertyMode})] public DateTime Ts {{ get; set; }}");
         model.Should().NotBeNull(Describe(analyzer));
         var ts = model!.Properties.Single(p => p.PropertyName == "Ts");
         // The presence of the argument decides: a written Lenient overrides a Strict entity (decision D3)
@@ -141,19 +141,19 @@ public class DateTimeEnforcementArgumentTests
     public void EverySpelling_IsReadOnProperty_Table_AndEntity(string expression, string expectedName)
     {
         var expected = Enum.Parse<DateTimeEnforcement>(expectedName);
-        var onProperty = Analyze("[DynamoDbTable(\"e\")]", $"[DynamoDbAttribute(\"ts\", DateTimeEnforcement = {expression})] public DateTime Ts {{ get; set; }}");
+        var onProperty = Analyze("[DynamoDbTable(\"e\")]", $"[DynamoDbAttribute(\"ts\", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = {expression})] public DateTime Ts {{ get; set; }}");
         onProperty.Model.Should().NotBeNull(Describe(onProperty.Analyzer));
         var ts = onProperty.Model!.Properties.Single(p => p.PropertyName == "Ts");
         ts.DateTimeEnforcement.Should().Be(expected, "a written argument is a declaration, even when it is Lenient");
         ts.EffectiveDateTimeEnforcement.Should().Be(expected);
         onProperty.Analyzer.Diagnostics.Should().BeEmpty(Describe(onProperty.Analyzer));
 
-        var onTable = Analyze($"[DynamoDbTable(\"e\", DateTimeEnforcement = {expression})]", "[DynamoDbAttribute(\"ts\")] public DateTime Ts { get; set; }");
+        var onTable = Analyze($"[DynamoDbTable(\"e\", DateTimeEnforcement = {expression})]", "[DynamoDbAttribute(\"ts\", DateTimeKind = DateTimeKind.Utc)] public DateTime Ts { get; set; }");
         onTable.Model!.DateTimeEnforcement.Should().Be(expected);
         onTable.Analyzer.Diagnostics.Should().BeEmpty(Describe(onTable.Analyzer));
 
         var source = Source("[DynamoDbTable(\"e\")]", "[DynamoDbMap] [DynamoDbAttribute(\"inner\")] public Inner Inner { get; set; } = new();",
-            extra: $"[DynamoDbEntity(DateTimeEnforcement = {expression})] public partial class Inner {{ [DynamoDbAttribute(\"moment\")] public DateTime At {{ get; set; }} }}");
+            extra: $"[DynamoDbEntity(DateTimeEnforcement = {expression})] public partial class Inner {{ [DynamoDbAttribute(\"moment\", DateTimeKind = DateTimeKind.Utc)] public DateTime At {{ get; set; }} }}");
         var onEntity = AnalyzeSource(source, "Inner");
         onEntity.Model!.DateTimeEnforcement.Should().Be(expected);
         onEntity.Analyzer.Diagnostics.Should().BeEmpty(Describe(onEntity.Analyzer));
@@ -182,7 +182,7 @@ public class DateTimeEnforcementArgumentTests
     {
         var (model, analyzer) = Analyze(
             "[DynamoDbTable(\"e\", DateTimeEnforcement = DateTimeEnforcement.Declared)]",
-            $"[DynamoDbAttribute(\"ts\", DateTimeEnforcement = {expression})] public DateTime Ts {{ get; set; }}");
+            $"[DynamoDbAttribute(\"ts\", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = {expression})] public DateTime Ts {{ get; set; }}");
         model.Should().NotBeNull("the error fails the build, and the analysis continues as if the argument were absent");
         var diagnostic = analyzer.Diagnostics.Should().ContainSingle(Describe(analyzer)).Subject;
         diagnostic.Id.Should().Be("DYNDB156");

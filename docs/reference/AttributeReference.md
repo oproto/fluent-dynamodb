@@ -45,7 +45,7 @@ This attribute is required on every entity class. It tells the source generator 
 | `DiscriminatorProperty` | `string?` | `null` | DynamoDB attribute name containing the discriminator (e.g., "entity_type", "SK", "PK") |
 | `DiscriminatorValue` | `string?` | `null` | Exact value to match for this entity type |
 | `DiscriminatorPattern` | `string?` | `null` | Pattern to match with wildcard support (e.g., "USER#*") |
-| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Default [`DateTimeEnforcement`](#datetimeenforcement) of the `DateTime` properties of the entity. A property overrides it. Accepted and validated; no effect in this version. |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Default [`DateTimeEnforcement`](#datetimeenforcement) of the `DateTime` properties of the entity. A property overrides it. `Declared` reports build warnings; no other effect in this version. |
 
 ### Discriminator Configuration
 
@@ -257,7 +257,7 @@ This attribute defines the mapping between a C# property and a DynamoDB attribut
 |----------|------|---------|-------------|
 | `Format` | `string?` | `null` | Format string applied when property is used in LINQ expressions |
 | `DateTimeKind` | `DateTimeKind` | `Unspecified` | The kind that a `DateTime` property is converted to when it is written and labelled with when it is read. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md). It has no effect on `DateTimeOffset`, `DateOnly` and `TimeOnly`. Since 1.2 it also applies to every element of a `List<DateTime>` and every value of a `Dictionary<string, DateTime>`. |
-| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-property [`DateTimeEnforcement`](#datetimeenforcement). Valid on `DateTime`, `DateTime?`, a list of `DateTime` and `Dictionary<string, DateTime>`. Accepted and validated; no effect in this version. |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-property [`DateTimeEnforcement`](#datetimeenforcement). Valid on `DateTime`, `DateTime?`, a list of `DateTime` and `Dictionary<string, DateTime>`. `Declared` reports build warnings; no other effect in this version. |
 
 ### Example
 
@@ -372,13 +372,13 @@ var viaFormatString = await usersTable.Users
 
 ## DateTimeEnforcement
 `DateTimeEnforcement` is a setting of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. It is a named argument of type `Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement`.
-> **Status in this version: accepted and validated, and no effect.** The generator reads the setting and checks it (diagnostics [DYNDB156](../diagnostics/DYNDB/DYNDB156.md) and [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). Nothing acts on it: an entity that sets `Declared` or `Strict` generates the same code, stores the same text and reports the same build messages as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. Later releases give `Declared` and `Strict` their effect, and this page is updated with them.
+> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` is accepted and reports only the two warnings that `Declared` also reports ([DYNDB154](../diagnostics/DYNDB/DYNDB154.md), [DYNDB155](../diagnostics/DYNDB/DYNDB155.md)). Later releases give `Strict` its effect, and this page is updated with them.
 ### Values
 | Value | Meaning |
 |-------|---------|
 | `Lenient` (0) | Today's behavior. The default. |
-| `Declared` (1) | Reserved for a mode that reports a `DateTime` without a declared `DateTimeKind` at build time. |
-| `Strict` (2) | Reserved for a mode that also checks the `Kind` of a value when it is written. |
+| `Declared` (1) | Reports at build time a `DateTime` that has no declared `DateTimeKind` and a `Format` or key specifier that writes a zone the value does not have or drops the zone of a `Local` value. No effect on the generated code or at run time. See [Declared](#declared). |
+| `Strict` (2) | Reserved for a mode that also fails the build for those findings and checks the `Kind` of a value when it is written. In this version it reports only DYNDB154 and DYNDB155. |
 ### Where it is written and how it resolves
 | Where | Meaning |
 |-------|---------|
@@ -431,6 +431,16 @@ public partial class Slot
     public string Marker { get; set; } = string.Empty;
 }
 ```
+### Declared
+`Declared` adds warnings and nothing else. Each is reported once, where the fix is written. DYNDB148, DYNDB150 and DYNDB152 are reported only where the mode is `Declared`; DYNDB154 and DYNDB155 are reported where the mode is `Declared` or `Strict`. A property that writes `Lenient` is not reported, and an entity that leaves the default is not reported.
+| Warning | Rule |
+|---------|------|
+| [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, key, list or dictionary of `DateTime`, or an `[Extracted]` `DateTime` has no declared `DateTimeKind`. A `[TimeToLive]` property is not reported |
+| [DYNDB150](../diagnostics/DYNDB/DYNDB150.md) | A key component declares `Local` or `Unspecified` and its placeholder has no format specifier, so the key text ends in a literal `Z` |
+| [DYNDB152](../diagnostics/DYNDB/DYNDB152.md) | A `Format` or key specifier writes a zone that the declared kind does not have (`u`, `r`, `R`, a literal `Z`, `GMT` or `UTC` word on `Local` or `Unspecified`; `z`, `zz`, `zzz`, `U` on `Unspecified`) |
+| [DYNDB154](../diagnostics/DYNDB/DYNDB154.md) | A `Local` property or key component has a pattern that writes no zone or converts to UTC. Also reported in `Strict` |
+| [DYNDB155](../diagnostics/DYNDB/DYNDB155.md) | `DateTimeKind` is written on a property whose type is not a `DateTime` or a collection of `DateTime`. Also reported in `Strict` |
+A nested `[DynamoDbEntity]` type is checked with its own setting. The rules and the adoption steps are in the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#what-declared-reports).
 ### Validation Rules
 | Rule | Diagnostic |
 |------|-----------|
@@ -1137,7 +1147,7 @@ Extracts individual components from composite keys when reading from DynamoDB. T
 |----------|------|---------|-------------|
 | `Separator` | `string` | `"#"` | Separator used to split the composite key |
 | `DateTimeKind` | `DateTimeKind` | `Unspecified` | The kind that a `DateTime` key component holds. An assertion about the value, never a conversion: the key text is built from the value as it is. Accepted; no effect in this version. |
-| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-component [`DateTimeEnforcement`](#datetimeenforcement). Valid on a non-nullable `DateTime`. Accepted and validated; no effect in this version. |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-component [`DateTimeEnforcement`](#datetimeenforcement). Valid on a non-nullable `DateTime`. `Declared` reports build warnings; no other effect in this version. |
 
 ### Example
 

@@ -54,6 +54,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-12]
+### Newly Documented: `DateTimeEnforcement.Declared` and the zone behavior of `DateTime` patterns
+**Affected pages:** `docs/core-features/datetime-kind-guide.md` (new sections "What Declared Reports" and "Adopting Declared"), `docs/core-features/format-strings-guide.md` (new section "Zone Behavior of DateTime Patterns"), `docs/reference/AttributeReference.md` (section "DateTimeEnforcement", new subsection "Declared"), `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DYNDB/DYNDB148.md`, `DYNDB150.md`, `DYNDB152.md`, `DYNDB154.md`, `DYNDB155.md`, `docs/diagnostics/README.md`
+- `DateTimeEnforcement.Declared` reports build warnings only: DYNDB148 (a `DateTime` without a declared kind), DYNDB150 (a key text that cannot carry `Local` or `Unspecified`), DYNDB152 (a `Format` or key specifier that writes a zone the value does not have), DYNDB154 (a `Local` pattern that drops the zone) and DYNDB155 (`DateTimeKind` on a type that has no kind). `Lenient` reports none of them, and no mode changes the generated code or the stored text.
+- The pages state what the pattern check detects (the standard formats `o O u r R U`, the specifiers `K z zz zzz`, and a literal whole word `Z`, `GMT` or `UTC` in any case) and that another zone name such as `'CET'` is not detected.
+- The adoption steps for `Declared` (decide the kind from what the code passes, audit stored columns, run the tests in a zone that is not UTC) are in the kind guide.
+### Corrected Behavior: the pages and the XML documentation said that `DateTimeEnforcement` has no effect
+**Affected pages:** `docs/reference/AttributeReference.md`, `docs/core-features/datetime-kind-guide.md`, `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DYNDB/DYNDB156.md`, XML documentation of `DateTimeEnforcement`
+- An entity that sets `Declared` no longer reports "the same build messages" as a `Lenient` entity: it gets the warnings above. `Strict` reports only DYNDB154 and DYNDB155 in this version. The generated code, the stored text and the run-time behavior are still the same in every mode.
 ### Corrected Behavior: an `Update` of a `[BlindIndex]` source keeps the index
 
 **Affected pages:** `docs/reference/BlindIndexSpecification.md` (new section "Updating a blind index"), `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/core-features/encryption-guide.md`, `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`

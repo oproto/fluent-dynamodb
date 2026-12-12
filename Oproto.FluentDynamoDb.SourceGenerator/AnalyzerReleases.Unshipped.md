@@ -43,6 +43,11 @@ DYNDB144 | DynamoDb | Warning | ProjectedProperties is ignored
 DYNDB145 | DynamoDb | Error | Format is not supported on this type
 DYNDB146 | DynamoDb | Error | Name collides with a member of the generated table class
 DYNDB147 | DynamoDb | Warning | Entity with [Encrypted] or [BlobStorage] properties is read synchronously
+DYNDB148 | DynamoDb | Warning | DateTime has no declared DateTimeKind
+DYNDB150 | DynamoDb | Warning | Key component kind cannot be carried by the key text
+DYNDB152 | DynamoDb | Warning | Format writes a zone that the value does not have
+DYNDB154 | DynamoDb | Warning | Format drops the zone of a Local value
+DYNDB155 | DynamoDb | Warning | DateTimeKind has no effect on this type
 DYNDB156 | DynamoDb | Error | DateTimeEnforcement value is not a mode
 DYNDB157 | DynamoDb | Error | DateTimeEnforcement has no effect on this property
 DYNDB159 | DynamoDb | Warning | Attribute argument cannot be read as a constant

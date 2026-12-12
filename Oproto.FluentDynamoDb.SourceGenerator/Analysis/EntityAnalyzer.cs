@@ -87,6 +87,9 @@ internal class EntityAnalyzer
         // Validate entity configuration
         ValidateEntityModel(entityModel);
 
+        // The DateTime rules of the Declared mode (DYNDB148, 150, 152, 154, 155). Nothing is reported for Lenient
+        DateTimeDeclaredRules.Analyze(entityModel, semanticModel, ReportDiagnostic);
+
         // Extract index information
         ExtractIndexes(entityModel);
 
@@ -664,6 +667,7 @@ internal class EntityAnalyzer
                 {
                     // A constant of the enum: DateTimeKind.Utc, a static import, a const field, a cast (issue #379)
                     propertyModel.DateTimeKind = reader.ReadEnum<DateTimeKind>(arg, "DynamoDbAttribute") ?? propertyModel.DateTimeKind;
+                    propertyModel.DateTimeKindArgument = arg;
                 }
                 else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision")
                 {
@@ -1036,7 +1040,7 @@ internal class EntityAnalyzer
         if (computedAttr == null)
             return;
 
-        var computedModel = new ComputedKeyModel();
+        var computedModel = new ComputedKeyModel { Attribute = computedAttr };
 
         // Extract source properties from constructor arguments
         var sourceProperties = new List<string>();
@@ -1283,7 +1287,7 @@ internal class EntityAnalyzer
         if (extractedAttr == null)
             return;
 
-        var extractedModel = new ExtractedKeyModel();
+        var extractedModel = new ExtractedKeyModel { Attribute = extractedAttr };
 
         // Extract constructor arguments (source property and index) — stored verbatim, no placeholder normalization
         if (extractedAttr.ArgumentList?.Arguments != null && extractedAttr.ArgumentList.Arguments.Count >= 2)
@@ -1313,6 +1317,7 @@ internal class EntityAnalyzer
                     case "DateTimeKind":
                         // The declared kind of a key component: an assertion, nothing reads it yet
                         extractedModel.DateTimeKind = ArgumentReader(semanticModel).ReadEnum<DateTimeKind>(arg, "Extracted");
+                        extractedModel.DateTimeKindArgument = arg;
                         break;
                 }
             }

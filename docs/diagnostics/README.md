@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **165** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **170** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
@@ -8,7 +8,7 @@ This reference documents all **165** diagnostic codes defined by the Oproto.Flue
 |--------|-----------|--------|
 | BIDX | 001–011 | Blind index declaration (`[BlindIndex]`) |
 | DISC | 001–006 | Discriminator configuration and pattern matching |
-| DYNDB | 001–036, 101–115, 120–147, 156–157, 159–161, 1001–1004 | Core DynamoDB entity validation and mapping |
+| DYNDB | 001–036, 101–115, 120–148, 150, 152, 154–157, 159–161, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
 | PROJ | 001–005, 007–008, 101–102 | Projection model validation |
 | SEC | 001–002 | Security and package dependency checks |
@@ -38,6 +38,7 @@ The `DYNDB` prefix uses range bands to group related diagnostics by functional a
 | 145 | `Format` on a type that has no format string |
 | 146 | Accessor and index property names of the generated table class |
 | 147 | Synchronous read of an entity that needs async hydration (analyzer) |
+| 148, 150, 152, 154–155 | `DateTime` kind rules of the `Declared` mode: no declared kind, a key text that cannot carry the kind, a `Format` that writes a zone the value does not have or drops it, a `DateTimeKind` with no effect on its type |
 | 156–157 | `DateTimeEnforcement` argument that is not a mode or has no effect on its property |
 | 159 | Attribute argument that the generator cannot read as a constant |
 | 160–161 | Projection or index projection that is not generated because of an error of its source |
@@ -156,6 +157,11 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB145](DYNDB/DYNDB145.md) | Error | Format is not supported on this type |
 | [DYNDB146](DYNDB/DYNDB146.md) | Error | Name collides with a member of the generated table class |
 | [DYNDB147](DYNDB/DYNDB147.md) | Warning | Entity with [Encrypted] or [BlobStorage] properties is read synchronously |
+| [DYNDB148](DYNDB/DYNDB148.md) | Warning | DateTime has no declared DateTimeKind |
+| [DYNDB150](DYNDB/DYNDB150.md) | Warning | Key component kind cannot be carried by the key text |
+| [DYNDB152](DYNDB/DYNDB152.md) | Warning | Format writes a zone that the value does not have |
+| [DYNDB154](DYNDB/DYNDB154.md) | Warning | Format drops the zone of a Local value |
+| [DYNDB155](DYNDB/DYNDB155.md) | Warning | DateTimeKind has no effect on this type |
 | [DYNDB156](DYNDB/DYNDB156.md) | Error | DateTimeEnforcement value is not a mode |
 | [DYNDB157](DYNDB/DYNDB157.md) | Error | DateTimeEnforcement has no effect on this property |
 | [DYNDB159](DYNDB/DYNDB159.md) | Warning | Attribute argument cannot be read as a constant |

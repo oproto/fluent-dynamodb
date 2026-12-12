@@ -10,7 +10,7 @@
 ## Description
 The `DateTimeEnforcement` argument of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]` takes one of the members `Lenient`, `Declared` and `Strict` of `Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement`. A number that is not one of them, such as `(DateTimeEnforcement)99`, compiles in C# and would silently mean `Lenient`, the opposite of what the author wrote. The generator reports it in every mode, even when the argument would be `Lenient`.
 The generator reads the argument as a constant through the compiler's semantic model, so `DateTimeEnforcement.Strict`, a `using static` member, a `const` field and a cast of a constant such as `(DateTimeEnforcement)2` are all valid. An argument that is not a constant is reported by [DYNDB159](DYNDB159.md).
-The setting is accepted and validated in this version and has no effect on the generated code or at run time.
+The setting never changes the generated code or the run-time behavior in this version. `Declared` adds build warnings ([DYNDB148](DYNDB148.md), [DYNDB150](DYNDB150.md), [DYNDB152](DYNDB152.md), [DYNDB154](DYNDB154.md), [DYNDB155](DYNDB155.md)); an invalid value is still this error.
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip
