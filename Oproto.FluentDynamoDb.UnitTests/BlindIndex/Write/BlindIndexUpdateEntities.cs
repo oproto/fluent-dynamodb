@@ -62,12 +62,12 @@ public class BiRawSetModel
 public class BiDynRawExpressions
 {
     public DynamicFieldAccessor DynamicFields { get; } = new();
-    public UpdateExpressionProperty<string> Label { get; } = new();
+    public UpdateExpressionProperty<string> Ssn { get; } = new();
 }
 
 public class BiDynRawModel
 {
-    public string? Label { get; set; }
+    public string? Ssn { get; set; }
     public object? First { get; set; }
     public object? Second { get; set; }
     public DynamicFieldCollection? DynamicFields { get; set; }

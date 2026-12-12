@@ -471,18 +471,22 @@ public class BlindIndexUpdatePathTests : BlindIndexUpdateTestBase
     {
         var table = new BiPlainTable(Client, "t", Options());
         var builder = DynamoDbTransactions.Write.Add(table.BiPlains.Update("p1").Set(x => new BiPlainUpdateModel { Ssn = Ssn }));
+        var renders = new List<string>();
+        var decrypted = new List<string>();
 
-        UseTenantOf("V02");
-        await builder.ExecuteAsync();
-        UseTenantOf("V03");
-        await builder.ExecuteAsync();
+        foreach (var vector in new[] { "V02", "V03" })
+        {
+            UseTenantOf(vector);
+            await builder.ExecuteAsync();
+            // the request object is the same list of items on each run, so each run is read when it is done
+            var update = Transactions.Last().TransactItems.Single().Update;
+            renders.Add(Render(update.UpdateExpression, update.ExpressionAttributeNames, update.ExpressionAttributeValues));
+            decrypted.Add(Decrypt(update.ExpressionAttributeValues.Values.Single(v => v.B != null)));
+        }
 
-        Transactions.Should().HaveCount(2);
-        var renders = Transactions.Select(t => t.TransactItems.Single().Update)
-            .Select(u => Render(u.UpdateExpression, u.ExpressionAttributeNames, u.ExpressionAttributeValues)).ToList();
         renders[0].Should().Be($"SET ssn = <B>, ssn_idx = <S:{Stored("V02")}>");
         renders[1].Should().Be($"SET ssn = <B>, ssn_idx = <S:{Stored("V03")}>");
-        Decrypt(Transactions[1].TransactItems.Single().Update.ExpressionAttributeValues.Values.Single(v => v.B != null)).Should().Be(Ssn);
+        decrypted.Should().Equal(Ssn, Ssn);
     }
 
     [Fact]

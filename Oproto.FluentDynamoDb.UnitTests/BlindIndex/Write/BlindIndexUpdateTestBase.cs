@@ -16,8 +16,19 @@ public abstract class BlindIndexUpdateTestBase : BlindIndexWriteTestBase
 
     protected BlindIndexUpdateTestBase()
     {
-        Client.UpdateItemAsync(Arg.Do<UpdateItemRequest>(Updates.Add), Arg.Any<CancellationToken>()).Returns(new UpdateItemResponse());
+        // A snapshot taken when the SDK is called: the builder hands the same request object out again later
+        Client.UpdateItemAsync(Arg.Do<UpdateItemRequest>(r => Updates.Add(Snapshot(r))), Arg.Any<CancellationToken>()).Returns(new UpdateItemResponse());
     }
+
+    private static UpdateItemRequest Snapshot(UpdateItemRequest request) => new()
+    {
+        TableName = request.TableName,
+        Key = request.Key == null ? null : new Dictionary<string, AttributeValue>(request.Key),
+        UpdateExpression = request.UpdateExpression,
+        ConditionExpression = request.ConditionExpression,
+        ExpressionAttributeNames = request.ExpressionAttributeNames == null ? null : new Dictionary<string, string>(request.ExpressionAttributeNames),
+        ExpressionAttributeValues = request.ExpressionAttributeValues == null ? null : new Dictionary<string, AttributeValue>(request.ExpressionAttributeValues),
+    };
 
     /// <summary>The expression of an update with its names and values in place. A value is <c>&lt;B&gt;</c> (binary), <c>&lt;NULL&gt;</c> or <c>&lt;S:text&gt;</c>.</summary>
     protected static string Render(string expression, Dictionary<string, string>? names, Dictionary<string, AttributeValue>? values)

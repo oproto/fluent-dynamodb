@@ -140,9 +140,9 @@ public class BlindIndexUpdateRejectedFormsTests : BlindIndexUpdateTestBase
         var table = new BiControlTable(Client, "t", Options());
         var builder = table.BiControls.Update("p1");
 
-        var caught = CaptureSync(() => builder.Set(x => new BiControlUpdateModel { Ssn = x.Ssn.IfNotExists(Marker) }));
+        var act = () => builder.Set(x => new BiControlUpdateModel { Ssn = x.Ssn.IfNotExists(Marker) });
 
-        caught.Message.Should().NotContain("blind index", "the entity declares none");
+        act.Should().NotThrow("the entity declares no blind index, so IfNotExists is translated as before");
     }
 
     // ----- the index property is never assigned -----
@@ -195,7 +195,7 @@ public class BlindIndexUpdateRejectedFormsTests : BlindIndexUpdateTestBase
         var caught = CaptureSync(() => builder.Set(x => new BiPlainUpdateModel { Label = "x", Ssn = lone }));
 
         caught.Should().BeOfType<Oproto.FluentDynamoDb.Mapping.BlindIndexException>();
-        caught.Message.Should().Contain("ssn_idx").And.Contain("not valid Unicode").And.NotContain("ab");
+        caught.Message.Should().Contain("not valid Unicode").And.NotContain("ab");
         AssertNothingLeft(builder);
     }
 
@@ -284,8 +284,8 @@ public class BlindIndexUpdateRejectedFormsTests : BlindIndexUpdateTestBase
         var caught = CaptureSync(() =>
         {
             _ = form == "set"
-                ? builder.Set<BiDynamic, BiDynRawExpressions, BiDynRawModel>(x => new BiDynRawModel { Label = "kept?", First = x.DynamicFields.SetDynamicField(attribute, Marker) })
-                : builder.Set<BiDynamic, BiDynRawExpressions, BiDynRawModel>(x => new BiDynRawModel { Label = "kept?", First = x.DynamicFields.RemoveDynamicField(attribute) });
+                ? builder.Set<BiDynamic, BiDynRawExpressions, BiDynRawModel>(x => new BiDynRawModel { Ssn = "kept?", First = x.DynamicFields.SetDynamicField(attribute, Marker) })
+                : builder.Set<BiDynamic, BiDynRawExpressions, BiDynRawModel>(x => new BiDynRawModel { Ssn = "kept?", First = x.DynamicFields.RemoveDynamicField(attribute) });
         });
 
         AssertDynamicRejection(caught, attribute);

@@ -190,6 +190,9 @@ public static class WithConditionExpressionExtensions
             builder.GetAttributeNameHelper(),
             metadata,
             ExpressionValidationMode.KeysOnly);
+        // decision 14: the condition of a write cannot compare a blind-indexed property (the key condition of a query is the search path)
+        context.RejectBlindIndexedProperties = builder.GetType() is not { IsGenericType: true } builderType
+            || builderType.GetGenericTypeDefinition() != typeof(QueryRequestBuilder<>);
 
         // Get options from the builder if it implements IHasDynamoDbClient
         var options = (builder as IHasDynamoDbClient)?.GetOptions();
@@ -267,6 +270,8 @@ public static class WithConditionExpressionExtensions
             builder.GetAttributeNameHelper(),
             metadata,
             ExpressionValidationMode.None); // Use None for condition checks - they can reference any property
+        // decision 14: no condition on a blind-indexed property in a write
+        context.RejectBlindIndexedProperties = true;
 
         var translator = new ExpressionTranslator(builder.GetOptions());
         var expressionString = translator.Translate(expression, context);
@@ -322,6 +327,8 @@ public static class WithConditionExpressionExtensions
             builder.GetAttributeNameHelper(),
             metadata,
             ExpressionValidationMode.None); // Use None for condition expressions - they can reference any property
+        // decision 14: no condition on a blind-indexed property in a write
+        context.RejectBlindIndexedProperties = true;
 
         var translator = new ExpressionTranslator(builder.GetOptions());
         var expressionString = translator.Translate(expression, context);
@@ -377,6 +384,8 @@ public static class WithConditionExpressionExtensions
             builder.GetAttributeNameHelper(),
             metadata,
             ExpressionValidationMode.None); // Use None for condition expressions - they can reference any property
+        // decision 14: no condition on a blind-indexed property in a write
+        context.RejectBlindIndexedProperties = true;
 
         var translator = new ExpressionTranslator(builder.GetOptions());
         var expressionString = translator.Translate(expression, context);
@@ -435,6 +444,8 @@ public static class WithConditionExpressionExtensions
             builder.GetAttributeNameHelper(),
             metadata,
             ExpressionValidationMode.None); // Use None for condition expressions - they can reference any property
+        // decision 14: no condition on a blind-indexed property in a write
+        context.RejectBlindIndexedProperties = true;
 
         var translator = new ExpressionTranslator(builder.GetOptions());
         var expressionString = translator.Translate(expression, context);

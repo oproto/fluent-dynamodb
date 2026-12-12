@@ -89,7 +89,7 @@ public class BlindIndexUpdateFailureLeakTests : BlindIndexUpdateTestBase
         caught.InnerException.Should().BeNull();
         caught.Data.Count.Should().Be(0);
         AssertNothing(caught);
-        Updates.Should().BeEmpty("the substitute threw instead of recording");
+        Updates.Should().ContainSingle("the request reached the SDK once, and the SDK failed");
     }
 
     [Theory]

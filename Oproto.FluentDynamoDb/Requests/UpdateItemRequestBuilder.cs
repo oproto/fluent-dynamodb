@@ -592,6 +592,57 @@ public class UpdateItemRequestBuilder<TEntity> :
         }
     }
 
+    /// <summary>
+    /// Replaces the parameters that hold the source text of a blind index by the stored index text (specification 5.5, W5). Each
+    /// parameter is hashed with the provider, key version, normalizer and bits of its index and the tenant of this moment. It
+    /// works on the values of <paramref name="request"/> only, so the builder keeps the caller's text and can run again.
+    /// </summary>
+    /// <returns>The stored texts that were written, with the index attribute of each, for the error boundary.</returns>
+    private async Task<List<KeyValuePair<string, string>>> ResolveBlindIndexHashesAsync(
+        UpdateItemRequest request,
+        List<ParameterMetadata> parameters,
+        CancellationToken cancellationToken)
+    {
+        var tags = new List<KeyValuePair<string, string>>(parameters.Count);
+        foreach (var parameter in parameters)
+        {
+            var index = parameter.BlindIndex!;
+            if (!request.ExpressionAttributeValues.TryGetValue(parameter.ParameterName, out var pending))
+            {
+                continue;
+            }
+
+            var stored = await BlindIndexWriteSupport.ComputeStoredValueAsync(
+                _options, index.Label, index.ProviderName, index.KeyVersion, index.Normalization, index.Bits, pending.S, cancellationToken)
+                .ConfigureAwait(false);
+            if (stored is null)
+            {
+                // The translator removes the index attribute when the normalized text is empty, so a parameter is never empty here.
+                throw new BlindIndexException($"The blind index '{index.Label}' has no value for an update that sets it.");
+            }
+
+            request.ExpressionAttributeValues[parameter.ParameterName] = new AttributeValue { S = stored };
+            tags.Add(new KeyValuePair<string, string>(index.Label, stored));
+        }
+        return tags;
+    }
+
+    private List<ParameterMetadata> BlindIndexParameters() =>
+        _expressionContext?.ParameterMetadata.Where(p => p.RequiresBlindIndexHash && p.BlindIndex != null).ToList()
+        ?? new List<ParameterMetadata>();
+
+    /// <summary>
+    /// Gives the request its own copy of the expression values when an index is to be hashed, so that neither the encrypted
+    /// source nor the hash replaces the caller's text in the builder.
+    /// </summary>
+    private static void UseRequestLocalValues(UpdateItemRequest request)
+    {
+        if (request.ExpressionAttributeValues != null)
+        {
+            request.ExpressionAttributeValues = new Dictionary<string, AttributeValue>(request.ExpressionAttributeValues);
+        }
+    }
+
     // ITransactableUpdateBuilder implementation
     string ITransactableUpdateBuilder.GetTableName() => _req.TableName;
     Dictionary<string, AttributeValue> ITransactableUpdateBuilder.GetKey() => _req.Key;
@@ -606,12 +657,46 @@ public class UpdateItemRequestBuilder<TEntity> :
     Dictionary<string, string>? ITransactableUpdateBuilder.GetExpressionAttributeNames() => 
         _attrN.AttributeNames.Count > 0 ? _attrN.AttributeNames : null;
     Dictionary<string, AttributeValue>? ITransactableUpdateBuilder.GetExpressionAttributeValues() => 
-        _attrV.AttributeValues.Count > 0 ? _attrV.AttributeValues : null;
+        _transactionValues ?? (_attrV.AttributeValues.Count > 0 ? _attrV.AttributeValues : null);
+
+    IReadOnlyList<KeyValuePair<string, string>> ITransactableUpdateBuilder.GetBlindIndexSentTags() => _transactionTags;
 
     async Task ITransactableUpdateBuilder.EncryptParametersIfNeededAsync(CancellationToken cancellationToken)
     {
         // Create a temporary request to encrypt parameters
         var request = ToUpdateItemRequest();
+
+        // An update that sets a blind index works on its own copy of the values, so that the transaction can run again with the
+        // caller's text and the tenant of that moment. The encrypted source is handled in the same copy.
+        var hashParameters = BlindIndexParameters();
+        if (hashParameters.Count > 0)
+        {
+            UseRequestLocalValues(request);
+            await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
+            _transactionTags = await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false);
+            _transactionValues = request.ExpressionAttributeValues;
+            return;
+        }
+
+        _transactionValues = null;
+        _transactionTags = Array.Empty<KeyValuePair<string, string>>();
+        await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
+        var request = ToUpdateItemRequest();
+
+        // An update that sets a blind index works on its own copy of the values, so that the transaction can run again with the
+        // caller's text and the tenant of that moment. The encrypted source is handled in the same copy.
+        var hashParameters = BlindIndexParameters();
+        if (hashParameters.Count > 0)
+        {
+            UseRequestLocalValues(request);
+            await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
+            _transactionTags = await ResolveBlindIndexHashesAsync(request, hashParameters, cancellationToken).ConfigureAwait(false);
+            _transactionValues = request.ExpressionAttributeValues;
+            return;
+        }
+
+        _transactionValues = null;
+        _transactionTags = Array.Empty<KeyValuePair<string, string>>();
         await EncryptParametersAsync(request, cancellationToken).ConfigureAwait(false);
         
         // Update the internal attribute values with encrypted values

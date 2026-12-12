@@ -1635,11 +1635,66 @@ public class ExpressionTranslator
     /// </summary>
     private void RejectIfEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        if (context.RejectBlindIndexedProperties)
+        {
+            var blindIndexed = GetBlindIndexedRootProperty(node, entityParameter, context);
+            if (blindIndexed != null)
+            {
+                throw new UnsupportedExpressionException(
+                    $"Property '{blindIndexed}' has a blind index (or is one). Conditions on a blind-indexed property are not supported in a " +
+                    "write (Put, Update, Delete or ConditionCheck), because the condition would compare the stored index text or the encrypted " +
+                    "source. AttributeExists() and AttributeNotExists() are supported on the property itself.");
+            }
+        }
+
         var encryptedProperty = GetEncryptedPropertyPath(node, entityParameter, context);
         if (encryptedProperty != null)
         {
             throw EncryptedPropertyInExpression(encryptedProperty, node);
         }
+    }
+
+    /// <summary>
+    /// The name of the entity property that an operand reads (the first member below the entity parameter) when that property is
+    /// a blind index or the source of one, otherwise null.
+    /// </summary>
+    private static string? GetBlindIndexedRootProperty(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null)
+        {
+            return null;
+        }
+
+        var current = StripConvert(node);
+        string? root = null;
+        while (current != null && current != entityParameter)
+        {
+            if (current is MemberExpression member)
+            {
+                root = member.Member.Name;
+                current = member.Expression;
+            }
+            else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
+            {
+                current = indexerCall.Object;
+            }
+            else if (current is IndexExpression indexExpression)
+            {
+                current = indexExpression.Object;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (current != entityParameter || root == null)
+        {
+            return null;
+        }
+
+        var property = context.EntityMetadata.Properties.FirstOrDefault(p => p.PropertyName == root);
+        return property is { BlindIndex: not null } or { BoundBlindIndexes.Count: > 0 } ? root : null;
     }
 
     /// <summary>
