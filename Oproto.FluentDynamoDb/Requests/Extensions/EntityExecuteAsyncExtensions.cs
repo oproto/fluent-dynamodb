@@ -127,11 +127,27 @@ public static class EntityExecuteAsyncExtensions
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
+        // A blind index search that cannot be checked against the decrypted items is rejected before anything is sent
+        BlindIndexSearch.RejectQuery(builder, "ToListAsync()", listOfEntities: true);
         try
         {
-            // Call AWS SDK directly instead of ExecuteAsync()
-            var request = builder.ToQueryRequest();
-            var response = await builder.GetDynamoDbClient().QueryAsync(request, cancellationToken).ConfigureAwait(false);
+            // Hash the search texts of this call (request-local), then call the AWS SDK directly instead of ExecuteAsync()
+            var resolved = await BlindIndexSearch.ResolveAsync(builder.GetAttributeValueHelper(), builder.GetOptions(), cancellationToken).ConfigureAwait(false);
+            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            resolved?.RecordSentTags(blindIndexScope);
+            var request = resolved == null ? builder.ToQueryRequest() : builder.ToQueryRequest(resolved);
+            QueryResponse response;
+            try
+            {
+                response = await BlindIndexSearch.SendQueryAsync(builder, request, blindIndexScope, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (resolved != null)
+                {
+                    builder.ReleaseResolvedRequest();
+                }
+            }
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate builder.Response with response metadata for direct access
@@ -143,6 +159,14 @@ public static class EntityExecuteAsyncExtensions
                 ConsumedCapacity = response.ConsumedCapacity,
                 ResponseMetadata = response.ResponseMetadata
             };
+
+            var options = builder.GetOptions();
+            if (resolved != null)
+            {
+                return await ReadSearchResultAsync<T>(
+                    items, resolved, options, "Query", request.TableName, request.IndexName, response.ConsumedCapacity, response.Count,
+                    response.ScannedCount, response.LastEvaluatedKey, response.ResponseMetadata, cancellationToken).ConfigureAwait(false);
+            }
 
             // Populate context with QueryResponse metadata
             DynamoDbOperationContext.Current = new OperationContextData
@@ -161,7 +185,6 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
 
             // Each DynamoDB item becomes a separate T instance (1:1 mapping)
-            var options = builder.GetOptions();
             var matchingItems = items.Where(T.MatchesEntity).ToList();
             
             // Check if a hydrator is registered for async deserialization (encrypted/blob entities)
@@ -188,6 +211,63 @@ public static class EntityExecuteAsyncExtensions
             throw new DynamoDbMappingException(
                 $"Failed to execute Query operation and map to {typeof(T).Name}. Error: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// Hydrates the items of a blind index search, drops every item whose decrypted source is not the search text (the re-check of
+    /// the specification, 5.7), and records the operation context with the surviving raw items only. The counts and the
+    /// continuation key stay DynamoDB's.
+    /// </summary>
+    private static async Task<List<T>> ReadSearchResultAsync<T>(
+        List<Dictionary<string, AttributeValue>> items,
+        ResolvedBlindIndexSearch resolved,
+        FluentDynamoDbOptions options,
+        string operationType,
+        string? tableName,
+        string? indexName,
+        ConsumedCapacity? consumedCapacity,
+        int? itemCount,
+        int? scannedCount,
+        Dictionary<string, AttributeValue>? lastEvaluatedKey,
+        Amazon.Runtime.ResponseMetadata? responseMetadata,
+        CancellationToken cancellationToken)
+        where T : class, IDynamoDbEntity
+    {
+        // The ambient id of this call decrypts the items and is carried into the context that this terminal records
+        var encryptionContextId = DynamoDbOperationContext.EncryptionContextId;
+        var matchingItems = items.Where(T.MatchesEntity).ToList();
+        var hydrator = options.HydratorRegistry?.GetHydrator<T>();
+        var results = new List<T>(matchingItems.Count);
+        var survivors = new List<Dictionary<string, AttributeValue>>(matchingItems.Count);
+        foreach (var item in matchingItems)
+        {
+            var entity = hydrator != null
+                ? await hydrator.HydrateAsync(item, options.BlobStorageProvider, options, cancellationToken).ConfigureAwait(false)
+                : T.FromDynamoDb<T>(item, options);
+            if (!resolved.Matches(entity))
+            {
+                continue;
+            }
+            results.Add(entity);
+            survivors.Add(item);
+        }
+
+        DynamoDbOperationContext.Current = new OperationContextData
+        {
+            OperationType = operationType,
+            EncryptionContextId = encryptionContextId,
+            TableName = tableName,
+            IndexName = indexName,
+            ConsumedCapacity = consumedCapacity,
+            ItemCount = itemCount,
+            ScannedCount = scannedCount,
+            LastEvaluatedKey = lastEvaluatedKey,
+            RawItems = survivors,
+            ResponseMetadata = responseMetadata
+        };
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+        BlindIndexSearch.LogDropped(options.Logger, resolved, matchingItems.Count, matchingItems.Count - results.Count);
+        return results;
     }
 
     /// <summary>
@@ -223,11 +303,12 @@ public static class EntityExecuteAsyncExtensions
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
+        BlindIndexSearch.RejectQuery(builder, "ToCompositeEntityListAsync", listOfEntities: false);
         try
         {
             // Call AWS SDK directly instead of ExecuteAsync()
             var request = builder.ToQueryRequest();
-            var response = await builder.GetDynamoDbClient().QueryAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await BlindIndexSearch.SendQueryAsync(builder, request, BlindIndexErrorScope.Create<T>(), cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with QueryResponse metadata
@@ -318,11 +399,12 @@ public static class EntityExecuteAsyncExtensions
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
+        BlindIndexSearch.RejectQuery(builder, "ToCompositeEntityAsync", listOfEntities: false);
         try
         {
             // Call AWS SDK directly instead of ExecuteAsync()
             var request = builder.ToQueryRequest();
-            var response = await builder.GetDynamoDbClient().QueryAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await BlindIndexSearch.SendQueryAsync(builder, request, BlindIndexErrorScope.Create<T>(), cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with QueryResponse metadata
@@ -402,11 +484,27 @@ public static class EntityExecuteAsyncExtensions
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
+        // A blind index search that cannot be checked against the decrypted items is rejected before anything is sent
+        BlindIndexSearch.RejectScan(builder, "ToListAsync()", listOfEntities: true);
         try
         {
-            // Call AWS SDK directly instead of ExecuteAsync()
-            var request = builder.ToScanRequest();
-            var response = await builder.GetDynamoDbClient().ScanAsync(request, cancellationToken).ConfigureAwait(false);
+            // Hash the search texts of this call (request-local), then call the AWS SDK directly instead of ExecuteAsync()
+            var resolved = await BlindIndexSearch.ResolveAsync(builder.GetAttributeValueHelper(), builder.GetOptions(), cancellationToken).ConfigureAwait(false);
+            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            resolved?.RecordSentTags(blindIndexScope);
+            var request = resolved == null ? builder.ToScanRequest() : builder.ToScanRequest(resolved);
+            ScanResponse response;
+            try
+            {
+                response = await BlindIndexSearch.SendScanAsync(builder, request, blindIndexScope, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (resolved != null)
+                {
+                    builder.ReleaseResolvedRequest();
+                }
+            }
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate builder.Response with response metadata for direct access
@@ -418,6 +516,14 @@ public static class EntityExecuteAsyncExtensions
                 ConsumedCapacity = response.ConsumedCapacity,
                 ResponseMetadata = response.ResponseMetadata
             };
+
+            var options = builder.GetOptions();
+            if (resolved != null)
+            {
+                return await ReadSearchResultAsync<T>(
+                    items, resolved, options, "Scan", request.TableName, request.IndexName, response.ConsumedCapacity, response.Count,
+                    response.ScannedCount, response.LastEvaluatedKey, response.ResponseMetadata, cancellationToken).ConfigureAwait(false);
+            }
 
             // Populate context with ScanResponse metadata
             DynamoDbOperationContext.Current = new OperationContextData
@@ -436,7 +542,6 @@ public static class EntityExecuteAsyncExtensions
             DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
 
             // Each DynamoDB item becomes a separate T instance (1:1 mapping)
-            var options = builder.GetOptions();
             var matchingItems = items.Where(T.MatchesEntity).ToList();
             
             // Check if a hydrator is registered for async deserialization (encrypted/blob entities)
@@ -481,11 +586,12 @@ public static class EntityExecuteAsyncExtensions
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
+        BlindIndexSearch.RejectScan(builder, "ToCompositeEntityListAsync", listOfEntities: false);
         try
         {
             // Call AWS SDK directly instead of ExecuteAsync()
             var request = builder.ToScanRequest();
-            var response = await builder.GetDynamoDbClient().ScanAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await BlindIndexSearch.SendScanAsync(builder, request, BlindIndexErrorScope.Create<T>(), cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with ScanResponse metadata

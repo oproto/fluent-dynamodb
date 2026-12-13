@@ -19,6 +19,13 @@ public class AttributeValueInternal
     /// </summary>
     public ParameterGenerator ParameterGenerator { get; } = new();
 
+    /// <summary>
+    /// The blind index equalities of a search that the expression translators recorded for this builder (one entry per
+    /// placeholder parameter). This list is the builder's canonical, reusable state: a terminal reads it, hashes the search
+    /// texts for its own call and never changes or consumes it.
+    /// </summary>
+    internal List<BlindIndexSearchPredicate> BlindIndexPredicates { get; } = new();
+
     public void WithValues(
         Dictionary<string, AttributeValue> attributeValues)
     {

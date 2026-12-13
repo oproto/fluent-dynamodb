@@ -1,8 +1,9 @@
+#pragma warning disable BIDX012 // these entities truncate the index on purpose, to test the truncated forms
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 /// <summary>
 /// Entity with the declaration of a blind index (issue #320): the attribute and its named properties compile in the
 /// patterns of docs/reference/AttributeReference.md. The generated mapper writes each index from its source on every write that
-/// goes through it (Put, batch put, transaction put). Updates and searches do not use the attribute yet.
+/// goes through it (Put, batch put, transaction put), an update of the source keeps it, and a search by equality uses it.
 /// </summary>
 [DynamoDbTable("blind-index-employees")]
 public partial class BlindIndexEmployee

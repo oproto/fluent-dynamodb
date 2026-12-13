@@ -8,7 +8,7 @@
 `[BlindIndex] on '{0}' is supported on table entities only, and '{1}' is not one`
 ## Description
 A blind index is an attribute of the item of a table entity. A nested `[DynamoDbEntity]` type, a projection, or a type that has no DynamoDB attribute has no item of its own, so the attribute has no meaning there. The check is made by an analyzer, so it covers every type, also one that the source generator does not process. Declare the index on the `[DynamoDbTable]` entity that holds the source property.
-A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source; a search does not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source, and an equality search by the source or the index property uses it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

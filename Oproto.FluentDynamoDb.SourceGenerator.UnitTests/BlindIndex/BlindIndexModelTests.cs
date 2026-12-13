@@ -5,7 +5,6 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.BlindIndex;
 /// <summary>
 /// What the analysis records for <c>[BlindIndex]</c>: the arguments are read through the semantic model (constants,
 /// <c>nameof</c>, <c>using static</c>), the declaration is in the property model, and the source property has the reverse link.
-/// The generator emits none of it in this version.
 /// </summary>
 [Trait("Category", "Unit")]
 public class BlindIndexModelTests
@@ -14,7 +13,8 @@ public class BlindIndexModelTests
     {
         var index = $"[BlindIndex({attributeArguments})] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
         var (model, diagnostics) = Analyze(EncryptedSsn + index);
-        Ids(diagnostics).Should().BeEmpty();
+        // BIDX012 (a truncated index) is the only diagnostic a valid declaration may report; it has its own tests
+        Ids(diagnostics).Where(id => id != "BIDX012").Should().BeEmpty();
         return model!.Properties.Single(p => p.PropertyName == "SsnIndex").BlindIndex!;
     }
     [Fact]

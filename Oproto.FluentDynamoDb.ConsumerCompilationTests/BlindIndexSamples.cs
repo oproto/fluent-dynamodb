@@ -1,3 +1,4 @@
+#pragma warning disable BIDX012 // these entities truncate the index on purpose, to test the truncated forms
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Metadata;
 // Issue #320: the declaration of a blind index in a consumer project (a namespace outside Oproto.FluentDynamoDb, no global

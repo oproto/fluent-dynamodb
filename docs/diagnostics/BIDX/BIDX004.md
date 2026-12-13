@@ -7,8 +7,8 @@
 ## Message
 `[BlindIndex] cannot be combined with {1} on '{0}'`
 ## Description
-The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be `[Encrypted]`, be a `[PartitionKey]` or `[SortKey]`, be `[Computed]` or `[Extracted]`, be a `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]` or `[TimeToLive]` property, be a spatial property or a `[RelatedEntity]` property, or name itself as its `Source`. `{1}` in the message is the attribute or the form that conflicts. A GSI key (`[GsiPartitionKey]`, `[GsiSortKey]`) and `[Sensitive]` are allowed: the GSI is how the index will be searched in a later release.
-A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source; a search does not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be `[Encrypted]`, be a `[PartitionKey]` or `[SortKey]`, be `[Computed]` or `[Extracted]`, be a `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]` or `[TimeToLive]` property, be a spatial property or a `[RelatedEntity]` property, or name itself as its `Source`. `{1}` in the message is the attribute or the form that conflicts. A GSI key (`[GsiPartitionKey]`, `[GsiSortKey]`) and `[Sensitive]` are allowed: a GSI on the index property makes an equality search by it a key condition of a query.
+A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source, and an equality search by the source or the index property uses it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

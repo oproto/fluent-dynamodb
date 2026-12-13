@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using static Oproto.FluentDynamoDb.SourceGenerator.UnitTests.BlindIndex.BlindIndexTestHarness;
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.BlindIndex;
 /// <summary>
-/// BIDX001 to BIDX007, BIDX009, BIDX010 and BIDX011 of the blind index attribute (issue #320). Every diagnostic has a
+/// BIDX001 to BIDX007, BIDX009, BIDX010, BIDX011 and BIDX012 of the blind index attribute (issue #320). Every diagnostic has a
 /// positive and a negative case. The valid shapes must produce no BIDX diagnostic at all.
 /// </summary>
 [Trait("Category", "Unit")]
@@ -29,7 +29,7 @@ public class BlindIndexDiagnosticsTests
     [Fact]
     public void AllSettings_InRange_ProduceNoDiagnostic()
     {
-        var index = "[BlindIndex(Source = nameof(Ssn), KeyVersion = 2147483647, Provider = \"local\", Normalization = BlindIndexNormalization.Email, Bits = 8)] "
+        var index = "[BlindIndex(Source = nameof(Ssn), KeyVersion = 2147483647, Provider = \"local\", Normalization = BlindIndexNormalization.Email, Bits = 256)] "
             + "[GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex { get; set; }";
         Bidx(EncryptedSsn + index).Should().BeEmpty();
     }
@@ -150,7 +150,6 @@ public class BlindIndexDiagnosticsTests
         Bidx(EncryptedSsn + Index(64)).Should().BeEmpty();
     }
     [Theory]
-    [InlineData("Bits = 8")]
     [InlineData("Bits = 256")]
     [InlineData("KeyVersion = 1")]
     [InlineData("KeyVersion = 2147483647")]
@@ -159,6 +158,12 @@ public class BlindIndexDiagnosticsTests
     {
         var index = $"[BlindIndex(Source = nameof(Ssn), {setting})] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
         Bidx(EncryptedSsn + index).Should().BeEmpty();
+    }
+    [Fact]
+    public void Bidx005_Bits8_IsAccepted_AndWarnsAboutTruncation()
+    {
+        var index = "[BlindIndex(Source = nameof(Ssn), Bits = 8)] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex { get; set; }";
+        Bidx(EncryptedSsn + index).Should().Equal("BIDX012");
     }
     [Fact]
     public void Bidx005_MessageNamesTheSettingAndNeverTheProvider()
@@ -241,6 +246,36 @@ public class BlindIndexDiagnosticsTests
     {
         Bidx(EncryptedSsn + SsnIndex).Should().NotContain("BIDX009");
     }
+    // ---- BIDX012 -----------------------------------------------------------------------------------------------------------
+    private static string WithBits(string bits) =>
+        $"[BlindIndex(Source = nameof(Ssn){bits})] [GsiPartitionKey(\"i\")] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
+    [Theory]
+    [InlineData(", Bits = 8")]
+    [InlineData(", Bits = 64")]
+    [InlineData(", Bits = 255")]
+    public void Bidx012_BitsBelow256_IsAWarning_WithAMessageThatHoldsNoValue(string bits)
+    {
+        var (_, diagnostics) = Analyze(EncryptedSsn + WithBits(bits));
+        var warning = diagnostics.Where(d => d.Id == "BIDX012").Should().ContainSingle().Which;
+        warning.Severity.Should().Be(DiagnosticSeverity.Warning);
+        warning.GetMessage().Should().Be("The blind index 'SsnIndex' is truncated, so on a table that tenants share it cannot tell the items of two tenants apart");
+        warning.GetMessage().Should().NotEndWith(".");
+        Ids(diagnostics).Should().Equal("BIDX012");
+    }
+    [Theory]
+    [InlineData("")]
+    [InlineData(", Bits = 256")]
+    public void Bidx012_DefaultAndExplicit256Bits_HaveNoWarning(string bits)
+    {
+        Bidx(EncryptedSsn + WithBits(bits)).Should().BeEmpty();
+    }
+    [Fact]
+    public void Bidx012_IsReportedOnlyForAValidDeclaration()
+    {
+        // BIDX003 (the source is not encrypted) is the error: no second diagnostic about the same index
+        var plainSsn = "[DynamoDbAttribute(\"ssn\")] public string? Ssn { get; set; }";
+        Bidx(plainSsn + WithBits(", Bits = 64")).Should().Equal("BIDX003");
+    }
     // ---- BIDX010 -----------------------------------------------------------------------------------------------------------
     private static string Projected(string projection) =>
         $"[BlindIndex(Source = nameof(Ssn))] [GsiPartitionKey(\"i\"{projection})] [DynamoDbAttribute(\"ssn_idx\")] public string? SsnIndex {{ get; set; }}";
@@ -249,7 +284,7 @@ public class BlindIndexDiagnosticsTests
     {
         var (_, diagnostics) = Analyze(EncryptedSsn + Projected(", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly"));
         diagnostics.Where(d => d.Id == "BIDX010").Select(d => d.GetMessage()).Should().ContainSingle()
-            .Which.Should().Be("The index 'i' does not project 'Ssn', so a later search by 'SsnIndex' could not be re-checked");
+            .Which.Should().Be("The index 'i' does not project 'Ssn', so a search by 'SsnIndex' could not be re-checked");
     }
     [Fact]
     public void Bidx010_IncludeWithoutTheSource_IsAnError_AndWithTheSourceIsValid()

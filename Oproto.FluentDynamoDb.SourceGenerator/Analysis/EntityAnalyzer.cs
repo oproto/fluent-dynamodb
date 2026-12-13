@@ -102,7 +102,7 @@ internal class EntityAnalyzer
         ValidateIndexProjectionConfiguration(entityModel);
         // Validate [UseProjection] types (PROJ005)
         ValidateUseProjectionTypes(entityModel, semanticModel);
-        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010). Only a valid declaration is emitted.
+        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010, BIDX012). Only a valid declaration is emitted.
         // A nested [DynamoDbEntity] type is not a table entity: BlindIndexTypeAnalyzer reports BIDX008 for it.
         if (entityModel.TableName?.StartsWith("_entity_") != true)
         {

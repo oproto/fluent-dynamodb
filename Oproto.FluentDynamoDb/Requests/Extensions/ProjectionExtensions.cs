@@ -99,6 +99,9 @@ public static class ProjectionExtensions
         where TEntity : class, IReadOnlyEntity
         where TResult : class, IProjectionModel<TResult>
     {
+        // A projection terminal does not answer a blind index search yet: it throws before anything is sent and never
+        // returns the unchecked candidates
+        BlindIndexSearch.RejectQuery(builder, "ToListAsync() of a projection", listOfEntities: false);
         try
         {
             // The builder aliases these names when it builds the request, unless a manual projection was set.

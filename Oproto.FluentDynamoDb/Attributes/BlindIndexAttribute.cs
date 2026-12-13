@@ -2,18 +2,21 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <summary>
 /// Declares a string property as a blind index of an <c>[Encrypted]</c> string property of the same entity: a keyed hash
 /// (HMAC-SHA-256) of the normalized value. The generated mapper writes the index from its source on every write that goes
-/// through it (<c>Put</c>, a put in a batch or a transaction). Updates and searches do not use the index yet. The property is
-/// the index attribute: declare it with <c>[DynamoDbAttribute]</c> and, for the later search by a query instead of a filter, with
-/// <c>[GsiPartitionKey]</c>.
+/// through it (<c>Put</c>, a put in a batch or a transaction) and keeps it on an update of the source. A search by equality
+/// (<c>x.Ssn == value</c> or <c>x.SsnIndex == value</c>) uses it. The property is the index attribute: declare it with
+/// <c>[DynamoDbAttribute]</c> and, to search by a key condition instead of a filter, with <c>[GsiPartitionKey]</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Status in this version.</b> The attribute is validated by the source generator (diagnostics BIDX001 to BIDX011). For a
+/// <b>Status in this version.</b> The attribute is validated by the source generator (diagnostics BIDX001 to BIDX012). For a
 /// valid declaration the generated <c>ToDynamoDbAsync</c> hashes the source after it is encrypted and writes the lowercase hex
 /// text as a string attribute (no attribute when the source is <c>null</c> or empty after normalization), the property reads back
 /// <c>null</c>, and the generated metadata carries the declaration. A hasher registered with
-/// <c>FluentDynamoDbOptions.WithBlindIndex</c> computes the hash, with the ambient tenant id. A <c>Set</c> in an update expression
-/// does not maintain the index yet, and no query or filter is translated to the index: the search follows in a later release.
+/// <c>FluentDynamoDbOptions.WithBlindIndex</c> computes the hash, with the ambient tenant id. A <c>Set</c> of the source in an
+/// update expression keeps the index. A key condition, query filter or scan filter that compares the source or the index
+/// property with a value is translated to an equality on the index, and <c>ToListAsync()</c> of the entity checks every returned
+/// item against its decrypted source. Searches through projections, <c>Count()</c>, the raw response and the composite terminals
+/// throw for now.
 /// </para>
 /// <para>
 /// The stored text, the normalizers and the key handling are specified in <c>docs/reference/BlindIndexSpecification.md</c>.
