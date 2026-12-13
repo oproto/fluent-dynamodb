@@ -305,7 +305,7 @@ var kmsOptions = new FluentDynamoDbOptions().WithBlindIndex("kms", kmsHasher);
 
 ## Writing a blind index in .NET
 
-Writing is implemented, through `Put` (and the put of a transaction or a batch) and through `Update(...).Set(...)` of the source. Searching with the index and the maintenance helper are not part of this release of the feature: the search follows in a later one.
+Writing is implemented, through `Put` (and the put of a transaction or a batch) and through `Update(...).Set(...)` of the source. Searching by equality is implemented for `ToListAsync()` of an entity Query or Scan (see "Searching a blind index in .NET"). The searches through projections, a count, the raw response and the composite terminals, and the maintenance helper, are not part of this release of the feature.
 
 An entity declares the index with `[BlindIndex]` on a string property next to its `[Encrypted]` source, and the options register the hasher (the default provider, or the named provider that `Provider` names). The generated mapper then writes the index.
 
@@ -401,6 +401,55 @@ For `Put`, `Update` (also `ToDynamoDbResponseAsync()` and an update in a transac
 
 What is not covered: a text under another attribute name than a declared index attribute that the operation did not send (a dynamic field of an old item, for example), a changed form of the text, the logging of the AWS SDK, and the writers of the previous list that hold no entity. A stored text of fewer than 16 hex digits (`Bits` below 64) is not recognized by its content, because it would match unrelated text, but its attribute is still removed from the item maps. A response that the caller asked for (`ReturnValues`) holds the stored item with its index text like any item that is read.
 
+## Searching a blind index in .NET
+A search by equality is implemented for `ToListAsync()` of an entity `Query` and `Scan`. The search names the source property (`x.Ssn == value`) or the index property (`x.SsnIndex == value`); in both cases `value` is the plain text, never a hash.
+```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+[DynamoDbTable("employees")]
+[Scannable]
+public partial class Employee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [DynamoDbAttribute("dept")] public string? Dept { get; set; }
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+var employees = new EmployeesTable(client, "employees", new FluentDynamoDbOptions());
+// a key condition of the GSI on the index attribute, by the source or by the index property
+var byKey = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789").ToListAsync();
+var byIndexProperty = await employees.SsnIndex.Query<Employee>(x => x.SsnIndex == "123 45 6789").ToListAsync();
+// a filter of a query, or of a scan (the entity needs [Scannable]); it reads everything that the key condition or the scan covers
+var byFilter = await employees.Employees.Query(x => x.Pk == "e1").WithFilter(x => x.Ssn == "123-45-6789").ToListAsync();
+var byScan = await employees.Employees.Scan().WithFilter(x => x.Ssn == "123-45-6789" && x.Dept == "sales").ToListAsync();
+```
+- **What is sent.** The translator replaces the comparison by an equality on the index attribute (`#attr = :p`). When `ToListAsync()` runs it reads the ambient `DynamoDbOperationContext.EncryptionContextId` of that moment, computes the stored text of the normalized value with the provider, key version, normalizer and `Bits` of the index, and sends one request. One search is one hash and one request, whatever the number of declared indexes. The encrypted attribute is never in the request.
+- **A key condition or a filter.** A search is a key condition when the index property is a key of the index that the query names (`UsingIndex`, or the typed index accessor of a GSI declared with `[GsiPartitionKey]` on the index property). On the base table the index attribute is not a key, so use `WithFilter`. Several searches joined by `&&`, in one lambda or in several `WithFilter` calls, are all sent and all checked.
+- **The re-check.** Every item that DynamoDB returns is read and decrypted, and the library keeps it only when the source text, normalized with the normalizer of that index, equals the normalized search text. The check is made at every `Bits` value, including 256, and calls no hasher. It removes the false positives of a truncated hash and an item whose index is stale because a writer that does not maintain the index changed the source. An item whose source is `null`, or empty after normalization, is removed.
+- **Pages.** `Take`, `StartAt` and `Paginate` work as without a search. DynamoDB applies the limit before the filter and the library checks afterwards, so a page can be shorter than the number of items that DynamoDB returned, or empty, while more pages remain. The library never sends a second request to fill a page. `Response.LastEvaluatedKey` and `Response.ScannedCount` are DynamoDB's own, `Response.ResultCount` is the count that DynamoDB returned (before the check), and `DynamoDbOperationContext.Current.RawItems` holds only the items that passed the check.
+- **A builder that runs again.** The builder keeps the search text and a placeholder. Each call of `ToListAsync()` hashes again with the tenant of that moment and checks its own items, so the same builder can run under another `EncryptionContextId`.
+- **Two indexes on one source.** While a source has two or more bound indexes (a rotation window), `x.Ssn == value` throws `UnsupportedExpressionException` that names every index property and no value. Search by an index property (`x.SsnIndexV2 == value`): it uses the key version, provider, normalizer and `Bits` of that index.
+- **The same attribute without a value.** `x.Ssn == null`, `x.Ssn != null`, `AttributeExists()` and `AttributeNotExists()` test the encrypted attribute itself, and the same checks on the index property test the index attribute. Neither hashes anything.
+- **Expression shapes that throw `UnsupportedExpressionException`.** `!=`, `<`, `>`, `<=`, `>=`, `CompareTo`, `Between`, `StartsWith`, `Contains`, `Size()`, a member of the property (`x.Ssn.Length`), a comparison with another property, and an equality under `||` or `!` (also at `Bits = 256`). The message names the property and the rule and never holds a value. Two lookups of different values are two searches. `Where(lambda)` on `Put`, `Update`, `Delete` and `ConditionCheck` keeps throwing for a blind-indexed property.
+- **A value that has no index text.** A search value that is empty after normalization (`"n/a"` with `DigitsOnly`), or is not valid Unicode, throws `BlindIndexException` when the lambda is translated, with the index attribute name and no value. Nothing is sent.
+- **Before `ToListAsync()`.** `ToQueryRequest()` and `ToScanRequest()` throw `InvalidOperationException` while a search is pending, because the hash does not exist yet.
+- **Terminals that reject a search in this version.** Each throws `InvalidOperationException` that names the terminal, before any request is sent, and never returns the unchecked items:
+
+| Terminal or option | With a blind index search |
+|---|---|
+| `ToListAsync()` of an entity (Query and Scan) | supported |
+| `Count()` | rejected |
+| `WithProjection(string)`, or a prebuilt request with a projection | rejected |
+| `ToCompositeEntityListAsync()`, `ToCompositeEntityAsync()` | rejected |
+| `ToListAsync<TResult>()`, `ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()` (projections) | rejected |
+| `ToDynamoDbResponseAsync()` of a Query or a Scan | rejected |
+| `ToListAsyncResult()` and the other FluentResults terminals | the row of the terminal they call |
+
+- **Failures.** A missing hasher or key version, a failing hasher and a cancellation behave as for a write (see "Errors"); the typed terminal wraps the sanitized `BlindIndexException` in a `DynamoDbMappingException`. A failure of the DynamoDB call of an entity that has a blind index goes through the same boundary as a write (see "Failures of the DynamoDB call"): the log line has no message, an exception that holds the sent text is replaced by a `BlindIndexException`, and any other SDK exception stays the exception object that the SDK threw. A cancellation is never replaced.
+- **Not translated.** A format-string or manual expression (`Where("ssn_idx = {0}", hash)`) does not know its attribute, is not hashed and is not checked.
 ## About
 
 **Oproto.FluentDynamoDb** is developed and maintained by [Oproto Inc](https://oproto.com), a company building modern SaaS solutions for small business finance and accounting.

@@ -53,6 +53,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 
+## [2026-12-13]
+### Corrected Behavior: a `[BlindIndex]` is searched by equality (`x.Ssn == value`)
+**Affected pages:** `docs/reference/BlindIndexSpecification.md` (new section "Searching a blind index in .NET"), `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/core-features/encryption-guide.md`, `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, XML documentation of `BlindIndexAttribute`
+- The pages said that no query or filter uses the index. That is no longer true: `x.Ssn == value` and `x.SsnIndex == value` (the plain value on the right) are translated to an equality on the index attribute in a GSI key condition, a query filter and a scan filter, and `ToListAsync()` of an entity checks every returned item against its decrypted source. The comparison of an `[Encrypted]` property that has no blind index still throws.
+- The new section lists the rejected expression shapes (`!=`, ranges, `StartsWith`, `Contains`, `Between`, `Size()`, equality under `||` or `!`), the ambiguity error of a source with two bound indexes, the shorter page with DynamoDB's own continuation key, and the terminals that throw for a search in this version (`Count()`, a manual projection, the composite terminals, the projection terminals and the raw `ToDynamoDbResponseAsync()`).
 ## [2026-12-12]
 ### Newly Documented: `DateTimeEnforcement.Declared` and the zone behavior of `DateTime` patterns
 **Affected pages:** `docs/core-features/datetime-kind-guide.md` (new sections "What Declared Reports" and "Adopting Declared"), `docs/core-features/format-strings-guide.md` (new section "Zone Behavior of DateTime Patterns"), `docs/reference/AttributeReference.md` (section "DateTimeEnforcement", new subsection "Declared"), `docs/core-features/EntityDefinition.md`, `docs/diagnostics/DYNDB/DYNDB148.md`, `DYNDB150.md`, `DYNDB152.md`, `DYNDB154.md`, `DYNDB155.md`, `docs/diagnostics/README.md`

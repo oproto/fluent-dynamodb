@@ -8,7 +8,7 @@
 `Blind indexes '{0}' and '{1}' {2}`
 ## Description
 A source can have more than one blind index only when each one uses a different `KeyVersion`, which is how a key is rotated: a second index with the next key version is declared next to the first one. Two indexes of one source with the same `KeyVersion` are an error whatever their `Provider`, because a later search by the source property could not tell which of them it means. Two blind index properties must also have different attribute names, because the attribute name is an input of the hash. `{2}` in the message says which of the two rules is broken.
-A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source; a search does not use it yet. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
+A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source, and an equality search by the source or the index property uses it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip
