@@ -542,6 +542,46 @@ public class StrictTranslatorTests
         Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (otherwise ? local : utc)).ToQueryRequest().FilterExpression.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public void AConditionalValueThatPasses_WritesTheTextOfLenient_ForAFormatAPropertyOfTimeToLiveAndANestedConditional()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var local = At(DateTimeKind.Local);
+        var flag = true;
+        var otherwise = false;
+        static List<(string Name, string? S, string? N)> Values(QueryRequest request) =>
+            request.ExpressionAttributeValues.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.S, p.Value.N)).ToList();
+        // a property with a Format: Lenient writes the value of the branch as it is (no Format, no conversion), and so does Strict
+        var strictDay = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcDay == (flag ? utc : local)).ToQueryRequest();
+        var lenientDay = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcDay == (flag ? utc : local)).ToQueryRequest();
+        strictDay.FilterExpression.Should().Be(lenientDay.FilterExpression);
+        Values(strictDay).Should().Equal(Values(lenientDay));
+        // a [TimeToLive] property: Lenient writes the text of the value, Strict does not turn it into Unix seconds for a conditional value
+        var strictExpiring = new StrictExpiringTable(Client, "t").StrictExpirings.Query(x => x.Pk == "p").WithFilter(x => x.ExpiresAt > (flag ? utc : local)).ToQueryRequest();
+        var lenientExpiring = new LenientExpiringTable(Client, "t").LenientExpirings.Query(x => x.Pk == "p").WithFilter(x => x.ExpiresAt > (flag ? utc : local)).ToQueryRequest();
+        Values(strictExpiring).Should().Equal(Values(lenientExpiring));
+        // a nested conditional, a method call and a cast as the chosen branch
+        var strictNested = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (otherwise ? local : utc) : local)).ToQueryRequest();
+        var lenientNested = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (otherwise ? local : utc) : local)).ToQueryRequest();
+        Values(strictNested).Should().Equal(Values(lenientNested));
+        var strictCall = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? utc.AddHours(1) : local)).ToQueryRequest();
+        var lenientCall = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? utc.AddHours(1) : local)).ToQueryRequest();
+        Values(strictCall).Should().Equal(Values(lenientCall));
+        // a shape that Lenient does not translate is not translated by Strict either (the check does not widen what a lambda may hold)
+        Action lenientNew = () => Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? new DateTime(2025, 3, 4, 0, 0, 0, DateTimeKind.Utc) : utc));
+        Action strictNew = () => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? new DateTime(2025, 3, 4, 0, 0, 0, DateTimeKind.Utc) : utc));
+        lenientNew.Should().Throw<UnsupportedExpressionException>();
+        strictNew.Should().Throw<UnsupportedExpressionException>();
+    }
+    [Fact]
+    public void AConditionalValueWithAWrongKind_ChosenThroughANestedConditionalOrAMethodCall_IsRejected()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var local = At(DateTimeKind.Local);
+        var flag = true;
+        Rejects(() => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (flag ? local : utc) : utc)), "UtcValue", DateTimeKind.Utc, DateTimeKind.Local);
+        Rejects(() => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? local.AddHours(1) : utc)), "UtcValue", DateTimeKind.Utc, DateTimeKind.Local);
+    }
     // ---- a request is never produced -----------------------------------------------------------------------------------
 
     [Fact]

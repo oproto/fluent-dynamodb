@@ -886,16 +886,54 @@ public partial class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
-        // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) is evaluated here, so that its raw Kind is checked and the
-        // value is converted and formatted like any other value. In Lenient and Declared it takes the standard visit, which is unchanged.
+        // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) has the raw Kind of its chosen branch checked. What is written
+        // afterwards is what Lenient writes for the same lambda (the branch is visited with no property metadata), see VisitStrictConditionalValue.
         if (node is ConditionalExpression conditional
             && propertyMetadata is { DateTimeEnforcement: DateTimeEnforcement.Strict }
             && !ReferencesEntityParameter(conditional, entityParameter))
         {
-            return CaptureValue(EvaluateExpression(conditional), context, propertyMetadata);
+            return VisitStrictConditionalValue(conditional, entityParameter, context, propertyMetadata);
         }
         // For other expressions, use standard visit
         return Visit(node, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Translates a conditional value (<c>flag ? a : b</c>) that is compared with a <c>Strict</c> property: the test is evaluated once, the raw
+    /// <c>Kind</c> of the chosen branch is checked, and the branch is then translated as <see cref="VisitConditional"/> translates it in every mode
+    /// (captured with no property metadata, so the text and the accepted shapes are those of <c>Lenient</c>).
+    /// </summary>
+    private string VisitStrictConditionalValue(ConditionalExpression node, ParameterExpression entityParameter, ExpressionContext context, PropertyMetadata propertyMetadata)
+    {
+        bool testResult;
+        try
+        {
+            var testValue = EvaluateExpression(node.Test);
+            testResult = testValue is bool b ? b : Convert.ToBoolean(testValue);
+        }
+        catch (Exception ex)
+        {
+            throw new ExpressionTranslationException(
+                $"Failed to evaluate conditional test expression: {ex.Message}",
+                node);
+        }
+        var branch = testResult ? node.IfTrue : node.IfFalse;
+        switch (branch)
+        {
+            case ConditionalExpression nested:
+                return VisitStrictConditionalValue(nested, entityParameter, context, propertyMetadata);
+            case ConstantExpression or MemberExpression:
+            {
+                // The value is evaluated once, checked, and captured the way VisitConstant and VisitMember capture it
+                var value = EvaluateExpression(branch);
+                value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+                return CaptureValue(value, context, propertyMetadata: null);
+            }
+            default:
+                // Any other branch (a method call, a cast, a shape that Lenient rejects): the check reads the value, the standard visit translates it
+                DateTimeKindChecks.ValidateConditionValue(EvaluateExpression(branch), propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+                return Visit(branch, entityParameter, context);
+        }
     }
 
     /// <summary>
