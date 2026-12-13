@@ -62,7 +62,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/datetime-kind-guide.md` (status note of "Enforcement Modes"), `CHANGELOG.md` entry of `Declared`
 - `Strict` now fails the build for DYNDB149 and DYNDB153 and checks attribute values at run time. The stored text of a value that passes is the text of `Lenient`.
 
-## [2026-12-13]
+### Corrected Behavior: which terminals a blind index search supports
+**Affected pages:** `docs/reference/BlindIndexSpecification.md` ("Searching a blind index in .NET"), `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/core-features/encryption-guide.md`, `docs/diagnostics/BIDX/BIDX010.md`, `docs/diagnostics/BIDX/BIDX011.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`, `Oproto.FluentDynamoDb.Encryption.Kms/IMPLEMENTATION_STATUS.md`
+- The pages said that the projection terminals throw for a search. They now answer it when the projection lists the source property (`ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()`, a Query typed on the projection); a projection without the source throws before any request.
+- The terminal table of the specification lists every terminal and option with its decision (works, or the rejection and its reason), including `UsingIndex` (the index must project the source), `ToQueryRequest()`, the FluentResults terminals, batch get, transaction get and PartiQL.
+- `BIDX010` and `BIDX011` say what the rules mean for a search at run time.
 ### Corrected Behavior: a `[BlindIndex]` is searched by equality (`x.Ssn == value`)
 **Affected pages:** `docs/reference/BlindIndexSpecification.md` (new section "Searching a blind index in .NET"), `docs/reference/AttributeReference.md` (`[BlindIndex]`), `docs/core-features/encryption-guide.md`, `docs/diagnostics/BIDX/BIDX001.md` to `BIDX011.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, XML documentation of `BlindIndexAttribute`
 - The pages said that no query or filter uses the index. That is no longer true: `x.Ssn == value` and `x.SsnIndex == value` (the plain value on the right) are translated to an equality on the index attribute in a GSI key condition, a query filter and a scan filter, and `ToListAsync()` of an entity checks every returned item against its decrypted source. The comparison of an `[Encrypted]` property that has no blind index still throws.

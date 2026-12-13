@@ -8,9 +8,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Query;
 
 /// <summary>
 /// The terminals that this version does not support with a blind index search fail safe (decisions 27 and 28): each throws
-/// before any request is sent, names the terminal, holds no value, and never returns the unchecked candidates. The terminals
-/// for projections, <c>Count()</c>, the raw response and the composite results are not available for a search yet; the
-/// search by <c>ToListAsync()</c> of an entity is.
+/// before any request is sent, names the terminal, holds no value, and never returns the unchecked candidates. The matrix of
+/// <see cref="BlindIndexTerminalMatrixTests"/> pins one row per terminal; these tests add the variants of the rejected rows.
 /// </summary>
 [Collection("OperationContext")]
 [Trait("Category", "BlindIndex")]
@@ -78,16 +77,20 @@ public class BlindIndexQueryFailSafeTests : BlindIndexQueryTestBase
             "ToCompositeEntityListAsync");
 
     [Fact]
-    public async Task Query_ProjectionTerminal_IsRejected() =>
+    public async Task Query_ProjectionTerminal_WithAProjectionThatLacksTheSource_IsRejected_NamingTheProjectionAndTheProperty()
+    {
         await AssertRejected(
-            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToListAsync<Biq, BiqSummary>(),
+            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToListAsync<Biq, BiqLabelOnly>(),
             "ToListAsync");
+        var failure = await Capture(() => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToListAsync<Biq, BiqLabelOnly>());
+        failure.Message.Should().Contain("BiqLabelOnly").And.Contain("'Ssn'").And.Contain("ssn_idx");
+    }
 
     [Fact]
     public async Task Query_DiscriminatedProjectionTerminal_IsRejected() =>
         await AssertRejected(
             () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToDiscriminatedListAsync<Biq, BiqDiscriminated>(),
-            "ToListAsync() of a projection");
+            "ToDiscriminatedListAsync()");
 
     [Fact]
     public async Task Query_PrebuiltRequestWithAProjection_IsRejected_WhateverTheOrder()
@@ -126,19 +129,18 @@ public class BlindIndexQueryFailSafeTests : BlindIndexQueryTestBase
             "ToDynamoDbResponseAsync");
 
     [Fact]
-    public async Task AProjectionTypedSearch_IsRejectedWhenTheLambdaIsTranslated_WithoutTheValue()
+    public async Task AProjectionTypedSearch_OfASourceWithTwoIndexes_IsRejectedWhenTheLambdaIsTranslated_WithoutTheValue()
     {
-        var table = Table();
+        // a projection cannot name an index property (BIDX011), so the ambiguity of two bound indexes cannot be resolved on it
+        var table = new BiqRotationTable(Client, "t", Options());
         var failure = await Capture(() =>
-            table.SsnIndex.Query<BiqSummary>(x => x.Ssn == Marker).ToListAsync());
-
+            table.SsnIndex.Query<BiqRotationSummary>(x => x.Ssn == Marker).ToListAsync());
         failure.Should().BeOfType<UnsupportedExpressionException>();
-        failure.Message.Should().Contain("ssn_idx").And.Contain("not a property of the type that is searched");
+        failure.Message.Should().Contain("ssn_idx").And.Contain("ssn_idx2").And.Contain("projection cannot name an index property");
         failure.ToString().Should().NotContain(Marker);
         failure.Data.Count.Should().Be(0);
         Searches.Should().BeEmpty("nothing is sent");
     }
-
     [Fact]
     public async Task APlainQuery_WithTheSameTerminals_IsNotAffected()
     {

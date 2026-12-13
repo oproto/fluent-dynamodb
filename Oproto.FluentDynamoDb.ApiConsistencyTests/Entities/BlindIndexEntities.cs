@@ -25,3 +25,11 @@ public partial class BlindIndexEmployee
     [DynamoDbAttribute("ssn_idx_v2")]
     public string? SsnIndexV2 { get; set; }
 }
+
+/// <summary>A projection of <see cref="BlindIndexEmployee"/> that lists the source of its indexes: a search can go through it.</summary>
+[DynamoDbProjection(typeof(BlindIndexEmployee))]
+public partial class BlindIndexEmployeeSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Ssn { get; set; }
+}

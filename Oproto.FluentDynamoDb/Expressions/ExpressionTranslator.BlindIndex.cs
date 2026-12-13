@@ -119,14 +119,15 @@ public partial class ExpressionTranslator
         // A key condition of a query validates the index property: the search is a key condition of the GSI whose key it is
         if (context.ValidationMode == ExpressionValidationMode.KeysOnly &&
             context.EntityMetadata.IsDynamicEntity != true &&
-            !IsKeyProperty(indexProperty.PropertyName, indexProperty, context))
+            !IsIndexKey(index, indexProperty, context))
         {
             throw new InvalidKeyExpressionException(property.PropertyName, node);
         }
 
         var nameCount = context.AttributeNames.AttributeNames.Count;
         var namePlaceholder = nameCount < 10 ? string.Concat("#attr", nameCount.ToString()) : $"#attr{nameCount}";
-        context.AttributeNames.WithAttribute(namePlaceholder, indexProperty.AttributeName);
+        // The label of a blind index is the attribute name of its index property
+        context.AttributeNames.WithAttribute(namePlaceholder, indexProperty?.AttributeName ?? index.Label);
 
         var parameterName = context.ParameterGenerator.GenerateParameterName();
         // The placeholder is replaced by the stored text of the terminal call. Until then it is a value no request can carry:
@@ -177,7 +178,7 @@ public partial class ExpressionTranslator
     /// Finds the index that a search by <paramref name="property"/> uses: the property itself when it is an index property, or the
     /// one bound index of a source. A source with more than one bound index is ambiguous: the caller names the index property.
     /// </summary>
-    private static (BlindIndexMetadata Index, PropertyMetadata IndexProperty) ResolveSearchIndex(
+    private static (BlindIndexMetadata Index, PropertyMetadata? IndexProperty) ResolveSearchIndex(
         PropertyMetadata property,
         ExpressionContext context,
         Expression node)
@@ -193,6 +194,15 @@ public partial class ExpressionTranslator
             if (bound.Count > 1)
             {
                 var names = bound.Select(b => IndexPropertyName(context, b)).ToList();
+                if (bound.Any(b => !HasIndexProperty(context, b)))
+                {
+                    // a projection cannot name an index property (BIDX011): the entity type that declares them can
+                    throw new UnsupportedExpressionException(
+                        $"Property '{property.PropertyName}' has more than one blind index ({string.Join(", ", names.Select(n => $"'{n}'"))}) and a projection " +
+                        "cannot name an index property. Build the query on the entity type, search by one of its index properties, and name the projection " +
+                        "in the terminal, for example ToListAsync<Entity, Projection>().",
+                        node);
+                }
                 throw new UnsupportedExpressionException(
                     $"Property '{property.PropertyName}' has more than one blind index ({string.Join(", ", names.Select(n => $"'{n}'"))}). " +
                     $"Search by an index property, for example x.{names[^1]} == value.",
@@ -201,16 +211,37 @@ public partial class ExpressionTranslator
             index = bound[0];
         }
 
+        // A projection lists the source of the index and never the index property (BIDX011), so its metadata has no property for
+        // the index; the search then names the index attribute by the label of the index
         var indexProperty = context.EntityMetadata!.Properties.FirstOrDefault(p => p.BlindIndex != null && p.BlindIndex.Label == index.Label);
-        if (indexProperty == null)
-        {
-            throw new UnsupportedExpressionException(
-                $"The blind index '{index.Label}' of property '{property.PropertyName}' is not a property of the type that is searched, " +
-                "so it cannot be searched here. Search the entity type itself.",
-                node);
-        }
         return (index, indexProperty);
     }
+
+    /// <summary>
+    /// Whether the index attribute is a key of the index that the query names. An entity has the index property in its metadata and
+    /// is checked like any key property; a projection has not, and is checked by the attribute name of the index key.
+    /// </summary>
+    private bool IsIndexKey(BlindIndexMetadata index, PropertyMetadata? indexProperty, ExpressionContext context)
+    {
+        if (indexProperty != null)
+        {
+            return IsKeyProperty(indexProperty.PropertyName, indexProperty, context);
+        }
+
+        if (string.IsNullOrEmpty(context.IndexName) || context.EntityMetadata?.Indexes == null)
+        {
+            return false;
+        }
+
+        var named = context.EntityMetadata.Indexes
+            .FirstOrDefault(i => string.Equals(i.IndexName, context.IndexName, StringComparison.OrdinalIgnoreCase));
+        return named != null &&
+               (string.Equals(named.PartitionKeyAttributeName, index.Label, StringComparison.Ordinal) ||
+                string.Equals(named.SortKeyAttributeName, index.Label, StringComparison.Ordinal));
+    }
+
+    private static bool HasIndexProperty(ExpressionContext context, BlindIndexMetadata index) =>
+        context.EntityMetadata!.Properties.Any(p => p.BlindIndex != null && p.BlindIndex.Label == index.Label);
 
     private static string IndexPropertyName(ExpressionContext context, BlindIndexMetadata index) =>
         context.EntityMetadata!.Properties.FirstOrDefault(p => p.BlindIndex != null && p.BlindIndex.Label == index.Label)?.PropertyName

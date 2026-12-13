@@ -126,9 +126,48 @@ public partial class BiqNorm
     public string? SsnIndexV2 { get; set; }
 }
 
-/// <summary>A projection of <see cref="Biq"/> for the fail-safe tests of the projection terminals.</summary>
+/// <summary>A projection of <see cref="Biq"/> that lists the source of the index: a search through it can be re-checked.</summary>
 [DynamoDbProjection(typeof(Biq))]
 public partial class BiqSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Ssn { get; set; }
+}
+
+/// <summary>A projection of <see cref="BiqRotation"/> that lists the source of its two indexes.</summary>
+[DynamoDbProjection(typeof(BiqRotation))]
+public partial class BiqRotationSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Ssn { get; set; }
+}
+
+/// <summary>A projection of <see cref="Biq"/> that does not list the source of the index: a search through it is rejected.</summary>
+[DynamoDbProjection(typeof(Biq))]
+public partial class BiqLabelOnly
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Label { get; set; }
+}
+
+/// <summary>A discriminated entity with a bound index (no GSI), for the discriminated projection terminal.</summary>
+public partial class BiqDiscTable;
+
+[DynamoDbTable(typeof(BiqDiscTable), DiscriminatorProperty = "kind", DiscriminatorValue = "disc")]
+[Scannable]
+public partial class BiqDisc
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("kind")] public string Kind { get; set; } = "disc";
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn))]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
+/// <summary>A discriminated projection of <see cref="BiqDisc"/> that lists the source of the index.</summary>
+[DynamoDbProjection(typeof(BiqDisc))]
+public partial class BiqDiscSummary
 {
     public string Pk { get; set; } = string.Empty;
     public string? Ssn { get; set; }

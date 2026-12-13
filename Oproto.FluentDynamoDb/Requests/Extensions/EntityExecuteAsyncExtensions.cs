@@ -133,7 +133,7 @@ public static class EntityExecuteAsyncExtensions
         {
             // Hash the search texts of this call (request-local), then call the AWS SDK directly instead of ExecuteAsync()
             var resolved = await BlindIndexSearch.ResolveAsync(builder.GetAttributeValueHelper(), builder.GetOptions(), cancellationToken).ConfigureAwait(false);
-            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            var blindIndexScope = BlindIndexSearch.CreateScope<T>(resolved);
             resolved?.RecordSentTags(blindIndexScope);
             var request = resolved == null ? builder.ToQueryRequest() : builder.ToQueryRequest(resolved);
             QueryResponse response;
@@ -490,7 +490,7 @@ public static class EntityExecuteAsyncExtensions
         {
             // Hash the search texts of this call (request-local), then call the AWS SDK directly instead of ExecuteAsync()
             var resolved = await BlindIndexSearch.ResolveAsync(builder.GetAttributeValueHelper(), builder.GetOptions(), cancellationToken).ConfigureAwait(false);
-            var blindIndexScope = BlindIndexErrorScope.Create<T>();
+            var blindIndexScope = BlindIndexSearch.CreateScope<T>(resolved);
             resolved?.RecordSentTags(blindIndexScope);
             var request = resolved == null ? builder.ToScanRequest() : builder.ToScanRequest(resolved);
             ScanResponse response;

@@ -166,8 +166,25 @@ internal static class BlindIndexSearch
     /// </summary>
     internal static InvalidOperationException Unsupported(string terminal, string reason) =>
         new($"{terminal} cannot be used with a blind index search: {reason} " +
-            "Only ToListAsync() of an entity can answer a blind index search, because only it can check every returned item " +
-            "against the decrypted value.");
+            "Only ToListAsync() of an entity, or of a projection that lists the source property of the index, can answer a blind index " +
+            "search, because only it checks every returned item against the decrypted value.");
+
+    /// <summary>
+    /// Creates the error boundary of a search terminal: the scope of the entity type (when it declares a blind index) plus the
+    /// index attribute names of the search itself. A builder typed on a projection has no index property in its metadata, so its
+    /// scope would otherwise be empty and the sent text would not be recognized in a failure.
+    /// </summary>
+    internal static BlindIndexErrorScope? CreateScope<T>(ResolvedBlindIndexSearch? resolved)
+        where T : IEntityMetadataProvider
+    {
+        BlindIndexErrorScope? scope = null;
+        BlindIndexErrorScope.Add<T>(ref scope);
+        if (resolved is not null)
+        {
+            BlindIndexErrorScope.Add(ref scope, resolved.IndexAttributeNames);
+        }
+        return scope;
+    }
 
     /// <summary>
     /// Hashes the search texts of one terminal call. The ambient tenant id is read now, not when the lambda was written, and
@@ -233,14 +250,8 @@ internal static class BlindIndexSearch
         {
             throw Unsupported(terminal, "its result is assembled from items that the search filter removes.");
         }
-        if (builder.IsCountQuery)
-        {
-            throw Unsupported("Count()", "a count returns no items, so nothing can be checked against the decrypted value.");
-        }
-        if (builder.HasManualProjection)
-        {
-            throw Unsupported("WithProjection()", "a projection that the caller wrote may not hold the source property that the re-check reads.");
-        }
+        RejectResultShape(builder.IsCountQuery, builder.HasManualProjection);
+        EnsureIndexProjectsSource(T.GetEntityMetadata(), builder.RequestIndexName, builder.GetAttributeValueHelper().BlindIndexPredicates, terminal);
     }
 
     /// <summary>Rejects a terminal that cannot answer a blind index search of a scan, before anything is sent.</summary>
@@ -255,13 +266,96 @@ internal static class BlindIndexSearch
         {
             throw Unsupported(terminal, "its result is assembled from items that the search filter removes.");
         }
-        if (builder.IsCountScan)
+        RejectResultShape(builder.IsCountScan, builder.HasManualProjection);
+        EnsureIndexProjectsSource(T.GetEntityMetadata(), builder.RequestIndexName, builder.GetAttributeValueHelper().BlindIndexPredicates, terminal);
+    }
+
+    private static void RejectResultShape(bool isCount, bool hasManualProjection)
+    {
+        if (isCount)
         {
             throw Unsupported("Count()", "a count returns no items, so nothing can be checked against the decrypted value.");
         }
-        if (builder.HasManualProjection)
+        if (hasManualProjection)
         {
             throw Unsupported("WithProjection()", "a projection that the caller wrote may not hold the source property that the re-check reads.");
+        }
+    }
+
+    /// <summary>
+    /// The preflight of a projection terminal (specification 5.7), before anything is sent: the result type must list the source
+    /// property of every searched index in its static <c>ProjectedAttributeNames</c>, and must be able to give its text to the
+    /// re-check. No generic constraint is added and nothing is called on the result type.
+    /// </summary>
+    internal static void RejectProjection<TEntity, TResult>(QueryRequestBuilder<TEntity> builder, string terminal)
+        where TEntity : class, IReadOnlyEntity
+        where TResult : class, IProjectionModel<TResult>
+    {
+        if (!builder.HasBlindIndexSearch)
+        {
+            return;
+        }
+        RejectResultShape(builder.IsCountQuery, builder.HasManualProjection);
+        var predicates = builder.GetAttributeValueHelper().BlindIndexPredicates;
+        var listed = TResult.ProjectedAttributeNames;
+        foreach (var predicate in predicates)
+        {
+            if (predicate.SourceAttributeName is null || !listed.Contains(predicate.SourceAttributeName, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"{terminal} cannot answer this blind index search: the projection '{typeof(TResult).Name}' does not list the source property " +
+                    $"'{predicate.Index.SourcePropertyName}' of the index '{predicate.Index.Label}', so the returned items cannot be checked against the " +
+                    $"decrypted value. Add '{predicate.Index.SourcePropertyName}' to the projection, or search with ToListAsync() of the entity.");
+            }
+        }
+        if (!typeof(IBlindIndexSource).IsAssignableFrom(typeof(TResult)))
+        {
+            throw new InvalidOperationException(
+                $"{terminal} cannot answer this blind index search: the projection '{typeof(TResult).Name}' cannot give the text of its source to the " +
+                "re-check (it does not implement IBlindIndexSource), so the returned items cannot be checked against the decrypted value.");
+        }
+        EnsureIndexProjectsSource(TEntity.GetEntityMetadata(), builder.RequestIndexName, predicates, terminal);
+    }
+
+    /// <summary>
+    /// The run-time counterpart of the build error BIDX010: a search through an index whose projection leaves out the source
+    /// property cannot be re-checked, because the returned items do not carry it. The build reports the rule for the index that
+    /// the blind index property keys; this check also covers another index that a filter search names with <c>UsingIndex</c>.
+    /// Nothing is checked when the metadata does not describe the index.
+    /// </summary>
+    internal static void EnsureIndexProjectsSource(
+        EntityMetadata? metadata,
+        string? indexName,
+        IReadOnlyList<BlindIndexSearchPredicate> predicates,
+        string terminal)
+    {
+        if (string.IsNullOrEmpty(indexName) || metadata?.Indexes is null)
+        {
+            return;
+        }
+
+        var index = metadata.Indexes.FirstOrDefault(i => string.Equals(i.IndexName, indexName, StringComparison.OrdinalIgnoreCase));
+        if (index is null)
+        {
+            return;
+        }
+
+        foreach (var predicate in predicates)
+        {
+            var projectsSource = index.ProjectionType switch
+            {
+                ProjectionType.KeysOnly => false,
+                ProjectionType.Include => predicate.SourceAttributeName is not null &&
+                                          index.ProjectedProperties.Contains(predicate.SourceAttributeName, StringComparer.Ordinal),
+                _ => true,
+            };
+            if (!projectsSource)
+            {
+                throw new InvalidOperationException(
+                    $"{terminal} cannot answer this blind index search: the index '{index.IndexName}' does not project the source property " +
+                    $"'{predicate.Index.SourcePropertyName}' of the blind index '{predicate.Index.Label}', so the returned items cannot be checked " +
+                    "against the decrypted value. Query an index with ProjectionType.All, or with the source property in ProjectedProperties.");
+            }
         }
     }
 

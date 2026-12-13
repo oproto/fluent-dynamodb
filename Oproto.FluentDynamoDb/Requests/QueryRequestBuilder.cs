@@ -489,9 +489,8 @@ public class QueryRequestBuilder<TEntity> :
     {
         if (_attrV.BlindIndexPredicates.Count > 0)
         {
-            throw new InvalidOperationException(
-                "The request cannot be built: the query holds a blind index search whose hash is computed when ToListAsync() runs. " +
-                "Run the search with ToListAsync().");
+            throw BlindIndexSearch.Unsupported(
+                "ToQueryRequest()", "the hash of the search is computed when a terminal runs, so no request exists before it.");
         }
         return BuildRequest();
     }
@@ -525,6 +524,9 @@ public class QueryRequestBuilder<TEntity> :
     /// <summary>Whether a projection expression was set by the caller.</summary>
     internal bool HasManualProjection => _manualProjection;
 
+    /// <summary>The name of the index that the request queries, or <c>null</c> for the table.</summary>
+    internal string? RequestIndexName => _req.IndexName;
+
     private QueryRequest BuildRequest()
     {
         UndoDefaultProjection();
@@ -553,12 +555,29 @@ public class QueryRequestBuilder<TEntity> :
     /// <exception cref="ValidationException">Thrown when the key condition expression is invalid.</exception>
     public async Task<QueryResponse> ToDynamoDbResponseAsync(CancellationToken cancellationToken = default)
     {
+        // The raw response is the unchecked candidate set of the server, so it is not available for a blind index search. The
+        // terminals of the library that re-check every item run the same work through ExecuteAsync(resolved, scope, token).
         if (_attrV.BlindIndexPredicates.Count > 0)
         {
             throw BlindIndexSearch.Unsupported("ToDynamoDbResponseAsync()", "it returns the unchecked response of the server.");
         }
-        var request = ToQueryRequest();
-        
+        var (_, response) = await ExecuteAsync(resolved: null, scope: null, cancellationToken).ConfigureAwait(false);
+        return response;
+    }
+
+    /// <summary>
+    /// The work of <see cref="ToDynamoDbResponseAsync"/> for the terminals of the library: sends the request of one call, with the
+    /// stored texts of a blind index search substituted for its placeholders (<paramref name="resolved"/>), and returns the request
+    /// and the response. A failure of a search goes through the error boundary of 5.11 (<paramref name="scope"/>). The caller
+    /// re-checks the items.
+    /// </summary>
+    internal async Task<(QueryRequest Request, QueryResponse Response)> ExecuteAsync(
+        ResolvedBlindIndexSearch? resolved,
+        BlindIndexErrorScope? scope,
+        CancellationToken cancellationToken)
+    {
+        var request = resolved == null ? ToQueryRequest() : ToQueryRequest(resolved);
+
         if (_logger?.IsEnabled(LogLevel.Information) == true)
         {
             _logger.LogInformation(LogEventIds.ExecutingQuery,
@@ -589,7 +608,19 @@ public class QueryRequestBuilder<TEntity> :
 #pragma warning restore CS8601
             }
             
-            return response;
+            return (request, response);
+        }
+        catch (Exception ex) when (scope != null)
+        {
+            // A blind index search: the failure is logged without the exception object and its message, and an exception that
+            // holds the sent text is replaced. A cancellation is rethrown as it is.
+            scope.LogFailure(_logger, "Query", request.TableName, ex);
+            var replacement = ex is OperationCanceledException ? null : scope.Process(ex, "Query");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {
@@ -597,6 +628,13 @@ public class QueryRequestBuilder<TEntity> :
                 "Query failed on table {TableName}",
                 request.TableName ?? "Unknown");
             throw;
+        }
+        finally
+        {
+            if (resolved != null)
+            {
+                ReleaseResolvedRequest();
+            }
         }
     }
 }

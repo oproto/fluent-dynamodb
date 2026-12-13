@@ -62,6 +62,19 @@ internal sealed class BlindIndexErrorScope
     }
 
     /// <summary>
+    /// Adds blind index attribute names that the operation itself names (a search typed on a projection, whose own metadata does not
+    /// list the index property), creating the scope when it does not exist yet.
+    /// </summary>
+    internal static void Add(ref BlindIndexErrorScope? scope, IEnumerable<string> attributeNames)
+    {
+        foreach (var name in attributeNames)
+        {
+            scope ??= new BlindIndexErrorScope();
+            scope._indexAttributeNames.Add(name);
+        }
+    }
+
+    /// <summary>
     /// Records the stored texts that an item carries under a declared index attribute name. A raw item that the caller built
     /// is read the same way as the item of the mapper.
     /// </summary>

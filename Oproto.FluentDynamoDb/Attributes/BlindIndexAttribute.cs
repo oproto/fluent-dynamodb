@@ -15,8 +15,8 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <c>FluentDynamoDbOptions.WithBlindIndex</c> computes the hash, with the ambient tenant id. A <c>Set</c> of the source in an
 /// update expression keeps the index. A key condition, query filter or scan filter that compares the source or the index
 /// property with a value is translated to an equality on the index, and <c>ToListAsync()</c> of the entity checks every returned
-/// item against its decrypted source. Searches through projections, <c>Count()</c>, the raw response and the composite terminals
-/// throw for now.
+/// item against its decrypted source. A projection that lists the source property answers the same search. A projection without
+/// it, <c>Count()</c>, a manual projection, the raw response and the composite terminals throw before any request is sent.
 /// </para>
 /// <para>
 /// The stored text, the normalizers and the key handling are specified in <c>docs/reference/BlindIndexSpecification.md</c>.

@@ -348,9 +348,8 @@ public class ScanRequestBuilder<TEntity> :
     {
         if (_attrV.BlindIndexPredicates.Count > 0)
         {
-            throw new InvalidOperationException(
-                "The request cannot be built: the scan holds a blind index search whose hash is computed when ToListAsync() runs. " +
-                "Run the search with ToListAsync().");
+            throw BlindIndexSearch.Unsupported(
+                "ToScanRequest()", "the hash of the search is computed when a terminal runs, so no request exists before it.");
         }
         return BuildRequest();
     }
@@ -377,6 +376,9 @@ public class ScanRequestBuilder<TEntity> :
 
     /// <summary>Whether the expressions of this builder hold a blind index equality.</summary>
     internal bool HasBlindIndexSearch => _attrV.BlindIndexPredicates.Count > 0;
+
+    /// <summary>The name of the index that the request scans, or <c>null</c> for the table.</summary>
+    internal string? RequestIndexName => _req.IndexName;
 
     /// <summary>Whether the request counts items instead of returning them.</summary>
     internal bool IsCountScan => _req.Select == Select.COUNT;
