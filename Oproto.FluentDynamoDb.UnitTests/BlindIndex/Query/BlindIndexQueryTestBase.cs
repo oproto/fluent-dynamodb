@@ -34,7 +34,7 @@ public abstract class BlindIndexQueryTestBase : BlindIndexWriteTestBase
     protected int SearchCount => Searches.Count;
 
     /// <summary>The items that the next Query or Scan returns, in order (every call returns all of them).</summary>
-    protected List<Dictionary<string, AttributeValue>> Stored { get; } = new();
+    protected new List<Dictionary<string, AttributeValue>> Stored { get; } = new();
 
     /// <summary>The <c>LastEvaluatedKey</c> that the next search returns, or <c>null</c>.</summary>
     protected Dictionary<string, AttributeValue>? NextLastEvaluatedKey { get; set; }
