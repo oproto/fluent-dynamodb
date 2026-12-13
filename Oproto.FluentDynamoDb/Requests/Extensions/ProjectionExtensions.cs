@@ -37,7 +37,7 @@ public static class ProjectionExtensions
         CancellationToken cancellationToken = default)
         where T : class, IReadOnlyEntity, IProjectionModel<T>
     {
-        return ExecuteAsync<T, T>(builder, itemFilter: null, cancellationToken);
+        return ExecuteAsync<T, T>(builder, itemFilter: null, "ToListAsync() of a projection", cancellationToken);
     }
 
     /// <summary>
@@ -56,7 +56,7 @@ public static class ProjectionExtensions
         where TEntity : class, IReadOnlyEntity
         where TResult : class, IProjectionModel<TResult>
     {
-        return ExecuteAsync<TEntity, TResult>(builder, itemFilter: null, cancellationToken);
+        return ExecuteAsync<TEntity, TResult>(builder, itemFilter: null, "ToListAsync() of a projection", cancellationToken);
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public static class ProjectionExtensions
             itemFilter = item => item.TryGetValue(discriminatorProperty, out var discriminatorAttr) &&
                                  discriminatorAttr.S == expectedValue;
         }
-        return ExecuteAsync<TEntity, TResult>(builder, itemFilter, cancellationToken);
+        return ExecuteAsync<TEntity, TResult>(builder, itemFilter, "ToDiscriminatedListAsync()", cancellationToken);
     }
 
     /// <summary>
@@ -92,24 +92,32 @@ public static class ProjectionExtensions
     /// records the response metadata and the operation context, and maps each item sequentially, in response
     /// order, through <see cref="IReadOnlyEntity.FromDynamoDbAsync{TSelf}"/> with the builder's options.
     /// </summary>
+    /// <remarks>
+    /// A blind index search is answered when the projection lists the source property of every searched index (specification
+    /// 5.7). The terminal hashes the search texts of this call, sends one request, maps each item and keeps it only when the
+    /// re-check of its source text passes. Otherwise it throws before anything is sent.
+    /// </remarks>
     private static async Task<List<TResult>> ExecuteAsync<TEntity, TResult>(
         QueryRequestBuilder<TEntity> builder,
         Func<Dictionary<string, AttributeValue>, bool>? itemFilter,
+        string terminal,
         CancellationToken cancellationToken)
         where TEntity : class, IReadOnlyEntity
         where TResult : class, IProjectionModel<TResult>
     {
-        // A projection terminal does not answer a blind index search yet: it throws before anything is sent and never
-        // returns the unchecked candidates
-        BlindIndexSearch.RejectQuery(builder, "ToListAsync() of a projection", listOfEntities: false);
+        // A search that the projection cannot answer is rejected before anything is sent, and never returns unchecked candidates
+        BlindIndexSearch.RejectProjection<TEntity, TResult>(builder, terminal);
         try
         {
             // The builder aliases these names when it builds the request, unless a manual projection was set.
             builder.WithDefaultProjection(TResult.ProjectedAttributeNames);
+            // Hash the search texts of this call (request-local); none without a blind index search
+            var resolved = await BlindIndexSearch.ResolveAsync(builder.GetAttributeValueHelper(), builder.GetOptions(), cancellationToken).ConfigureAwait(false);
+            var scope = BlindIndexSearch.CreateScope<TEntity>(resolved);
+            resolved?.RecordSentTags(scope);
             // Execute the query
-            var response = await builder.ToDynamoDbResponseAsync(cancellationToken).ConfigureAwait(false);
+            var (request, response) = await builder.ExecuteAsync(resolved, scope, cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
-            var request = builder.ToQueryRequest();
             // The ambient encryption context id lives inside the current context data. Capture it before that
             // data is replaced, so the mapper's decrypt still sees it.
             var encryptionContextId = DynamoDbOperationContext.EncryptionContextId;
@@ -122,7 +130,58 @@ public static class ProjectionExtensions
                 ConsumedCapacity = response.ConsumedCapacity,
                 ResponseMetadata = response.ResponseMetadata
             };
-            // Populate operation context
+            var options = builder.GetOptions();
+            if (resolved == null)
+            {
+                // Populate operation context
+                DynamoDbOperationContext.Current = new OperationContextData
+                {
+                    OperationType = "Query",
+                    TableName = request.TableName,
+                    IndexName = request.IndexName,
+                    ConsumedCapacity = response.ConsumedCapacity,
+                    ItemCount = response.Count,
+                    ScannedCount = response.ScannedCount,
+                    LastEvaluatedKey = response.LastEvaluatedKey,
+                    RawItems = items,
+                    ResponseMetadata = response.ResponseMetadata,
+                    EncryptionContextId = encryptionContextId
+                };
+                DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+                // Map sequentially in response order. Projections don't need MatchesEntity filtering.
+                var results = new List<TResult>(items.Count);
+                foreach (var item in items)
+                {
+                    if (itemFilter != null && !itemFilter(item))
+                    {
+                        continue;
+                    }
+                    results.Add(await TResult.FromDynamoDbAsync<TResult>(item, options, cancellationToken).ConfigureAwait(false));
+                }
+                return results;
+            }
+
+            // A blind index search: map each item, drop the ones whose source text is not the search text, and record the
+            // survivors only, so that DeserializeRawItems never returns a false positive. The ambient id of this call is
+            // still in place while the items are mapped, because the context is replaced after the loop.
+            var kept = new List<TResult>(items.Count);
+            var survivors = new List<Dictionary<string, AttributeValue>>(items.Count);
+            var considered = 0;
+            foreach (var item in items)
+            {
+                if (itemFilter != null && !itemFilter(item))
+                {
+                    continue;
+                }
+                considered++;
+                var mapped = await TResult.FromDynamoDbAsync<TResult>(item, options, cancellationToken).ConfigureAwait(false);
+                if (!resolved.Matches(mapped))
+                {
+                    continue;
+                }
+                kept.Add(mapped);
+                survivors.Add(item);
+            }
             DynamoDbOperationContext.Current = new OperationContextData
             {
                 OperationType = "Query",
@@ -132,23 +191,13 @@ public static class ProjectionExtensions
                 ItemCount = response.Count,
                 ScannedCount = response.ScannedCount,
                 LastEvaluatedKey = response.LastEvaluatedKey,
-                RawItems = items,
+                RawItems = survivors,
                 ResponseMetadata = response.ResponseMetadata,
                 EncryptionContextId = encryptionContextId
             };
             DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
-            // Map sequentially in response order. Projections don't need MatchesEntity filtering.
-            var options = builder.GetOptions();
-            var results = new List<TResult>(items.Count);
-            foreach (var item in items)
-            {
-                if (itemFilter != null && !itemFilter(item))
-                {
-                    continue;
-                }
-                results.Add(await TResult.FromDynamoDbAsync<TResult>(item, options, cancellationToken).ConfigureAwait(false));
-            }
-            return results;
+            BlindIndexSearch.LogDropped(options.Logger, resolved, considered, considered - kept.Count);
+            return kept;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
