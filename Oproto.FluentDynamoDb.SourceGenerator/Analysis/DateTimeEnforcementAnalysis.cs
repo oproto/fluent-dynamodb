@@ -119,6 +119,124 @@ internal static class DateTimeEnforcementAnalysis
         return true;
     }
 
+    /// <summary>
+    /// What a <c>[DynamoDbMap]</c> property's nested type holds as far as <c>DateTime</c> enforcement is concerned.
+    /// </summary>
+    /// <remarks>
+    /// <c>TypeName</c> is <c>null</c> when the type is not a nested entity. <c>HasDateTime</c> says whether the nested type, or a nested
+    /// type below it, has a <c>DateTime</c> property, <c>Weakest</c> is the weakest effective mode among those properties and
+    /// <c>HasStrict</c> whether one of them is <c>Strict</c>.
+    /// </remarks>
+    internal readonly struct NestedSummary
+    {
+        public NestedSummary(string? typeName, bool hasDateTime, DateTimeEnforcement weakest, bool hasStrict)
+        {
+            TypeName = typeName;
+            HasDateTime = hasDateTime;
+            Weakest = weakest;
+            HasStrict = hasStrict;
+        }
+
+        public string? TypeName { get; }
+
+        public bool HasDateTime { get; }
+
+        public DateTimeEnforcement Weakest { get; }
+
+        public bool HasStrict { get; }
+    }
+    /// <summary>
+    /// Summarizes the nested entity type that a <c>[DynamoDbMap]</c> property holds: the type itself, the element of a list or
+    /// the value of a dictionary. A nested type resolves its own setting (its <c>[DynamoDbEntity]</c> argument, and a property's
+    /// own argument over it), so the parent's mode does not reach it (decision D20). The walk reads the symbols, so a type from
+    /// another assembly is read too, and it follows nested types below the nested type.
+    /// </summary>
+    public static NestedSummary SummarizeNested(ITypeSymbol propertyType)
+    {
+        var type = PropertyTypeShapes.UnwrapNullable(propertyType);
+        if (PropertyTypeShapes.TryGetList(type, out var element))
+        {
+            type = PropertyTypeShapes.UnwrapNullable(element);
+        }
+        else if (PropertyTypeShapes.TryGetDictionary(type, out _, out var value))
+        {
+            type = PropertyTypeShapes.UnwrapNullable(value);
+        }
+        if (type is not INamedTypeSymbol named || !PropertyTypeShapes.IsNestedEntity(named))
+        {
+            return default;
+        }
+        var weakest = DateTimeEnforcement.Strict;
+        var hasDateTime = false;
+        var hasStrict = false;
+        Walk(named, new HashSet<ISymbol>(SymbolEqualityComparer.Default), ref weakest, ref hasDateTime, ref hasStrict);
+        return new NestedSummary(named.Name, hasDateTime, weakest, hasStrict);
+    }
+    private static void Walk(
+        INamedTypeSymbol type, HashSet<ISymbol> visited, ref DateTimeEnforcement weakest, ref bool hasDateTime, ref bool hasStrict)
+    {
+        if (!visited.Add(type))
+        {
+            return;
+        }
+        var entityMode = ReadSymbolMode(type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "DynamoDbEntityAttribute"))
+            ?? ReadSymbolMode(type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "DynamoDbTableAttribute"))
+            ?? DateTimeEnforcement.Lenient;
+        foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+        {
+            if (property.IsStatic || property.IsIndexer)
+            {
+                continue;
+            }
+            var attribute = property.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "DynamoDbAttributeAttribute");
+            if (attribute == null)
+            {
+                continue;
+            }
+            if (Classify(property.Type) == DateTimeShape.Supported)
+            {
+                var mode = ReadSymbolMode(attribute) ?? entityMode;
+                hasDateTime = true;
+                hasStrict |= mode == DateTimeEnforcement.Strict;
+                if (mode < weakest)
+                {
+                    weakest = mode;
+                }
+            }
+            else if (PropertyTypeShapes.HasAttribute(property, "DynamoDbMapAttribute"))
+            {
+                var below = PropertyTypeShapes.UnwrapNullable(property.Type);
+                if (PropertyTypeShapes.TryGetList(below, out var element))
+                {
+                    below = PropertyTypeShapes.UnwrapNullable(element);
+                }
+                else if (PropertyTypeShapes.TryGetDictionary(below, out _, out var value))
+                {
+                    below = PropertyTypeShapes.UnwrapNullable(value);
+                }
+                if (below is INamedTypeSymbol belowNamed && PropertyTypeShapes.IsNestedEntity(belowNamed))
+                {
+                    Walk(belowNamed, visited, ref weakest, ref hasDateTime, ref hasStrict);
+                }
+            }
+        }
+    }
+    // The DateTimeEnforcement argument of an attribute that was read from a symbol (a constant), or null when it is not written
+    private static DateTimeEnforcement? ReadSymbolMode(AttributeData? attribute)
+    {
+        if (attribute == null)
+        {
+            return null;
+        }
+        foreach (var named in attribute.NamedArguments)
+        {
+            if (named.Key == ArgumentName && TryToInt(named.Value.Value ?? 0, out var number) && number is >= 0 and <= 2)
+            {
+                return (DateTimeEnforcement)number;
+            }
+        }
+        return null;
+    }
     /// <summary>Whether the type is a nullable value type (<c>Nullable&lt;T&gt;</c>).</summary>
     public static bool IsNullableValueType(ITypeSymbol type) => PropertyTypeShapes.IsNullableValueType(type);
 

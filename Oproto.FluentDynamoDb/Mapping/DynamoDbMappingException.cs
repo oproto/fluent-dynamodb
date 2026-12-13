@@ -435,6 +435,58 @@ public class DynamoDbMappingException : Exception
     }
 
     /// <summary>
+    /// Creates the exception of <c>DateTimeEnforcement.Strict</c> for a <see cref="DateTime"/> whose <see cref="DateTime.Kind"/>
+    /// is not the kind that its property declares (GitHub issue #330). The message names the entity, the property, the declared
+    /// kind and the actual kind, and says how to convert. It never contains the value: the property can be <c>[Sensitive]</c> or
+    /// <c>[Encrypted]</c>, and neither the message, <see cref="Context"/> nor the inner exception holds it.
+    /// </summary>
+    /// <param name="entityType">The entity type that holds the property.</param>
+    /// <param name="propertyName">The name of the property.</param>
+    /// <param name="declared">The kind that the property declares.</param>
+    /// <param name="actual">The kind of the value that was written.</param>
+    /// <param name="where">
+    /// What was wrong inside a collection: <c>element 2</c> or <c>the value for key 'k'</c>, or <c>null</c> for a scalar value
+    /// (the message then says <c>the value</c>).
+    /// </param>
+    /// <returns>A configured DynamoDbMappingException.</returns>
+    public static DynamoDbMappingException DateTimeKindMismatch(
+        Type entityType,
+        string propertyName,
+        DateTimeKind declared,
+        DateTimeKind actual,
+        string? where = null)
+    {
+        var message = $"Property '{propertyName}' of {entityType.Name} is declared DateTimeKind.{declared} " +
+                      $"but {where ?? "the value"} has Kind {actual}. {Utility.DateTimeKindGuard.ConvertHint(declared)}";
+        return new DynamoDbMappingException(
+            message,
+            entityType,
+            MappingOperation.ToDynamoDb,
+            propertyName: propertyName)
+            .WithContext("DeclaredKind", declared.ToString())
+            .WithContext("ActualKind", actual.ToString())
+            .WithContext("Operation", "DateTimeKindCheck");
+    }
+
+    /// <summary>
+    /// The exception for a <c>[TimeToLive]</c> <see cref="DateTime"/> with <see cref="DateTimeKind.Unspecified"/> under
+    /// <c>DateTimeEnforcement.Strict</c>: the write would guess that the value is local time. The message has no value.
+    /// </summary>
+    internal static DynamoDbMappingException TimeToLiveKindUnspecified(Type entityType, string propertyName)
+    {
+        var message = $"Property '{propertyName}' of {entityType.Name} is a time-to-live value and has Kind Unspecified, " +
+                      "which the write would take as local time. Pass a value with Kind Utc or Local: convert it first, " +
+                      "with value.ToUniversalTime(), or with DateTime.SpecifyKind(value, DateTimeKind.Utc) only if it already holds a UTC clock time.";
+        return new DynamoDbMappingException(
+            message,
+            entityType,
+            MappingOperation.ToDynamoDb,
+            propertyName: propertyName)
+            .WithContext("ActualKind", nameof(DateTimeKind.Unspecified))
+            .WithContext("Operation", "DateTimeKindCheck");
+    }
+
+    /// <summary>
     /// Creates a mapping exception for required attribute missing.
     /// </summary>
     /// <param name="entityType">The entity type being mapped.</param>

@@ -32,7 +32,7 @@ internal static class ScalarConversionProbe
     {
         ".ToString(", "Parse", "SpecifyKind", "FromTicks", "Ticks", "ToUniversalTime", "ToLocalTime",
         "Convert.ChangeType", "string.Format(", "Serializ", "MemoryStream", "GetBytes(", "GetString(", "ToArray(", ".Clone(", "= " + ProbeProperty + "Plaintext;",
-        "UnixTimeSeconds", "AddSeconds", "TotalSeconds",
+        "UnixTimeSeconds", "AddSeconds", "TotalSeconds", "DateTimeKindGuard",
     };
 
     private static readonly Regex AttributeValueMember = new(@"\b(S|N|B|BOOL|NS|SS|BS|L)\b", RegexOptions.Compiled);
@@ -112,7 +112,8 @@ namespace Gold { public enum Color { Red, Blue } }
     public static string BuildEntity(ScalarConversionGoldenCase c, string className)
     {
         var attributeArgs = (c.Format != null && !IsKeyFormatForm(c.Form) ? $", Format = \"{SourceLiteralText(c.Format)}\"" : string.Empty)
-            + (c.Kind != null ? $", DateTimeKind = DateTimeKind.{c.Kind}" : string.Empty);
+            + (c.Kind != null ? $", DateTimeKind = DateTimeKind.{c.Kind}" : string.Empty)
+            + (c.Strict ? ", DateTimeEnforcement = DateTimeEnforcement.Strict" : string.Empty);
         var tableName = className.ToLowerInvariant();
         var stream = c.Form == ScalarConversionForm.Stream ? "\n[GenerateStreamConversion]" : string.Empty;
         var header = $"[DynamoDbTable(\"{tableName}\")]{stream}\npublic partial class {className}\n{{\n";

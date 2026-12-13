@@ -10,12 +10,14 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// </summary>
 /// <remarks>
 /// <para>The mode of a rule is the effective mode of the property that holds the declaration (its argument, else the default of
-/// its entity, else <c>Lenient</c>). <c>Lenient</c> reports nothing. This version reports, for <c>Declared</c>: DYNDB148 (a
-/// <c>DateTime</c> without a declared kind, rules C1 to C3), DYNDB150 (a key component whose kind the key text cannot carry, C5),
-/// DYNDB152 (a pattern that writes a zone the value does not have, C6a), DYNDB154 (a pattern that drops the zone of a
-/// <c>Local</c> value, C6b) and DYNDB155 (<c>DateTimeKind</c> on a type that has no kind, C7). For <c>Strict</c> it reports the
-/// two rules that are warnings in both modes, DYNDB154 and DYNDB155. The errors that <c>Strict</c> adds (DYNDB149, 151, 153) and
-/// the warning DYNDB158 belong to later pull requests, so a <c>Strict</c> entity does not get DYNDB148, 150 or 152 yet.</para>
+/// its entity, else <c>Lenient</c>). <c>Lenient</c> reports nothing. <c>Declared</c> reports: DYNDB148 (a <c>DateTime</c> without
+/// a declared kind, rules C1 to C3), DYNDB150 (a key component whose kind the key text cannot carry, C5), DYNDB152 (a pattern
+/// that writes a zone the value does not have, C6a), DYNDB154 (a pattern that drops the zone of a <c>Local</c> value, C6b) and
+/// DYNDB155 (<c>DateTimeKind</c> on a type that has no kind, C7). <c>Strict</c> reports the errors that correspond to the
+/// escalating warnings: DYNDB149 for C1 and C2 (a mapped property or collection without a declared kind) and DYNDB153 for C6a,
+/// the warnings DYNDB154 and DYNDB155, and DYNDB158 (a nested type with a weaker mode, C10). The error DYNDB151 and the rule C3
+/// for an <c>[Extracted]</c> component belong to the key-component change, so a <c>Strict</c> key component gets neither DYNDB149
+/// nor DYNDB150 or DYNDB151 yet.</para>
 /// <para>C5, C6a and C6b apply to the key components of a computed table or index key (partition, sort, GSI and LSI keys), not
 /// to a computed attribute that is not a key.</para>
 /// <para>A nested <c>[DynamoDbEntity]</c> type is analyzed as an entity of its own, so it resolves its own setting. An
@@ -68,6 +70,17 @@ internal static class DateTimeDeclaredRules
         EntityModel entity, PropertyModel property, IPropertySymbol symbol, Action<DiagnosticDescriptor, Location, object[]> report)
     {
         var mode = property.EffectiveDateTimeEnforcement;
+        // C10: a Strict parent and a [DynamoDbMap] type that resolves a weaker mode (the nested type keeps its own setting)
+        if (mode == DateTimeEnforcement.Strict && PropertyTypeShapes.HasAttribute(symbol, "DynamoDbMapAttribute"))
+        {
+            var nested = DateTimeEnforcementAnalysis.SummarizeNested(symbol.Type);
+            if (nested.TypeName != null && nested.HasDateTime && nested.Weakest != DateTimeEnforcement.Strict)
+            {
+                report(DiagnosticDescriptors.NestedTypeWeakerEnforcement,
+                    property.PropertyDeclaration!.Identifier.GetLocation(),
+                    new object[] { property.PropertyName, entity.ClassName, nested.TypeName, nested.Weakest.ToString() });
+            }
+        }
         var shape = DateTimeEnforcementAnalysis.Classify(symbol.Type);
         if (shape == DateTimeEnforcementAnalysis.DateTimeShape.NotDateTime)
         {
@@ -81,9 +94,12 @@ internal static class DateTimeDeclaredRules
         }
         if (property.DateTimeKindArgument == null)
         {
-            if (mode == DateTimeEnforcement.Declared)
+            if (mode != DateTimeEnforcement.Lenient)
             {
-                report(DiagnosticDescriptors.DateTimeWithoutDeclaredKind,
+                // C1 and C2: a warning in Declared and an error in Strict (a Strict property needs a kind to check against)
+                report(mode == DateTimeEnforcement.Strict
+                        ? DiagnosticDescriptors.DateTimeWithoutDeclaredKindStrict
+                        : DiagnosticDescriptors.DateTimeWithoutDeclaredKind,
                     property.PropertyDeclaration!.Identifier.GetLocation(),
                     new object[] { "Property", property.PropertyName, entity.ClassName, "its [DynamoDbAttribute]" });
             }
@@ -228,8 +244,11 @@ internal static class DateTimeDeclaredRules
         var zoneClass = DateTimeFormatClassifier.Classify(pattern, out var zoneToken);
         switch (DateTimeFormatClassifier.Verdict(zoneClass, kind))
         {
-            case ZoneVerdict.FalseClaim when mode == DateTimeEnforcement.Declared:
-                report(DiagnosticDescriptors.FormatWritesFalseZone, location,
+            case ZoneVerdict.FalseClaim:
+                report(mode == DateTimeEnforcement.Strict
+                        ? DiagnosticDescriptors.FormatWritesFalseZoneStrict
+                        : DiagnosticDescriptors.FormatWritesFalseZone,
+                    location,
                     new object[] { subject, name, entityName, kind.ToString(), pattern, FalseClaimPhrase(zoneClass, zoneToken) });
                 return true;
             case ZoneVerdict.ZoneLoss:

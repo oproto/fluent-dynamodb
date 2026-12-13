@@ -191,6 +191,13 @@ internal class PropertyModel
     public DateTimeEnforcement EffectiveDateTimeEnforcement { get; set; } = Models.DateTimeEnforcement.Lenient;
 
     /// <summary>
+    /// Gets or sets a value indicating whether this <c>[DynamoDbMap]</c> property holds a nested type (or a list or dictionary of
+    /// it) with a <c>Strict</c> <c>DateTime</c> property, so that the write of the nested type can throw the exception of the
+    /// kind check (GitHub issue #330). The write of the property then lets that exception through unchanged.
+    /// </summary>
+    public bool NestedHasStrictDateTime { get; set; }
+
+    /// <summary>
     /// Gets or sets the GeoHash precision for GeoLocation properties.
     /// Valid range is 1-12. If not specified, defaults to 6.
     /// </summary>

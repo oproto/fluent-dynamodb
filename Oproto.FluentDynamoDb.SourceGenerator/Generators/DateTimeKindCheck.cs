@@ -1,0 +1,105 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Models;
+
+namespace Oproto.FluentDynamoDb.SourceGenerator.Generators;
+
+/// <summary>
+/// The run-time check that <c>DateTimeEnforcement.Strict</c> adds to the write of one <c>DateTime</c> property (GitHub issue #330):
+/// the code that wraps a value expression in a call of <c>DateTimeKindGuard</c>. A check exists only for a property that
+/// resolves to <c>Strict</c> and declares a kind, so every other property is written by the code that it always had.
+/// </summary>
+/// <remarks>
+/// The guard is the first step of the write. It validates the raw value, and the conversion of the declared kind, the
+/// <c>Format</c> and the <c>AttributeValue</c> follow on the value it returns, so the text of a value that passes is the text of
+/// <c>Lenient</c>. The generated code names the guard with its full name, so it needs no <c>using</c>.
+/// </remarks>
+internal sealed class DateTimeKindCheck
+{
+    private const string Guard = "Oproto.FluentDynamoDb.Utility.DateTimeKindGuard";
+
+    private readonly string? _entityType;
+    private readonly string _name;
+    private readonly bool _hidesValue;
+
+    private DateTimeKindCheck(DateTimeKind declared, string? entityType, string name, bool hidesValue)
+    {
+        Declared = declared;
+        _entityType = entityType;
+        _name = name;
+        _hidesValue = hidesValue;
+    }
+
+    /// <summary>The kind that the property declares.</summary>
+    public DateTimeKind Declared { get; }
+
+    /// <summary>
+    /// The check of a mapped property, or <c>null</c> when the property is not <c>Strict</c> or declares no kind (a <c>Strict</c>
+    /// property without a declared kind is the build error DYNDB149, and no code of it is used).
+    /// </summary>
+    /// <param name="entity">The entity that holds the property.</param>
+    /// <param name="property">The property.</param>
+    public static DateTimeKindCheck? ForProperty(EntityModel entity, PropertyModel property)
+    {
+        if (property.EffectiveDateTimeEnforcement != DateTimeEnforcement.Strict || property.DateTimeKind is not { } kind)
+        {
+            return null;
+        }
+        return new DateTimeKindCheck(kind, entity.ClassName, property.PropertyName, PropertyMappingEmitter.HidesValue(property));
+    }
+
+    /// <summary>The check of a time-to-live property, or <c>null</c> when the property is not <c>Strict</c>. It needs no declared kind (decision D11).</summary>
+    public static DateTimeKindCheck? ForTimeToLive(EntityModel entity, PropertyModel property)
+    {
+        if (property.EffectiveDateTimeEnforcement != DateTimeEnforcement.Strict)
+        {
+            return null;
+        }
+        return new DateTimeKindCheck(DateTimeKind.Utc, entity.ClassName, property.PropertyName, PropertyMappingEmitter.HidesValue(property));
+    }
+
+    /// <summary>The check of a typed key parameter of a generated method, or <c>null</c> when the key is not <c>Strict</c> or declares no kind.</summary>
+    /// <param name="key">The key property.</param>
+    /// <param name="parameterName">The name of the parameter of the generated method.</param>
+    public static DateTimeKindCheck? ForArgument(PropertyModel key, string parameterName)
+    {
+        if (key.EffectiveDateTimeEnforcement != DateTimeEnforcement.Strict || key.DateTimeKind is not { } kind)
+        {
+            return null;
+        }
+        return new DateTimeKindCheck(kind, null, parameterName, false);
+    }
+
+    /// <summary>The expression of the declared kind, for example <c>DateTimeKind.Utc</c>.</summary>
+    private string KindLiteral => $"DateTimeKind.{Declared}";
+
+    /// <summary>Wraps the expression of a scalar value. The result is a <c>DateTime</c>, so a conversion call can follow it.</summary>
+    /// <param name="valueExpression">The expression of the <c>DateTime</c> (already unwrapped from a nullable).</param>
+    public string Require(string valueExpression)
+    {
+        return _entityType == null
+            ? $"{Guard}.RequireArgument({valueExpression}, {KindLiteral}, {ScalarConversionEmitter.StringLiteral(_name)})"
+            : $"{Guard}.Require({valueExpression}, {KindLiteral}, typeof({_entityType}), {ScalarConversionEmitter.StringLiteral(_name)})";
+    }
+
+    /// <summary>Wraps the expression of a time-to-live value (rejects <c>Unspecified</c> only).</summary>
+    /// <param name="valueExpression">The expression of the <c>DateTime</c> (already unwrapped from a nullable).</param>
+    public string RequireInstant(string valueExpression)
+    {
+        return $"{Guard}.RequireInstant({valueExpression}, typeof({_entityType}), {ScalarConversionEmitter.StringLiteral(_name)})";
+    }
+
+    /// <summary>Wraps the expression of one element of a list. The element lambda has the index <c>i</c>.</summary>
+    /// <param name="valueExpression">The expression of the element.</param>
+    public string RequireElement(string valueExpression)
+    {
+        return $"{Guard}.RequireElement({valueExpression}, {KindLiteral}, typeof({_entityType}), {ScalarConversionEmitter.StringLiteral(_name)}, i)";
+    }
+
+    /// <summary>Wraps the expression of one value of a map. The key is named in the message unless the property hides its values.</summary>
+    /// <param name="valueExpression">The expression of the value.</param>
+    /// <param name="keyExpression">The expression of the key.</param>
+    public string RequireMapValue(string valueExpression, string keyExpression)
+    {
+        var includeKey = _hidesValue ? "false" : "true";
+        return $"{Guard}.RequireMapValue({valueExpression}, {KindLiteral}, typeof({_entityType}), {ScalarConversionEmitter.StringLiteral(_name)}, {keyExpression}, {includeKey})";
+    }
+}

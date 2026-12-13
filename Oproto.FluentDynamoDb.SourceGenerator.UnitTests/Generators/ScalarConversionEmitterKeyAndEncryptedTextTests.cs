@@ -43,6 +43,7 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
     };
 
     private static readonly IReadOnlyList<ScalarConversionGoldenCase> Cases = ScalarConversionGoldenCases.All
+        .Where(c => !c.Strict) // the Strict rows are checked by ScalarConversionStrictEmitterTests
         .Where(c => KeyTextForms.Contains(c.Form)
             || c.Form == ScalarConversionForm.EncryptedText
             || c.Form == ScalarConversionForm.KeysOnlyRecord)
