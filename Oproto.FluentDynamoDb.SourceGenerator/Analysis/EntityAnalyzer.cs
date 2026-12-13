@@ -620,6 +620,12 @@ internal class EntityAnalyzer
         {
             property.EffectiveDateTimeEnforcement = DateTimeEnforcementAnalysis.Resolve(
                 property.DateTimeEnforcement ?? property.ExtractedKey?.DateTimeEnforcement, entityModel.DateTimeEnforcement);
+            if (property.PropertyDeclaration != null
+                && semanticModel.GetDeclaredSymbol(property.PropertyDeclaration) is IPropertySymbol mapSymbol
+                && PropertyTypeShapes.HasAttribute(mapSymbol, "DynamoDbMapAttribute"))
+            {
+                property.NestedHasStrictDateTime = DateTimeEnforcementAnalysis.SummarizeNested(mapSymbol.Type).HasStrict;
+            }
         }
     }
 

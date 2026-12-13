@@ -58,6 +58,7 @@ public class ScalarConversionEmitterTests
     };
 
     private static readonly IReadOnlyList<ScalarConversionGoldenCase> DateTimeCases = ScalarConversionGoldenCases.All
+        .Where(c => !c.Strict) // the Strict rows are checked by ScalarConversionStrictEmitterTests
         .Where(c => IsDateTimeScalar(c) || IsDateTimeList(c))
         .Where(c => !FormsWithoutEmitterConversion.Contains(c.Form))
         .ToList();

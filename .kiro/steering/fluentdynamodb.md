@@ -140,6 +140,16 @@ public partial class Event
 
 A `Format` is applied to a number, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` or enum property; on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` property it is error DYNDB145. The `Format` text is the format string itself: a backslash, a quote or a brace in it works in a regular or verbatim literal and in a computed key specifier (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). A number key with a `Format` is stored as text, so its key attribute type is `S` (`CreateTableAsync` and the metadata say so); an `sbyte` key is `N`.
 
+`DateTimeEnforcement` (`Lenient` default, `Declared`, `Strict`) is a named argument of `[DynamoDbAttribute]` (one property), `[DynamoDbTable]` and `[DynamoDbEntity]` (the default of the entity or nested type; a nested type does not inherit its parent's). `Declared` warns about a `DateTime` with no `DateTimeKind` (DYNDB148). `Strict` makes that error DYNDB149, makes a `Format` that writes a false zone error DYNDB153, and when an entity writes a `DateTime` (scalar, `DateTime?`, `[Encrypted]`, list element, map value, `[TimeToLive]` as `Unspecified` only, typed bare-key parameter) requires `Kind` to equal the declared kind, else `DynamoDbMappingException` before any request (`DateTime.Now` fails for `Utc`: convert with `ToUniversalTime()`). Lambda conditions, update values and key components are not checked yet.
+```csharp
+[DynamoDbTable("Orders", DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictOrder
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("created_at", DateTimeKind = DateTimeKind.Utc)] public DateTime CreatedAt { get; set; }
+}
+```
+
 A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
 
 An entity accessor name (`[GenerateEntityProperty(Name = "...")]`, or the class name plus `s`) and an index property name must not be the name of a table member (`Options`, `Name`, `Query`, `Get`, ...) or of each other: DYNDB146.

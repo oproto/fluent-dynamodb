@@ -4279,5 +4279,199 @@ internal static class ScalarConversionGoldenCases
             Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
             Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = pK.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture) }; });
             """),
+        // ---- DateTimeEnforcement.Strict (#330): the write of the property is wrapped in a call of DateTimeKindGuard, which validates the raw Kind before the conversion of the declared kind, the Format and the AttributeValue. Reads, and every row above, are unchanged. ----
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Utc", null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Utc", "yyyy-MM-dd",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp").ToUniversalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-dd'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Utc", "o",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp").ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'o'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Local", null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Local, typeof(<Entity>), "GoldenProp").ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Local", "yyyy-MM-dd",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Local, typeof(<Entity>), "GoldenProp").ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParseExact(goldenpropValue.S, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Local);
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'yyyy-MM-dd'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", "Unspecified", null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Unspecified, typeof(<Entity>), "GoldenProp").ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified);
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime", null, null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal).DateTime;
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime?", "Utc", null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp.Value, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc);
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime?", "Local", null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp.Value, DateTimeKind.Local, typeof(<Entity>), "GoldenProp").ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(DateTime.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local);
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTime?", "Unspecified", "o",
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp.Value, DateTimeKind.Unspecified, typeof(<Entity>), "GoldenProp").ToString("o", System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.FromDynamoDb | if (DateTime.TryParse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
+            Entity.FromDynamoDb | $"Failed to parse DateTime value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr') using format 'o'. " +
+            Entity.FromDynamoDb | $"Ensure the stored value matches the format string. " +
+            Entity.FromDynamoDb | $"Common DateTime formats: 'o' (ISO 8601), 'yyyy-MM-dd' (date only), 'yyyy-MM-dd HH:mm:ss' (date and time).");
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", null,
+            """
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Local", null,
+            """
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Local, typeof(<Entity>), "GoldenProp", i).ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local)));
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Unspecified", null,
+            """
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Unspecified, typeof(<Entity>), "GoldenProp", i).ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified)));
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", "o",
+            """
+            Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "IEnumerable<DateTime>", "Utc", null,
+            """
+            Entity.ToDynamoDb | L = goldenpropSnapshot.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && goldenpropValue.L.Count > 0)
+            Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
+            Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "Dictionary<string, DateTime>", "Utc", null,
+            """
+            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireMapValue(kvp.Value, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", kvp.Key, true).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "Dictionary<string, DateTime>", "Local", null,
+            """
+            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireMapValue(kvp.Value, DateTimeKind.Local, typeof(<Entity>), "GoldenProp", kvp.Key, true).ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "Dictionary<string, DateTime>", "Utc", "o",
+            """
+            Entity.ToDynamoDb | goldenpropMap[kvp.Key] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireMapValue(kvp.Value, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", kvp.Key, true).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) };
+            """, Strict: true),
+        new(ScalarConversionForm.AttributeValue, "DateTimeOffset", null, null,
+            """
+            Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = typedEntity.GoldenProp.ToString("O") };
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.Parse(goldenpropValue.S, System.Globalization.CultureInfo.InvariantCulture);
+            """, Strict: true),
+        new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", null,
+            """
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp").ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
+            Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
+            Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
+            Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
+            Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
+            """, Strict: true),
+        new(ScalarConversionForm.EncryptedText, "DateTime?", "Local", null,
+            """
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.Require(typedEntity.GoldenProp!.Value, DateTimeKind.Local, typeof(<Entity>), "GoldenProp").ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
+            Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
+            Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
+            Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
+            Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var GoldenPropParsed))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Local);
+            """, Strict: true),
+        new(ScalarConversionForm.TimeToLive, "DateTime", null, null,
+            """
+            Entity.ToDynamoDb | Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireInstant(typedEntity.GoldenProp, typeof(<Entity>), "GoldenProp");
+            Entity.ToDynamoDb | var dateTimeUtc = typedEntity.GoldenProp.ToUniversalTime();
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.ToString("O") },
+            Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.ToString("O"))
+            Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
+            Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
+            """, Strict: true),
+        new(ScalarConversionForm.TimeToLive, "DateTime?", "Utc", null,
+            """
+            Entity.ToDynamoDb | Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireInstant(typedEntity.GoldenProp.Value, typeof(<Entity>), "GoldenProp");
+            Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() < epoch)
+            Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.");
+            Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))
+            Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.");
+            Entity.ToDynamoDb | var seconds = (long)(typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).TotalSeconds;
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") },
+            Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.Value.ToString("O"))
+            Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
+            Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
+            """, Strict: true),
+        new(ScalarConversionForm.TimeToLive, "DateTimeOffset", null, null,
+            """
+            Entity.ToDynamoDb | var seconds = typedEntity.GoldenProp.ToUnixTimeSeconds();
+            Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.ToString("O") },
+            Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.ToString("O"))
+            Entity.FromDynamoDb | if (item.TryGetValue("GoldenProp", out var goldenpropValue) && goldenpropValue.N != null)
+            Entity.FromDynamoDb | var seconds = long.Parse(goldenpropValue.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+            Entity.FromDynamoDb | entity.GoldenProp = DateTimeOffset.FromUnixTimeSeconds(seconds);
+            Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
+            """, Strict: true),
+        new(ScalarConversionForm.TableSetKey, "DateTime", "Utc", null,
+            """
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Utc, "pK").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Utc, "pK").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Utc, "pK").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Utc, "pK").ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }; });
+            """, Strict: true),
+        new(ScalarConversionForm.TableSetKey, "DateTime", "Local", "yyyy-MM-dd",
+            """
+            Table.Get | _table.Get<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Local, "pK").ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Delete | _table.Delete<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Local, "pK").ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.Update | builder.SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Local, "pK").ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
+            Table.ConditionCheck | _table.ConditionCheck<<Entity>>().SetKey(k => { k["golden_attr"] = new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireArgument(pK, DateTimeKind.Local, "pK").ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }; });
+            """, Strict: true),
     };
 }

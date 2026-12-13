@@ -1468,7 +1468,11 @@ internal static class ScalarConversionEmitter
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     /// <param name="format">The declared format string, or null or empty.</param>
     /// <param name="valueExpression">The expression of the property value.</param>
-    internal static string AttributeValueWrite(string propertyType, bool isEnum, DateTimeKind? kind, string? format, string valueExpression)
+    /// <param name="check">
+    /// The <c>Strict</c> run-time check of a <see cref="DateTime"/> property, or null (every other mode and every other type). It
+    /// wraps the raw value, so the kind of the value is validated before the conversion of the declared kind (issue #330).
+    /// </param>
+    internal static string AttributeValueWrite(string propertyType, bool isEnum, DateTimeKind? kind, string? format, string valueExpression, DateTimeKindCheck? check = null)
     {
         var baseType = PropertyMappingEmitter.GetBaseType(propertyType);
 
@@ -1481,7 +1485,7 @@ internal static class ScalarConversionEmitter
         // DateTime: the declared Kind and format string are applied here
         if (IsDateTime(baseType))
         {
-            return DateTimeAttributeValueWrite(actualValue, kind, format);
+            return DateTimeAttributeValueWrite(check != null ? check.Require(actualValue) : actualValue, kind, format);
         }
 
         // Handle format strings for other types
@@ -1572,7 +1576,8 @@ internal static class ScalarConversionEmitter
     /// <param name="isEnum">Whether the element type is an enum, from semantic analysis.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by <c>DateTime</c>), or null.</param>
     /// <param name="format">The declared format string of the property (used by <c>DateTime</c>), or null or empty.</param>
-    internal static string AttributeValueWriteElement(string elementType, bool isEnum = false, DateTimeKind? kind = null, string? format = null)
+    /// <param name="check">The <c>Strict</c> check of a <see cref="DateTime"/> element, or null. The element lambda then has the index <c>i</c>.</param>
+    internal static string AttributeValueWriteElement(string elementType, bool isEnum = false, DateTimeKind? kind = null, string? format = null, DateTimeKindCheck? check = null)
     {
         if (isEnum)
         {
@@ -1595,7 +1600,9 @@ internal static class ScalarConversionEmitter
             "sbyte" or "System.SByte" => NumberAttributeValueWrite("x"),
             "short" or "System.Int16" => NumberAttributeValueWrite("x"),
             "bool" or "System.Boolean" => BoolAttributeValueWrite("x"),
-            "DateTime" or "System.DateTime" => DateTimeAttributeValueWriteElement(kind, format),
+            "DateTime" or "System.DateTime" => check != null
+                ? DateTimeAttributeValueWrite(check.RequireElement("x"), kind, format)
+                : DateTimeAttributeValueWriteElement(kind, format),
             "DateTimeOffset" or "System.DateTimeOffset" => DateTimeOffsetAttributeValueWrite("x"),
             "DateOnly" or "System.DateOnly" => DateOnlyAttributeValueWrite("x"),
             "TimeOnly" or "System.TimeOnly" => TimeOnlyAttributeValueWrite("x"),
@@ -2047,8 +2054,14 @@ internal static class ScalarConversionEmitter
     /// Whether the property is nullable and its null check has been emitted: the access gets a <c>!</c> (and a
     /// <c>.Value</c> for a <see cref="TimeSpan"/>), and the text of any other type a trailing <c>!</c>.
     /// </param>
-    internal static string EncryptedTextWrite(string baseType, string propertyAccess, bool nullForgiving)
+    /// <param name="check">The <c>Strict</c> check of an encrypted <see cref="DateTime"/>, or null. The plaintext is the one of every other mode.</param>
+    internal static string EncryptedTextWrite(string baseType, string propertyAccess, bool nullForgiving, DateTimeKindCheck? check = null)
     {
+        if (check != null && IsDateTime(baseType))
+        {
+            return RoundtripEncryptedTextWrite(check.Require(nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess));
+        }
+
         // For string properties, use directly (with the null-forgiving operator for a nullable property)
         if (baseType == "string" || baseType == "System.String")
         {
@@ -2484,12 +2497,13 @@ internal static class ScalarConversionEmitter
     /// <param name="valueExpression">The expression of the dictionary value.</param>
     /// <param name="kind">The declared <c>DateTimeKind</c> of the property (used by a <c>DateTime</c> value), or null.</param>
     /// <param name="format">The declared format string of the property (used by a <c>DateTime</c> value), or null or empty.</param>
-    internal static string MapValueWrite(string valueType, bool isEnum, string valueExpression, DateTimeKind? kind = null, string? format = null)
+    /// <param name="check">The <c>Strict</c> check of a <see cref="DateTime"/> value, or null. The loop variable of the key must be <c>kvp</c>.</param>
+    internal static string MapValueWrite(string valueType, bool isEnum, string valueExpression, DateTimeKind? kind = null, string? format = null, DateTimeKindCheck? check = null)
     {
         // The kind and format of the property apply to a DateTime value (issue #380). The format string of a dictionary of another
         // value type was never applied to its values and still is not.
         return IsDateTime(PropertyMappingEmitter.GetBaseType(valueType))
-            ? AttributeValueWrite(valueType, isEnum, kind, format, valueExpression)
+            ? AttributeValueWrite(valueType, isEnum, kind, format, check != null ? check.RequireMapValue(valueExpression, "kvp.Key") : valueExpression)
             : AttributeValueWrite(valueType, isEnum, null, null, valueExpression);
     }
     /// <summary>

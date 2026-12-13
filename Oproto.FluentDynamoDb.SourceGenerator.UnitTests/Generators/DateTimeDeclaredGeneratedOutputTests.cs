@@ -59,24 +59,15 @@ namespace TestNamespace
         baseline.Errors.Should().BeEmpty(string.Join("\n", baseline.Errors));
         baseline.Diagnostics.Where(d => NewIds.Contains(d.Id)).Should().BeEmpty(string.Join("\n", baseline.Diagnostics.Select(d => d.Id)));
     }
-    [Theory]
-    [InlineData("Declared")]
-    [InlineData("Strict")]
-    public void TheMode_OnTheTable_DoesNotChangeTheGeneratedFiles(string mode) =>
-        AssertSameAsBaseline(Entity(Setting(mode), "", ""));
-    [Theory]
-    [InlineData("Declared")]
-    [InlineData("Strict")]
-    public void TheMode_OnEveryProperty_DoesNotChangeTheGeneratedFiles(string mode) =>
-        AssertSameAsBaseline(Entity("", Setting(mode), ""));
-    [Theory]
-    [InlineData("Declared")]
-    [InlineData("Strict")]
-    public void TheMode_OnTheNestedEntity_DoesNotChangeTheGeneratedFiles(string mode) =>
-        AssertSameAsBaseline(Entity("", "", $"(DateTimeEnforcement = DateTimeEnforcement.{mode})"));
     [Fact]
-    public void EveryModeAtOnce_DoesNotChangeTheGeneratedFiles() =>
-        AssertSameAsBaseline(Entity(Setting("Declared"), Setting("Strict"), "(DateTimeEnforcement = DateTimeEnforcement.Declared)"));
+    public void Declared_OnTheTable_DoesNotChangeTheGeneratedFiles() =>
+        AssertSameAsBaseline(Entity(Setting("Declared"), "", ""));
+    [Fact]
+    public void Declared_OnEveryProperty_DoesNotChangeTheGeneratedFiles() =>
+        AssertSameAsBaseline(Entity("", Setting("Declared"), ""));
+    [Fact]
+    public void Declared_OnTheNestedEntity_DoesNotChangeTheGeneratedFiles() =>
+        AssertSameAsBaseline(Entity("", "", "(DateTimeEnforcement = DateTimeEnforcement.Declared)"));
     [Fact]
     public void Declared_ReportsTheRulesAsWarnings()
     {
@@ -89,14 +80,15 @@ namespace TestNamespace
         declared.Diagnostics.Where(d => NewIds.Contains(d.Id)).Should().OnlyContain(d => d.Severity == DiagnosticSeverity.Warning);
     }
     [Fact]
-    public void Strict_ReportsOnlyTheWarningsOfBothModes_InThisVersion()
+    public void Strict_ReportsTheErrorsOfAttributeValues_AndTheWarningsOfBothModes()
     {
         var strict = Generate(Entity(Setting("Strict"), "", "(DateTimeEnforcement = DateTimeEnforcement.Strict)"));
-        strict.Errors.Should().BeEmpty(string.Join("\n", strict.Errors));
         var ids = strict.Diagnostics.Where(d => NewIds.Contains(d.Id)).Select(d => d.Id).Distinct().OrderBy(x => x).ToList();
-        // DYNDB154 (zone loss) and DYNDB155 (DateTimeKind on a DateTimeOffset) are warnings in both modes. DYNDB148, 150 and 152 are
-        // Declared only, and their errors (149, 151, 153) are later pull requests
-        ids.Should().Equal("DYNDB154", "DYNDB155");
+        // DYNDB149 (C1, C2: an undeclared property, list, map) and DYNDB153 (the false claim of a Format and of a key specifier)
+        // are the errors of Strict; DYNDB154 and DYNDB155 are warnings in both modes. DYNDB148, 150 and 152 are Declared only.
+        // DYNDB151 (C5) and the rule C3 belong to the key-component change
+        ids.Should().Equal("DYNDB149", "DYNDB153", "DYNDB154", "DYNDB155");
+        strict.Errors.Select(e => e[..8]).Distinct().Should().BeEquivalentTo(new[] { "DYNDB149", "DYNDB153" });
     }
     // #383 (merged): a backslash in a Format or a key specifier builds, and the classifier reads it as the literal Z
     [Fact]

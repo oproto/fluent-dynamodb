@@ -1,10 +1,13 @@
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+using Oproto.FluentDynamoDb.Mapping;
 using Oproto.FluentDynamoDb.Metadata;
+using Oproto.FluentDynamoDb.Utility;
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.SingleEntityTables;
 
 /// <summary>
 /// Compile-time validation of the <c>DateTimeEnforcement</c> API (GitHub issue #330, docs/core-features/datetime-kind-guide.md).
-/// The setting is accepted and validated; this version gives the modes no effect.
+/// <c>Strict</c> checks the <c>Kind</c> of the attribute values that an entity writes (PR 4: the guard, the exception factory and the
+/// Strict entity of the sample set).
 /// </summary>
 public class DateTimeEnforcementApiSurface
 {
@@ -31,8 +34,27 @@ public class DateTimeEnforcementApiSurface
         var entity = new EnforcementEvent { Marker = "m", Day = new DateTime(2025, 3, 4, 0, 0, 0, DateTimeKind.Utc) };
         var window = new EnforcementWindow { From = DateTime.UtcNow, To = DateTime.UtcNow };
 
+        // === A Strict entity: every DateTime declares its kind, and the mapper calls the guard ===
+        var strictOrder = new StrictOrder { Pk = "p", CreatedAt = DateTime.UtcNow, Events = new List<DateTime> { DateTime.UtcNow } };
+        Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> strictItem = StrictOrder.ToDynamoDb(strictOrder);
         // === The metadata does not carry the mode in this version ===
         EntityMetadata metadata = EnforcementEvent.GetEntityMetadata();
         DateTimeEnforcement? mode = metadata.Properties[0].DateTimeEnforcement;
+    }
+
+    [Fact(Skip = "API Surface Validation")]
+    public void TheStrictGuardAndTheExceptionFactory_ShouldCompile()
+    {
+        // The guard is public so that generated code in the application's assembly can call it, and is hidden from IntelliSense
+        DateTime checkedValue = DateTimeKindGuard.Require(DateTime.UtcNow, DateTimeKind.Utc, typeof(StrictOrder), "CreatedAt");
+        DateTime argument = DateTimeKindGuard.RequireArgument(DateTime.UtcNow, DateTimeKind.Utc, "pK");
+        DateTime instant = DateTimeKindGuard.RequireInstant(DateTime.UtcNow, typeof(StrictOrder), "ExpiresAt");
+        DateTime element = DateTimeKindGuard.RequireElement(DateTime.UtcNow, DateTimeKind.Utc, typeof(StrictOrder), "Events", 0);
+        DateTime mapValue = DateTimeKindGuard.RequireMapValue(DateTime.UtcNow, DateTimeKind.Utc, typeof(StrictOrder), "Marks", "key", includeKey: true);
+        // The exception that a rejected value throws, and the factory that builds it
+        DynamoDbMappingException mismatch = DynamoDbMappingException.DateTimeKindMismatch(typeof(StrictOrder), "CreatedAt", DateTimeKind.Utc, DateTimeKind.Local);
+        DynamoDbMappingException inCollection = DynamoDbMappingException.DateTimeKindMismatch(typeof(StrictOrder), "Events", DateTimeKind.Utc, DateTimeKind.Local, "element 2");
+        string? property = mismatch.PropertyName;
+        Type? entityType = inCollection.EntityType;
     }
 }

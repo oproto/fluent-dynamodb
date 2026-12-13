@@ -73,9 +73,9 @@ public class DateTimeEnforcementArgumentTests
     {
         var (model, analyzer) = Analyze(
             "[DynamoDbTable(\"e\", DateTimeEnforcement = DateTimeEnforcement.Strict)]",
-            @"[DynamoDbAttribute(""a"")] public DateTime A { get; set; }
+            @"[DynamoDbAttribute(""a"", DateTimeKind = DateTimeKind.Utc)] public DateTime A { get; set; }
               [DynamoDbAttribute(""b"", DateTimeEnforcement = DateTimeEnforcement.Lenient)] public DateTime B { get; set; }
-              [DynamoDbAttribute(""c"")] public List<DateTime> C { get; set; } = new();
+              [DynamoDbAttribute(""c"", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> C { get; set; } = new();
               [DynamoDbAttribute(""n"")] public string N { get; set; } = string.Empty;");
         model.Should().NotBeNull(Describe(analyzer));
         Effective(model!, "A").Should().Be(DateTimeEnforcement.Strict);

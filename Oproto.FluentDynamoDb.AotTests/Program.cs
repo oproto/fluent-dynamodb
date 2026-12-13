@@ -31,6 +31,7 @@ class Program
             failureCount += UpdateExpressionAotTests.Run();
             failureCount += AotProjectionTests.Run();
             failureCount += AotCharTimeSpanTests.Run();
+            failureCount += AotStrictDateTimeTests.Run();
             failureCount += AotStreamTests.Run();
 
             Console.WriteLine();
