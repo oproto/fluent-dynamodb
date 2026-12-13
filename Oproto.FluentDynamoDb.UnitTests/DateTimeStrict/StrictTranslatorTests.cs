@@ -550,7 +550,7 @@ public class StrictTranslatorTests
         var flag = true;
         var otherwise = false;
         static List<(string Name, string? S, string? N)> Values(QueryRequest request) =>
-            request.ExpressionAttributeValues.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.S, p.Value.N)).ToList();
+            request.ExpressionAttributeValues.OrderBy(p => p.Key).Select(p => (Name: p.Key, S: (string?)p.Value.S, N: (string?)p.Value.N)).ToList();
         // a property with a Format: Lenient writes the value of the branch as it is (no Format, no conversion), and so does Strict
         var strictDay = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcDay == (flag ? utc : local)).ToQueryRequest();
         var lenientDay = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcDay == (flag ? utc : local)).ToQueryRequest();
