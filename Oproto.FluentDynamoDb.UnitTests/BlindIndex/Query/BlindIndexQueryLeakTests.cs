@@ -137,17 +137,53 @@ public class BlindIndexQueryLeakTests : BlindIndexQueryTestBase
         AssertNothing(caught);
     }
 
-    [Fact]
-    public async Task ACancelledSearch_PassesAsACancellation_WithoutTheValueOrTheTag()
+    /// <summary>
+    /// Maintainer decision on BI-6A-RF-001: a cancellation is never replaced (specification 5.11, item 7), as on the write
+    /// paths. An HTTP timeout is a <see cref="TaskCanceledException"/> with a <see cref="TimeoutException"/> inside, and callers
+    /// tell it from their own cancellation by that shape. The exception object that the SDK threw reaches the caller untouched.
+    /// What the library itself produces for the failure (its log calls) holds neither the value nor the tag. An exception that
+    /// a token source or a custom transport creates with request content in its message is outside what the library can
+    /// sanitize.
+    /// </summary>
+    [Theory]
+    [InlineData("Query", "OperationCanceled")]
+    [InlineData("Query", "TaskCanceled")]
+    [InlineData("Query", "Timeout")]
+    [InlineData("Scan", "OperationCanceled")]
+    [InlineData("Scan", "TaskCanceled")]
+    [InlineData("Scan", "Timeout")]
+    public async Task ACancelledSearch_PassesTheSameExceptionObjectUnchanged_AndTheLibraryOutputsHoldNeitherTheValueNorTheTag(
+        string operation, string kind)
     {
         var table = await TableAsync();
-        SearchFails(new OperationCanceledException($"cancelled {Marker} {_tag}"));
+        var text = $"cancelled {Marker} {_tag}";
+        Exception original = kind switch
+        {
+            "OperationCanceled" => new OperationCanceledException(text),
+            "TaskCanceled" => new TaskCanceledException(text),
+            _ => new TaskCanceledException(text, new TimeoutException("timed out")),
+        };
+        original.Data["probe"] = "kept";
+        SearchFails(original);
 
-        var caught = await Capture(() => table.Biqs.Scan().WithFilter(x => x.Ssn == Marker).ToListAsync());
+        var caught = await Capture(() => operation == "Query"
+            ? table.SsnIndex.Query<Biq>(x => x.Ssn == Marker).ToListAsync()
+            : table.Biqs.Scan().WithFilter(x => x.Ssn == Marker).ToListAsync());
 
-        caught.Should().BeAssignableTo<OperationCanceledException>("a cancellation is never wrapped or replaced");
-        _logger.Entries.Should().OnlyContain(e => e.Exception == null);
-        LeakChain.AssertNoMarker(null, _logger, Marker, _tag);
+        caught.Should().BeSameAs(original, "a cancellation is never replaced and never wrapped");
+        caught.Message.Should().Be(text, "the exception is the one the SDK threw, untouched");
+        caught.InnerException.Should().BeSameAs(original.InnerException, "the timeout shape that callers rely on stays");
+        caught.Data.Count.Should().Be(1, "Data is not touched");
+        caught.Data["probe"].Should().Be("kept");
+        // what the library produced for this failure: the recording logger saw it once, without the exception object
+        _logger.Entries.Where(e => e.Level == Oproto.FluentDynamoDb.Logging.LogLevel.Error).Should().ContainSingle(
+            "the cancellation is logged once like every other failure of the call");
+        _logger.Entries.Should().OnlyContain(e => e.Exception == null, "no log call receives the exception object");
+        var logged = _logger.Strings().ToList();
+        logged.Should().NotContain(s => s.Text.Contains(text, StringComparison.Ordinal), "nor the message of the exception");
+        logged.Should().Contain(s => s.Text.Contains(original.GetType().Name), "the safe line names the type of the cause");
+        // the library's own outputs are the log calls: the terminal does not convert a cancellation into another exception
+        LeakChain.AssertNoMarker(null, _logger, Marker, _tag, _tag.ToUpperInvariant());
     }
 
     // ----- the hasher and the value -----
