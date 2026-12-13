@@ -7,7 +7,7 @@
 ## Message
 `Projection '{1}' cannot contain the blind index property '{0}'`
 ## Description
-A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. A projection can contain the `[Encrypted]` source property of the index.
+A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. A projection can contain the `[Encrypted]` source property of the index, and it must contain it to be searched: `ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()` and a query typed on the projection (`x.Ssn == value`) re-check the items through the source, and a projection without it is rejected before any request.
 A valid declaration is written by the generated mapper on a put, a batch put, a transaction put and an update (`Set`) of the source, and an equality search by the source or the index property uses it. See [Attribute Reference](../../reference/AttributeReference.md#blindindex).
 ## Example
 The following code triggers this diagnostic:

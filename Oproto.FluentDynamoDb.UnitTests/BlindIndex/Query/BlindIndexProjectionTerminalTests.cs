@@ -36,6 +36,20 @@ public class BlindIndexProjectionTerminalTests : BlindIndexQueryTestBase
         search.Names.Values.Should().Contain("pk").And.Contain("ssn").And.NotContain("label").And.NotContain("email");
     }
     [Fact]
+    public void TheMetadataOfAGeneratedProjection_CarriesTheReverseLinkOfTheSource_AndNeverTheIndexProperty()
+    {
+        // specification 5.8: whether the projection metadata emits the reverse link was unverified; the translator relies on it
+        var metadata = BiqSummary.GetEntityMetadata();
+        var source = metadata.Properties.Single(p => p.PropertyName == "Ssn");
+        source.BoundBlindIndexes.Should().ContainSingle().Which.Label.Should().Be("ssn_idx");
+        metadata.Properties.Should().NotContain(p => p.BlindIndex != null, "BIDX011: a projection cannot contain the index property");
+        metadata.Indexes.Single(i => i.IndexName == "ssn-index").PartitionKeyAttributeName.Should().Be("ssn_idx");
+        BiqSummary.ProjectedAttributeNames.Should().BeEquivalentTo("pk", "ssn");
+        (new BiqSummary() is IBlindIndexSource).Should().BeTrue();
+        BiqLabelOnly.GetEntityMetadata().Properties.Should().NotContain(p => p.BoundBlindIndexes != null);
+        (typeof(IBlindIndexSource).IsAssignableFrom(typeof(BiqLabelOnly))).Should().BeFalse();
+    }
+    [Fact]
     public async Task AProjectionTypedSearch_ByGsi_IsAKeyConditionOfTheIndexAttribute()
     {
         var table = Table();
