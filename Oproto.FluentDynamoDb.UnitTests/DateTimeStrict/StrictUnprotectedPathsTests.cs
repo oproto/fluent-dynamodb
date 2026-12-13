@@ -6,10 +6,11 @@ using Oproto.FluentDynamoDb.UnitTests.DateTimeStoredFormat;
 namespace Oproto.FluentDynamoDb.UnitTests.DateTimeStrict;
 
 /// <summary>
-/// GitHub issue #330, PR 4: the paths that <c>Strict</c> does not check yet. The documentation lists them, and these tests pin each
-/// one: the value with the wrong <c>Kind</c> is accepted and written exactly as in <c>Lenient</c>. The change that gives <c>Strict</c>
-/// its effect on condition and update values, and the change for key components, edit the tests of the paths they cover, so the
-/// documentation and the code cannot drift apart.
+/// GitHub issue #330: the paths that <c>Strict</c> does not check. The documentation lists them, and these tests pin each one: the
+/// value with the wrong <c>Kind</c> is accepted and written exactly as in <c>Lenient</c>. Lambda conditions, filters, key conditions
+/// and top-level update values are checked since PR 5 (<c>StrictTranslatorTests</c>); what is left here is an assignment into a nested
+/// map in an update (decision D12) and the components of a key, which the change for key components covers. A change of either edits
+/// these tests, so the documentation and the code cannot drift apart.
 /// </summary>
 [Collection(StoredFormatEnvironment.CollectionName)]
 [Trait("Category", "Unit")]
@@ -20,56 +21,14 @@ public class StrictUnprotectedPathsTests
     private static readonly DateTime Unspecified = new(2025, 3, 4, 9, 30, 0, DateTimeKind.Unspecified);
 
     [Fact]
-    public void ALambdaConditionValue_OfAnotherKind_IsNotCheckedYet()
-    {
-        var table = new StrictKindsTable(Client, "t");
-        var request = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue >= Local).ToQueryRequest();
-        request.FilterExpression.Should().NotBeNullOrEmpty();
-        var lenient = new LenientKindsTable(Client, "t").LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue >= Local).ToQueryRequest();
-        request.ExpressionAttributeValues.Values.Select(v => v.S).Should().Equal(lenient.ExpressionAttributeValues.Values.Select(v => v.S));
-    }
-
-    [Fact]
-    public void ALambdaUpdateValue_OfAnotherKind_IsNotCheckedYet()
-    {
-        var table = new StrictKindsTable(Client, "t");
-        var request = table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = Local, WallValue = Unspecified }).ToUpdateItemRequest();
-        request.UpdateExpression.Should().NotBeNullOrEmpty();
-        var lenient = new LenientKindsTable(Client, "t").LenientKindss.Update("p").Set(x => new LenientKindsUpdateModel { UtcValue = Local, WallValue = Unspecified }).ToUpdateItemRequest();
-        request.ExpressionAttributeValues.Values.Select(v => v.S).Should().Equal(lenient.ExpressionAttributeValues.Values.Select(v => v.S));
-    }
-
-    [Fact]
-    public void AWholeCollectionAssignedInAnUpdate_OfAnotherKind_IsNotCheckedYet()
-    {
-        var table = new StrictKindsTable(Client, "t");
-        var dates = new List<DateTime> { Local, Unspecified };
-        var meta = new Dictionary<string, DateTime> { ["k"] = Local };
-        var request = table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { Dates = dates, Meta = meta }).ToUpdateItemRequest();
-        request.UpdateExpression.Should().NotBeNullOrEmpty();
-    }
-
-
-    [Fact]
-    public void BetweenIfNotExistsAndListOperations_OfAnotherKind_AreNotCheckedYet()
-    {
-        var table = new StrictKindsTable(Client, "t");
-        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue.Between(Local, Unspecified)).ToQueryRequest()
-            .FilterExpression.Should().NotBeNullOrEmpty();
-        table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = x.UtcValue.IfNotExists(Local) }).ToUpdateItemRequest()
-            .UpdateExpression.Should().NotBeNullOrEmpty();
-        table.StrictKindss.Update("p").Set(x => x.Dates.Append(Local)).ToUpdateItemRequest()
-            .UpdateExpression.Should().NotBeNullOrEmpty();
-        table.StrictKindss.Update("p").Set(x => x.Dates.SetAt(0, Unspecified)).ToUpdateItemRequest()
-            .UpdateExpression.Should().NotBeNullOrEmpty();
-    }
-
-    [Fact]
     public void AnUpdateIntoANestedMap_OfAnotherKind_IsNotCheckedYet()
     {
         var table = new StrictParentTable(Client, "t");
-        table.StrictParents.Update("p").Set(x => new StrictParentUpdateModel { Inner = new StrictInnerUpdateModel { Moment = Local } }).ToUpdateItemRequest()
-            .UpdateExpression.Should().NotBeNullOrEmpty();
+        // The nested type is Strict itself, and the value is Local where Utc is declared: no metadata of the type that the nested path belongs to
+        // reaches the update translator (decision D12, b1), so the assignment is written, converted as in Lenient (#382)
+        var request = table.StrictParents.Update("p").Set(x => new StrictParentUpdateModel { Inner = new StrictInnerUpdateModel { Moment = Local } }).ToUpdateItemRequest();
+        request.UpdateExpression.Should().NotBeNullOrEmpty();
+        request.ExpressionAttributeValues.Values.Should().Contain(v => v.S != null && v.S.EndsWith("Z"));
     }
 
     [Fact]

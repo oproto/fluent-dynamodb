@@ -42,12 +42,13 @@ public class DateTimeEnforcementAttributeTests
     }
 
     [Fact]
-    public void EntityThatSetsEveryMode_HasMetadataWithoutAMode()
+    public void EntityThatSetsEveryMode_HasTheModeInTheMetadataOfItsStrictDateTimePropertiesOnly()
     {
         var metadata = EnforcementEntity.GetEntityMetadata();
         metadata.Properties.Should().NotBeEmpty();
-        metadata.Properties.Should().OnlyContain(p => p.DateTimeEnforcement == null,
-            "the metadata for the translators (PropertyMetadata.DateTimeEnforcement) is emitted by the change that gives Strict its effect on condition and update values");
+        // Only a Strict DateTime property carries the mode: Dates inherits Strict from the entity; the Declared and Lenient properties and the string do not
+        metadata.Properties.Where(p => p.DateTimeEnforcement != null).Select(p => p.PropertyName).Should().Equal(nameof(EnforcementEntity.Dates));
+        metadata.Properties.Single(p => p.PropertyName == nameof(EnforcementEntity.Dates)).DateTimeEnforcement.Should().Be(DateTimeEnforcement.Strict);
         // The declared kind keeps being emitted as before
         metadata.Properties.Single(p => p.PropertyName == nameof(EnforcementEntity.CreatedAt)).DateTimeKind.Should().Be(DateTimeKind.Utc);
     }

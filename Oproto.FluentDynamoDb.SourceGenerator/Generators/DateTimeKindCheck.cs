@@ -68,6 +68,33 @@ internal sealed class DateTimeKindCheck
         return new DateTimeKindCheck(kind, null, parameterName, false);
     }
 
+    /// <summary>
+    /// Whether the property metadata carries <c>DateTimeEnforcement = Strict</c> for the expression translators (GitHub issue #330): the
+    /// property is <c>Strict</c> and is a <c>DateTime</c>, <c>DateTime?</c>, a list of <c>DateTime</c> or a <c>Dictionary&lt;string, DateTime&gt;</c>
+    /// that the mapper writes as a native attribute. A <c>[JsonBlob]</c> or <c>[BlobStorage]</c> property is serialized by its provider and
+    /// is not checked, and a key component (<c>[Extracted]</c>) is checked where the key text is built, not here.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    public static bool EmitsEnforcementMetadata(PropertyModel property)
+    {
+        if (property.EffectiveDateTimeEnforcement != DateTimeEnforcement.Strict
+            || property.ExtractedKey != null
+            || property.ComplexType is { IsJsonBlob: true } or { IsBlobStorage: true })
+        {
+            return false;
+        }
+        if (ScalarConversionEmitter.IsDateTime(property.PropertyType.TrimEnd('?')))
+        {
+            return true;
+        }
+        if (property.ComplexType is { MapValueKind: MapValueKind.Scalar, MapValueType: { } mapValueType })
+        {
+            return ScalarConversionEmitter.IsDateTime(mapValueType);
+        }
+        return Utilities.CollectionTypeText.TryParse(property.PropertyType, out var kind, out _, out var element)
+            && kind == Utilities.CollectionTypeKind.List
+            && ScalarConversionEmitter.IsDateTime(element.TrimEnd('?'));
+    }
     /// <summary>The expression of the declared kind, for example <c>DateTimeKind.Utc</c>.</summary>
     private string KindLiteral => $"DateTimeKind.{Declared}";
 

@@ -201,6 +201,8 @@ public partial class ExpressionTranslator
         var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
         var metadataCount = context.ParameterMetadata.Count;
         var blindIndexCount = context.AttributeValues.BlindIndexPredicates.Count;
+        // The DateTimeEnforcement.Strict check of a value names the type that the lambda is written on
+        context.EntityTypeName = typeof(TEntity).Name;
         try
         {
             return TranslateCore(expression, context);
@@ -2121,6 +2123,10 @@ public partial class ExpressionTranslator
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
+        // DateTimeEnforcement.Strict: the Kind of the raw value must be the declared kind. This is the first statement, because
+        // the conversion of the declared kind below would turn a Local value into a Utc one and a check after it would pass every caller.
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+
         // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
         // the mapper writes that, and a condition has to compare with the stored number (issue #391)
         if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
@@ -2238,6 +2244,8 @@ public partial class ExpressionTranslator
         // Evaluate the value once and keep it in the node as a constant for the generic translation
         var valueOperand = propertyOnLeft ? node.Right : node.Left;
         var value = EvaluateExpression(valueOperand);
+        // DateTimeEnforcement.Strict: each element or value is checked before the conversion; a one-shot sequence is read once
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
         var frozen = Expression.Constant(value, valueOperand.Type);
         node = propertyOnLeft
             ? node.Update(node.Left, node.Conversion, frozen)

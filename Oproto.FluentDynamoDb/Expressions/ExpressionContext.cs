@@ -128,6 +128,13 @@ public class ExpressionContext
     /// the re-check of one branch cannot be applied without dropping valid items (decision 27).
     /// </summary>
     internal int BlindIndexUnsafeDepth { get; set; }
+
+    /// <summary>
+    /// The simple name of the type that the lambda being translated is written on (the entity, or the projection of a builder typed
+    /// on one), set by the translators at the start of a translation. The <c>DateTimeEnforcement.Strict</c> check of a condition or
+    /// update value names it in its message; it is null for a context that no translator has used.
+    /// </summary>
+    internal string? EntityTypeName { get; set; }
     
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionContext"/> class.

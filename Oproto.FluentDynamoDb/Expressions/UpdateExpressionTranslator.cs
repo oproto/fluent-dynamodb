@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
@@ -289,7 +290,9 @@ public class UpdateExpressionTranslator
         // An entity that has a blind index: a lambda that is rejected half way (the third assignment is an IfNotExists on the
         // source, a dynamic field names the index attribute) must not leave the values and names that its first assignments
         // captured in the builder (specification 5.5, W26 and C14). Other entities behave as before.
-        if (!HasBlindIndex(context.EntityMetadata))
+        // The DateTimeEnforcement.Strict check of a value names the entity: the update model is named <Entity>UpdateModel
+        context.EntityTypeName = EntityNameOf(typeof(TUpdateExpressions), typeof(TUpdateModel));
+        if (!HasBlindIndex(context.EntityMetadata) && !HasStrictDateTime(context.EntityMetadata))
         {
             return TranslateUpdateExpressionCore(expression, context);
         }
@@ -314,6 +317,44 @@ public class UpdateExpressionTranslator
             context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The entity name for the message of the Strict check: the generated update expressions class is named
+    /// <c>&lt;Entity&gt;UpdateExpressions</c> and the update model <c>&lt;Entity&gt;UpdateModel</c> (a bare list operation such as
+    /// <c>x.Tags.Append(v)</c> has the list type as its model, so the expressions class is read first). Null for any other name.
+    /// </summary>
+    private static string? EntityNameOf(Type updateExpressions, Type updateModel)
+    {
+        foreach (var (type, suffix) in new[] { (updateExpressions, "UpdateExpressions"), (updateModel, "UpdateModel") })
+        {
+            var name = type.Name;
+            if (name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return name.Substring(0, name.Length - suffix.Length);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// An entity with a <c>DateTimeEnforcement.Strict</c> property: a lambda that is rejected half way (the second assignment holds a value with
+    /// the wrong <c>Kind</c>) must not leave the values and names that its first assignments captured in the builder.
+    /// </summary>
+    private static bool HasStrictDateTime(EntityMetadata? metadata)
+    {
+        if (metadata == null)
+        {
+            return false;
+        }
+        foreach (var property in metadata.Properties)
+        {
+            if (property.DateTimeEnforcement == DateTimeEnforcement.Strict)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool HasBlindIndex(EntityMetadata? metadata)
@@ -421,6 +462,8 @@ public class UpdateExpressionTranslator
 
                 // Evaluate and store for later recomputation — do NOT generate a SET
                 var evaluatedValue = EvaluateExpression(valueExpression);
+                // DateTimeEnforcement.Strict: the raw value of a source property, before the key text and the column value are built
+                evaluatedValue = CheckDateTimeKind(evaluatedValue, GetPropertyMetadata(propertyName, context), context);
                 pendingComputedAssignments[propertyName] = evaluatedValue;
                 continue; // Skip normal operation classification
             }
@@ -1106,6 +1149,13 @@ public class UpdateExpressionTranslator
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
+        // DateTimeEnforcement.Strict: the raw value (a scalar, a whole List<DateTime> or a whole Dictionary<string, DateTime>), before the
+        // declared-kind conversion, Format and the AttributeValue conversion. An assignment into a nested map has no metadata of the
+        // type it belongs to and is not checked (decision D12, b1).
+        if (pathPrefix.Length == 0)
+        {
+            value = CheckDateTimeKind(value, propertyMetadata, context);
+        }
         // A value for an [Encrypted] member of a nested map would be captured without encryption (issue #392)
         if (pathPrefix.Length > 0 && value != null)
         {
@@ -1694,6 +1744,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Validate the value is appropriate for ADD operation
         if (value != null)
@@ -1806,6 +1858,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Validate the value is a set or array
         if (value != null)
@@ -1873,6 +1927,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
         // the mapper writes that, and the TTL sweeper ignores a text (issue #391). Any other property: the declared DateTimeKind
@@ -1951,6 +2007,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // For list operations, ensure the value is a List, not a set
         // Convert array to list if needed
@@ -2030,6 +2088,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // For list operations, ensure the value is a List, not a set
         // Convert array to list if needed
@@ -2095,6 +2155,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Wrap single item in a list for list_append
         value = WrapInList(value);
@@ -2144,6 +2206,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Wrap single item in a list for list_append
         value = WrapInList(value);
@@ -2193,6 +2257,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Convert to list if needed
         value = ConvertToList(value);
@@ -2242,6 +2308,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Convert to list if needed
         value = ConvertToList(value);
@@ -2477,6 +2545,13 @@ public class UpdateExpressionTranslator
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
         
+        // DateTimeEnforcement.Strict: the raw value, before the wrapping. The value is captured without metadata below, so the
+        // metadata of a top-level list is looked up for the check only.
+        if (fullPath.Length == 0)
+        {
+            value = CheckDateTimeKind(value, GetPropertyMetadata(listPropertyName, context), context);
+        }
+        
         // For single item methods (Append, Prepend), wrap the value in a list
         if (methodName is "Append" or "Prepend")
         {
@@ -2589,8 +2664,12 @@ public class UpdateExpressionTranslator
         
         // Build SET expressions for all operations in the chain
         var expressions = new List<string>();
+        var setAtMetadata = fullPath.Length == 0 ? GetPropertyMetadata(listPropertyName, context) : null;
         foreach (var op in setAtOperations)
         {
+            // DateTimeEnforcement.Strict: the raw value of each SetAt of the chain
+            CheckDateTimeKind(op.Value, setAtMetadata, context);
+
             // Capture the value
             var valuePlaceholder = CaptureValue(op.Value, context, null);
             
@@ -3989,6 +4068,16 @@ public class UpdateExpressionTranslator
                 "Write the item with Put, or store the elements as plain values.",
                 ExpressionType.MemberInit);
         }
+    }
+
+    /// <summary>
+    /// The <c>DateTimeEnforcement.Strict</c> check of a raw update value (specification 4.5, W9 and W10): the exact <c>Kind</c> of every
+    /// <see cref="DateTime"/> must be the declared kind, before any conversion. It does nothing unless the metadata says <c>Strict</c>.
+    /// Returns the value to continue with (a sequence that can be enumerated once is copied once).
+    /// </summary>
+    private static object? CheckDateTimeKind(object? value, PropertyMetadata? propertyMetadata, ExpressionContext context)
+    {
+        return DateTimeKindChecks.ValidateUpdateValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
     }
 
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
