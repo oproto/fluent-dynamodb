@@ -47,13 +47,13 @@ public class DateTimeEnforcementAttributeTests
         var metadata = EnforcementEntity.GetEntityMetadata();
         metadata.Properties.Should().NotBeEmpty();
         metadata.Properties.Should().OnlyContain(p => p.DateTimeEnforcement == null,
-            "the setting is accepted and validated, and nothing emits it before a later release gives the modes their effect");
+            "the metadata for the translators (PropertyMetadata.DateTimeEnforcement) is emitted by the change that gives Strict its effect on condition and update values");
         // The declared kind keeps being emitted as before
         metadata.Properties.Single(p => p.PropertyName == nameof(EnforcementEntity.CreatedAt)).DateTimeKind.Should().Be(DateTimeKind.Utc);
     }
 
     [Fact]
-    public void EntityThatSetsAMode_WritesTheSameItemAsOneThatSetsNone()
+    public void EntityThatSetsAMode_WithValuesThatPassTheCheck_WritesTheSameItemAsOneThatSetsNone()
     {
         var at = new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Utc);
         var strict = new EnforcementEntity { Id = "1", CreatedAt = at, LocalValue = DateTime.SpecifyKind(at, DateTimeKind.Local), Dates = new List<DateTime> { at } };
@@ -67,7 +67,7 @@ public class DateTimeEnforcementAttributeTests
             (strictItem[key].L ?? new List<Amazon.DynamoDBv2.Model.AttributeValue>()).Select(x => x.S)
                 .Should().Equal((value.L ?? new List<Amazon.DynamoDBv2.Model.AttributeValue>()).Select(x => x.S), key);
         }
-        // A Local value declared Utc is converted exactly as before, and nothing throws: Strict has no effect yet
+        // A Local value declared Utc is converted exactly as before and nothing throws: the property sets Lenient, and the Utc elements of the Strict list pass the check
         strictItem["local_value"].S.Should().Be(plainItem["local_value"].S);
     }
 }
