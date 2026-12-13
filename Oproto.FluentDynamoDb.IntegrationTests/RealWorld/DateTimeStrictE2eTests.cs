@@ -108,7 +108,7 @@ public class DateTimeStrictE2eTests : IntegrationTestBase
             var stored = (await DynamoDb.GetItemAsync(TableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "put" } }).ConfigureAwait(false)).Item;
             stored["at_utc"].S.Should().Be("2025-03-04T09:30:00.1230000Z", "the same text in every zone: the value has the declared kind, so nothing is converted");
             stored["dates"].L.Should().OnlyContain(v => v.S.EndsWith("Z"));
-        }).ConfigureAwait(false);
+        });
     }
 
     [Theory]
@@ -144,7 +144,7 @@ public class DateTimeStrictE2eTests : IntegrationTestBase
                 GuardException(ex).PropertyName.Should().Be("SecretUtc");
                 (await ExistsAsync(encrypted.Pk).ConfigureAwait(false)).Should().BeFalse();
             }
-        }).ConfigureAwait(false);
+        });
     }
 
     [Theory]
@@ -174,6 +174,6 @@ public class DateTimeStrictE2eTests : IntegrationTestBase
             GuardException(transactionFailure).PropertyName.Should().Be("AtLocal");
             (await ExistsAsync("good").ConfigureAwait(false)).Should().BeFalse("the transaction sent nothing");
             (await ExistsAsync("bad").ConfigureAwait(false)).Should().BeFalse();
-        }).ConfigureAwait(false);
+        });
     }
 }

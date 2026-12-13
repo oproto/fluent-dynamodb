@@ -400,12 +400,12 @@ public class StrictWriteTests
         var (client, _, _, puts) = Recorder();
         var table = new StrictKindsTable(client, "t");
         var (bad, _) = Pair(e => Set(e, "UtcValue", Clock(DateTimeKind.Local)));
-        await Assert.ThrowsAsync<DynamoDbMappingException>(() => table.StrictKindss.Put(bad).PutAsync()).ConfigureAwait(false);
+        await Assert.ThrowsAsync<DynamoDbMappingException>(() => table.StrictKindss.Put(bad).PutAsync());
         client.ReceivedCalls().Should().BeEmpty("nothing is sent for a rejected value");
         puts.Should().BeEmpty();
 
         var (good, lenient) = Pair();
-        await table.StrictKindss.Put(good).PutAsync().ConfigureAwait(false);
+        await table.StrictKindss.Put(good).PutAsync();
         puts.Should().ContainSingle();
         Text(puts[0].Item).Should().Be(Text(LenientKinds.ToDynamoDb(lenient)));
     }
@@ -420,7 +420,7 @@ public class StrictWriteTests
         client.ReceivedCalls().Should().BeEmpty();
 
         var (good, lenient) = Pair();
-        await DynamoDbBatch.Write.Add(table.StrictKindss.Put(good)).ExecuteAsync().ConfigureAwait(false);
+        await DynamoDbBatch.Write.Add(table.StrictKindss.Put(good)).ExecuteAsync();
         batches.Should().ContainSingle();
         Text(batches[0].RequestItems["t"][0].PutRequest.Item).Should().Be(Text(LenientKinds.ToDynamoDb(lenient)));
     }
@@ -435,7 +435,7 @@ public class StrictWriteTests
         client.ReceivedCalls().Should().BeEmpty();
 
         var (good, lenient) = Pair();
-        await DynamoDbTransactions.Write.Add(table.StrictKindss.Put(good)).ExecuteAsync().ConfigureAwait(false);
+        await DynamoDbTransactions.Write.Add(table.StrictKindss.Put(good)).ExecuteAsync();
         transactions.Should().ContainSingle();
         Text(transactions[0].TransactItems[0].Put.Item).Should().Be(Text(LenientKinds.ToDynamoDb(lenient)));
     }

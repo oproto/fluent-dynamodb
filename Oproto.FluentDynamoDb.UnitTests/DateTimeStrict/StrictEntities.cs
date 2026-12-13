@@ -1,3 +1,6 @@
+// The shapes under test need a reserved-word attribute name, a Dictionary or List of a complex type and several complex properties. The
+// design warnings DYNDB021, DYNDB023 and DYNDB027 are not under test here, so this file keeps the build at the warning count of develop.
+#pragma warning disable DYNDB021, DYNDB023, DYNDB027
 using Oproto.FluentDynamoDb.Attributes;
 namespace Oproto.FluentDynamoDb.UnitTests.DateTimeStrict;
 
