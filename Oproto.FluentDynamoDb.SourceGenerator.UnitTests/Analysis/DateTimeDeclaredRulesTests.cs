@@ -530,6 +530,20 @@ public class DateTimeDeclaredRulesTests
         var diagnostics = Run(Entity(Declared, members));
         diagnostics.Should().BeEmpty(Describe(diagnostics));
     }
+    // The Format of a List<DateTime> or Dictionary<string, DateTime> is applied to every element (since #380), and the build does not classify its pattern:
+    // DYNDB152, DYNDB153 and DYNDB154 never report a collection. DYNDB153.md and the kind guide list this gap, and this test pins it (see issue-drafts/)
+    [Theory]
+    [InlineData(@"[DynamoDbAttribute(""v"", DateTimeKind = DateTimeKind.Local, Format = ""yyyy-MM-ddTHH:mm:ss'Z'"")] public List<DateTime> V { get; set; } = new();")]
+    [InlineData(@"[DynamoDbAttribute(""v"", DateTimeKind = DateTimeKind.Unspecified, Format = ""u"")] public Dictionary<string, DateTime> V { get; set; } = new();")]
+    [InlineData(@"[DynamoDbAttribute(""v"", DateTimeKind = DateTimeKind.Local, Format = ""yyyy-MM-dd"")] public List<DateTime> V { get; set; } = new();")]
+    public void C6_TheFormatOfACollection_IsNotClassified_InAnyMode(string members)
+    {
+        foreach (var mode in new[] { Declared, StrictMode })
+        {
+            var diagnostics = Run(Entity(mode, members), ids: new[] { "DYNDB152", "DYNDB153", "DYNDB154" });
+            diagnostics.Should().BeEmpty(Describe(diagnostics));
+        }
+    }
     [Fact]
     public void C6_ANullableDateTime_IsClassifiedLikeADateTime()
     {

@@ -176,7 +176,7 @@ namespace TestNamespace
         // Dates, Stream, PrivateDates (lists), Meta, PrivateMeta (maps), Inner and Inners (a nested type with a Strict DateTime)
         var added = CountRethrows(strictMapper) - CountRethrows(lenientMapper);
         added.Should().Be(7, "the sync ToDynamoDb of an entity with an [Encrypted] property is a stub that throws, so only ToDynamoDbAsync writes the properties");
-        Regex.Matches(strictMapper, @"\}\s*catch \(DynamoDbMappingException\)\s*\{\s*throw;\s*\}\s*catch \(Exception ex\)").Count
+        Regex.Matches(strictMapper, @"\}\s*catch \(DynamoDbMappingException \w+\) when \([^\n]*\)\s*\{\s*throw;\s*\}\s*catch \(Exception ex\)").Count
             .Should().Be(added, "every rethrow that Strict adds comes right before the generic catch");
     }
 
@@ -222,6 +222,39 @@ namespace TestNamespace
     }
 
     [Fact]
+    public void Strict_TheRethrow_IsFilteredToTheGuardException_AndAHiddenParentOfANestedTypeHasNone()
+    {
+        const string source = @"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace TestNamespace
+{
+    [DynamoDbTable(""events"")]
+    public partial class Event
+    {
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk { get; set; } = string.Empty;
+        [DynamoDbMap] [DynamoDbAttribute(""open_inner"")] public Inner OpenInner { get; set; } = new();
+        [DynamoDbMap] [DynamoDbAttribute(""open_inners"")] public List<Inner> OpenInners { get; set; } = new();
+        [Sensitive] [DynamoDbMap] [DynamoDbAttribute(""private_inner"")] public Inner PrivateInner { get; set; } = new();
+        [Sensitive] [DynamoDbMap] [DynamoDbAttribute(""private_inners"")] public List<Inner> PrivateInners { get; set; } = new();
+    }
+    [DynamoDbEntity(DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public partial class Inner
+    {
+        [DynamoDbAttribute(""moment"", DateTimeKind = DateTimeKind.Utc)] public DateTime At { get; set; }
+        [DynamoDbAttribute(""visits"", DateTimeKind = DateTimeKind.Utc)] public Dictionary<string, DateTime> Visits { get; set; } = new();
+    }
+}";
+        var result = Generate(source);
+        result.Errors.Should().BeEmpty(string.Join("\n", result.Errors));
+        var mapper = result.Files.Single(f => f.Key.EndsWith("/Event.g.cs", StringComparison.Ordinal)).Value;
+        // The filter names the guard exception only: any other failure of the nested mapper keeps its wrapping and its sanitizing
+        Regex.Matches(mapper, @"catch \(DynamoDbMappingException \w+\) when \(\w+\.Context\.TryGetValue\(""Operation"", out var \w+\) && Equals\(\w+, ""DateTimeKindCheck""\)\)").Count
+            .Should().Be(CountRethrows(mapper), "every rethrow is filtered");
+        CountRethrows(mapper).Should().Be(2, "the two ordinary parents (an object and a list) rethrow; a [Sensitive] parent does not, so that its sanitized catch hides a key of the nested map");
+    }
+    [Fact]
     public void Strict_AnUndeclaredKind_EmitsNoGuard_AndIsTheErrorDyndb149()
     {
         const string source = @"
@@ -243,7 +276,7 @@ namespace TestNamespace
 
     // ---- The strip ------------------------------------------------------------------------------------------------------------
 
-    private static int CountRethrows(string text) => Regex.Matches(text, @"catch \(DynamoDbMappingException\)").Count;
+    private static int CountRethrows(string text) => Regex.Matches(text, @"catch \(DynamoDbMappingException \w+\) when \(").Count;
 
     /// <summary>
     /// Undoes what <c>Strict</c> adds: a call of <c>DateTimeKindGuard.Require*</c> becomes its first argument, a statement that only
@@ -298,7 +331,7 @@ namespace TestNamespace
         }
         var result = sb.ToString();
         result = result.Replace("Select((x, i) =>", "Select(x =>");
-        result = Regex.Replace(result, @"^[ \t]*catch \(DynamoDbMappingException\)\r?\n[ \t]*\{\r?\n[ \t]*throw;\r?\n[ \t]*\}\r?\n", string.Empty, RegexOptions.Multiline);
+        result = Regex.Replace(result, @"^[ \t]*catch \(DynamoDbMappingException \w+\) when \([^\r\n]*\)\r?\n[ \t]*\{\r?\n[ \t]*throw;\r?\n[ \t]*\}\r?\n", string.Empty, RegexOptions.Multiline);
         return result;
     }
 

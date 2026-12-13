@@ -112,6 +112,22 @@ public partial class StrictParent
 #pragma warning restore DYNDB158
 }
 
+/// <summary>A Strict nested type with a map that the parent does not hide: a [Sensitive] parent must hide the key of the map as well.</summary>
+[DynamoDbEntity(DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictVisits
+{
+    [DynamoDbAttribute("moment", DateTimeKind = DateTimeKind.Utc)] public DateTime Moment { get; set; }
+    [DynamoDbAttribute("visits", DateTimeKind = DateTimeKind.Utc)] public Dictionary<string, DateTime> Visits { get; set; } = new();
+}
+public partial class StrictPrivateParentTable;
+[DynamoDbTable(typeof(StrictPrivateParentTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictPrivateParent
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Sensitive] [DynamoDbMap] [DynamoDbAttribute("private_inner")] public StrictVisits? PrivateInner { get; set; }
+    [Sensitive] [DynamoDbMap] [DynamoDbAttribute("private_inners")] public List<StrictVisits> PrivateInners { get; set; } = new();
+    [DynamoDbMap] [DynamoDbAttribute("inner")] public StrictVisits? Inner { get; set; }
+}
 /// <summary>A parent that says nothing about Strict and holds a Strict nested type: the guard of the nested type still runs.</summary>
 public partial class LenientParentTable;
 [DynamoDbTable(typeof(LenientParentTable))]

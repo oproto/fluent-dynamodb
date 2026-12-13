@@ -333,6 +333,37 @@ public class StrictWriteTests
         StrictParent.ToDynamoDb(parent)["inner"].M["moment"].S.Should().EndWith("Z");
     }
 
+    // ---- A [Sensitive] parent of a Strict nested type hides what the nested check names (a map key can be personal data) -----------
+    private const string MarkerKey = "ZQX!leak@kw";
+    public static IEnumerable<object[]> PrivateParents() => new[]
+    {
+        new object[] { "object", (Func<DateTime, string, StrictPrivateParent>)((value, key) => new StrictPrivateParent
+            { Pk = "p", PrivateInner = new StrictVisits { Moment = Clock(DateTimeKind.Utc), Visits = new() { [key] = value } } }) },
+        new object[] { "list", (Func<DateTime, string, StrictPrivateParent>)((value, key) => new StrictPrivateParent
+            { Pk = "p", PrivateInners = new List<StrictVisits> { new() { Moment = Clock(DateTimeKind.Utc), Visits = new() { [key] = value } } } }) },
+        new object[] { "scalar of the object", (Func<DateTime, string, StrictPrivateParent>)((value, key) => new StrictPrivateParent
+            { Pk = "p", PrivateInner = new StrictVisits { Moment = value, Visits = new() { [key] = Clock(DateTimeKind.Utc) } } }) },
+    };
+    [Theory]
+    [MemberData(nameof(PrivateParents))]
+    public void ASensitiveParent_OfAStrictNestedType_LeaksNeitherTheKeyNorTheValue(string shape, Func<DateTime, string, StrictPrivateParent> build)
+    {
+        _ = shape;
+        var logger = new RecordingLogger();
+        var parent = build(Marker(DateTimeKind.Local), MarkerKey);
+        var ex = Capture(() => StrictPrivateParent.ToDynamoDb(parent, new FluentDynamoDbOptions().WithLogger(logger)));
+        ex.Should().BeOfType<DynamoDbMappingException>();
+        LeakChain.AssertNoMarker(ex, logger, MarkerParts.Append(MarkerKey).Append("ZQX").ToArray());
+    }
+    [Fact]
+    public void AnOrdinaryParent_OfAStrictNestedType_StillNamesTheKeyAndTheExceptionOfTheGuardReachesTheCallerAsItIs()
+    {
+        var parent = new StrictPrivateParent { Pk = "p", Inner = new StrictVisits { Moment = Clock(DateTimeKind.Utc), Visits = new() { ["opened"] = Clock(DateTimeKind.Local) } } };
+        var ex = Assert.Throws<DynamoDbMappingException>(() => StrictPrivateParent.ToDynamoDb(parent));
+        ex.EntityType.Should().Be(typeof(StrictVisits));
+        ex.Message.Should().Contain("the value for key 'opened' has Kind Local");
+        ex.InnerException.Should().BeNull();
+    }
     [Fact]
     public void AWeakerNestedType_IsNotCheckedByAStrictParent()
     {

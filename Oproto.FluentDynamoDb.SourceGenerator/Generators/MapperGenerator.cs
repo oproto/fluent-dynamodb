@@ -1520,7 +1520,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                    }");
             sb.AppendLine("                }");
-            EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime, "                ");
+            EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime && !PropertyMappingEmitter.HidesValue(property), "                ");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
             EmitSanitizedCatch(sb, property, "                    ");
@@ -1568,7 +1568,7 @@ internal static class MapperGenerator
         sb.AppendLine("                    }");
         sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ L = {propertyName.ToLowerInvariant()}List }};");
         sb.AppendLine("                }");
-        EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime, "                ");
+        EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime && !PropertyMappingEmitter.HidesValue(property), "                ");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
         EmitSanitizedCatch(sb, property, "                    ");
@@ -1712,10 +1712,14 @@ internal static class MapperGenerator
     }
 
     /// <summary>
-    /// For a <c>Strict</c> property whose elements or values are checked, emits <c>catch (DynamoDbMappingException) { throw; }</c>
-    /// ahead of the generic catch of the write. The check throws inside that <c>try</c>, and the generic catch would wrap its
-    /// exception as a conversion failure (and, for a <c>[Sensitive]</c> property, replace it) and lose the element or key it names.
-    /// The message of the check holds no value, so rethrowing it is safe for a sensitive property. Emits nothing for any other property.
+    /// For a <c>Strict</c> property whose elements or values are checked, emits a rethrow of the exception of the check ahead of
+    /// the generic catch of the write. The check throws inside that <c>try</c>, and the generic catch would wrap its exception as a
+    /// conversion failure and lose the element or key it names. The filter names the exception of the check only (its
+    /// <c>Operation</c> context): any other failure keeps the wrapping and the sanitizing of the generic catch. The message of the
+    /// check holds no value, and it holds no key when the property that is checked is <c>[Sensitive]</c> or <c>[Encrypted]</c>.
+    /// A property that holds a nested type must not call this when it is hidden itself: the nested type decides about its own
+    /// property and cannot know that its parent is hidden, so the sanitized catch of the parent handles that failure.
+    /// Emits nothing for any other property.
     /// </summary>
     private static void EmitKindCheckRethrow(StringBuilder sb, bool emit, string indentation)
     {
@@ -1723,12 +1727,11 @@ internal static class MapperGenerator
         {
             return;
         }
-        sb.AppendLine($"{indentation}catch (DynamoDbMappingException)");
+        sb.AppendLine($"{indentation}catch (DynamoDbMappingException kindEx) when (kindEx.Context.TryGetValue(\"Operation\", out var kindOperation) && Equals(kindOperation, \"DateTimeKindCheck\"))");
         sb.AppendLine($"{indentation}{{");
         sb.AppendLine($"{indentation}    throw;");
         sb.AppendLine($"{indentation}}}");
     }
-
     private static void GenerateListPropertyToAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity, CollectionSource source, string attributeName, string propertyName, string collectionElementType)
     {
         var baseElementType = GetBaseType(collectionElementType);
