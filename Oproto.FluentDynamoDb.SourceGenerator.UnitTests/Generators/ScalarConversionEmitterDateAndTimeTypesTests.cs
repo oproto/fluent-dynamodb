@@ -42,6 +42,7 @@ public class ScalarConversionEmitterDateAndTimeTypesTests
     private static readonly string[] Families = { "DateTimeOffset", "DateOnly", "TimeOnly", "TimeSpan", "char" };
 
     private static readonly IReadOnlyList<ScalarConversionGoldenCase> Cases = ScalarConversionGoldenCases.All
+        .Where(c => !c.Strict) // the Strict rows are checked by ScalarConversionStrictEmitterTests
         .Where(c => c.Form != ScalarConversionForm.TimeToLive && c.Form != ScalarConversionForm.GeoLocationCoordinates)
         .Where(c => Fragments(c) != null)
         .ToList();

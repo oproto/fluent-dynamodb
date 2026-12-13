@@ -7,7 +7,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// GitHub issue #330, PR 2: the <c>DateTimeEnforcement</c> setting is accepted and validated, and nothing consumes it. An entity
 /// that sets <c>Lenient</c>, <c>Declared</c> or <c>Strict</c>, on the table, on a property, on a nested entity or on an
 /// <c>[Extracted]</c> key component, generates exactly the files of the same entity without the setting: same file names, same
-/// text. In particular the property metadata does not mention the mode.
+/// text. In particular the property metadata does not mention the mode. <c>Strict</c> is the exception since PR 4: it emits the
+/// run-time check of the kind, and <c>DateTimeStrictGeneratedOutputTests</c> pins what it changes.
 /// </summary>
 [Trait("Category", "Unit")]
 public class DateTimeEnforcementGeneratedOutputTests
@@ -62,21 +63,18 @@ namespace TestNamespace
     [Theory]
     [InlineData("Lenient")]
     [InlineData("Declared")]
-    [InlineData("Strict")]
     public void SettingTheModeOnTheTable_DoesNotChangeTheGeneratedFiles(string mode) =>
         AssertSameAsBaseline(Entity(Setting(mode), "", "", ""));
 
     [Theory]
     [InlineData("Lenient")]
     [InlineData("Declared")]
-    [InlineData("Strict")]
     public void SettingTheModeOnEveryDateTimeProperty_DoesNotChangeTheGeneratedFiles(string mode) =>
         AssertSameAsBaseline(Entity("", Setting(mode), "", ""));
 
     [Theory]
     [InlineData("Lenient")]
     [InlineData("Declared")]
-    [InlineData("Strict")]
     public void SettingTheModeOnTheNestedEntity_DoesNotChangeTheGeneratedFiles(string mode) =>
         AssertSameAsBaseline(Entity("", "", $"(DateTimeEnforcement = DateTimeEnforcement.{mode})", ""));
 
@@ -95,8 +93,8 @@ namespace TestNamespace
         AssertSameAsBaseline(Entity("", "", "", $", DateTimeKind = DateTimeKind.{(kind == "Lenient" ? "Unspecified" : kind == "Declared" ? "Local" : "Utc")}"));
 
     [Fact]
-    public void SettingEverythingAtOnce_DoesNotChangeTheGeneratedFiles() =>
-        AssertSameAsBaseline(Entity(Setting("Strict"), Setting("Declared"), "(DateTimeEnforcement = DateTimeEnforcement.Strict)", Setting("Strict") + ", DateTimeKind = DateTimeKind.Utc"));
+    public void SettingEverythingAtOnceButStrictOnTheEntity_DoesNotChangeTheGeneratedFiles() =>
+        AssertSameAsBaseline(Entity(Setting("Declared"), Setting("Declared"), "(DateTimeEnforcement = DateTimeEnforcement.Declared)", Setting("Declared") + ", DateTimeKind = DateTimeKind.Utc"));
 
     private static void AssertSameAsBaseline(string source)
     {

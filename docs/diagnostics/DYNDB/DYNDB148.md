@@ -3,7 +3,7 @@
 | Field | Value |
 |-------|-------|
 | Code | `DYNDB148` |
-| Severity | Warning (reported only in `Declared` mode) |
+| Severity | Warning (reported only in `Declared` mode; `Strict` reports the error [DYNDB149](DYNDB149.md)) |
 ## Message
 `{0} '{1}' of '{2}' is a DateTime without a declared DateTimeKind; add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to {3}`
 `{0}` is `Property` or `Key component`, `{1}` is the member name, `{2}` is the entity and `{3}` is `its [DynamoDbAttribute]` or `its [Extracted]`.

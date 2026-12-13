@@ -1704,6 +1704,21 @@ internal static class DiagnosticDescriptors
         description: "A DateTime carries a Kind (Utc, Local or Unspecified), and the same clock time with another Kind is another instant. The library converts a value on write only when the property declares a DateTimeKind, and ToUniversalTime() treats an Unspecified value as local time. A property or key component that declares its kind says which one the code means. The warning is reported only for an entity, a nested type or a property that sets DateTimeEnforcement.Declared. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB148"));
     /// <summary>
+    /// Error in <c>Strict</c> mode when a mapped <c>DateTime</c>, <c>DateTime?</c> or collection of <c>DateTime</c> has no declared
+    /// <c>DateTimeKind</c> (rules C1 and C2). The same finding as <see cref="DateTimeWithoutDeclaredKind"/>, an error, so that a
+    /// <c>Strict</c> property always has a kind to check against. An <c>[Extracted]</c> key component (rule C3) is reported by a
+    /// later change.
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeWithoutDeclaredKindStrict = new(
+        "DYNDB149",
+        "DateTime has no declared DateTimeKind",
+        "{0} '{1}' of '{2}' is a DateTime without a declared DateTimeKind; add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A DateTimeEnforcement.Strict property checks at run time that the Kind of every value it writes is the DateTimeKind it declares, so it must declare one. Without a declaration there is nothing to check against. Add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to the [DynamoDbAttribute] of the property. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the entity to get the warning DYNDB148 instead.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB149"));
+    /// <summary>
     /// Warning in <c>Declared</c> mode when a key component declares <c>Local</c> or <c>Unspecified</c> and its placeholder has no
     /// format specifier (rule C5), so the key text ends in a literal <c>Z</c>.
     /// </summary>
@@ -1729,6 +1744,19 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The standard formats u, r and R write a literal Z or GMT and convert nothing, and a literal word Z, GMT or UTC in a custom pattern does the same. The specifiers z, zz and zzz write the offset of the machine for an Unspecified value, and U converts the value by the time zone of the machine. For a property that declares Local or Unspecified, the text then claims a zone that the clock does not have, and a reader in another language takes the label for the truth. Use a pattern without a zone, K, or declare DateTimeKind.Utc. A literal that spells another zone name, such as 'CET', is not detected.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB152"));
+    /// <summary>
+    /// Error in <c>Strict</c> mode when a <c>Format</c> or a key specifier writes a zone that the declared kind does not have, or
+    /// converts by the zone of the machine (rule C6a). The warning of <c>Declared</c> mode is <see cref="FormatWritesFalseZone"/>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatWritesFalseZoneStrict = new(
+        "DYNDB153",
+        "Format writes a zone that the value does not have",
+        "{0} '{1}' of '{2}' declares DateTimeKind.{3} and the pattern '{4}' {5}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The standard formats u, r and R write a literal Z or GMT and convert nothing, and a literal word Z, GMT or UTC in a custom pattern does the same. The specifiers z, zz and zzz write the offset of the machine for an Unspecified value, and U converts the value by the time zone of the machine. For a property that declares Local or Unspecified, the text then claims a zone that the clock does not have, and a reader in another language takes the label for the truth. A Strict entity does not build with such a pattern. Use a pattern without a zone, K, or declare DateTimeKind.Utc. A literal that spells another zone name, such as 'CET', is not detected.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB153"));
     /// <summary>
     /// Warning in <c>Declared</c> and <c>Strict</c> mode when a <c>Local</c> property or key component has a pattern that writes no
     /// zone (rule C6b).
@@ -1785,6 +1813,19 @@ internal static class DiagnosticDescriptors
         description: "DateTimeEnforcement concerns the Kind of a DateTime. On a property of another type, such as DateTimeOffset, DateOnly, TimeOnly or string, the argument would be ignored and the author could believe that the value is checked, so it is an error. A property can carry the argument when its type is DateTime, DateTime?, List<DateTime> (or IList, ICollection, IEnumerable, IReadOnlyList, IReadOnlyCollection of DateTime) or Dictionary<string, DateTime>. A key component declared with [Extracted] can carry it when its type is DateTime. A collection shape that the mapper does not support (a set, an array, a nullable element, a map with a key that is not a string) is reported by its own error and not by this one. Remove the argument.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB157"));
 
+    /// <summary>
+    /// Warning in <c>Strict</c> mode when a <c>[DynamoDbMap]</c> property (also a list or a dictionary of nested types) has a nested
+    /// type whose <c>DateTimeEnforcement</c> is weaker and that contains <c>DateTime</c> values (rule C10, decision D20).
+    /// </summary>
+    public static readonly DiagnosticDescriptor NestedTypeWeakerEnforcement = new(
+        "DYNDB158",
+        "Nested type has a weaker DateTimeEnforcement than its parent",
+        "Property '{0}' of '{1}' is Strict but its nested type '{2}' has DateTimeEnforcement.{3} and contains DateTime values; set DateTimeEnforcement on '{2}'",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A nested type can be shared by several entities, so it resolves its own DateTimeEnforcement and a Strict parent does not reach into it. The DateTime values of the nested type are written under the rules of the nested type and are not checked. Set DateTimeEnforcement = DateTimeEnforcement.Strict on the [DynamoDbEntity] of the nested type, or on its DateTime properties, or suppress the warning where the nested type is meant to stay unchecked. A typed dynamic-field map (SetMap<T>) is chosen at run time and cannot be reported.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB158"));
     /// <summary>
     /// Warning when an attribute argument that the generator reads is not a compile-time constant of the
     /// expected type, or is an enum value that the enum does not define (GitHub issue #369). The ids DYNDB148 to

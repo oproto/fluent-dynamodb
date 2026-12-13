@@ -280,7 +280,7 @@ public partial class Product
 ```
 
 **Best Practice:** Use short, generic attribute names (like `pk`, `sk`) for single-table design, or descriptive names (like `userId`, `email`) for dedicated tables.
-**`DateTime` properties:** `DateTimeKind` declares the kind that a `DateTime` is converted to and labelled with (see the [DateTime Kind Guide](datetime-kind-guide.md)). `DateTimeEnforcement` is accepted next to it on `[DynamoDbAttribute]`, and as a default on `[DynamoDbTable]` and `[DynamoDbEntity]`. The generator validates it, and `Declared` reports build warnings for a `DateTime` without a declared kind and for a `Format` that writes a false zone. Nothing else acts on it yet, see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement).
+**`DateTime` properties:** `DateTimeKind` declares the kind that a `DateTime` is converted to and labelled with (see the [DateTime Kind Guide](datetime-kind-guide.md)). `DateTimeEnforcement` is accepted next to it on `[DynamoDbAttribute]`, and as a default on `[DynamoDbTable]` and `[DynamoDbEntity]`. The generator validates it, `Declared` reports build warnings for a `DateTime` without a declared kind and for a `Format` that writes a false zone, and `Strict` makes those errors and checks the `Kind` of the values that the entity writes (not yet those of conditions, update values and key components), see [DateTimeEnforcement](../reference/AttributeReference.md#datetimeenforcement).
 
 ### Enum Properties
 

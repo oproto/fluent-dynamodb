@@ -713,7 +713,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}", DateTimeKindCheck.ForProperty(entity, property))};");
             }
             
             sb.AppendLine("            }");
@@ -735,7 +735,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}", DateTimeKindCheck.ForProperty(entity, property))};");
             }
         }
     }
@@ -844,7 +844,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"                item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}", DateTimeKindCheck.ForProperty(entity, property))};");
             }
             
             sb.AppendLine("            }");
@@ -858,7 +858,7 @@ internal static class MapperGenerator
             }
             else
             {
-                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}")};");
+                sb.AppendLine($"            item[\"{attributeName}\"] = {ScalarConversionEmitter.AttributeValueWrite(property.PropertyType, property.IsEnum, property.DateTimeKind, property.Format, $"typedEntity.{escapedPropertyName}", DateTimeKindCheck.ForProperty(entity, property))};");
             }
         }
     }
@@ -1078,11 +1078,16 @@ internal static class MapperGenerator
 
         if (baseType == "DateTime" || baseType == "System.DateTime")
         {
-            // DateTime TTL conversion
+            // DateTime TTL conversion. Strict: an Unspecified value is rejected before the try, so that the exception reaches the caller as it is
+            var ttlCheck = DateTimeKindCheck.ForTimeToLive(entity, property);
             if (property.IsNullable)
             {
                 sb.AppendLine($"            if (typedEntity.{escapedPropertyName}.HasValue)");
                 sb.AppendLine("            {");
+                if (ttlCheck != null)
+                {
+                    sb.AppendLine($"                {ttlCheck.RequireInstant($"typedEntity.{escapedPropertyName}.Value")};");
+                }
                 sb.AppendLine("                try");
                 sb.AppendLine("                {");
                 sb.AppendLine("                    var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
@@ -1118,6 +1123,10 @@ internal static class MapperGenerator
             }
             else
             {
+                if (ttlCheck != null)
+                {
+                    sb.AppendLine($"            {ttlCheck.RequireInstant($"typedEntity.{escapedPropertyName}")};");
+                }
                 sb.AppendLine("            try");
                 sb.AppendLine("            {");
                 sb.AppendLine("                var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);");
@@ -1473,10 +1482,11 @@ internal static class MapperGenerator
             sb.AppendLine($"                    var {mapVar} = new Dictionary<string, AttributeValue>();");
             sb.AppendLine($"                    foreach (var kvp in typedEntity.{escapedPropertyName})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value", property.DateTimeKind, property.Format)};");
+            sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value", property.DateTimeKind, property.Format, ScalarConversionEmitter.IsDateTime(valueType) ? DateTimeKindCheck.ForProperty(entity, property) : null)};");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar} }};");
             sb.AppendLine("                }");
+            EmitKindCheckRethrow(sb, ScalarConversionEmitter.IsDateTime(valueType) && DateTimeKindCheck.ForProperty(entity, property) != null, "                ");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
             EmitSanitizedCatch(sb, property, "                    ");
@@ -1510,6 +1520,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
             sb.AppendLine("                    }");
             sb.AppendLine("                }");
+            EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime && !PropertyMappingEmitter.HidesValue(property), "                ");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
             EmitSanitizedCatch(sb, property, "                    ");
@@ -1557,6 +1568,7 @@ internal static class MapperGenerator
         sb.AppendLine("                    }");
         sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ L = {propertyName.ToLowerInvariant()}List }};");
         sb.AppendLine("                }");
+        EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime && !PropertyMappingEmitter.HidesValue(property), "                ");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
         EmitSanitizedCatch(sb, property, "                    ");
@@ -1596,10 +1608,12 @@ internal static class MapperGenerator
         else
         {
             // Generate List-specific code (L)
-            GenerateListPropertyToAttributeValue(sb, property, source, attributeName, propertyName, collectionElementType);
+            GenerateListPropertyToAttributeValue(sb, property, entity, source, attributeName, propertyName, collectionElementType);
         }
 
         sb.AppendLine("                }");
+        // Strict: the exception of the kind check names the element and must reach the caller as it is, not wrapped as a conversion failure
+        EmitKindCheckRethrow(sb, !isSet && ScalarConversionEmitter.IsDateTime(GetBaseType(collectionElementType)) && DateTimeKindCheck.ForProperty(entity, property) != null, "                ");
         sb.AppendLine("                catch (Exception ex)");
         sb.AppendLine("                {");
         EmitSanitizedCatch(sb, property, "                    ");
@@ -1697,7 +1711,28 @@ internal static class MapperGenerator
         return new CollectionSource(snapshot, $"{snapshot}.Count");
     }
 
-    private static void GenerateListPropertyToAttributeValue(StringBuilder sb, PropertyModel property, CollectionSource source, string attributeName, string propertyName, string collectionElementType)
+    /// <summary>
+    /// For a <c>Strict</c> property whose elements or values are checked, emits a rethrow of the exception of the check ahead of
+    /// the generic catch of the write. The check throws inside that <c>try</c>, and the generic catch would wrap its exception as a
+    /// conversion failure and lose the element or key it names. The filter names the exception of the check only (its
+    /// <c>Operation</c> context): any other failure keeps the wrapping and the sanitizing of the generic catch. The message of the
+    /// check holds no value, and it holds no key when the property that is checked is <c>[Sensitive]</c> or <c>[Encrypted]</c>.
+    /// A property that holds a nested type must not call this when it is hidden itself: the nested type decides about its own
+    /// property and cannot know that its parent is hidden, so the sanitized catch of the parent handles that failure.
+    /// Emits nothing for any other property.
+    /// </summary>
+    private static void EmitKindCheckRethrow(StringBuilder sb, bool emit, string indentation)
+    {
+        if (!emit)
+        {
+            return;
+        }
+        sb.AppendLine($"{indentation}catch (DynamoDbMappingException kindEx) when (kindEx.Context.TryGetValue(\"Operation\", out var kindOperation) && Equals(kindOperation, \"DateTimeKindCheck\"))");
+        sb.AppendLine($"{indentation}{{");
+        sb.AppendLine($"{indentation}    throw;");
+        sb.AppendLine($"{indentation}}}");
+    }
+    private static void GenerateListPropertyToAttributeValue(StringBuilder sb, PropertyModel property, EntityModel entity, CollectionSource source, string attributeName, string propertyName, string collectionElementType)
     {
         var baseElementType = GetBaseType(collectionElementType);
 
@@ -1713,8 +1748,11 @@ internal static class MapperGenerator
         sb.AppendLine("                {");
         
         // Generate the appropriate conversion based on element type
-        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true, property.DateTimeKind, property.Format);
-        sb.AppendLine($"                    L = {source.Expression}.Select(x => {conversionExpression}).ToList()");
+        var elementCheck = ScalarConversionEmitter.IsDateTime(baseElementType) ? DateTimeKindCheck.ForProperty(entity, property) : null;
+        var conversionExpression = ScalarConversionEmitter.AttributeValueWriteElement(baseElementType, property.ComplexType?.ElementIsEnum == true, property.DateTimeKind, property.Format, elementCheck);
+        // Strict: the element lambda has its index, so that the message names the element
+        var elementParameter = elementCheck != null ? "(x, i)" : "x";
+        sb.AppendLine($"                    L = {source.Expression}.Select({elementParameter} => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
     }
     
@@ -4329,7 +4367,8 @@ internal static class MapperGenerator
             var propertyValueExpression = ScalarConversionEmitter.EncryptedTextWrite(
                 GetBaseType(property.PropertyType),
                 $"typedEntity.{EscapePropertyName(propertyName)}",
-                nullForgiving: property.CanBeNullOnWrite);
+                nullForgiving: property.CanBeNullOnWrite,
+                check: DateTimeKindCheck.ForProperty(entity, property));
             sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
         }
         sb.AppendLine();
