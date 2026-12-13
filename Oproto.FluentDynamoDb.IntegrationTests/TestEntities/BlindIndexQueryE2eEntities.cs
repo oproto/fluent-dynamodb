@@ -200,3 +200,35 @@ public partial class BiE2eRotV2Item
     [DynamoDbAttribute("ssn_idx_v2")]
     public string? SsnIndexV2 { get; set; }
 }
+
+// ----- PR 7: switching from KMS to the local hasher (new index property, rehash) -----
+
+/// <summary>Generated table class of <see cref="BiE2eKmsOnlyItem"/>.</summary>
+public partial class BiE2eKmsOnlyTable;
+
+/// <summary>Before the switch: only the KMS-backed index (<c>ssn_idx</c>, default provider). Shares its table with <see cref="BiE2eKmsItem"/>.</summary>
+[DynamoDbTable(typeof(BiE2eKmsOnlyTable))]
+[Scannable]
+public partial class BiE2eKmsOnlyItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn))]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
+/// <summary>Generated table class of <see cref="BiE2eLocalOnlyItem"/>.</summary>
+public partial class BiE2eLocalOnlyTable;
+
+/// <summary>After the switch: only the local index (<c>ssn_idx_local</c>, provider <c>local</c>, key version 2). Shares its table with <see cref="BiE2eKmsItem"/>.</summary>
+[DynamoDbTable(typeof(BiE2eLocalOnlyTable))]
+[Scannable]
+public partial class BiE2eLocalOnlyItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local")]
+    [DynamoDbAttribute("ssn_idx_local")]
+    public string? SsnIndexLocal { get; set; }
+}

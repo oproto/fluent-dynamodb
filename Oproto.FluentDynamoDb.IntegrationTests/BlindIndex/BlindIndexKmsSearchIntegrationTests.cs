@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.Attributes;
 using System.Security.Cryptography;
 using Amazon.DynamoDBv2.Model;
 using Amazon.KeyManagementService;
@@ -128,5 +129,133 @@ public class BlindIndexKmsSearchIntegrationTests : IntegrationTestBase
         {
             current.ToString().Should().NotContain(marker).And.NotContain(Dk1);
         }
+    }
+
+    // ----- PR 7: switching from KMS to the local hasher -----
+    // The KMS key cannot be exported, so no local hasher can reproduce a KMS-written text. A switch is a new index property
+    // (another attribute, a new key version) and a rehash of every item: the application's put-back loop.
+
+    private const string V01 = "a3663c16c499ac0c3e314feaf55331c80b86c4e1638e39115d960a89d73c6860";
+
+    private FluentDynamoDbOptions SwitchOptions(bool kms, bool local)
+    {
+        var options = new FluentDynamoDbOptions().WithEncryption(new BiE2eXorEncryptor());
+        if (kms)
+        {
+            options = options.WithBlindIndex(new KmsBlindIndexHasher(_kms, new KmsKeyPerVersionResolver(new Dictionary<int, string> { [1] = KeyId }), new[] { 1 }));
+        }
+        if (local)
+        {
+            options = options.WithBlindIndex("local", new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [2] = MasterKey2 }));
+        }
+        return options;
+    }
+
+    private async Task<List<string>> MissingTheLocalIndexAsync() =>
+        (await DynamoDb.ScanAsync(new ScanRequest
+        {
+            TableName = KmsTableName,
+            FilterExpression = "attribute_type(#src, :b) AND attribute_not_exists(#idx)",
+            ExpressionAttributeNames = new() { ["#src"] = "ssn", ["#idx"] = "ssn_idx_local" },
+            ExpressionAttributeValues = new() { [":b"] = new() { S = "B" } },
+        })).Items.Select(i => i["pk"].S).OrderBy(p => p, StringComparer.Ordinal).ToList();
+
+    [Fact]
+    public async Task TheSameInputAndTheSameKeyBytes_GiveDifferentText_UnderTheKmsAndTheLocalProfile()
+    {
+        // the vector literals: DK1 (direct key, the KMS profile) and V01 (master key derived per tenant, the local profile) use the same octets
+        Dk1.Should().NotBe(V01);
+        SpecVector.DirectKeyStored(SpecVector.Mk1, null, "ssn_idx", "None", 256, Ssn).Should().Be(Dk1);
+        SpecVector.Stored(SpecVector.Mk1, null, "ssn_idx", "None", 256, Ssn).Should().Be(V01);
+
+        await _table.BiE2eKmsItems.Put(new BiE2eKmsItem { Pk = "p1", Ssn = Ssn }).PutAsync();
+
+        var raw = await RawAsync("p1");
+        raw["ssn_idx"].S.Should().Be(SpecVector.DirectKeyStored(SpecVector.Mk1, null, "ssn_idx", "None", 256, Ssn), "the KMS profile");
+        raw["ssn_idx_local"].S.Should().Be(SpecVector.Stored(SpecVector.Mk2, null, "ssn_idx_local", "None", 256, Ssn), "the local profile");
+        raw["ssn_idx"].S.Should().NotBe(raw["ssn_idx_local"].S, "one input, two different texts");
+    }
+
+    [Fact]
+    public async Task ALocalHasherWithAnyKnownKey_CannotReproduceTheStoredKmsText()
+    {
+        await _table.BiE2eKmsItems.Put(new BiE2eKmsItem { Pk = "p1", Ssn = Ssn }).PutAsync();
+        var kmsText = (await RawAsync("p1"))["ssn_idx"].S;
+        kmsText.Should().Be(Dk1);
+
+        var randomKey = RandomNumberGenerator.GetBytes(32);
+        foreach (var key in new[] { DirectKey, MasterKey2, randomKey })
+        {
+            var local = new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = key });
+            var text = await BlindIndexAlgorithm.ComputeStoredValueAsync(local, null, "ssn_idx", BlindIndexNormalization.None, 256, 1, Ssn);
+            text.Should().NotBe(kmsText, "the local profile derives its key with HKDF, so even the very key bytes that the KMS test key holds give another text");
+        }
+        // so a search by a local hasher never finds an item that only has the KMS text
+        var local1 = new BiE2eKmsOnlyTable(DynamoDb, KmsTableName, new FluentDynamoDbOptions().WithEncryption(new BiE2eXorEncryptor())
+            .WithBlindIndex(new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = DirectKey })));
+        (await local1.BiE2eKmsOnlyItems.Scan().WithFilter(x => x.SsnIndex == Ssn).ToListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheKmsWrittenItems_AreMissedByTheLocalIndex_UntilThePutBackLoopWritesIt()
+    {
+        var kmsOnly = new BiE2eKmsOnlyTable(DynamoDb, KmsTableName, SwitchOptions(kms: true, local: false));
+        await kmsOnly.BiE2eKmsOnlyItems.Put(new BiE2eKmsOnlyItem { Pk = "p1", Ssn = Ssn }).PutAsync();
+        (await RawAsync("p1")).Should().NotContainKey("ssn_idx_local");
+
+        var before = await _table.SsnIndexLocal.Query<BiE2eKmsItem>(x => x.SsnIndexLocal == Ssn).ToListAsync();
+        var item = await _table.BiE2eKmsItems.Get("p1").GetItemAsync();
+        await _table.BiE2eKmsItems.Put(item!).PutAsync();
+        var after = await _table.SsnIndexLocal.Query<BiE2eKmsItem>(x => x.SsnIndexLocal == Ssn).ToListAsync();
+
+        before.Should().BeEmpty("the item has no local index yet");
+        after.Should().ContainSingle().Which.Pk.Should().Be("p1");
+        (await RawAsync("p1"))["ssn_idx"].S.Should().Be(Dk1, "the KMS text is rewritten with the same value");
+    }
+
+    [Fact]
+    public async Task TheSwitchFromKmsToLocal_EndToEnd()
+    {
+        // before: KMS only
+        var kmsOnly = new BiE2eKmsOnlyTable(DynamoDb, KmsTableName, SwitchOptions(kms: true, local: false));
+        await kmsOnly.BiE2eKmsOnlyItems.Put(new BiE2eKmsOnlyItem { Pk = "k1", Ssn = Ssn }).PutAsync();
+        await kmsOnly.BiE2eKmsOnlyItems.Put(new BiE2eKmsOnlyItem { Pk = "k2", Ssn = "987-65-4321" }).PutAsync();
+
+        // both declared: one Put is one GenerateMac plus one local HMAC, and both attributes arrive in one request
+        var counting = RequestCountingDynamoDb.Wrap(DynamoDb);
+        var both = new BiE2eKmsTable(counting, KmsTableName, SwitchOptions(kms: true, local: true));
+        _macMessages.Clear();
+        await both.BiE2eKmsItems.Put(new BiE2eKmsItem { Pk = "k3", Ssn = Ssn }).PutAsync();
+        _macMessages.Should().ContainSingle("one GenerateMac for the KMS index; the local index never reaches KMS");
+        counting.CountOf("PutItemAsync").Should().Be(1);
+        var k3 = await RawAsync("k3");
+        k3["ssn_idx"].S.Should().Be(Dk1);
+        k3["ssn_idx_local"].S.Should().Be(SpecVector.Stored(SpecVector.Mk2, null, "ssn_idx_local", "None", 256, Ssn));
+
+        // backfill by put-back
+        (await MissingTheLocalIndexAsync()).Should().Equal("k1", "k2");
+        foreach (var pk in await MissingTheLocalIndexAsync())
+        {
+            await both.BiE2eKmsItems.Put((await both.BiE2eKmsItems.Get(pk).GetItemAsync())!).PutAsync();
+        }
+        (await MissingTheLocalIndexAsync()).Should().BeEmpty();
+
+        // search by the local index: no GenerateMac
+        _macMessages.Clear();
+        var found = await both.SsnIndexLocal.Query<BiE2eKmsItem>(x => x.SsnIndexLocal == Ssn).ToListAsync();
+        found.Select(i => i.Pk).OrderBy(p => p, StringComparer.Ordinal).Should().Equal("k1", "k3");
+        _macMessages.Should().BeEmpty("the search by the local index calls no KMS");
+
+        // after: the entity declares only the local index, the KMS hasher is gone
+        var localOnly = new BiE2eLocalOnlyTable(DynamoDb, KmsTableName, SwitchOptions(kms: false, local: true));
+        _macMessages.Clear();
+        await localOnly.BiE2eLocalOnlyItems.Put(new BiE2eLocalOnlyItem { Pk = "k4", Ssn = Ssn }).PutAsync();
+        _macMessages.Should().BeEmpty("new Puts make no GenerateMac");
+        var k4 = await RawAsync("k4");
+        k4.Should().NotContainKey("ssn_idx");
+        k4["ssn_idx_local"].S.Should().Be(SpecVector.Stored(SpecVector.Mk2, null, "ssn_idx_local", "None", 256, Ssn));
+        (await localOnly.BiE2eLocalOnlyItems.Scan().WithFilter(x => x.SsnIndexLocal == Ssn).ToListAsync())
+            .Select(i => i.Pk).OrderBy(p => p, StringComparer.Ordinal).Should().Equal("k1", "k3", "k4");
+        _macMessages.Should().BeEmpty();
     }
 }
