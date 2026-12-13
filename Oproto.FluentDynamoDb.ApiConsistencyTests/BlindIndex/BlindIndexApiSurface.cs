@@ -2,6 +2,8 @@ using System.Reflection;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.BlindIndex;
 /// <summary>
 /// Compile-time validation of the blind index API of the algorithm core (docs/reference/BlindIndexSpecification.md and
@@ -111,5 +113,27 @@ public class BlindIndexApiSurface
         var options = new FluentDynamoDbOptions().WithBlindIndex(new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = new byte[32] }));
         string? stored = await BlindIndexWriteSupport.ComputeStoredValueAsync(
             options, "ssn_idx", null, 1, BlindIndexNormalization.None, 256, "123-45-6789", CancellationToken.None);
+    }
+    [Fact(Skip = "API Surface Validation")]
+    public async Task BlindIndexSearchPatterns_ShouldCompile()
+    {
+        // === A search by the source or by the index property, in a filter of an entity builder ===
+        Amazon.DynamoDBv2.IAmazonDynamoDB client = null!;
+        var options = new FluentDynamoDbOptions();
+        var bySource = new Oproto.FluentDynamoDb.Requests.QueryRequestBuilder<BlindIndexEmployee>(client, options)
+            .ForTable("employees").Where(x => x.Pk == "e1").WithFilter(x => x.Ssn == "123-45-6789");
+        var byIndex = new Oproto.FluentDynamoDb.Requests.ScanRequestBuilder<BlindIndexEmployee>(client, options)
+            .ForTable("employees").WithFilter(x => x.SsnIndex == "123-45-6789");
+        // === The terminals that answer it: the entity, and a projection that lists the source ===
+        List<BlindIndexEmployee> entities = await Oproto.FluentDynamoDb.Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(bySource);
+        List<BlindIndexEmployee> scanned = await Oproto.FluentDynamoDb.Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(byIndex);
+        List<BlindIndexEmployeeSummary> summaries = await Oproto.FluentDynamoDb.Requests.Extensions.ProjectionExtensions
+            .ToListAsync<BlindIndexEmployee, BlindIndexEmployeeSummary>(bySource);
+        // A builder typed on the projection searches by the source
+        var onProjection = new Oproto.FluentDynamoDb.Requests.QueryRequestBuilder<BlindIndexEmployeeSummary>(client, options)
+            .ForTable("employees").UsingIndex("ssn-index").Where(x => x.Ssn == "123-45-6789");
+        List<BlindIndexEmployeeSummary> projected = await Oproto.FluentDynamoDb.Requests.Extensions.ProjectionExtensions.ToListAsync(onProjection);
+        // The projection lists the source, which is what the re-check reads
+        bool listsTheSource = BlindIndexEmployeeSummary.ProjectedAttributeNames.Contains("ssn");
     }
 }
