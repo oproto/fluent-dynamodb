@@ -48,6 +48,27 @@ public partial class BiE2eSmallItem
     public string? SsnIndex { get; set; }
 }
 
+/// <summary>A projection of <see cref="BiE2eSearchItem"/> that lists the source of the index: a search through it is re-checked.</summary>
+[DynamoDbProjection(typeof(BiE2eSearchItem))]
+public partial class BiE2eSearchSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Ssn { get; set; }
+}
+/// <summary>A projection of <see cref="BiE2eSearchItem"/> that does not list the source: a search through it is rejected.</summary>
+[DynamoDbProjection(typeof(BiE2eSearchItem))]
+public partial class BiE2eSearchLabelOnly
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Label { get; set; }
+}
+/// <summary>A projection of <see cref="BiE2eSmallItem"/> that lists the source of its 8-bit index.</summary>
+[DynamoDbProjection(typeof(BiE2eSmallItem))]
+public partial class BiE2eSmallSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public string? Ssn { get; set; }
+}
 /// <summary>Generated table class of <see cref="BiE2eRotItem"/>.</summary>
 public partial class BiE2eRotTable;
 
