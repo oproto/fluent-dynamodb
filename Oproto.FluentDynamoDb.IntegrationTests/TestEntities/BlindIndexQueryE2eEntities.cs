@@ -1,0 +1,70 @@
+using Oproto.FluentDynamoDb.Attributes;
+namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
+
+// Entities of the blind index search end-to-end tests (DynamoDB Local). Each index property that is searched through a GSI
+// declares the GSI; CreateTableAsync of the generated table class builds it.
+
+/// <summary>Generated table class of <see cref="BiE2eSearchItem"/>.</summary>
+public partial class BiE2eSearchTable;
+
+/// <summary>
+/// <c>ssn_idx</c> is vector V01 (default provider, version 1, no normalization, 256 bits) with a GSI; <c>email_idx</c> has no GSI
+/// (a filter search).
+/// </summary>
+[DynamoDbTable(typeof(BiE2eSearchTable))]
+[Scannable]
+public partial class BiE2eSearchItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [DynamoDbAttribute("label")] public string? Label { get; set; }
+    [Encrypted] [DynamoDbAttribute("email")] public string? Email { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn))]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+
+    [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
+    [DynamoDbAttribute("email_idx")]
+    public string? EmailIndex { get; set; }
+}
+
+/// <summary>Generated table class of <see cref="BiE2eSmallItem"/>.</summary>
+public partial class BiE2eSmallTable;
+
+/// <summary>An 8-bit index with a GSI: many values share a tag, so DynamoDB returns false positives.</summary>
+[DynamoDbTable(typeof(BiE2eSmallTable))]
+[Scannable]
+public partial class BiE2eSmallItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn), Bits = 8)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
+/// <summary>Generated table class of <see cref="BiE2eRotItem"/>.</summary>
+public partial class BiE2eRotTable;
+
+/// <summary>A rotation window: one source, two bound indexes (key versions 1 and 2, two providers), each with its own GSI.</summary>
+[DynamoDbTable(typeof(BiE2eRotTable))]
+[Scannable]
+public partial class BiE2eRotItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn))]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index-v2")]
+    [DynamoDbAttribute("ssn_idx2")]
+    public string? SsnIndexV2 { get; set; }
+}
