@@ -33,6 +33,7 @@ class Program
             failureCount += AotCharTimeSpanTests.Run();
             failureCount += AotStrictDateTimeTests.Run();
             failureCount += AotStreamTests.Run();
+            failureCount += AotBlindIndexTests.Run();
 
             Console.WriteLine();
             if (failureCount == 0)
