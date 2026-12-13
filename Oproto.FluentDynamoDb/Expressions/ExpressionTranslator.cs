@@ -886,6 +886,14 @@ public partial class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
+        // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) is evaluated here, so that its raw Kind is checked and the
+        // value is converted and formatted like any other value. In Lenient and Declared it takes the standard visit, which is unchanged.
+        if (node is ConditionalExpression conditional
+            && propertyMetadata is { DateTimeEnforcement: DateTimeEnforcement.Strict }
+            && !ReferencesEntityParameter(conditional, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(conditional), context, propertyMetadata);
+        }
         // For other expressions, use standard visit
         return Visit(node, entityParameter, context);
     }
@@ -2245,7 +2253,20 @@ public partial class ExpressionTranslator
         var valueOperand = propertyOnLeft ? node.Right : node.Left;
         var value = EvaluateExpression(valueOperand);
         // DateTimeEnforcement.Strict: each element or value is checked before the conversion; a one-shot sequence is read once
-        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+        // A [Sensitive] or [Encrypted] parent of a nested map hides the keys of the dictionary from the message
+        var parentHidesKeys = false;
+        if (propertyOperand.Expression != entityParameter)
+        {
+            var path = new List<string>();
+            Expression? segment = propertyOperand;
+            while (segment is MemberExpression segmentMember)
+            {
+                path.Insert(0, segmentMember.Member.Name);
+                segment = segmentMember.Expression;
+            }
+            parentHidesKeys = NestedPropertyMetadata.ParentHidesValues(context.EntityMetadata, path);
+        }
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName, parentHidesKeys);
         var frozen = Expression.Constant(value, valueOperand.Type);
         node = propertyOnLeft
             ? node.Update(node.Left, node.Conversion, frozen)

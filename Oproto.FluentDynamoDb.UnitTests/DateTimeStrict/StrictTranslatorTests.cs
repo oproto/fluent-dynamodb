@@ -475,6 +475,73 @@ public class StrictTranslatorTests
         table.StrictParents.Query(x => x.Pk == "p").WithFilter(x => x.Weak!.Moment == local).ToQueryRequest().FilterExpression.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public void ANestedMapOfASensitiveParent_ComparedWithAProperty_NamesNoKey()
+    {
+        var table = new StrictPrivateParentTable(Client, "t");
+        var visits = new Dictionary<string, DateTime> { ["alice@example.com"] = At(DateTimeKind.Local) };
+        var exception = FluentActions.Invoking(() => table.StrictPrivateParents.Query(x => x.Pk == "p").WithFilter(x => x.PrivateInner!.Visits == visits))
+            .Should().Throw<ExpressionTranslationException>().Which;
+        exception.Message.Should().Contain("Property 'Visits' of StrictPrivateParent is declared DateTimeKind.Utc")
+            .And.Contain("a value has Kind Local").And.NotContain("alice").And.NotContain("key");
+        exception.OriginalExpression.Should().BeNull();
+        // the same map under a parent that is not sensitive still names the key
+        Rejects(() => table.StrictPrivateParents.Query(x => x.Pk == "p").WithFilter(x => x.Inner!.Visits == visits), "Visits", DateTimeKind.Utc, DateTimeKind.Local,
+            "StrictPrivateParent", where: "the value for key 'alice@example.com'");
+    }
+
+    // ---- a conditional (?:) value -------------------------------------------------------------------------------------
+    [Theory]
+    [MemberData(nameof(AllKinds))]
+    public void AConditionalValue_IsCheckedInFiltersKeyConditionsAndWriteConditions(DateTimeKind actual)
+    {
+        var chosen = At(actual);
+        var good = At(DateTimeKind.Utc);
+        var pickChosen = true;
+        var table = Strict();
+        var slots = new StrictSlotTable(Client, "t");
+        var item = new StrictKinds { Pk = "p", UtcValue = At(DateTimeKind.Utc), LocalValue = At(DateTimeKind.Local), WallValue = At(DateTimeKind.Unspecified), UtcDay = At(DateTimeKind.Utc), UtcRound = At(DateTimeKind.Utc), PrivateUtc = At(DateTimeKind.Utc) };
+        Action[] acts =
+        {
+            () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (pickChosen ? chosen : good)),
+            () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => (pickChosen ? chosen : good) < x.UtcValue),
+            () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe == (pickChosen ? chosen : good)),
+            () => table.StrictKindss.Put(item).Where(x => x.UtcValue == (pickChosen ? chosen : good)),
+            () => table.StrictKindss.Delete("p").Where(x => x.UtcValue == (pickChosen ? chosen : good)),
+            () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { WallValue = At(DateTimeKind.Unspecified) }).Where(x => x.UtcValue == (pickChosen ? chosen : good)),
+            () => slots.StrictSlots.Query(x => x.Day == (pickChosen ? chosen : good)),
+        };
+        foreach (var act in acts)
+        {
+            if (actual == DateTimeKind.Utc)
+            {
+                act.Should().NotThrow();
+            }
+            else
+            {
+                var exception = act.Should().Throw<ExpressionTranslationException>().Which;
+                exception.Message.Should().Contain("is declared DateTimeKind.Utc").And.Contain($"has Kind {actual}")
+                    .And.NotContain("2025").And.NotContain("09:30").And.NotContain("03-04");
+                exception.OriginalExpression.Should().BeNull();
+            }
+        }
+    }
+
+    [Fact]
+    public void AConditionalValueThatPasses_WritesTheRequestOfTheLenientTwin_AndLenientAcceptsEveryKind()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var local = At(DateTimeKind.Local);
+        var otherwise = false;
+        var strict = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (otherwise ? local : utc)).ToQueryRequest();
+        var lenient = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (otherwise ? local : utc)).ToQueryRequest();
+        strict.FilterExpression.Should().Be(lenient.FilterExpression);
+        strict.ExpressionAttributeValues.Values.Select(v => v.S).Should().BeEquivalentTo(lenient.ExpressionAttributeValues.Values.Select(v => v.S));
+        // Lenient converts nothing for a conditional value and still accepts every kind
+        otherwise = true;
+        Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (otherwise ? local : utc)).ToQueryRequest().FilterExpression.Should().NotBeNullOrEmpty();
+    }
+
     // ---- a request is never produced -----------------------------------------------------------------------------------
 
     [Fact]

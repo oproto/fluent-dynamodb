@@ -23,7 +23,7 @@ namespace Oproto.FluentDynamoDb.Utility;
 /// <para>The check compares the label, not the truth: <c>DateTime.SpecifyKind(local, DateTimeKind.Utc)</c> passes. A path that is
 /// not described by the metadata of a top-level property is not checked: the assignment into a nested map in an update, a format
 /// string expression and <c>WithValue</c>. The methods use no reflection and are safe for Native AOT and trimming. The class is
-/// public only so that the library's own tests and the generated metadata contract can reach it; application code does not call it.</para>
+/// public only because the expression translators and the library's tests call it; it is not meant for application code.</para>
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class DateTimeKindChecks
@@ -36,14 +36,17 @@ public static class DateTimeKindChecks
     /// <param name="metadata">The metadata of the property that the value is compared with, or null.</param>
     /// <param name="entityMetadata">The metadata of the entity, used to recognize the <c>[TimeToLive]</c> property, or null.</param>
     /// <param name="entityName">The name of the entity type for the message, or null.</param>
+    /// <param name="hideMapKeys">True when a <c>[Sensitive]</c> or <c>[Encrypted]</c> parent of a nested property holds the value: the
+    /// message then says "a value" and leaves out the key of a map. The property's own metadata is always honored as well.</param>
     /// <returns>The value that the caller continues with: <paramref name="rawValue"/>, or a copy of a sequence that can be enumerated once.</returns>
     /// <exception cref="ExpressionTranslationException">The <c>Kind</c> of a value is not the declared kind.</exception>
     public static object? ValidateConditionValue(
         object? rawValue,
         PropertyMetadata? metadata,
         EntityMetadata? entityMetadata = null,
-        string? entityName = null) =>
-        Validate(rawValue, metadata, entityMetadata, entityName);
+        string? entityName = null,
+        bool hideMapKeys = false) =>
+        Validate(rawValue, metadata, entityMetadata, entityName, hideMapKeys);
 
     /// <summary>
     /// Checks the raw value that a lambda update assigns to a property, appends to it or sets at an index of it.
@@ -54,6 +57,8 @@ public static class DateTimeKindChecks
     /// <param name="metadata">The metadata of the top-level property, or null.</param>
     /// <param name="entityMetadata">The metadata of the entity, used to recognize the <c>[TimeToLive]</c> property, or null.</param>
     /// <param name="entityName">The name of the entity type for the message, or null.</param>
+    /// <param name="hideMapKeys">True when a <c>[Sensitive]</c> or <c>[Encrypted]</c> parent of a nested property holds the value: the
+    /// message then says "a value" and leaves out the key of a map. The property's own metadata is always honored as well.</param>
     /// <returns>The value that the caller continues with: <paramref name="rawValue"/> itself for a scalar, an array, a collection and a
     /// dictionary, and a <c>List&lt;DateTime&gt;</c> copy for any other sequence of <see cref="DateTime"/>, so that a one-shot sequence is read once.</returns>
     /// <exception cref="ExpressionTranslationException">The <c>Kind</c> of a value is not the declared kind.</exception>
@@ -61,10 +66,11 @@ public static class DateTimeKindChecks
         object? rawValue,
         PropertyMetadata? metadata,
         EntityMetadata? entityMetadata = null,
-        string? entityName = null) =>
-        Validate(rawValue, metadata, entityMetadata, entityName);
+        string? entityName = null,
+        bool hideMapKeys = false) =>
+        Validate(rawValue, metadata, entityMetadata, entityName, hideMapKeys);
 
-    private static object? Validate(object? rawValue, PropertyMetadata? metadata, EntityMetadata? entityMetadata, string? entityName)
+    private static object? Validate(object? rawValue, PropertyMetadata? metadata, EntityMetadata? entityMetadata, string? entityName, bool hideMapKeys)
     {
         if (rawValue == null || metadata is not { DateTimeEnforcement: DateTimeEnforcement.Strict })
         {
@@ -89,7 +95,7 @@ public static class DateTimeKindChecks
         {
             foreach (var pair in dictionary)
             {
-                Require(pair.Value, metadata, isTimeToLive, entityName, HidesKeys(metadata) ? "a value" : $"the value for key '{pair.Key}'");
+                Require(pair.Value, metadata, isTimeToLive, entityName, (hideMapKeys || HidesKeys(metadata)) ? "a value" : $"the value for key '{pair.Key}'");
             }
             return rawValue;
         }
@@ -97,7 +103,7 @@ public static class DateTimeKindChecks
         {
             foreach (var pair in readOnlyDictionary)
             {
-                Require(pair.Value, metadata, isTimeToLive, entityName, HidesKeys(metadata) ? "a value" : $"the value for key '{pair.Key}'");
+                Require(pair.Value, metadata, isTimeToLive, entityName, (hideMapKeys || HidesKeys(metadata)) ? "a value" : $"the value for key '{pair.Key}'");
             }
             return rawValue;
         }
