@@ -64,6 +64,7 @@ BIDX008 | DynamoDb | Error | [BlindIndex] is supported on table entities only
 BIDX009 | DynamoDb | Info | Blind index without a GSI
 BIDX010 | DynamoDb | Error | Index does not project the blind index source
 BIDX011 | DynamoDb | Error | A projection cannot contain a blind index property
+BIDX012 | DynamoDb | Warning | Truncated blind index on a table that tenants share
 
 ### Removed Rules
 

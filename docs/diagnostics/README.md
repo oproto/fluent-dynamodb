@@ -1,12 +1,12 @@
 # Diagnostics Reference
 
-This reference documents all **170** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **171** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
 | Prefix | Code Range | Domain |
 |--------|-----------|--------|
-| BIDX | 001–011 | Blind index declaration (`[BlindIndex]`) |
+| BIDX | 001–012 | Blind index declaration (`[BlindIndex]`) |
 | DISC | 001–006 | Discriminator configuration and pattern matching |
 | DYNDB | 001–036, 101–115, 120–148, 150, 152, 154–157, 159–161, 1001–1004 | Core DynamoDB entity validation and mapping |
 | FDDB | 001–007, 0020–0021, 050–055, 060–061, 070–072, 080, 090–096, 100–104, 110–116, 120–126, 130–132 | Table/index generation and configuration |
@@ -21,7 +21,7 @@ Both `DYNDB` and `FDDB` prefixes relate to the FluentDynamoDb source generator:
 - **FDDB** covers **table and index generation** — multi-entity table configuration, index consolidation, projection wiring, and computed key format validation.
 
 ### BIDX: Blind Index Declaration
-`BIDX001` to `BIDX011` check the `[BlindIndex]` declaration. They are a separate family so that they cannot collide with the `DYNDB` ids that other features reserve. `BIDX008` is reported by an analyzer (like `DYNDB147`), because the generator only sees types that carry one of its attributes. `BIDX006` ("a `[BlindIndex]` needs a `Source` in this version") is reserved for the later form without a source: a later release removes it. `BIDX012` is not allocated.
+`BIDX001` to `BIDX012` check the `[BlindIndex]` declaration. They are a separate family so that they cannot collide with the `DYNDB` ids that other features reserve. `BIDX008` is reported by an analyzer (like `DYNDB147`), because the generator only sees types that carry one of its attributes. `BIDX006` ("a `[BlindIndex]` needs a `Source` in this version") is reserved for the later form without a source: a later release removes it.
 ### DYNDB Range Bands
 
 The `DYNDB` prefix uses range bands to group related diagnostics by functional area:
@@ -64,6 +64,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [BIDX009](BIDX/BIDX009.md) | Info | Blind index without a GSI |
 | [BIDX010](BIDX/BIDX010.md) | Error | Index does not project the blind index source |
 | [BIDX011](BIDX/BIDX011.md) | Error | A projection cannot contain a blind index property |
+| [BIDX012](BIDX/BIDX012.md) | Warning | Truncated blind index on a table that tenants share |
 ## DISC — Discriminator Configuration
 
 | Code | Severity | Title |

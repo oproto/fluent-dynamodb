@@ -1,3 +1,4 @@
+#pragma warning disable BIDX012 // these entities truncate the index on purpose, to test the truncated forms
 #pragma warning disable SEC001 // the tests use [Encrypted] with an in-memory encryptor, no KMS package
 using Oproto.FluentDynamoDb.Attributes;
 namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Query;

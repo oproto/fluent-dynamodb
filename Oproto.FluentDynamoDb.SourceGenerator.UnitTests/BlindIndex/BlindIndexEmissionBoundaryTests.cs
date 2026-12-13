@@ -17,7 +17,8 @@ public class BlindIndexEmissionBoundaryTests
     public void EntityWithBlindIndexes_GeneratesCode_ThatCompiles_AndWritesTheIndexes()
     {
         var run = Generate(EncryptedSsn + SsnIndex + Rotation);
-        Ids(run.Diagnostics).Should().BeEmpty();
+        // the rotation index is truncated to 64 bits on purpose: that is the only diagnostic (BIDX012)
+        Ids(run.Diagnostics).Should().Equal("BIDX012");
         run.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Should().BeEmpty();
         run.CompilationErrors.Should().BeEmpty(string.Join("\n", run.CompilationErrors.Select(e => e.ToString())));
         var all = string.Join("\n", run.Files.Select(f => f.Text));

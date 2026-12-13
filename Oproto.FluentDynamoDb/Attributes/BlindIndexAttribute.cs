@@ -8,7 +8,7 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Status in this version.</b> The attribute is validated by the source generator (diagnostics BIDX001 to BIDX011). For a
+/// <b>Status in this version.</b> The attribute is validated by the source generator (diagnostics BIDX001 to BIDX012). For a
 /// valid declaration the generated <c>ToDynamoDbAsync</c> hashes the source after it is encrypted and writes the lowercase hex
 /// text as a string attribute (no attribute when the source is <c>null</c> or empty after normalization), the property reads back
 /// <c>null</c>, and the generated metadata carries the declaration. A hasher registered with

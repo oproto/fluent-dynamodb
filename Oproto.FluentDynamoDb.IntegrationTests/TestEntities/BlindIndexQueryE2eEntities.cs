@@ -1,3 +1,4 @@
+#pragma warning disable BIDX012 // these entities truncate the index on purpose, to test the truncated forms
 using Oproto.FluentDynamoDb.Attributes;
 namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 

@@ -1,8 +1,7 @@
 using Microsoft.CodeAnalysis;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Models;
 /// <summary>
-/// The declaration of a blind index, read from <c>[BlindIndex]</c> on a property (the index property). The analysis does
-/// not emit code for it in this version.
+/// The declaration of a blind index, read from <c>[BlindIndex]</c> on a property (the index property).
 /// </summary>
 internal sealed class BlindIndexModel
 {

@@ -1,3 +1,4 @@
+#pragma warning disable BIDX012 // these entities truncate the index on purpose, to test the truncated forms
 namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 /// <summary>
 /// Entity with the declaration of a blind index (issue #320): the attribute and its named properties compile in the

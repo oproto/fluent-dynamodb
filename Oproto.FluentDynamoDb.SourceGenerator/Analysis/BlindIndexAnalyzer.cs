@@ -4,7 +4,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// <summary>
-/// Reads <c>[BlindIndex]</c> and validates the blind indexes of a table entity (BIDX001 to BIDX007, BIDX009 and BIDX010; an argument that cannot be read is BIDX005 or BIDX006, never DYNDB159).
+/// Reads <c>[BlindIndex]</c> and validates the blind indexes of a table entity (BIDX001 to BIDX007, BIDX009, BIDX010 and BIDX012; an argument that cannot be read is BIDX005 or BIDX006, never DYNDB159).
 /// BIDX008 (a type that is not a table entity) is reported by <c>BlindIndexTypeAnalyzer</c> and BIDX011 (a projection) by
 /// <see cref="ProjectionModelAnalyzer"/>. Nothing here emits code: the analysis only checks the declaration and records it in the
 /// property models (<see cref="PropertyModel.BlindIndex"/> and the reverse link <see cref="PropertyModel.BoundBlindIndexes"/>).
@@ -126,6 +126,11 @@ internal static class BlindIndexAnalyzer
             {
                 // Information only: a filter on the index is valid
                 report(DiagnosticDescriptors.BlindIndexWithoutGsi, location, new object[] { property.PropertyName });
+            }
+            if (model.Bits < MaxBits)
+            {
+                // Warning: a truncated index cannot tell tenants apart on a shared table
+                report(DiagnosticDescriptors.BlindIndexTruncated, location, new object[] { property.PropertyName });
             }
             ValidateProjections(entity, property, model, location, report);
         }

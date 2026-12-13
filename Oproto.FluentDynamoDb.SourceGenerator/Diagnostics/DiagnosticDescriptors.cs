@@ -2151,7 +2151,7 @@ internal static class DiagnosticDescriptors
         "Use a generic collection type (e.g., List<T>) or specify EntityType explicitly on the attribute.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB133"));
 
-    // Blind index diagnostics (BIDX001-BIDX011). The family is separate from DYNDB (decision 19 of the blind index
+    // Blind index diagnostics (BIDX001-BIDX012). The family is separate from DYNDB (decision 19 of the blind index
     // specification). BIDX006 is reported in this version for a [BlindIndex] without a Source and is removed when the
     // unbound form is added. No message contains a value: the messages name the property, the attribute and the fix.
 
@@ -2165,7 +2165,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A blind index is meant to be stored as lowercase hex text in its own attribute (the write path follows in a later release), so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index could never be stored.",
+        description: "A blind index is meant to be stored as lowercase hex text in its own attribute (the generated mapper writes it), so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index could never be stored.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX001"));
 
     /// <summary>
@@ -2191,7 +2191,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "In this version a blind index is declared for an [Encrypted] property, to make it searchable when the search is added in a later release: the encrypted value cannot be compared in DynamoDB, and a hash can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
+        description: "In this version a blind index is declared for an [Encrypted] property, to make it searchable: the encrypted value cannot be compared in DynamoDB, and a hash can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX003"));
 
     /// <summary>
@@ -2245,7 +2245,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a later search by the source property will name one index through its key version, so two with the same version would be ambiguous, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is an input of the hash.",
+        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a search by the source property is ambiguous when two indexes of the source exist, and the caller names one of them by searching its index property; two with the same version could not be told apart, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is an input of the hash.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX007"));
 
     /// <summary>
@@ -2272,7 +2272,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Info,
         isEnabledByDefault: true,
-        description: "A blind index that is not the key of a GSI can only be searched with a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. A GSI on the property is the way to make a search by a query possible when the search is added in a later release. This is information, not a problem, when the key condition already narrows the search. In this version the attribute is validated only and has no effect at run time.",
+        description: "A blind index that is not the key of a GSI is searched with a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. A GSI on the property makes the search a key condition of a query. This is information, not a problem, when the key condition already narrows the search.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX009"));
 
     /// <summary>
@@ -2281,11 +2281,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor BlindIndexSourceNotProjected = new(
         "BIDX010",
         "Index does not project the blind index source",
-        "The index '{1}' does not project '{2}', so a later search by '{0}' could not be re-checked",
+        "The index '{1}' does not project '{2}', so a search by '{0}' could not be re-checked",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A search by a blind index will be re-checked after the items are read, in a later release: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
+        description: "A search by a blind index is re-checked after the items are read: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX010"));
 
     /// <summary>
@@ -2300,4 +2300,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. Remove the property from the projection. A projection can contain the (encrypted) source property of the index.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX011"));
+    /// <summary>
+    /// Warning when a blind index is truncated below 256 bits: it cannot tell the items of two tenants apart.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexTruncated = new(
+        "BIDX012",
+        "Truncated blind index on a table that tenants share",
+        "The blind index '{0}' is truncated, so on a table that tenants share it cannot tell the items of two tenants apart",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A blind index with Bits below 256 keeps a prefix of the hash, so two different values, and the same value of two tenants, can share a stored text. The re-check after a search compares the value only and does not know the tenant: on a table that tenants share, a search that can reach the items of several tenants can return an item of another tenant whose truncated text collides, or fail while that item is decrypted with a tenant-bound encryptor. Keep Bits = 256, or put the tenant in the partition key of the index so that a search reaches one tenant only.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX012"));
 }
