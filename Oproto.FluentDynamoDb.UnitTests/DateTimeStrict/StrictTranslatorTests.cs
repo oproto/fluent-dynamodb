@@ -1,5 +1,8 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using NSubstitute.Core;
+using Oproto.FluentDynamoDb.Logging;
+using System.Globalization;
 using NSubstitute;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Expressions;
@@ -853,6 +856,71 @@ public class StrictTranslatorTests
     {
         StrictInner.GetEntityMetadata().Properties.Single().DateTimeEnforcement.Should().Be(DateTimeEnforcement.Strict);
         WeakInner.GetEntityMetadata().Properties.Single().DateTimeEnforcement.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Review F5: a conditional value that passes the Strict check is captured with no conversion metadata (the text of Lenient), and the
+    /// debug log still redacts it for a [Sensitive] property. The marker value must be in no template and no argument.
+    /// </summary>
+    [Fact]
+    public void AConditionalValueThatPasses_ForASensitiveProperty_IsNotWrittenToTheDebugLog()
+    {
+        var marker = new DateTime(1987, 6, 5, 4, 32, 11, DateTimeKind.Utc);
+        var logged = new List<string>();
+        var logger = Substitute.For<IDynamoDbLogger>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        logger.When(l => l.LogDebug(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<object[]>())).Do(call =>
+        {
+            logged.Add((string)call[1]);
+            logged.AddRange(((object[])call[2]).Select(a => Convert.ToString(a, CultureInfo.InvariantCulture) ?? string.Empty));
+        });
+        var table = new StrictKindsTable(Client, "t", new FluentDynamoDbOptions().WithLogger(logger));
+        var flag = true;
+        var other = marker.AddDays(1);
+        string[] fragments = { "1987", "6/5/", "06-05", "04:32", "4:32", "11AM", "Jun" };
+        void NoMarker()
+        {
+            logged.Should().NotBeEmpty("the capture is logged at debug level");
+            foreach (var entry in logged)
+            {
+                foreach (var fragment in fragments)
+                {
+                    entry.Should().NotContain(fragment);
+                }
+            }
+        }
+        // every shape of the conditional branch that Strict accepts: variable, cast, method call, nested conditional
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? marker : other));
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => (flag ? marker : other) > x.PrivateUtc);
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? (DateTime?)marker : null));
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? (flag ? marker : other) : other));
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? StrictCallCounter.Value() : other));
+        NoMarker();
+        // the request text is still the text of the Lenient twin (the redaction does not touch the conversion)
+        var strictValues = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? marker : other)).ToQueryRequest().ExpressionAttributeValues;
+        var lenientValues = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.PrivateUtc == (flag ? marker : other)).ToQueryRequest().ExpressionAttributeValues;
+        strictValues.Values.Select(v => v.S ?? v.N).Should().Equal(lenientValues.Values.Select(v => v.S ?? v.N));
+        NoMarker();
+    }
+
+    [Fact]
+    public void AConditionalValueForAnEncryptedProperty_IsRejectedWithoutTheValueInTheMessageOrTheLog()
+    {
+        var marker = new DateTime(1987, 6, 5, 4, 32, 11, DateTimeKind.Utc);
+        var logged = new List<string>();
+        var logger = Substitute.For<IDynamoDbLogger>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        logger.When(l => l.LogDebug(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<object[]>())).Do(call =>
+            logged.AddRange(((object[])call[2]).Select(a => Convert.ToString(a, CultureInfo.InvariantCulture) ?? string.Empty)));
+        var table = new StrictSecretTable(Client, "t", new FluentDynamoDbOptions().WithLogger(logger));
+        var flag = true;
+        var other = marker.AddDays(1);
+        var exception = FluentActions.Invoking(() => table.StrictSecrets.Query(x => x.Pk == "p").WithFilter(x => x.SecretUtc == (flag ? marker : other)))
+            .Should().Throw<UnsupportedExpressionException>().Which;
+        exception.Message.Should().NotContain("1987").And.NotContain("4:32");
+        exception.InnerException.Should().BeNull();
+        logged.Should().NotContain(e => e.Contains("1987") || e.Contains("4:32"));
     }
 }
 

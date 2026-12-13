@@ -933,7 +933,8 @@ public partial class ExpressionTranslator
                 // is checked is the value that is captured: a second evaluation of a method call could return another value or Kind.
                 var value = EvaluateExpression(branch);
                 value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
-                return CaptureValue(value, context, propertyMetadata: null);
+                // No metadata for the conversion (the text of Lenient), the compared property for the redaction of the log.
+                return CaptureValue(value, context, propertyMetadata: null, redactionMetadata: propertyMetadata);
             }
             default:
                 // Any other shape (new, invoke, arithmetic, coalesce) would have to be evaluated once to be checked and translated again to be
@@ -2177,7 +2178,9 @@ public partial class ExpressionTranslator
     /// <param name="value">The value to capture.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
-    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    /// <param name="redactionMetadata">The property whose sensitivity redacts the debug log when <paramref name="propertyMetadata"/> is
+    /// <see langword="null"/> (a value that is converted with no metadata but is compared with a property). It never changes the conversion.</param>
+    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata, PropertyMetadata? redactionMetadata = null)
     {
         // DateTimeEnforcement.Strict: the Kind of the raw value must be the declared kind. This is the first statement, because
         // the conversion of the declared kind below would turn a Local value into a Utc one and a check after it would pass every caller.
@@ -2187,7 +2190,7 @@ public partial class ExpressionTranslator
         // the mapper writes that, and a condition has to compare with the stored number (issue #391)
         if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
         {
-            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata);
+            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata ?? redactionMetadata);
         }
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
@@ -2201,7 +2204,7 @@ public partial class ExpressionTranslator
         // Convert the value to an AttributeValue
         var attributeValue = ConvertToAttributeValue(value);
 
-        return AddCapturedValue(attributeValue, value, context, propertyMetadata);
+        return AddCapturedValue(attributeValue, value, context, propertyMetadata ?? redactionMetadata);
     }
 
     /// <summary>
