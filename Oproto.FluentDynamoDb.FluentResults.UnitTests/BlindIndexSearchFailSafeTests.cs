@@ -78,4 +78,46 @@ public class BlindIndexSearchFailSafeTests
         result.Errors.Select(e => e.Message).Should().OnlyContain(m => !m.Contains(Marker));
         await _client.DidNotReceive().QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task AQueryToListAsyncResult_OfASearch_SendsOneRequest_AndSucceeds()
+    {
+        _client.QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>()).Returns(new QueryResponse { Items = new() });
+
+        var result = await Table().FrBis.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToListAsyncResult();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeEmpty();
+        await _client.Received(1).QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AQueryCompositeEntityResult_OfASearch_ReturnsAFailedResult_AndSendsNothing()
+    {
+        var result = await Table().FrBis.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToCompositeEntityAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Select(e => e.Message).Should().OnlyContain(m => !m.Contains(Marker));
+        await _client.DidNotReceive().QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AScanCompositeListResult_OfASearch_ReturnsAFailedResult_AndSendsNothing()
+    {
+        var result = await Table().FrBis.Scan().WithFilter(x => x.Ssn == Marker).ToCompositeEntityListAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Select(e => e.Message).Should().OnlyContain(m => !m.Contains(Marker));
+        await _client.DidNotReceive().ScanAsync(Arg.Any<ScanRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AQueryCountResult_OfASearch_ReturnsAFailedResult_AndSendsNothing()
+    {
+        var result = await Table().FrBis.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).Count().ToListAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Select(e => e.Message).Should().OnlyContain(m => !m.Contains(Marker));
+        await _client.DidNotReceive().QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>());
+    }
 }

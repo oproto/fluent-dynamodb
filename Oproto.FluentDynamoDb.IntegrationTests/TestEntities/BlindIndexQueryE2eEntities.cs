@@ -68,3 +68,27 @@ public partial class BiE2eRotItem
     [DynamoDbAttribute("ssn_idx2")]
     public string? SsnIndexV2 { get; set; }
 }
+
+/// <summary>Generated table class of <see cref="BiE2eKmsItem"/>.</summary>
+public partial class BiE2eKmsTable;
+
+/// <summary>
+/// A rotation window over two providers: <c>ssn_idx</c> uses the default provider (KMS behind a substitute client, vector DK1 for
+/// the SSN of the specification) and <c>ssn_idx_local</c> uses the provider <c>local</c> (key version 2). Each has its own GSI.
+/// </summary>
+[DynamoDbTable(typeof(BiE2eKmsTable))]
+[Scannable]
+public partial class BiE2eKmsItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn))]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local")]
+    [GsiPartitionKey("ssn-index-local")]
+    [DynamoDbAttribute("ssn_idx_local")]
+    public string? SsnIndexLocal { get; set; }
+}
+

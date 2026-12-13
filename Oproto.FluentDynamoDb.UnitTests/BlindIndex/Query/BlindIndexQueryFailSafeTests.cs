@@ -1,4 +1,7 @@
+using Amazon.DynamoDBv2.Model;
 using AwesomeAssertions;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Query;
@@ -81,6 +84,62 @@ public class BlindIndexQueryFailSafeTests : BlindIndexQueryTestBase
             "ToListAsync");
 
     [Fact]
+    public async Task Query_DiscriminatedProjectionTerminal_IsRejected() =>
+        await AssertRejected(
+            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToDiscriminatedListAsync<Biq, BiqDiscriminated>(),
+            "ToListAsync() of a projection");
+
+    [Fact]
+    public async Task Query_PrebuiltRequestWithAProjection_IsRejected_WhateverTheOrder()
+    {
+        var withProjection = () => new QueryRequest { ProjectionExpression = "pk" };
+        await AssertRejected(
+            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).WithRequest(withProjection()).ToListAsync(),
+            "WithProjection");
+        await AssertRejected(
+            () => Table().Biqs.Query().WithRequest(withProjection()).Where(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).ToListAsync(),
+            "WithProjection");
+    }
+
+    [Fact]
+    public async Task Scan_PrebuiltRequestWithAProjection_IsRejected_WhateverTheOrder()
+    {
+        var withProjection = () => new ScanRequest { ProjectionExpression = "pk" };
+        await AssertRejected(
+            () => Table().Biqs.Scan().WithFilter(x => x.Ssn == Marker).WithRequest(withProjection()).ToListAsync(),
+            "WithProjection");
+        await AssertRejected(
+            () => Table().Biqs.Scan().WithRequest(withProjection()).WithFilter(x => x.Ssn == Marker).ToListAsync(),
+            "WithProjection");
+    }
+
+    [Fact]
+    public async Task Query_CountOfAPrebuiltRequest_IsRejected() =>
+        await AssertRejected(
+            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).WithRequest(new QueryRequest { Select = Amazon.DynamoDBv2.Select.COUNT }).ToListAsync(),
+            "Count()");
+
+    [Fact]
+    public async Task Query_CountThenTheRawResponse_IsRejected() =>
+        await AssertRejected(
+            () => Table().Biqs.Query(x => x.Pk == "p").WithFilter(x => x.Ssn == Marker).Count().ToDynamoDbResponseAsync(),
+            "ToDynamoDbResponseAsync");
+
+    [Fact]
+    public async Task AProjectionTypedSearch_IsRejectedWhenTheLambdaIsTranslated_WithoutTheValue()
+    {
+        var table = Table();
+        var failure = await Capture(() =>
+            table.SsnIndex.Query<BiqSummary>(x => x.Ssn == Marker).ToListAsync());
+
+        failure.Should().BeOfType<UnsupportedExpressionException>();
+        failure.Message.Should().Contain("ssn_idx").And.Contain("not a property of the type that is searched");
+        failure.ToString().Should().NotContain(Marker);
+        failure.Data.Count.Should().Be(0);
+        Searches.Should().BeEmpty("nothing is sent");
+    }
+
+    [Fact]
     public async Task APlainQuery_WithTheSameTerminals_IsNotAffected()
     {
         var table = Table();
@@ -104,4 +163,19 @@ public class BlindIndexQueryFailSafeTests : BlindIndexQueryTestBase
 
         SearchCount.Should().Be(1);
     }
+}
+
+/// <summary>A discriminated projection of <see cref="Biq"/> for the fail-safe test of <c>ToDiscriminatedListAsync</c>.</summary>
+public sealed class BiqDiscriminated : IReadOnlyEntity, IDiscriminatedProjection<BiqDiscriminated>
+{
+    public static IReadOnlyList<string> ProjectedAttributeNames => new[] { "pk", "kind" };
+    public static string? DiscriminatorProperty => "kind";
+    public static string? DiscriminatorValue => "biq";
+
+    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null)
+        where TSelf : IReadOnlyEntity => (TSelf)(object)new BiqDiscriminated();
+
+    public static string GetPartitionKey(Dictionary<string, AttributeValue> item) => item["pk"].S;
+
+    public static Metadata.EntityMetadata GetEntityMetadata() => Biq.GetEntityMetadata();
 }

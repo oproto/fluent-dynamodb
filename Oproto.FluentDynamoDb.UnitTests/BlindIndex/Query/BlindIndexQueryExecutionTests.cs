@@ -1,6 +1,7 @@
 using Amazon.DynamoDBv2.Model;
 using AwesomeAssertions;
 using Oproto.FluentDynamoDb.Context;
+using Oproto.FluentDynamoDb.Pagination;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.UnitTests.BlindIndex.Write;
@@ -211,6 +212,33 @@ public class BlindIndexQueryExecutionTests : BlindIndexQueryTestBase
         await table.Biqs.Scan().WithFilter(x => x.Ssn == Ssn).StartAt(start).ToListAsync();
 
         SearchCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Paginate_OfAQueryAndOfAScan_TakesThePageSizeAndTheTokenOfTheServer()
+    {
+        var table = Table();
+        await AddAsync(table, "p1", Ssn);
+        var next = new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "p1" } };
+        NextLastEvaluatedKey = next;
+
+        var query = table.SsnIndex.Query<Biq>(x => x.Ssn == Ssn).Paginate(new PaginationRequest(5, string.Empty));
+        var scan = table.Biqs.Scan().WithFilter(x => x.Ssn == Ssn).Paginate(new PaginationRequest(5, string.Empty));
+        (await query.ToListAsync()).Should().ContainSingle();
+        (await scan.ToListAsync()).Should().ContainSingle();
+
+        Searches.Select(s => s.Limit).Should().Equal(5, 5);
+        var token = query.Response!.GetEncodedPaginationToken();
+        token.Should().NotBeNullOrEmpty();
+        query.Response.LastEvaluatedKey.Should().BeEquivalentTo(next);
+
+        // the continuation request carries the token of the first page and a new hash of the same value
+        await table.SsnIndex.Query<Biq>(x => x.Ssn == Ssn).Paginate(new PaginationRequest(5, token)).ToListAsync();
+        await table.Biqs.Scan().WithFilter(x => x.Ssn == Ssn).Paginate(new PaginationRequest(5, token)).ToListAsync();
+        SearchCount.Should().Be(4);
+        Searches.Select(s => s.StartKeyPk).Should().Equal(null, null, "p1", "p1");
+        ValueSentFor(Searches[2], "ssn_idx").Should().Be(ValueSentFor(Searches[0], "ssn_idx"));
+        ValueSentFor(Searches[3], "ssn_idx").Should().Be(ValueSentFor(Searches[1], "ssn_idx"));
     }
 
     [Fact]

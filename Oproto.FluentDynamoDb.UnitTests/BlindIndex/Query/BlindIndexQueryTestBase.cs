@@ -16,7 +16,8 @@ public sealed record SentSearch(
     string? Projection,
     int? Limit,
     Dictionary<string, string> Names,
-    Dictionary<string, string?> Values)
+    Dictionary<string, string?> Values,
+    string? StartKeyPk = null)
 {
     /// <summary>The attribute names that the expression refers to, in the order of the placeholders.</summary>
     public IEnumerable<string> AttributeNames => Names.Values;
@@ -47,7 +48,8 @@ public abstract class BlindIndexQueryTestBase : BlindIndexWriteTestBase
         {
             var request = call.Arg<QueryRequest>();
             Searches.Add(Snapshot(request.TableName, request.IndexName, request.KeyConditionExpression, request.FilterExpression,
-                request.ProjectionExpression, request.Limit, request.ExpressionAttributeNames, request.ExpressionAttributeValues));
+                request.ProjectionExpression, request.Limit, request.ExpressionAttributeNames, request.ExpressionAttributeValues,
+                request.ExclusiveStartKey));
             return Task.FromResult(new QueryResponse
             {
                 Items = Stored.Select(Clone).ToList(),
@@ -60,7 +62,8 @@ public abstract class BlindIndexQueryTestBase : BlindIndexWriteTestBase
         {
             var request = call.Arg<ScanRequest>();
             Searches.Add(Snapshot(request.TableName, request.IndexName, null, request.FilterExpression,
-                request.ProjectionExpression, request.Limit, request.ExpressionAttributeNames, request.ExpressionAttributeValues));
+                request.ProjectionExpression, request.Limit, request.ExpressionAttributeNames, request.ExpressionAttributeValues,
+                request.ExclusiveStartKey));
             return Task.FromResult(new ScanResponse
             {
                 Items = Stored.Select(Clone).ToList(),
@@ -73,10 +76,12 @@ public abstract class BlindIndexQueryTestBase : BlindIndexWriteTestBase
 
     private static SentSearch Snapshot(
         string? table, string? index, string? keyCondition, string? filter, string? projection, int? limit,
-        Dictionary<string, string>? names, Dictionary<string, AttributeValue>? values) =>
+        Dictionary<string, string>? names, Dictionary<string, AttributeValue>? values,
+        Dictionary<string, AttributeValue>? startKey) =>
         new(table, index, keyCondition, filter, projection, limit,
             names == null ? new() : new Dictionary<string, string>(names),
-            values == null ? new() : values.ToDictionary(p => p.Key, p => p.Value?.S));
+            values == null ? new() : values.ToDictionary(p => p.Key, p => p.Value?.S),
+            startKey != null && startKey.TryGetValue("pk", out var pk) ? pk.S : null);
 
     /// <summary>A deep enough copy: a test changes the attributes of a stored item without changing the original.</summary>
     protected static Dictionary<string, AttributeValue> Clone(Dictionary<string, AttributeValue> item) =>

@@ -46,8 +46,7 @@
         <PackageReference Include="FsCheck" />
         <PackageReference Include="FsCheck.Xunit" />
         
-        <!-- AWS SDK for DynamoDB -->
-        <PackageReference Include="AWSSDK.DynamoDBv2" />
+        <!-- AWS SDK for DynamoDB: comes through the library project; the KMS package asks for a newer 4.x than the lower bound of the central range, so a direct reference would be a package downgrade -->
         
         <!-- Roslyn for source generator support -->
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
@@ -67,6 +66,8 @@
         <ProjectReference Include="..\Oproto.FluentDynamoDb.Streams\Oproto.FluentDynamoDb.Streams.csproj" />
         <!-- Blob provider package so [BlobStorage] entities in TestEntities/GeneratorSamples compile (DYNDB103) -->
         <ProjectReference Include="..\Oproto.FluentDynamoDb.BlobStorage.S3\Oproto.FluentDynamoDb.BlobStorage.S3.csproj" />
+        <!-- KmsBlindIndexHasher behind a substitute KMS client in the blind index search tests (no AWS call) -->
+        <ProjectReference Include="..\Oproto.FluentDynamoDb.Encryption.Kms\Oproto.FluentDynamoDb.Encryption.Kms.csproj" />
     </ItemGroup>
 
     <ItemGroup>
