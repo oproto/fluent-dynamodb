@@ -351,7 +351,9 @@ namespace TestNamespace
         var driver = CSharpGeneratorDriver.Create(new DynamoDbSourceGenerator());
         var driverResult = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var files = driverResult.GetRunResult().GeneratedTrees.ToDictionary(
-            t => t.FilePath,
+            // Roslyn builds the path of a generated tree with the separator of the operating system (a backslash on Windows): key by '/' so that
+            // the tests select a file by "/Event.g.cs" on every system
+            t => t.FilePath.Replace('\\', '/'),
             t => Timestamp.Replace(t.GetText().ToString(), "<TIMESTAMP>"));
         var all = diagnostics.Concat(output.GetDiagnostics()).ToArray();
         var errors = all
