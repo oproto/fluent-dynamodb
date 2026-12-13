@@ -222,6 +222,8 @@ public partial class LegacyUser
 }
 ```
 
+### Strict
+`Strict` makes a property check its values. At build time DYNDB148 is the error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and DYNDB152 is the error [DYNDB153](../diagnostics/DYNDB/DYNDB153.md); a `[DynamoDbMap]` property whose nested type has a weaker mode gets the warning [DYNDB158](../diagnostics/DYNDB/DYNDB158.md). At run time the `Kind` of the value must be the declared kind when an entity writes a scalar, a nullable, an `[Encrypted]` value, an element of a list, a value of a map, a `[TimeToLive]` value (`Unspecified` is rejected) or a typed bare-key parameter. A nested type uses its own setting. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#strict) for the exceptions and for the paths that `Strict` does not check yet.
 ### Validation Rules
 
 - `DiscriminatorValue` and `DiscriminatorPattern` are mutually exclusive
@@ -372,13 +374,13 @@ var viaFormatString = await usersTable.Users
 
 ## DateTimeEnforcement
 `DateTimeEnforcement` is a setting of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. It is a named argument of type `Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement`.
-> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` is accepted and reports only the two warnings that `Declared` also reports ([DYNDB154](../diagnostics/DYNDB/DYNDB154.md), [DYNDB155](../diagnostics/DYNDB/DYNDB155.md)). Later releases give `Strict` its effect, and this page is updated with them.
+> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` reports the errors [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and [DYNDB153](../diagnostics/DYNDB/DYNDB153.md), the warnings DYNDB154, DYNDB155 and [DYNDB158](../diagnostics/DYNDB/DYNDB158.md), and checks the `Kind` of the attribute values that the mapper writes. It does not yet check lambda conditions, update values or key components.
 ### Values
 | Value | Meaning |
 |-------|---------|
 | `Lenient` (0) | Today's behavior. The default. |
 | `Declared` (1) | Reports at build time a `DateTime` that has no declared `DateTimeKind` and a `Format` or key specifier that writes a zone the value does not have or drops the zone of a `Local` value. No effect on the generated code or at run time. See [Declared](#declared). |
-| `Strict` (2) | Reserved for a mode that also fails the build for those findings and checks the `Kind` of a value when it is written. In this version it reports only DYNDB154 and DYNDB155. |
+| `Strict` (2) | Also fails the build for the findings of `Declared` that it escalates (DYNDB149, DYNDB153) and checks the `Kind` of a `DateTime` when an entity writes it: a value with another kind throws before any request exists. See [Strict](#strict). |
 ### Where it is written and how it resolves
 | Where | Meaning |
 |-------|---------|
@@ -432,7 +434,7 @@ public partial class Slot
 }
 ```
 ### Declared
-`Declared` adds warnings and nothing else. Each is reported once, where the fix is written. DYNDB148, DYNDB150 and DYNDB152 are reported only where the mode is `Declared`; DYNDB154 and DYNDB155 are reported where the mode is `Declared` or `Strict`. A property that writes `Lenient` is not reported, and an entity that leaves the default is not reported.
+`Declared` adds warnings and nothing else. Each is reported once, where the fix is written. DYNDB148, DYNDB150 and DYNDB152 are reported only where the mode is `Declared` (DYNDB148 and DYNDB152 are the errors DYNDB149 and DYNDB153 in `Strict`); DYNDB154 and DYNDB155 are reported where the mode is `Declared` or `Strict`. A property that writes `Lenient` is not reported, and an entity that leaves the default is not reported.
 | Warning | Rule |
 |---------|------|
 | [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, key, list or dictionary of `DateTime`, or an `[Extracted]` `DateTime` has no declared `DateTimeKind`. A `[TimeToLive]` property is not reported |

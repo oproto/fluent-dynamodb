@@ -53,3 +53,20 @@ public partial class EnforcementWindow
     [DynamoDbAttribute("to", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Declared)]
     public DateTime To { get; set; }
 }
+
+/// <summary>A <c>Strict</c> entity (GitHub issue #330): every <c>DateTime</c> declares its kind, and the mapper checks the <c>Kind</c> of each value.</summary>
+[DynamoDbTable("strictOrders", DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("created", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime CreatedAt { get; set; }
+    [DynamoDbAttribute("shipped", DateTimeKind = DateTimeKind.Local, Format = "o")]
+    public DateTime? ShippedAt { get; set; }
+    [DynamoDbAttribute("events", DateTimeKind = DateTimeKind.Utc)]
+    public List<DateTime> Events { get; set; } = new();
+    [DynamoDbAttribute("marks", DateTimeKind = DateTimeKind.Utc)]
+    public Dictionary<string, DateTime> Marks { get; set; } = new();
+}

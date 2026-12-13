@@ -13,12 +13,14 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// reach into it.
 /// </para>
 /// <para>
-/// <strong>This version validates the setting, and <see cref="Declared"/> reports at build time. No mode changes the generated
-/// code, the stored text or the run-time behavior.</strong> <see cref="Declared"/> adds the warnings DYNDB148, DYNDB150, DYNDB152,
-/// DYNDB154 and DYNDB155; <see cref="Strict"/> reports only DYNDB154 and DYNDB155 in this version. The errors DYNDB156 (a value
-/// that is not a member of this enum) and DYNDB157 (an argument on a property where it has no effect) are reported in every mode.
-/// An entity that sets <see cref="Declared"/> or <see cref="Strict"/> generates the same code and stores the same text as a
-/// <see cref="Lenient"/> entity until a later release gives <see cref="Strict"/> its effect.
+/// <strong><see cref="Lenient"/> and <see cref="Declared"/> do not change the generated code, the stored text or the run-time
+/// behavior.</strong> <see cref="Declared"/> adds the warnings DYNDB148, DYNDB150, DYNDB152, DYNDB154 and DYNDB155.
+/// <see cref="Strict"/> turns DYNDB148 and DYNDB152 into the errors DYNDB149 and DYNDB153, keeps the warnings DYNDB154 and
+/// DYNDB155, warns about a nested type with a weaker mode (DYNDB158), and checks at run time that the <see cref="DateTime.Kind"/>
+/// of every <see cref="DateTime"/> that an entity writes is the declared <see cref="DateTimeKind"/>. In this version the check
+/// covers the attribute values that the mapper writes and the typed bare-key parameters; it does not cover lambda conditions and
+/// update values or the components of a key. The errors DYNDB156 (a value that is not a member of this enum) and DYNDB157 (an
+/// argument on a property where it has no effect) are reported in every mode.
 /// </para>
 /// <para>
 /// The numeric values never change, and <see cref="Lenient"/> is the value of <c>default</c>.
@@ -40,9 +42,10 @@ public enum DateTimeEnforcement
     Declared = 1,
 
     /// <summary>
-    /// Reserved for a mode that makes the findings of <see cref="Declared"/> build errors and checks the
-    /// <see cref="DateTimeKind"/> of a value when it is written. In this version it reports only the warnings DYNDB154 and
-    /// DYNDB155 and has no other effect.
+    /// Turns the findings DYNDB148 and DYNDB152 of <see cref="Declared"/> into the build errors DYNDB149 and DYNDB153, and checks
+    /// when an attribute value is written that the <see cref="DateTime.Kind"/> of the value is the declared kind: a value with
+    /// another kind throws <c>DynamoDbMappingException</c> before any request exists. A value that passes is written with the text
+    /// of <see cref="Lenient"/>. It does not yet check lambda conditions, update values or key components.
     /// </summary>
     Strict = 2
 }

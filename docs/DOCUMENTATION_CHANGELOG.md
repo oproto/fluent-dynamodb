@@ -52,6 +52,15 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-13]
+### Newly Documented: `DateTimeEnforcement.Strict` for attribute values
+**Affected pages:** `docs/core-features/datetime-kind-guide.md` (new section "Strict" with "What Strict Reports at Build Time", "What Strict Checks at Run Time", "What Strict Does Not Check Yet" and "Adopting Strict"), `docs/diagnostics/DYNDB/DYNDB149.md`, `DYNDB153.md`, `DYNDB158.md`, `docs/diagnostics/README.md`
+- `Strict` requires an exact `Kind` match with the declared kind when an entity writes a `DateTime`, and throws `DynamoDbMappingException` (an `ArgumentException` for a typed key parameter) before any request exists. The pages list the writes it covers (scalar, nullable, `[Encrypted]`, list elements, map values, `[TimeToLive]`, nested types, typed bare-key parameters) and what each exception names.
+- DYNDB149 and DYNDB153 are the error forms of DYNDB148 and DYNDB152 in `Strict`; DYNDB158 warns a `Strict` entity about a nested type with a weaker mode.
+- The pages list the paths that `Strict` does not check yet (lambda conditions and update values, a whole collection assigned in an update, a nested-map update, key components, the key-text helpers, reads) and the paths that no version can check (hand-made items, pre-built requests, format strings, PartiQL, `WithValue`, dynamic fields, `[JsonBlob]`).
+### Corrected Behavior: the pages said that `Strict` only reports DYNDB154 and DYNDB155
+**Affected pages:** `docs/core-features/datetime-kind-guide.md` (status note of "Enforcement Modes"), `CHANGELOG.md` entry of `Declared`
+- `Strict` now fails the build for DYNDB149 and DYNDB153 and checks attribute values at run time. The stored text of a value that passes is the text of `Lenient`.
 
 ## [2026-12-12]
 ### Newly Documented: `DateTimeEnforcement.Declared` and the zone behavior of `DateTime` patterns

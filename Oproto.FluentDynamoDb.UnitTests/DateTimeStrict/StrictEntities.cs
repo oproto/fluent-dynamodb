@@ -130,3 +130,14 @@ public partial class StrictSlot
     [SortKey] [DynamoDbAttribute("seq", DateTimeKind = DateTimeKind.Local)] public DateTime Seq { get; set; }
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
+
+/// <summary>A Strict entity with a computed key whose component is a DateTime: the key paths are not checked yet (a later change adds them).</summary>
+public partial class StrictKeyedTable;
+[DynamoDbTable(typeof(StrictKeyedTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictKeyed
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("Day", "Marker", Separator = "#")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}

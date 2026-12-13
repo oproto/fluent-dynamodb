@@ -3,7 +3,7 @@
 | Field | Value |
 |-------|-------|
 | Code | `DYNDB152` |
-| Severity | Warning (reported only in `Declared` mode) |
+| Severity | Warning (reported only in `Declared` mode; `Strict` reports the error [DYNDB153](DYNDB153.md)) |
 ## Message
 `{0} '{1}' of '{2}' declares DateTimeKind.{3} and the pattern '{4}' {5}`
 `{0}` is `Property` (a `Format`) or `Key component` (a placeholder specifier), `{1}` is the member, `{2}` is the entity, `{3}` is `Local` or `Unspecified` and `{4}` is the pattern. `{5}` is one of:
