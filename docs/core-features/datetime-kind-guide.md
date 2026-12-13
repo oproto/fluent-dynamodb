@@ -389,7 +389,7 @@ var update = table.Orders.Update(customerId, orderId)
 The check covers these values:
 | Where the value is | Checked |
 |--------------------|---------|
-| `==`, `!=`, `<`, `<=`, `>`, `>=` against a `DateTime` or `DateTime?` property, in either operand order, in `WithFilter`, in the key condition of `Query`, and in the `Where` of `Put`, `Update` and `Delete`. A nullable value (`x.ShippedAt >= maybe`) is checked when it has a value; a `null` is not checked. A conditional value (`x.CreatedAt >= (useCutoff ? cutoff : floor)`): the test is evaluated, the `Kind` of the chosen branch is checked, and the branch is then written as `Lenient` writes it | the value |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` against a `DateTime` or `DateTime?` property, in either operand order, in `WithFilter`, in the key condition of `Query`, and in the `Where` of `Put`, `Update` and `Delete`. A nullable value (`x.ShippedAt >= maybe`) is checked when it has a value; a `null` is not checked. A conditional value (`x.CreatedAt >= (useCutoff ? cutoff : floor)`): the test is evaluated, the chosen branch is evaluated once, its `Kind` is checked, and that same value is then written as `Lenient` writes it. A branch must be a constant, a variable or a method call (a cast of one is fine); any other shape (`new DateTime(...)`, `a ?? b`, `a + span`) throws `UnsupportedExpressionException`, so compute it into a local variable first | the value |
 | Both bounds of `Between` | each bound |
 | A whole `List<DateTime>` or `Dictionary<string, DateTime>` compared with a property (`x.Events == events`) | each element or value |
 | A `Set` of a `DateTime` or `DateTime?` property, `IfNotExists`, and the recompute of a computed attribute from the assigned source properties | the value |

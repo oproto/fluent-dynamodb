@@ -918,21 +918,31 @@ public partial class ExpressionTranslator
                 node);
         }
         var branch = testResult ? node.IfTrue : node.IfFalse;
+        // VisitUnary translates a cast as its operand, so the cast is skipped here as well (flag ? Make() : (DateTime?)null)
+        while (branch is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } cast)
+        {
+            branch = cast.Operand;
+        }
         switch (branch)
         {
             case ConditionalExpression nested:
                 return VisitStrictConditionalValue(nested, entityParameter, context, propertyMetadata);
-            case ConstantExpression or MemberExpression:
+            case ConstantExpression or MemberExpression or MethodCallExpression:
             {
-                // The value is evaluated once, checked, and captured the way VisitConstant and VisitMember capture it
+                // The branch is evaluated exactly once, as Lenient evaluates it (VisitConstant, VisitMember and VisitMethodCall). The value that
+                // is checked is the value that is captured: a second evaluation of a method call could return another value or Kind.
                 var value = EvaluateExpression(branch);
                 value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
                 return CaptureValue(value, context, propertyMetadata: null);
             }
             default:
-                // Any other branch (a method call, a cast, a shape that Lenient rejects): the check reads the value, the standard visit translates it
-                DateTimeKindChecks.ValidateConditionValue(EvaluateExpression(branch), propertyMetadata, context.EntityMetadata, context.EntityTypeName);
-                return Visit(branch, entityParameter, context);
+                // Any other shape (new, invoke, arithmetic, coalesce) would have to be evaluated once to be checked and translated again to be
+                // written. Lenient does not translate these shapes, and the message gives the way out; it names no value.
+                throw new UnsupportedExpressionException(
+                    $"A conditional value compared with the DateTimeEnforcement.Strict property '{propertyMetadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} " +
+                    "must be a constant, a variable or a method call in each branch. Compute the value into a local variable first " +
+                    "and use the variable in the conditional.",
+                    branch.NodeType);
         }
     }
 

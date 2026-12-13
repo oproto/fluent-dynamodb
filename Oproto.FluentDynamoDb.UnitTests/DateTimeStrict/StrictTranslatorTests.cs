@@ -582,6 +582,175 @@ public class StrictTranslatorTests
         Rejects(() => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (flag ? local : utc) : utc)), "UtcValue", DateTimeKind.Utc, DateTimeKind.Local);
         Rejects(() => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? local.AddHours(1) : utc)), "UtcValue", DateTimeKind.Utc, DateTimeKind.Local);
     }
+    // ---- every value is evaluated once (review F4) ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Each shape calls <see cref="StrictCallCounter"/> a known number of times in the lambda. Under Strict a value is evaluated exactly
+    /// once: the value that is checked is the value that is converted and sent (a second call would send what the check never saw).
+    /// </summary>
+    private static (string Name, Action Act, int Calls)[] CountedShapes(StrictKindsTable table, StrictSlotTable slots, StrictRecomputeTable recompute, StrictKinds item)
+    {
+        var flag = true;
+        var utc = At(DateTimeKind.Utc);
+        return new (string, Action, int)[]
+        {
+            ("plain operand", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == StrictCallCounter.Value()), 1),
+            ("plain operand on the left", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => StrictCallCounter.Value() < x.UtcValue), 1),
+            ("branch", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)), 1),
+            ("branch on the left", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => (flag ? StrictCallCounter.Value() : utc) < x.UtcValue), 1),
+            ("branch cast to nullable", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe >= (flag ? StrictCallCounter.Value() : (DateTime?)null)), 1),
+            ("branch of a nullable method", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe == (flag ? StrictCallCounter.Maybe() : null)), 1),
+            ("false branch", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (!flag ? utc : StrictCallCounter.Value())), 1),
+            ("nested conditional", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (flag ? StrictCallCounter.Value() : utc) : utc)), 1),
+            ("method in the branch and in the test", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (StrictCallCounter.Flag() ? StrictCallCounter.Value() : utc)), 2),
+            ("branch in the key condition", () => slots.StrictSlots.Query(x => x.Day == (flag ? StrictCallCounter.Value() : utc)), 1),
+            ("branch in a Put condition", () => table.StrictKindss.Put(item).Where(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)), 1),
+            ("branch in a Delete condition", () => table.StrictKindss.Delete("p").Where(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)), 1),
+            ("branch in an Update condition", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = utc }).Where(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)), 1),
+            ("Between", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue.Between(StrictCallCounter.Value(), StrictCallCounter.Value())), 2),
+            ("Between with a branch", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue.Between(utc, flag ? StrictCallCounter.Value() : utc)), 1),
+            ("whole list", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.Dates == StrictCallCounter.List()), 1),
+            ("whole list with an element from a method", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.Dates == new List<DateTime> { StrictCallCounter.Value() }), 1),
+            ("whole dictionary", () => table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.Meta == StrictCallCounter.Map()), 1),
+            ("update value", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = StrictCallCounter.Value() }), 1),
+            ("update value of a nullable", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcMaybe = StrictCallCounter.Maybe() }), 1),
+            ("update branch", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = flag ? StrictCallCounter.Value() : utc }), 1),
+            ("update IfNotExists", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = x.UtcValue.IfNotExists(StrictCallCounter.Value()) }), 1),
+            ("update whole list", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { Dates = StrictCallCounter.List() }), 1),
+            ("update whole list with an element from a method", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { Dates = new List<DateTime> { StrictCallCounter.Value() } }), 1),
+            ("update whole sequence", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { Sequence = StrictCallCounter.List() }), 1),
+            ("update whole dictionary", () => table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { Meta = StrictCallCounter.Map() }), 1),
+            ("update Append", () => table.StrictKindss.Update("p").Set(x => x.Dates.Append(StrictCallCounter.Value())), 1),
+            ("update Prepend", () => table.StrictKindss.Update("p").Set(x => x.Dates.Prepend(StrictCallCounter.Value())), 1),
+            ("update AppendRange", () => table.StrictKindss.Update("p").Set(x => x.Dates.AppendRange(StrictCallCounter.List())), 1),
+            ("update PrependRange", () => table.StrictKindss.Update("p").Set(x => x.Dates.PrependRange(StrictCallCounter.List())), 1),
+            ("update SetAt", () => table.StrictKindss.Update("p").Set(x => x.Dates.SetAt(0, StrictCallCounter.Value())), 1),
+            ("recompute of a computed attribute", () => recompute.StrictRecomputes.Update("p").Set(x => new StrictRecomputeUpdateModel { Day = StrictCallCounter.Value(), Marker = "m" }), 1),
+        };
+    }
+
+    [Fact]
+    public void AMethodUsedAsAValue_IsCalledOncePerValueUnderStrict_InEveryTranslator()
+    {
+        var table = Strict();
+        var slots = new StrictSlotTable(Client, "t");
+        var recompute = new StrictRecomputeTable(Client, "t");
+        var item = new StrictKinds { Pk = "p", UtcValue = At(DateTimeKind.Utc), LocalValue = At(DateTimeKind.Local), WallValue = At(DateTimeKind.Unspecified), UtcDay = At(DateTimeKind.Utc), UtcRound = At(DateTimeKind.Utc), PrivateUtc = At(DateTimeKind.Utc) };
+        foreach (var (name, act, expected) in CountedShapes(table, slots, recompute, item))
+        {
+            StrictCallCounter.Reset(DateTimeKind.Utc);
+            act();
+            StrictCallCounter.Calls.Should().Be(expected, name);
+        }
+
+        // the test of a conditional value is evaluated once as well
+        var utc = At(DateTimeKind.Utc);
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (StrictCallCounter.Flag() ? utc : utc));
+        StrictCallCounter.Calls.Should().Be(1, "method as the test");
+    }
+
+    [Fact]
+    public void AMethodWhoseKindChangesBetweenCalls_CannotPassABadValue_InEveryTranslator()
+    {
+        var table = Strict();
+        var slots = new StrictSlotTable(Client, "t");
+        var recompute = new StrictRecomputeTable(Client, "t");
+        var item = new StrictKinds { Pk = "p", UtcValue = At(DateTimeKind.Utc), LocalValue = At(DateTimeKind.Local), WallValue = At(DateTimeKind.Unspecified), UtcDay = At(DateTimeKind.Utc), UtcRound = At(DateTimeKind.Utc), PrivateUtc = At(DateTimeKind.Utc) };
+        foreach (var (name, act, expected) in CountedShapes(table, slots, recompute, item).Where(s => s.Calls > 0))
+        {
+            // the first call returns Local: the value that is checked is rejected, and no later call is made for it
+            StrictCallCounter.Reset(DateTimeKind.Local, DateTimeKind.Utc);
+            act.Should().Throw<ExpressionTranslationException>(name);
+            StrictCallCounter.Calls.Should().BeLessThanOrEqualTo(expected, name);
+        }
+    }
+
+    [Fact]
+    public void AMethodThatReturnsUtcFirstAndLocalLater_SendsTheValueThatWasChecked()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var local = At(DateTimeKind.Local);
+        var flag = true;
+        var table = Strict();
+        static List<(string Name, string? S, string? N)> Values(Dictionary<string, AttributeValue> values) =>
+            values.OrderBy(p => p.Key).Select(p => (Name: p.Key, S: (string?)p.Value.S, N: (string?)p.Value.N)).ToList();
+
+        StrictCallCounter.Reset(DateTimeKind.Utc, DateTimeKind.Local);
+        var branch = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? StrictCallCounter.Value() : local)).ToQueryRequest();
+        StrictCallCounter.Calls.Should().Be(1);
+        var branchTwin = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? utc : local)).ToQueryRequest();
+        Values(branch.ExpressionAttributeValues).Should().Equal(Values(branchTwin.ExpressionAttributeValues));
+
+        StrictCallCounter.Reset(DateTimeKind.Utc, DateTimeKind.Local);
+        var cast = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe >= (flag ? StrictCallCounter.Value() : (DateTime?)null)).ToQueryRequest();
+        StrictCallCounter.Calls.Should().Be(1);
+        var castTwin = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe >= (flag ? utc : (DateTime?)null)).ToQueryRequest();
+        Values(cast.ExpressionAttributeValues).Should().Equal(Values(castTwin.ExpressionAttributeValues));
+
+        StrictCallCounter.Reset(DateTimeKind.Utc, DateTimeKind.Local);
+        var plain = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == StrictCallCounter.Value()).ToQueryRequest();
+        StrictCallCounter.Calls.Should().Be(1);
+        var plainTwin = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == utc).ToQueryRequest();
+        Values(plain.ExpressionAttributeValues).Should().Equal(Values(plainTwin.ExpressionAttributeValues));
+
+        StrictCallCounter.Reset(DateTimeKind.Utc, DateTimeKind.Local);
+        var update = table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = flag ? StrictCallCounter.Value() : local }).ToUpdateItemRequest();
+        StrictCallCounter.Calls.Should().Be(1);
+        var updateTwin = table.StrictKindss.Update("p").Set(x => new StrictKindsUpdateModel { UtcValue = flag ? utc : local }).ToUpdateItemRequest();
+        Values(update.ExpressionAttributeValues).Should().Equal(Values(updateTwin.ExpressionAttributeValues));
+    }
+
+    [Fact]
+    public void AConditionalValueThatPasses_WritesTheRequestOfTheLenientTwin_AndLenientCallsTheMethodOnce()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var flag = true;
+        static List<(string Name, string? S, string? N)> Values(QueryRequest request) =>
+            request.ExpressionAttributeValues.OrderBy(p => p.Key).Select(p => (Name: p.Key, S: (string?)p.Value.S, N: (string?)p.Value.N)).ToList();
+
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        var strict = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)).ToQueryRequest();
+        var strictCalls = StrictCallCounter.Calls;
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        var lenient = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? StrictCallCounter.Value() : utc)).ToQueryRequest();
+        var lenientCalls = StrictCallCounter.Calls;
+        strictCalls.Should().Be(1).And.Be(lenientCalls);
+        strict.FilterExpression.Should().Be(lenient.FilterExpression);
+        Values(strict).Should().Equal(Values(lenient));
+
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        var strictCast = Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe >= (flag ? StrictCallCounter.Value() : (DateTime?)null)).ToQueryRequest();
+        StrictCallCounter.Reset(DateTimeKind.Utc);
+        var lenientCast = Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcMaybe >= (flag ? StrictCallCounter.Value() : (DateTime?)null)).ToQueryRequest();
+        StrictCallCounter.Calls.Should().Be(1);
+        Values(strictCast).Should().Equal(Values(lenientCast));
+    }
+
+    [Fact]
+    public void AConditionalBranchThatIsNotAValue_IsRejectedWithoutAValueInTheMessage()
+    {
+        var utc = At(DateTimeKind.Utc);
+        var maybe = (DateTime?)At(DateTimeKind.Local);
+        var span = TimeSpan.FromHours(1);
+        var flag = true;
+        // Lenient does not translate these shapes either; Strict throws the same exception type, with a message that names no value
+        Action lenientNew = () => Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Local) : utc));
+        Action strictNew = () => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Local) : utc));
+        Action lenientCoalesce = () => Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (maybe ?? utc) : utc));
+        Action strictCoalesce = () => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? (maybe ?? utc) : utc));
+        Action lenientAdd = () => Lenient().LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? utc + span : utc));
+        Action strictAdd = () => Strict().StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.UtcValue == (flag ? utc + span : utc));
+        foreach (var (lenient, strict) in new[] { (lenientNew, strictNew), (lenientCoalesce, strictCoalesce), (lenientAdd, strictAdd) })
+        {
+            lenient.Should().Throw<ExpressionTranslationException>();
+            var exception = strict.Should().Throw<UnsupportedExpressionException>().Which;
+            exception.Message.Should().Contain("UtcValue").And.Contain("local variable")
+                .And.NotContain("2025").And.NotContain("09:30").And.NotContain("03-04");
+            exception.OriginalExpression.Should().BeNull();
+        }
+    }
+
     // ---- a request is never produced -----------------------------------------------------------------------------------
 
     [Fact]
@@ -684,5 +853,40 @@ public class StrictTranslatorTests
     {
         StrictInner.GetEntityMetadata().Properties.Single().DateTimeEnforcement.Should().Be(DateTimeEnforcement.Strict);
         WeakInner.GetEntityMetadata().Properties.Single().DateTimeEnforcement.Should().BeNull();
+    }
+}
+
+/// <summary>
+/// A method with a call counter and a Kind that depends on the call: the test double of a value that a lambda takes from a method
+/// (<c>Reset</c> gives the Kind of the first call, of the second call, and so on; the last Kind repeats).
+/// </summary>
+internal static class StrictCallCounter
+{
+    [ThreadStatic] private static int _calls;
+    [ThreadStatic] private static int _values;
+    [ThreadStatic] private static DateTimeKind[]? _kinds;
+    public static int Calls => _calls;
+    public static void Reset(params DateTimeKind[] kinds)
+    {
+        _calls = 0;
+        _values = 0;
+        _kinds = kinds;
+    }
+    private static DateTimeKind Next()
+    {
+        var kinds = _kinds ?? new[] { DateTimeKind.Utc };
+        var kind = kinds[Math.Min(_values, kinds.Length - 1)];
+        _values++;
+        _calls++;
+        return kind;
+    }
+    public static DateTime Value() => new(2025, 3, 4, 9, 30, 0, Next());
+    public static DateTime? Maybe() => Value();
+    public static List<DateTime> List() => new() { Value() };
+    public static Dictionary<string, DateTime> Map() => new() { ["when"] = Value() };
+    public static bool Flag()
+    {
+        _calls++;
+        return true;
     }
 }
