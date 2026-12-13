@@ -436,7 +436,7 @@ var byScan = await employees.Employees.Scan().WithFilter(x => x.Ssn == "123-45-6
 - **Expression shapes that throw `UnsupportedExpressionException`.** `!=`, `<`, `>`, `<=`, `>=`, `CompareTo`, `Between`, `StartsWith`, `Contains`, `Size()`, a member of the property (`x.Ssn.Length`), a comparison with another property, and an equality under `||` or `!` (also at `Bits = 256`). The message names the property and the rule and never holds a value. Two lookups of different values are two searches. `Where(lambda)` on `Put`, `Update`, `Delete` and `ConditionCheck` keeps throwing for a blind-indexed property.
 - **A value that has no index text.** A search value that is empty after normalization (`"n/a"` with `DigitsOnly`), or is not valid Unicode, throws `BlindIndexException` when the lambda is translated, with the index attribute name and no value. Nothing is sent.
 - **Before `ToListAsync()`.** `ToQueryRequest()` and `ToScanRequest()` throw `InvalidOperationException` while a search is pending, because the hash does not exist yet.
-- **Terminals that reject a search in this version.** Each throws `InvalidOperationException` that names the terminal, before any request is sent, and never returns the unchecked items:
+- **Terminals that reject a search in this version.** Each throws `InvalidOperationException` that names the terminal, before any request is sent, and never returns the unchecked items. A search typed on a projection (`Query<Summary>(x => x.Ssn == value)`) is rejected earlier: its lambda throws `UnsupportedExpressionException` when it is translated, because the projection is not the type that declares the index.
 
 | Terminal or option | With a blind index search |
 |---|---|
@@ -444,10 +444,11 @@ var byScan = await employees.Employees.Scan().WithFilter(x => x.Ssn == "123-45-6
 | `Count()` | rejected |
 | `WithProjection(string)`, or a prebuilt request with a projection | rejected |
 | `ToCompositeEntityListAsync()`, `ToCompositeEntityAsync()` | rejected |
-| `ToListAsync<TResult>()`, `ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()` (projections) | rejected |
+| `ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()` (projections) | rejected |
 | `ToDynamoDbResponseAsync()` of a Query or a Scan | rejected |
 | `ToListAsyncResult()` and the other FluentResults terminals | the row of the terminal they call |
 
+- **Providers.** A search by the property of an index uses the hasher of that index's `Provider` only (a KMS hasher for the default provider, for example, and nothing else), and one search is one call of that hasher. The re-check calls no hasher.
 - **Failures.** A missing hasher or key version, a failing hasher and a cancellation behave as for a write (see "Errors"); the typed terminal wraps the sanitized `BlindIndexException` in a `DynamoDbMappingException`. A failure of the DynamoDB call of an entity that has a blind index goes through the same boundary as a write (see "Failures of the DynamoDB call"): the log line has no message, an exception that holds the sent text is replaced by a `BlindIndexException`, and any other SDK exception stays the exception object that the SDK threw. A cancellation is never replaced.
 - **Not translated.** A format-string or manual expression (`Where("ssn_idx = {0}", hash)`) does not know its attribute, is not hashed and is not checked.
 ## About
