@@ -2204,7 +2204,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index will be searched in a later release.",
+        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index is searched.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX004"));
 
     /// <summary>
