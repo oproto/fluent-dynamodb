@@ -4,6 +4,7 @@ using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
+using Oproto.FluentDynamoDb.Pagination;
 using Oproto.FluentDynamoDb.Provisioning;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Requests.Extensions;
@@ -317,5 +318,135 @@ public class BlindIndexQueryPathIntegrationTests : IntegrationTestBase
         found.Should().Equal("true");
         pages.Should().BeGreaterThan(1, "Take(2) over 8 items needs several pages");
         shorter.Should().BeGreaterThan(0, "a page that lost false positives is shorter than DynamoDB's count");
+    }
+
+    // ----- PR 7: truncation and paging through the GSI of an 8-bit index (end to end) -----
+
+    private static (string Target, List<string> Colliding) TargetWithCollisions(int count)
+    {
+        // the 8-bit tag is recomputed independently (SpecVector), so the collision does not depend on the library under test
+        const string target = "target-value";
+        var targetTag = SpecVector.Stored(SpecVector.Mk1, null, "ssn_idx", "None", 8, target);
+        var colliding = new List<string>();
+        for (var i = 0; colliding.Count < count && i < 100_000; i++)
+        {
+            var candidate = "candidate-" + i;
+            if (SpecVector.Stored(SpecVector.Mk1, null, "ssn_idx", "None", 8, candidate) == targetTag)
+            {
+                colliding.Add(candidate);
+            }
+        }
+        colliding.Should().HaveCount(count);
+        return (target, colliding);
+    }
+
+    private async Task SeedCollisionsAsync(string target, List<string> colliding)
+    {
+        await _small.BiE2eSmallItems.Put(new BiE2eSmallItem { Pk = "true", Ssn = target }).PutAsync();
+        for (var i = 0; i < colliding.Count; i++)
+        {
+            await _small.BiE2eSmallItems.Put(new BiE2eSmallItem { Pk = "false" + i, Ssn = colliding[i] }).PutAsync();
+        }
+    }
+
+    [Fact]
+    public async Task TruncatedIndex_StoresTheTopBitsOfTheFullTag_AsTheSpecVectorPrefix()
+    {
+        await _small.BiE2eSmallItems.Put(new BiE2eSmallItem { Pk = "p1", Ssn = Ssn }).PutAsync();
+
+        var stored = (await RawAsync(SmallName, "p1"))["ssn_idx"].S;
+
+        stored.Should().Be(SpecVector.Stored(SpecVector.Mk1, null, "ssn_idx", "None", 8, Ssn));
+        stored.Should().HaveLength(2).And.Be(V01[..2], "8 bits are the first octet of the 256-bit tag of V01");
+        stored.Should().MatchRegex("^[0-9a-f]{2}$");
+    }
+
+    [Fact]
+    public async Task GsiPaging_AShortPageAfterTheReCheck_CarriesDynamoDbsKey_AndStartAtContinuesWithoutSkippingOrRepeating()
+    {
+        var (target, colliding) = TargetWithCollisions(7);
+        await SeedCollisionsAsync(target, colliding);
+        (await ServerGsiAsync(SmallName, "ssn-index", "ssn_idx", SpecVector.Stored(SpecVector.Mk1, null, "ssn_idx", "None", 8, target)!))
+            .Should().HaveCount(8, "the true item and the seven collisions share one GSI partition");
+
+        var found = new List<string>();
+        var pages = 0;
+        var partial = 0;
+        var served = 0;
+        Dictionary<string, AttributeValue>? continuation = null;
+        do
+        {
+            var builder = _small.SsnIndex.Query<BiE2eSmallItem>(x => x.Ssn == target).Take(2);
+            if (continuation != null)
+            {
+                builder = builder.StartAt(continuation);
+            }
+            var page = await builder.ToListAsync();
+            pages++;
+            served += builder.Response!.ResultCount.GetValueOrDefault();
+            page.Count.Should().BeLessThanOrEqualTo(2);
+            page.Count.Should().BeLessThanOrEqualTo(builder.Response.ResultCount.GetValueOrDefault(), "the re-check only removes items");
+            if (page.Count > 0 && page.Count < builder.Response.ResultCount.GetValueOrDefault())
+            {
+                partial++;
+            }
+            found.AddRange(page.Select(i => i.Pk));
+            continuation = builder.Response.LastEvaluatedKey is { Count: > 0 } key ? key : null;
+        }
+        while (continuation != null && pages < 20);
+
+        found.Should().Equal("true");
+        served.Should().Be(8, "DynamoDB served every item of the partition exactly once across the pages: no skip, no repeat");
+        pages.Should().BeInRange(4, 5, "eight items at two per page, plus at most one empty last page");
+        partial.Should().Be(1, "the page that held the true item and a false positive is shorter than DynamoDB's count but not empty; every other page is empty");
+    }
+
+    [Fact]
+    public async Task GsiPaging_Paginate_WalksTheSamePages_AsStartAt()
+    {
+        var (target, colliding) = TargetWithCollisions(7);
+        await SeedCollisionsAsync(target, colliding);
+
+        var found = new List<string>();
+        var served = 0;
+        var pages = 0;
+        var token = string.Empty;
+        do
+        {
+            var query = _small.SsnIndex.Query<BiE2eSmallItem>(x => x.Ssn == target).Paginate(new PaginationRequest(2, token));
+            var page = await query.ToListAsync();
+            pages++;
+            served += query.Response!.ResultCount.GetValueOrDefault();
+            found.AddRange(page.Select(i => i.Pk));
+            token = query.Response.GetEncodedPaginationToken() ?? string.Empty;
+        }
+        while (!string.IsNullOrEmpty(token) && pages < 20);
+
+        found.Should().Equal("true");
+        served.Should().Be(8);
+    }
+
+    [Fact]
+    public async Task AFalsePositiveOfASearchThroughTheGsi_NeverReachesRawItems()
+    {
+        var (target, colliding) = TargetWithCollisions(3);
+        await SeedCollisionsAsync(target, colliding);
+        var tcs = new TaskCompletionSource<OperationContextData?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
+        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
+        List<BiE2eSmallItem> found;
+        try
+        {
+            found = await _small.SsnIndex.Query<BiE2eSmallItem>(x => x.Ssn == target).ToListAsync();
+        }
+        finally
+        {
+            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
+        }
+
+        found.Should().ContainSingle().Which.Pk.Should().Be("true");
+        var context = await tcs.Task;
+        context!.RawItems.Should().ContainSingle().Which["pk"].S.Should().Be("true", "the raw items of the operation context hold the survivors only");
+        context.ItemCount.Should().Be(4, "the counts stay DynamoDB's");
     }
 }
