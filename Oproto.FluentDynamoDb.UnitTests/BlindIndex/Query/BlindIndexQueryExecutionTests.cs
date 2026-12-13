@@ -4,6 +4,7 @@ using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.UnitTests.BlindIndex.Write;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.BlindIndex.Query;
 
 /// <summary>
@@ -220,9 +221,10 @@ public class BlindIndexQueryExecutionTests : BlindIndexQueryTestBase
         Stored.Add(await StoredItemAsync(() => table.BiqBits8s.Put(new BiqBits8 { Pk = "true", Ssn = Ssn }).PutAsync()));
         Stored.Add(await StoredItemAsync(() => table.BiqBits8s.Put(new BiqBits8 { Pk = "false", Ssn = Other }).PutAsync()));
 
-        var result = await table.BiqBits8s.Scan().WithFilter(x => x.Ssn == Ssn).ToListAsync();
+        List<BiqBits8> result = null!;
+        var context = (await OperationContextCapture.CaptureAsync(async () =>
+            result = await table.BiqBits8s.Scan().WithFilter(x => x.Ssn == Ssn).ToListAsync()))!;
 
-        var context = DynamoDbOperationContext.Current!;
         context.RawItems.Should().ContainSingle().Which["pk"].S.Should().Be("true");
         context.ItemCount.Should().Be(2);
         context.ScannedCount.Should().Be(2);

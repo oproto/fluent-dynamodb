@@ -122,7 +122,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// // Subsequent calls: returns cached result
 /// </code>
 /// </example>
-public class ExpressionTranslator
+public partial class ExpressionTranslator
 {
     private static readonly ExpressionCache _cache = new();
     private readonly IDynamoDbLogger? _logger;
@@ -200,12 +200,15 @@ public class ExpressionTranslator
         var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
         var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
         var metadataCount = context.ParameterMetadata.Count;
+        var blindIndexCount = context.AttributeValues.BlindIndexPredicates.Count;
         try
         {
             return TranslateCore(expression, context);
         }
         catch
         {
+            context.AttributeValues.BlindIndexPredicates.RemoveRange(
+                blindIndexCount, context.AttributeValues.BlindIndexPredicates.Count - blindIndexCount);
             foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
             {
                 context.AttributeValues.AttributeValues.Remove(key);
@@ -421,8 +424,26 @@ public class ExpressionTranslator
             
             // AND/OR between entity conditions or with ternary expressions - visit both sides
             // Check if either operand is a bare boolean member expression
-            var left = VisitBinaryOperandWithBooleanCheck(node.Left, entityParameter, context);
-            var right = VisitBinaryOperandWithBooleanCheck(node.Right, entityParameter, context);
+            // A blind index equality under || cannot be re-checked without dropping valid items (decision 27)
+            var underOr = node.NodeType == ExpressionType.OrElse;
+            string left;
+            string right;
+            if (underOr)
+            {
+                context.BlindIndexUnsafeDepth++;
+            }
+            try
+            {
+                left = VisitBinaryOperandWithBooleanCheck(node.Left, entityParameter, context);
+                right = VisitBinaryOperandWithBooleanCheck(node.Right, entityParameter, context);
+            }
+            finally
+            {
+                if (underOr)
+                {
+                    context.BlindIndexUnsafeDepth--;
+                }
+            }
             var op = node.NodeType == ExpressionType.AndAlso ? "AND" : "OR";
             
             // Handle sentinel values from conditional expressions
@@ -488,7 +509,17 @@ public class ExpressionTranslator
         // The non-entity operand is evaluated once here and replaced by a null constant, so the translation below
         // cannot evaluate it again (a stateful operand could return null first and the plaintext second).
         var previousAllow = context.AllowEncryptedPropertyRead;
-        if (TryFreezeNullComparisonOfEncryptedProperty(node, entityParameter, context, out var frozenNode))
+        if (TryTranslateBlindIndexSearch(ref node, entityParameter, context, out var searchTranslation, out var nullComparison))
+        {
+            return searchTranslation;
+        }
+
+        if (nullComparison)
+        {
+            // x.Ssn == null and x.SsnIndex == null test the attribute itself: nothing of a value reaches the expression
+            context.AllowEncryptedPropertyRead = true;
+        }
+        else if (TryFreezeNullComparisonOfEncryptedProperty(node, entityParameter, context, out var frozenNode))
         {
             node = frozenNode;
             context.AllowEncryptedPropertyRead = true;
@@ -1079,7 +1110,16 @@ public class ExpressionTranslator
             }
 
             // Non-boolean operands (comparisons, method calls) get NOT(...) wrapping
-            var operand = Visit(node.Operand, entityParameter, context);
+            string operand;
+            context.BlindIndexUnsafeDepth++;
+            try
+            {
+                operand = Visit(node.Operand, entityParameter, context);
+            }
+            finally
+            {
+                context.BlindIndexUnsafeDepth--;
+            }
             
             // Use StringBuilder to minimize allocations
             var sb = new StringBuilder(operand.Length + 6);
@@ -1635,6 +1675,16 @@ public class ExpressionTranslator
     /// </summary>
     private void RejectIfEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        if (!context.RejectBlindIndexedProperties)
+        {
+            // A blind index and its source can only be compared for equality (the search path translates that before it gets here)
+            var searched = GetBlindIndexedRootProperty(node, entityParameter, context);
+            if (searched != null)
+            {
+                throw BlindIndexEqualityOnly(searched, node);
+            }
+        }
+
         if (context.RejectBlindIndexedProperties)
         {
             var blindIndexed = GetBlindIndexedRootProperty(node, entityParameter, context);

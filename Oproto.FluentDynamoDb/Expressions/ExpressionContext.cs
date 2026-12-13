@@ -122,6 +122,12 @@ public class ExpressionContext
     /// blind index, cannot be compared there (decision 14). Only the existence checks of the properties are supported.
     /// </summary>
     internal bool RejectBlindIndexedProperties { get; set; }
+
+    /// <summary>
+    /// Greater than zero while the translator visits an operand of <c>||</c> or <c>!</c>. A blind index equality there is rejected:
+    /// the re-check of one branch cannot be applied without dropping valid items (decision 27).
+    /// </summary>
+    internal int BlindIndexUnsafeDepth { get; set; }
     
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionContext"/> class.

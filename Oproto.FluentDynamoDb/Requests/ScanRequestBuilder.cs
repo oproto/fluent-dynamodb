@@ -346,6 +346,46 @@ public class ScanRequestBuilder<TEntity> :
     /// <returns>A configured ScanRequest ready for execution.</returns>
     public ScanRequest ToScanRequest()
     {
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The request cannot be built: the scan holds a blind index search whose hash is computed when ToListAsync() runs. " +
+                "Run the search with ToListAsync().");
+        }
+        return BuildRequest();
+    }
+
+    /// <summary>
+    /// Builds the request of one terminal call that searches by a blind index: the builder's request with each placeholder value
+    /// replaced by the stored text of this call. The builder's own values stay untouched.
+    /// </summary>
+    internal ScanRequest ToScanRequest(ResolvedBlindIndexSearch resolved)
+    {
+        var request = BuildRequest();
+        request.ExpressionAttributeValues = resolved.Substitute(_attrV.AttributeValues);
+        return request;
+    }
+
+    /// <summary>Puts the builder's own values back into the request after a terminal call that used resolved values.</summary>
+    internal void ReleaseResolvedRequest()
+    {
+        if (_attrV.AttributeValues.Count > 0)
+        {
+            _req.ExpressionAttributeValues = _attrV.AttributeValues;
+        }
+    }
+
+    /// <summary>Whether the expressions of this builder hold a blind index equality.</summary>
+    internal bool HasBlindIndexSearch => _attrV.BlindIndexPredicates.Count > 0;
+
+    /// <summary>Whether the request counts items instead of returning them.</summary>
+    internal bool IsCountScan => _req.Select == Select.COUNT;
+
+    /// <summary>Whether a projection expression was set by the caller.</summary>
+    internal bool HasManualProjection => !string.IsNullOrEmpty(_req.ProjectionExpression);
+
+    private ScanRequest BuildRequest()
+    {
         if (_attrN.AttributeNames.Count > 0)
         {
             _req.ExpressionAttributeNames = _attrN.AttributeNames;
@@ -383,6 +423,10 @@ public class ScanRequestBuilder<TEntity> :
     /// <exception cref="ResourceNotFoundException">Thrown when the specified table or index doesn't exist.</exception>
     public async Task<ScanResponse> ToDynamoDbResponseAsync(CancellationToken cancellationToken = default)
     {
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw BlindIndexSearch.Unsupported("ToDynamoDbResponseAsync()", "it returns the unchecked response of the server.");
+        }
         var request = ToScanRequest();
         
         if (_logger?.IsEnabled(LogLevel.Information) == true)

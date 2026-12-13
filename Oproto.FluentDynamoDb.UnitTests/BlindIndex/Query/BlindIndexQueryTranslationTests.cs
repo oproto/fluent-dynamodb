@@ -203,7 +203,7 @@ public class BlindIndexQueryTranslationTests : BlindIndexQueryTestBase
         "SourceNotEqual", "SourceNegatedEqual", "SourceLessThan", "SourceGreaterOrEqual", "SourceCompareTo", "SourceStartsWith",
         "SourceContains", "SourceBetween", "SourceSize", "SourceLength", "SourceEqualsOtherProperty", "SourceOr", "SourceOrInIndex",
         "IndexNotEqual", "IndexNegatedEqual", "IndexGreaterThan", "IndexStartsWith", "IndexContains", "IndexBetween", "IndexSize",
-        "IndexEqualsOtherProperty", "IndexOr", "EqualityUnderNegatedAnd",
+        "IndexEqualsOtherProperty", "IndexOr", "SourceEqualityUnderNegatedAnd",
     }.Select(name => new object[] { name });
 
     private static System.Linq.Expressions.Expression<Func<Biq, bool>> Shape(string name, string value) => name switch
@@ -230,7 +230,7 @@ public class BlindIndexQueryTranslationTests : BlindIndexQueryTestBase
         "IndexSize" => x => x.SsnIndex.Size() > 3,
         "IndexEqualsOtherProperty" => x => x.SsnIndex == x.Label,
         "IndexOr" => x => x.SsnIndex == value || x.SsnIndex == value + "x",
-        "EqualityUnderNegatedAnd" => x => !(x.Ssn == value && x.Label == "a"),
+        "SourceEqualityUnderNegatedAnd" => x => !(x.Ssn == value && x.Label == "a"),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -260,7 +260,7 @@ public class BlindIndexQueryTranslationTests : BlindIndexQueryTestBase
     [InlineData("IndexStartsWith")]
     [InlineData("SourceOr")]
     [InlineData("IndexOr")]
-    [InlineData("EqualityUnderNegatedAnd")]
+    [InlineData("SourceEqualityUnderNegatedAnd")]
     public async Task ARejectedShape_NamesThePropertyAndTheEqualityRule(string shape)
     {
         var failure = await Capture(() =>
