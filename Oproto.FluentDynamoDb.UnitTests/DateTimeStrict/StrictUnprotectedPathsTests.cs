@@ -32,6 +32,17 @@ public class StrictUnprotectedPathsTests
     }
 
     [Fact]
+    public void AConditionOnOneElementOfAList_OfAnotherKind_IsNotChecked()
+    {
+        // x.Dates[0] is a path through a list index: no metadata describes it, so the value is written as in Lenient (one element is not converted)
+        var table = new StrictKindsTable(Client, "t");
+        var strict = table.StrictKindss.Query(x => x.Pk == "p").WithFilter(x => x.Dates[0] == Local).ToQueryRequest();
+        var lenient = new LenientKindsTable(Client, "t").LenientKindss.Query(x => x.Pk == "p").WithFilter(x => x.Dates[0] == Local).ToQueryRequest();
+        strict.FilterExpression.Should().Be(lenient.FilterExpression);
+        strict.ExpressionAttributeValues.Values.Select(v => v.S).Should().Equal(lenient.ExpressionAttributeValues.Values.Select(v => v.S));
+    }
+
+    [Fact]
     public void AKeyComponent_OfAnotherKind_IsNotCheckedYet()
     {
         var key = StrictKeyed.Keys.Pk(Local, "m");
