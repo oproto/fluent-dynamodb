@@ -114,3 +114,33 @@ public partial class BiE2eKmsItem
     public string? SsnIndexLocal { get; set; }
 }
 
+
+// ----- PR 7: the employee end-to-end suite -----
+
+/// <summary>Generated table class of <see cref="BiE2eEmployee"/>.</summary>
+public partial class BiE2eEmployeeTable;
+
+/// <summary>
+/// A realistic employee: two encrypted sources, each with a bound index and its own GSI. <c>ssn_idx</c> is DigitsOnly (vector V08
+/// for <c>123-45-6789</c>) and <c>email_idx</c> is Email (vector V10 for <c>  Alice@Example.COM </c>). Both use the default
+/// provider and key version 1.
+/// </summary>
+[DynamoDbTable(typeof(BiE2eEmployeeTable))]
+[Scannable]
+public partial class BiE2eEmployee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("name")] public string? Name { get; set; }
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    [Encrypted] [DynamoDbAttribute("email")] public string? Email { get; set; }
+
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+
+    [BlindIndex(Source = nameof(Email), Normalization = BlindIndexNormalization.Email)]
+    [GsiPartitionKey("email-index")]
+    [DynamoDbAttribute("email_idx")]
+    public string? EmailIndex { get; set; }
+}
