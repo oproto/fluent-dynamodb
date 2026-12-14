@@ -197,7 +197,7 @@ public class ProjectionAsyncExecutionTests
 
         response().Should().NotBeNull();
         response()!.ResultCount.Should().Be(2);
-        // The context is an AsyncLocal assigned inside the terminal, so the mapper is where it can be observed.
+        // The mapper runs inside the terminal after the context is completed, so it can observe it there.
         var context = results[0].SeenContext;
         context.Should().NotBeNull();
         context!.OperationType.Should().Be("Query");
@@ -376,6 +376,9 @@ public class ProjectionAsyncExecutionTests
     internal class AsyncProbe : IReadOnlyEntity, IDiscriminatedProjection<AsyncProbe>
     {
         public static int Calls;
+        /// <summary>When set, an item with pk "pause" completes <see cref="PauseReached"/> and waits for this gate.</summary>
+        public static TaskCompletionSource? PauseGate;
+        public static TaskCompletionSource? PauseReached;
         public string Pk { get; set; } = string.Empty;
         public int Order { get; set; }
         public FluentDynamoDbOptions? Options { get; set; }
@@ -399,6 +402,11 @@ public class ProjectionAsyncExecutionTests
             var pk = item["pk"].S;
             if (pk == "cancel") throw new OperationCanceledException();
             if (pk == "bad") throw new InvalidOperationException("boom");
+            if (pk == "pause" && PauseGate != null)
+            {
+                PauseReached?.TrySetResult();
+                await PauseGate.Task.ConfigureAwait(false);
+            }
             return (TSelf)(object)new AsyncProbe
             {
                 Pk = pk,

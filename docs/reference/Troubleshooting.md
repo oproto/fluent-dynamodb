@@ -1267,17 +1267,29 @@ public partial class User
 
 ## Testing Operation Context Assignments
 
-### `DynamoDbOperationContext.Current` is always null in unit tests
+### `DynamoDbOperationContext.Current` is null or not the context of my call
 
 **Symptoms**
-- After awaiting `GetItemAsync`, `ToListAsync`, `PutAsync`, etc., `DynamoDbOperationContext.Current` is unexpectedly `null`
-- FluentAssertions or xUnit assertions verifying context metadata fail
+- After awaiting `GetItemAsync`, `ToListAsync`, `PutAsync`, etc., `DynamoDbOperationContext.Current` is `null`, or it is the context of an earlier call
+- Assertions on `RawItems`, `ConsumedCapacity` or `PreOperationValues` fail
 
 **Cause**
-Unit test frameworks (e.g., xUnit) restore the original execution context when an awaited task completes. Because `DynamoDbOperationContext` uses `AsyncLocal`, the value assigned inside the library is lost once the framework resumes the test method.
+A builder terminal installs a new `OperationContextData` in the calling async flow when it starts and fills it when the call completes. `DynamoDbOperationContext` uses an `AsyncLocal`, and a change made inside an async method does not flow back to its caller, so `Current` is not set for the code that calls the terminal in these cases:
+
+- The terminal is awaited inside another async method, and `Current` is read in the caller of that method. This includes the generated convenience methods (`table.Users.GetAsync(id)`, `table.Users.PutAsync(user)`), which are async methods. Use the builder terminal (`table.Users.Get(id).GetItemAsync()`) and read `Current` in the method that awaits it.
+- Several calls were started from one flow (`Task.WhenAll`). `Current` points at the call that started last. Read the `Response` of each builder, or run each call in its own flow.
+- The call failed, also at the mapping of the response to entities. `Current` keeps the previous operation.
+- The terminal does not set the context: `ToDynamoDbResponseAsync()`, the batch get, batch write and transaction builders.
 
 **Solution**
-Subscribe to the internal diagnostics event before invoking the operation and capture the context inside the same asynchronous flow. Remember to unsubscribe in a `finally` block.
+Read `Current` in the method that awaits the builder terminal. See [Operation Context](../core-features/BasicOperations.md#operation-context).
+
+```csharp
+var orders = await table.Orders.Query(x => x.CustomerId == "c1").ToListAsync();
+var rawItems = DynamoDbOperationContext.Current?.RawItems;
+```
+
+To observe the object that each of several parallel calls produced, subscribe to the internal diagnostics event before invoking the operations. The event fires once per completed call, in the flow of that call, with the object that the call filled. Unsubscribe in a `finally` block.
 
 ```csharp
 using Oproto.FluentDynamoDb.Context;
@@ -1300,7 +1312,7 @@ finally
 ```
 
 > **Warning**  
-> `DynamoDbOperationContextDiagnostics` is intended for diagnostics and test scenarios only. Production code should continue to read metadata from `DynamoDbOperationContext.Current`.
+> `DynamoDbOperationContextDiagnostics` is intended for diagnostics and test scenarios only. Production code reads the metadata from `DynamoDbOperationContext.Current`.
 
 ## Third-Party Analyzer False Positives
 

@@ -177,7 +177,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     ///     .ToListAsync();
     /// </code>
     /// </example>
-    public async Task<List<TEntity>> ToListAsync(CancellationToken cancellationToken = default)
+    public Task<List<TEntity>> ToListAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ToListCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task<List<TEntity>> ToListCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -198,15 +204,14 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -223,6 +228,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             {
                 entities.Add(await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false));
             }
+            context.Publish(staged);
             return entities;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -252,7 +258,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     /// var orderLines = result.GetEntities&lt;OrderLine&gt;();
     /// </code>
     /// </example>
-    public async Task<CompoundEntityResult> ToCompoundEntityAsync(CancellationToken cancellationToken = default)
+    public Task<CompoundEntityResult> ToCompoundEntityAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ToCompoundEntityCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task<CompoundEntityResult> ToCompoundEntityCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -273,15 +285,14 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -292,7 +303,9 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 #pragma warning restore CS8601
             }
 
-            return new CompoundEntityResult(response.Items, _options);
+            var result = new CompoundEntityResult(response.Items, _options);
+            context.Publish(staged);
+            return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -316,7 +329,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     ///     .ExecuteAsync();
     /// </code>
     /// </example>
-    public async Task ExecuteAsync(CancellationToken cancellationToken = default)
+    public Task ExecuteAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task ExecuteCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -337,14 +356,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {

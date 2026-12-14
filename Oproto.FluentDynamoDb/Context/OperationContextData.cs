@@ -105,27 +105,81 @@ public class OperationContextData
     public ResponseMetadata? ResponseMetadata { get; set; }
 
     /// <summary>
+    /// True while a terminal that installed this object in <see cref="DynamoDbOperationContext.Current"/> has not
+    /// finished. <see cref="DynamoDbOperationContext.Current"/> does not return such an object: it returns
+    /// <see cref="Before"/>, so a caller sees the last completed operation until this one completes.
+    /// </summary>
+    internal bool IsInFlight { get; private set; }
+
+    /// <summary>
+    /// The context that was current when a terminal installed this object. Released by <see cref="Complete"/>.
+    /// </summary>
+    internal OperationContextData? Before { get; private set; }
+
+    /// <summary>
+    /// Creates the object that a terminal installs synchronously in the caller's async flow and fills when the
+    /// operation completes (see <see cref="DynamoDbOperationContext.BeginOperation"/>).
+    /// </summary>
+    internal static OperationContextData CreateInFlight(OperationContextData? before) => new()
+    {
+        IsInFlight = true,
+        Before = before,
+    };
+
+    /// <summary>
+    /// Fills this object from the finished operation and makes it the visible
+    /// <see cref="DynamoDbOperationContext.Current"/> of the flow that installed it.
+    /// </summary>
+    internal void Complete(OperationContextData result)
+    {
+        CopyFrom(result);
+        Before = null;
+        // Last: the object becomes visible only once every property is set.
+        IsInFlight = false;
+    }
+
+    /// <summary>
+    /// Completes this object with the result of a terminal whose last fallible step (mapping, hydration, the
+    /// blind index re-check) has succeeded, and raises the diagnostic event once.
+    /// </summary>
+    internal void Publish(OperationContextData result)
+    {
+        Complete(result);
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(this);
+    }
+
+    /// <summary>
     /// Returns a shallow copy: every property of the copy refers to the same value as this instance.
     /// <see cref="DynamoDbOperationContext"/> uses it to change one property without writing into an object
-    /// that other async flows may hold. Add every new property here.
+    /// that other async flows may hold.
     /// </summary>
-    internal OperationContextData Copy() => new()
+    internal OperationContextData Copy()
     {
-        OperationType = OperationType,
-        TableName = TableName,
-        IndexName = IndexName,
-        ConsumedCapacity = ConsumedCapacity,
-        ItemCount = ItemCount,
-        ScannedCount = ScannedCount,
-        ItemCollectionMetrics = ItemCollectionMetrics,
-        LastEvaluatedKey = LastEvaluatedKey,
-        RawItems = RawItems,
-        RawItem = RawItem,
-        PreOperationValues = PreOperationValues,
-        PostOperationValues = PostOperationValues,
-        EncryptionContextId = EncryptionContextId,
-        ResponseMetadata = ResponseMetadata,
-    };
+        var copy = new OperationContextData();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    /// <summary>
+    /// Assigns every public property from <paramref name="source"/>. Add every new property here.
+    /// </summary>
+    private void CopyFrom(OperationContextData source)
+    {
+        OperationType = source.OperationType;
+        TableName = source.TableName;
+        IndexName = source.IndexName;
+        ConsumedCapacity = source.ConsumedCapacity;
+        ItemCount = source.ItemCount;
+        ScannedCount = source.ScannedCount;
+        ItemCollectionMetrics = source.ItemCollectionMetrics;
+        LastEvaluatedKey = source.LastEvaluatedKey;
+        RawItems = source.RawItems;
+        RawItem = source.RawItem;
+        PreOperationValues = source.PreOperationValues;
+        PostOperationValues = source.PostOperationValues;
+        EncryptionContextId = source.EncryptionContextId;
+        ResponseMetadata = source.ResponseMetadata;
+    }
 
     // === Deserialization Helpers ===
     

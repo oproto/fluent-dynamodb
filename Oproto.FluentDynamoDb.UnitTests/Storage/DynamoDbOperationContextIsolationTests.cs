@@ -391,24 +391,33 @@ public class DynamoDbOperationContextIsolationTests
 
     /// <summary>
     /// Helper method to execute ToListAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static Task<OperationContextData?> ExecuteQueryAndGetContextAsync(QueryRequestBuilder<TestEntity> builder)
         => CaptureContextAsync(() => builder.ToListAsync<TestEntity>());
 
     /// <summary>
     /// Helper method to execute GetItemAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static Task<OperationContextData?> ExecuteGetItemAndGetContextAsync(GetItemRequestBuilder<TestEntity> builder)
         => CaptureContextAsync(() => builder.GetItemAsync<TestEntity>());
 
     /// <summary>
     /// Helper method to execute PutAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static Task<OperationContextData?> ExecutePutAndGetContextAsync(PutItemRequestBuilder<TestEntity> builder)
         => CaptureContextAsync(() => builder.PutAsync<TestEntity>());

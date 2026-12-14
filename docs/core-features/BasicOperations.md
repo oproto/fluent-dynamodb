@@ -563,9 +563,9 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 }
 ```
 
-> **Note**: `PutAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `PutAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 **Return Value Options:**
 - `ReturnAllOldValues()` - Returns all attributes of the old item
@@ -1145,9 +1145,9 @@ if (context?.PostOperationValues != null)
 }
 ```
 
-> **Note**: `UpdateAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `UpdateAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 **Return Value Options:**
 - `ReturnAllNewValues()` - All attributes after update
@@ -1291,9 +1291,9 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 }
 ```
 
-> **Note**: `DeleteAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `DeleteAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 ### Delete with Error Handling
 
@@ -1316,6 +1316,37 @@ catch (ResourceNotFoundException)
 {
     Console.WriteLine("Table does not exist");
 }
+```
+
+## Operation Context
+
+A builder terminal that returns the entity (or nothing) keeps the rest of the response in `DynamoDbOperationContext.Current`: `ConsumedCapacity`, `ItemCount`, `ScannedCount`, `LastEvaluatedKey`, `RawItem`, `RawItems`, `PreOperationValues`, `PostOperationValues`, `ItemCollectionMetrics` and `ResponseMetadata`. The terminal installs a new `OperationContextData` in the calling async flow when it starts and fills it when the call completes, so the method that awaits the terminal reads it right after the `await`.
+
+```csharp
+var user = await table.Users.Get(userId).GetItemAsync();
+// The context of the Get above
+var context = DynamoDbOperationContext.Current;
+var capacity = context?.ConsumedCapacity?.CapacityUnits;
+var rawItem = context?.RawItem;
+```
+
+`Current` is the last operation that completed in the flow. A call completes when its result is ready, after the mapping of the response to entities. While a call is running, and after a call that failed (also one whose mapping failed after the response arrived), it still returns the previous operation (or `null` before the first one). A call replaces the object and never changes the one a parent or sibling flow holds. `EncryptionContextId` set before the call is carried into the new object.
+
+The context is set by `GetItemAsync()`, `ToListAsync()` (Query, Scan and projections), `ToCompositeEntityAsync()`, `ToCompositeEntityListAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()`, the PartiQL terminals (`ToListAsync()`, `ToCompoundEntityAsync()`, `ExecuteAsync()`), the batch PartiQL `ExecuteAsync()` and `ExecuteAndMapAsync()`, `DynamoDbBatch.WriteAsync(client, request)`, `DynamoDbBatch.GetAsync(client, request)`, `DynamoDbTransactions.WriteAsync(client, request)`, `DynamoDbTransactions.GetAsync(client, request)` and the `...AsyncResult()` terminals of the FluentResults package. In a blind index search `RawItems` holds the items that passed the check only. The `ToDynamoDbResponseAsync()` methods, the batch get, batch write and transaction builders (`DynamoDbBatch.Get`, `DynamoDbBatch.Write`, `DynamoDbTransactions.Get`, `DynamoDbTransactions.Write`) do not set it: use the response they return.
+
+Three cases leave `Current` unchanged for the code that calls them:
+
+- **An async method between your code and the terminal.** A change made inside an async method does not flow back to its caller. In `async Task<User?> LoadAsync() => await table.Users.Get(id).GetItemAsync();` the context is set inside `LoadAsync`, so the caller of `LoadAsync` does not see it. Read `Current` in `LoadAsync`, or return what you need from it. The generated convenience methods (`table.Users.GetAsync(id)`, `table.Users.PutAsync(user)`, `table.Users.DeleteAsync(id)` and the like) are async methods of this kind: use the builder terminal (`table.Users.Get(id).GetItemAsync()`) to read the context.
+- **Parallel calls started from one flow.** Each call fills only its own object, so the calls never overwrite each other's data, but `Current` of the calling flow points at the call that started last. Do not rely on `Current` after `Task.WhenAll(...)`. Read each call's `builder.Response` (`query.Response?.ConsumedCapacity`), or run each call in its own flow with `Task.Run`, where the flow reads its own `Current`.
+- **Setting `EncryptionContextId` while a call runs.** The setter replaces the object of the calling flow, so a call that started earlier fills an object that this flow no longer holds.
+
+```csharp
+// Each Task.Run flow reads the context of its own call
+var results = await Task.WhenAll(new[] { "c1", "c2" }.Select(id => Task.Run(async () =>
+{
+    var orders = await table.Orders.Query(x => x.CustomerId == id).ToListAsync();
+    return (Orders: orders, Capacity: DynamoDbOperationContext.Current?.ConsumedCapacity);
+})));
 ```
 
 ## Batch Operations

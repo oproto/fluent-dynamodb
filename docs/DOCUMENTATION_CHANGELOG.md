@@ -52,6 +52,18 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-14]
+
+### Corrected Behavior: `DynamoDbOperationContext.Current` is readable by the caller after the `await`
+
+**Affected pages:** `docs/core-features/BasicOperations.md` (new section "Operation Context", the notes of the Put, Update and Delete "with Return Values" sections), `docs/reference/Troubleshooting.md` ("`DynamoDbOperationContext.Current` is null or not the context of my call"), `docs/core-features/encryption-guide.md`, `docs/reference/BlindIndexSpecification.md`, `.kiro/steering/fluentdynamodb.md` (new section "Operation Context"), XML documentation of `DynamoDbOperationContext`
+
+- The pages said that a builder terminal populates `Current` and that a caller reads it after the operation. That was not true: a caller read `null` or the previous call's data. A terminal now installs a holder in the caller's async flow and fills it when the call completes, so the code that awaits the terminal reads it.
+- `Current` is the last completed operation. A running call and a failed call (also one that failed at the mapping of the response to entities) leave it unchanged.
+- Cases that do not leave `Current` for the caller are documented: an async method between the caller and the terminal (a helper `async Task`, the generated convenience methods such as `table.Users.GetAsync(id)`), and parallel calls started from one flow, where `Current` points at the call that started last and must not be relied on. Use the builder terminal, `builder.Response` or `Task.Run` per call.
+- The Troubleshooting entry that blamed the unit test framework ("xUnit restores the execution context") is replaced: the cause is the `AsyncLocal` semantics of async methods. The `ContextAssigned` diagnostics event stays documented for observing each of several parallel calls.
+- The "Warning" of the Put, Update and Delete sections that `AsyncLocal` "may not be suitable for unit testing" is replaced by a pointer to the new section.
 ## [2026-12-13]
 ### Newly Documented: the blind index guide, the backfill recipe and the key rotation recipe
 **Affected pages:** `docs/core-features/searchable-encryption.md` (new), `docs/core-features/encryption-guide.md`, `docs/QUICK_REFERENCE.md` (new section "Searchable Encryption (Blind Index)"), `docs/core-features/QueryingData.md` ("Querying a GSI on a Blind Index"), `docs/advanced-topics/GlobalSecondaryIndexes.md` ("Pattern 6: A GSI on a Blind Index"), `docs/README.md`, `docs/core-features/README.md`, `docs/INDEX.md`, `.kiro/steering/fluentdynamodb.md`, `Oproto.FluentDynamoDb.Encryption.Kms/README.md`
