@@ -206,4 +206,28 @@ public class OperationContextVisibleToCallerTests
         result.IsFailed.Should().BeTrue();
         DynamoDbOperationContext.Current.Should().BeSameAs(completed);
     }
+
+    [Fact]
+    public async Task APartiQLToListAsyncResultOnANullBuilderReturnsAFailedResult()
+    {
+        var result = await ((PartiQLRequestBuilder<TestEntity>)null!).ToListAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APartiQLExecuteAsyncResultOnANullBuilderReturnsAFailedResult()
+    {
+        var result = await ((PartiQLRequestBuilder<TestEntity>)null!).ExecuteAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ABatchPartiQLExecuteAsyncResultOnANullBuilderReturnsAFailedResult()
+    {
+        var result = await ((BatchPartiQLBuilder)null!).ExecuteAsyncResult();
+
+        result.IsFailed.Should().BeTrue();
+    }
 }

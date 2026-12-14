@@ -87,7 +87,7 @@ public static class EntityExecuteAsyncExtensions
             };
 
             // Populate context with GetItemResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "GetItem",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -96,22 +96,31 @@ public static class EntityExecuteAsyncExtensions
                 RawItem = response.Item,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // Return POCO (nullable)
             if (response.Item == null || !T.MatchesEntity(response.Item))
+            {
+                context.Publish(staged);
                 return null;
+            }
 
             // Check if a hydrator is registered for async deserialization (encrypted/blob entities)
             var options = builder.GetOptions();
             var hydrator = options.HydratorRegistry?.GetHydrator<T>();
+            T entity;
             if (hydrator != null)
             {
                 var blobProvider = options.BlobStorageProvider;
-                return await hydrator.HydrateAsync(response.Item, blobProvider, options, cancellationToken).ConfigureAwait(false);
+                entity = await hydrator.HydrateAsync(response.Item, blobProvider, options, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                entity = T.FromDynamoDb<T>(response.Item, options);
             }
 
-            return T.FromDynamoDb<T>(response.Item, options);
+            // The caller's holder is completed only after the mapping has succeeded
+            context.Publish(staged);
+            return entity;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
         {
@@ -189,7 +198,7 @@ public static class EntityExecuteAsyncExtensions
             }
 
             // Populate context with QueryResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "Query",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -202,7 +211,6 @@ public static class EntityExecuteAsyncExtensions
                 RawItems = items,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // Each DynamoDB item becomes a separate T instance (1:1 mapping)
             var matchingItems = items.Where(T.MatchesEntity).ToList();
@@ -217,6 +225,7 @@ public static class EntityExecuteAsyncExtensions
                 {
                     results.Add(await hydrator.HydrateAsync(item, blobProvider, options, cancellationToken).ConfigureAwait(false));
                 }
+                context.Publish(staged);
                 return results;
             }
             
@@ -224,6 +233,7 @@ public static class EntityExecuteAsyncExtensions
                 .Select(item => T.FromDynamoDb<T>(item, options))
                 .ToList();
 
+            context.Publish(staged);
             return entityItems;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
@@ -273,7 +283,7 @@ public static class EntityExecuteAsyncExtensions
             survivors.Add(item);
         }
 
-        context.Complete(new OperationContextData
+        context.Publish(new OperationContextData
         {
             OperationType = operationType,
             EncryptionContextId = encryptionContextId,
@@ -286,7 +296,6 @@ public static class EntityExecuteAsyncExtensions
             RawItems = survivors,
             ResponseMetadata = responseMetadata
         });
-        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
         BlindIndexSearch.LogDropped(options.Logger, resolved, matchingItems.Count, matchingItems.Count - results.Count);
         return results;
     }
@@ -343,7 +352,7 @@ public static class EntityExecuteAsyncExtensions
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with QueryResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "Query",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -356,7 +365,6 @@ public static class EntityExecuteAsyncExtensions
                 RawItems = items,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // Filter items that match the entity type
             var matchingItems = items.Where(T.MatchesEntity).ToList();
@@ -378,6 +386,7 @@ public static class EntityExecuteAsyncExtensions
                         ? await hydrator.HydrateAsync(groupItems[0], blobProvider, options, cancellationToken).ConfigureAwait(false)
                         : await hydrator.HydrateAsync(groupItems, blobProvider, options, cancellationToken).ConfigureAwait(false));
                 }
+                context.Publish(staged);
                 return results;
             }
             
@@ -388,6 +397,7 @@ public static class EntityExecuteAsyncExtensions
                     : T.FromDynamoDb<T>(group.ToList(), options))
                 .ToList();
 
+            context.Publish(staged);
             return entityItems;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
@@ -449,7 +459,7 @@ public static class EntityExecuteAsyncExtensions
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with QueryResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "Query",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -462,7 +472,6 @@ public static class EntityExecuteAsyncExtensions
                 RawItems = items,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // For composite entities, pass all items to FromDynamoDb
             // The multi-item FromDynamoDb method handles identifying the primary entity
@@ -470,14 +479,19 @@ public static class EntityExecuteAsyncExtensions
             // We don't filter by MatchesEntity here because related entities (e.g., InvoiceLine)
             // won't match the primary entity type (e.g., Invoice)
             if (items.Count == 0)
+            {
+                context.Publish(staged);
                 return null;
+            }
 
             var options = builder.GetOptions();
 
             // Always use async composite assembly path — this ensures both encrypted and
             // non-encrypted parent entities go through the same full composite assembly logic
             // (primary entity identification, related entity pattern matching, collection population)
-            return await T.FromDynamoDbAsync<T>(items, options?.BlobStorageProvider, options?.FieldEncryptor, options, cancellationToken).ConfigureAwait(false);
+            var composite = await T.FromDynamoDbAsync<T>(items, options?.BlobStorageProvider, options?.FieldEncryptor, options, cancellationToken).ConfigureAwait(false);
+            context.Publish(staged);
+            return composite;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
         {
@@ -578,7 +592,7 @@ public static class EntityExecuteAsyncExtensions
             }
 
             // Populate context with ScanResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "Scan",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -591,7 +605,6 @@ public static class EntityExecuteAsyncExtensions
                 RawItems = items,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // Each DynamoDB item becomes a separate T instance (1:1 mapping)
             var matchingItems = items.Where(T.MatchesEntity).ToList();
@@ -606,6 +619,7 @@ public static class EntityExecuteAsyncExtensions
                 {
                     results.Add(await hydrator.HydrateAsync(item, blobProvider, options, cancellationToken).ConfigureAwait(false));
                 }
+                context.Publish(staged);
                 return results;
             }
             
@@ -613,6 +627,7 @@ public static class EntityExecuteAsyncExtensions
                 .Select(item => T.FromDynamoDb<T>(item, options))
                 .ToList();
 
+            context.Publish(staged);
             return entityItems;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
@@ -657,7 +672,7 @@ public static class EntityExecuteAsyncExtensions
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
 
             // Populate context with ScanResponse metadata
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "Scan",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -670,7 +685,6 @@ public static class EntityExecuteAsyncExtensions
                 RawItems = items,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             // Filter items that match the entity type
             var matchingItems = items.Where(T.MatchesEntity).ToList();
@@ -692,6 +706,7 @@ public static class EntityExecuteAsyncExtensions
                         ? await hydrator.HydrateAsync(groupItems[0], blobProvider, options, cancellationToken).ConfigureAwait(false)
                         : await hydrator.HydrateAsync(groupItems, blobProvider, options, cancellationToken).ConfigureAwait(false));
                 }
+                context.Publish(staged);
                 return results;
             }
             
@@ -702,6 +717,7 @@ public static class EntityExecuteAsyncExtensions
                     : T.FromDynamoDb<T>(group.ToList(), options))
                 .ToList();
 
+            context.Publish(staged);
             return entityItems;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
@@ -784,7 +800,7 @@ public static class EntityExecuteAsyncExtensions
             };
 
             // Populate context with PutItemResponse metadata
-            context.Complete(new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "PutItem",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -794,7 +810,6 @@ public static class EntityExecuteAsyncExtensions
                 PreOperationValues = response.Attributes, // If ReturnValues was set to ALL_OLD
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
         {
@@ -851,7 +866,7 @@ public static class EntityExecuteAsyncExtensions
             var isPreOperation = request.ReturnValues == ReturnValue.ALL_OLD || request.ReturnValues == ReturnValue.UPDATED_OLD;
             var isPostOperation = request.ReturnValues == ReturnValue.ALL_NEW || request.ReturnValues == ReturnValue.UPDATED_NEW;
 
-            context.Complete(new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "UpdateItem",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -862,7 +877,6 @@ public static class EntityExecuteAsyncExtensions
                 PostOperationValues = isPostOperation ? response.Attributes : null,
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
         }
         catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is InvalidOperationException))
         {
@@ -928,7 +942,7 @@ public static class EntityExecuteAsyncExtensions
             };
 
             // Populate context with DeleteItemResponse metadata
-            context.Complete(new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "DeleteItem",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -938,7 +952,6 @@ public static class EntityExecuteAsyncExtensions
                 PreOperationValues = response.Attributes, // If ReturnValues was set to ALL_OLD
                 ResponseMetadata = response.ResponseMetadata
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
         {

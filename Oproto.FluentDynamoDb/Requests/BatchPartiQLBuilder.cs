@@ -158,6 +158,20 @@ public class BatchPartiQLBuilder
         IAmazonDynamoDB? client,
         CancellationToken cancellationToken)
     {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        context.Publish(result);
+        return response;
+    }
+
+    /// <summary>
+    /// Sends the batch and returns the response with the operation context data of the call. The caller makes the data
+    /// visible: it has to stage it in its own async flow (an assignment made in this method does not reach the caller)
+    /// and complete its holder once its last fallible step has succeeded.
+    /// </summary>
+    private async Task<(BatchPartiQLResponse Response, OperationContextData Result)> SendAsync(
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
+    {
         if (_statements.Count == 0)
         {
             throw new InvalidOperationException(
@@ -191,14 +205,13 @@ public class BatchPartiQLBuilder
             var response = await effectiveClient.BatchExecuteStatementAsync(request, cancellationToken).ConfigureAwait(false);
 
             // Populate operation context
-            context.Complete(new OperationContextData
+            var result = new OperationContextData
             {
                 OperationType = "BatchPartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault()
-            });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
+            };
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -208,7 +221,7 @@ public class BatchPartiQLBuilder
                     _statements.Count);
             }
 
-            return new BatchPartiQLResponse(response, _options, _statementOptions.ToList());
+            return (new BatchPartiQLResponse(response, _options, _statementOptions.ToList()), result);
         }
         catch (Exception ex)
         {
@@ -233,8 +246,12 @@ public class BatchPartiQLBuilder
         Func<BatchPartiQLResponse, Task<TResult>> map,
         CancellationToken cancellationToken)
     {
-        var response = await ExecuteCoreAsync(context, client, cancellationToken).ConfigureAwait(false);
-        return await map(response).ConfigureAwait(false);
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        // Staged here, in this flow, for the mapping below; the caller's holder is completed after the mapping succeeded.
+        DynamoDbOperationContext.Stage(result);
+        var mapped = await map(response).ConfigureAwait(false);
+        context.Publish(result);
+        return mapped;
     }
 
     /// <summary>

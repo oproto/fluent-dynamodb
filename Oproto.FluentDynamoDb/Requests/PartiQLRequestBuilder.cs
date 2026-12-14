@@ -204,7 +204,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -212,7 +212,6 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -229,6 +228,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             {
                 entities.Add(await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false));
             }
+            context.Publish(staged);
             return entities;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -285,7 +285,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            context.Complete(new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
@@ -293,7 +293,6 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -304,7 +303,9 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 #pragma warning restore CS8601
             }
 
-            return new CompoundEntityResult(response.Items, _options);
+            var result = new CompoundEntityResult(response.Items, _options);
+            context.Publish(staged);
+            return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -355,14 +356,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            context.Complete(new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "PartiQL",
                 EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
             if (_logger.IsEnabled(LogLevel.Information))
             {

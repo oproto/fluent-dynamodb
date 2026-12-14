@@ -12,7 +12,7 @@ namespace Oproto.FluentDynamoDb.Context;
 /// <para>
 /// A terminal installs a fresh holder in the caller's async flow before it starts and fills that holder when the
 /// operation completes. <see cref="Current"/> returns the last completed operation of the flow: the holder of a call
-/// that is still running, or of a call that failed before it completed, is not returned.
+/// that is still running, or of a call that failed (also one whose mapping failed after the response arrived), is not returned.
 /// </para>
 /// <para>
 /// <b>Do not rely on <see cref="Current"/> for parallel calls started from one flow</b> (for example
@@ -53,7 +53,7 @@ public static class DynamoDbOperationContext
     /// Gets the current operation context data, or null if no operation has executed.
     /// Context is automatically populated by the builder terminals and contains metadata
     /// from the most recently completed operation in the current async flow. A call that is still
-    /// running, or that failed before it completed, does not change what this property returns.
+    /// running, or that failed (also at the mapping, after the response arrived), does not change what this property returns.
     /// </summary>
     public static OperationContextData? Current
     {
@@ -76,6 +76,18 @@ public static class DynamoDbOperationContext
         var holder = OperationContextData.CreateInFlight(Current);
         _current.Value = holder;
         return holder;
+    }
+
+    /// <summary>
+    /// Makes the response of the running terminal readable to the mappers and hydrators that it calls, in the flow of its
+    /// async body only. The change is made inside an async method, so it never reaches the caller: the caller's holder
+    /// stays in flight and <see cref="Current"/> of the caller does not change until
+    /// <see cref="OperationContextData.Publish"/> completes the holder, after the last fallible step has succeeded.
+    /// </summary>
+    internal static OperationContextData Stage(OperationContextData result)
+    {
+        _current.Value = result;
+        return result;
     }
 
     /// <summary>

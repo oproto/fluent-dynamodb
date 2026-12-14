@@ -139,6 +139,16 @@ public class OperationContextData
     }
 
     /// <summary>
+    /// Completes this object with the result of a terminal whose last fallible step (mapping, hydration, the
+    /// blind index re-check) has succeeded, and raises the diagnostic event once.
+    /// </summary>
+    internal void Publish(OperationContextData result)
+    {
+        Complete(result);
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(this);
+    }
+
+    /// <summary>
     /// Returns a shallow copy: every property of the copy refers to the same value as this instance.
     /// <see cref="DynamoDbOperationContext"/> uses it to change one property without writing into an object
     /// that other async flows may hold.

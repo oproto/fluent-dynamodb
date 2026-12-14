@@ -310,7 +310,22 @@ public static class FluentResultsExtensions
     {
         // Not async on purpose: the terminal is called here, in the caller's async flow, so the
         // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
-        return ToBatchPartiQLResultAsync(builder.ExecuteAsync(client, cancellationToken));
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        Task<BatchPartiQLResponse> operation;
+        try
+        {
+            operation = builder.ExecuteAsync(client, cancellationToken);
+        }
+        catch (OperationCanceledException ex)
+        {
+            return Task.FromException<Result<BatchPartiQLResponse>>(ex);
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(Result.Fail<BatchPartiQLResponse>(DynamoDbErrors.FromException(ex)));
+        }
+
+        return ToBatchPartiQLResultAsync(operation);
     }
 
     private static async Task<Result<BatchPartiQLResponse>> ToBatchPartiQLResultAsync(Task<BatchPartiQLResponse> operation)
@@ -927,7 +942,22 @@ public static class FluentResultsExtensions
     {
         // Not async on purpose: the terminal is called here, in the caller's async flow, so the
         // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
-        return ToResultAsync(builder.ToListAsync(cancellationToken));
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        Task<List<T>> operation;
+        try
+        {
+            operation = builder.ToListAsync(cancellationToken);
+        }
+        catch (OperationCanceledException ex)
+        {
+            return Task.FromException<Result<List<T>>>(ex);
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(Result.Fail<List<T>>(DynamoDbErrors.FromException(ex)));
+        }
+
+        return ToResultAsync(operation);
     }
 
     /// <summary>
@@ -957,7 +987,22 @@ public static class FluentResultsExtensions
     {
         // Not async on purpose: the terminal is called here, in the caller's async flow, so the
         // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
-        return ToVoidResultAsync(builder.ExecuteAsync(cancellationToken));
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        Task operation;
+        try
+        {
+            operation = builder.ExecuteAsync(cancellationToken);
+        }
+        catch (OperationCanceledException ex)
+        {
+            return Task.FromException<Result>(ex);
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(Result.Fail(DynamoDbErrors.FromException(ex)));
+        }
+
+        return ToVoidResultAsync(operation);
     }
 
     #endregion

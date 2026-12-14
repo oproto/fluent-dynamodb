@@ -148,7 +148,8 @@ public static class ProjectionExtensions
             if (resolved == null)
             {
                 // Populate operation context
-                context.Complete(new OperationContextData
+                // Staged for the mappers of this call (this flow only); the caller's holder is completed after the mapping.
+                var staged = DynamoDbOperationContext.Stage(new OperationContextData
                 {
                     OperationType = "Query",
                     TableName = request.TableName,
@@ -161,7 +162,6 @@ public static class ProjectionExtensions
                     ResponseMetadata = response.ResponseMetadata,
                     EncryptionContextId = encryptionContextId
                 });
-                DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
                 // Map sequentially in response order. Projections don't need MatchesEntity filtering.
                 var results = new List<TResult>(items.Count);
                 foreach (var item in items)
@@ -172,6 +172,7 @@ public static class ProjectionExtensions
                     }
                     results.Add(await TResult.FromDynamoDbAsync<TResult>(item, options, cancellationToken).ConfigureAwait(false));
                 }
+                context.Publish(staged);
                 return results;
             }
 
@@ -196,7 +197,7 @@ public static class ProjectionExtensions
                 kept.Add(mapped);
                 survivors.Add(item);
             }
-            context.Complete(new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "Query",
                 TableName = request.TableName,
@@ -209,7 +210,6 @@ public static class ProjectionExtensions
                 ResponseMetadata = response.ResponseMetadata,
                 EncryptionContextId = encryptionContextId
             });
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
             BlindIndexSearch.LogDropped(options.Logger, resolved, considered, considered - kept.Count);
             return kept;
         }

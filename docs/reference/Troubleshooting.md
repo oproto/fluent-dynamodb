@@ -1278,7 +1278,7 @@ A builder terminal installs a new `OperationContextData` in the calling async fl
 
 - The terminal is awaited inside another async method, and `Current` is read in the caller of that method. This includes the generated convenience methods (`table.Users.GetAsync(id)`, `table.Users.PutAsync(user)`), which are async methods. Use the builder terminal (`table.Users.Get(id).GetItemAsync()`) and read `Current` in the method that awaits it.
 - Several calls were started from one flow (`Task.WhenAll`). `Current` points at the call that started last. Read the `Response` of each builder, or run each call in its own flow.
-- The call failed before it completed. `Current` keeps the previous operation.
+- The call failed, also at the mapping of the response to entities. `Current` keeps the previous operation.
 - The terminal does not set the context: `ToDynamoDbResponseAsync()`, the batch get, batch write and transaction builders.
 
 **Solution**

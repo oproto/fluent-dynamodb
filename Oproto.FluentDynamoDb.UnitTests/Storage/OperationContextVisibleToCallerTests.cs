@@ -42,6 +42,9 @@ public class OperationContextVisibleToCallerTests
 
         public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item, FluentDynamoDbOptions? options = null) where TSelf : IReadOnlyEntity
         {
+            // An item named "bad" makes the mapper fail, to test a failure after the response was received
+            if (item.TryGetValue("name", out var badName) && badName.S == "bad")
+                throw new InvalidOperationException("boom");
             var entity = new TestEntity
             {
                 Id = item.TryGetValue("pk", out var pk) ? pk.S : string.Empty,
@@ -518,9 +521,10 @@ public class OperationContextVisibleToCallerTests
         await GetBuilder(client, "F1").GetItemAsync<TestEntity>();
         var completed = DynamoDbOperationContext.Current;
 
-        var act = () => GetBuilder(client, "F2").GetItemAsync<TestEntity>();
+        var task = GetBuilder(client, "F2").GetItemAsync<TestEntity>();
+        var thrown = await CaptureFailureAsync(task);
 
-        await act.Should().ThrowAsync<DynamoDbMappingException>();
+        thrown.Should().BeOfType<DynamoDbMappingException>();
         DynamoDbOperationContext.Current.Should().BeSameAs(completed);
     }
 
@@ -620,5 +624,164 @@ public class OperationContextVisibleToCallerTests
         assigned.Should().ContainSingle(c => c!.TableName == "D1")
             .Which.Should().BeSameAs(DynamoDbOperationContext.Current);
         assigned.Single(c => c!.TableName == "D1")!.RawItem.Should().BeSameAs(StoredItem);
+    }
+
+    // ----- a failure after the response arrived (mapping, hydration) leaves Current as it was -----
+
+    [Theory]
+    [InlineData("GetItem")]
+    [InlineData("QueryToList")]
+    [InlineData("ScanToList")]
+    [InlineData("QueryComposite")]
+    [InlineData("QueryCompositeList")]
+    [InlineData("ScanCompositeList")]
+    [InlineData("PartiQLToList")]
+    [InlineData("BatchPartiQLExecuteAndMap")]
+    public async Task AMapperFailureLeavesTheLastCompletedContextInPlace(string terminal)
+    {
+        var badItem = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new AttributeValue { S = "id-bad" },
+            ["name"] = new AttributeValue { S = "bad" }
+        };
+        var bad = new List<Dictionary<string, AttributeValue>> { badItem };
+        var client = Substitute.For<IAmazonDynamoDB>();
+        client.GetItemAsync(Arg.Is<GetItemRequest>(r => r.TableName == "M1"), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GetItemResponse { Item = StoredItem }));
+        client.GetItemAsync(Arg.Is<GetItemRequest>(r => r.TableName == "M2"), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GetItemResponse { Item = badItem }));
+        client.QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new QueryResponse { Items = bad, Count = 1 }));
+        client.ScanAsync(Arg.Any<ScanRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new ScanResponse { Items = bad, Count = 1 }));
+        client.ExecuteStatementAsync(Arg.Any<ExecuteStatementRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new ExecuteStatementResponse { Items = bad }));
+        client.BatchExecuteStatementAsync(Arg.Any<BatchExecuteStatementRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new BatchExecuteStatementResponse
+            {
+                Responses = new List<BatchStatementResponse> { new() { Item = badItem } }
+            }));
+        DynamoDbOperationContext.Clear();
+        await GetBuilder(client, "M1").GetItemAsync<TestEntity>();
+        var completed = DynamoDbOperationContext.Current;
+        completed.Should().NotBeNull();
+        Func<Task> act = terminal switch
+        {
+            "GetItem" => () => GetBuilder(client, "M2").GetItemAsync<TestEntity>(),
+            "QueryToList" => () => new QueryRequestBuilder<TestEntity>(client).ForTable("M3").ToListAsync<TestEntity>(),
+            "ScanToList" => () => new ScanRequestBuilder<TestEntity>(client).ForTable("M4").ToListAsync<TestEntity>(),
+            "QueryComposite" => () => new QueryRequestBuilder<TestEntity>(client).ForTable("M5").ToCompositeEntityAsync<TestEntity>(),
+            "QueryCompositeList" => () => new QueryRequestBuilder<TestEntity>(client).ForTable("M6").ToCompositeEntityListAsync<TestEntity>(),
+            "ScanCompositeList" => () => new ScanRequestBuilder<TestEntity>(client).ForTable("M7").ToCompositeEntityListAsync<TestEntity>(),
+            "PartiQLToList" => () => new PartiQLRequestBuilder<TestEntity>(client).WithStatement("SELECT * FROM T").ToListAsync(),
+            "BatchPartiQLExecuteAndMap" => () => DynamoDbBatch.PartiQL
+                .Add(new PartiQLRequestBuilder<TestEntity>(client).WithStatement("SELECT * FROM T"))
+                .ExecuteAndMapAsync<TestEntity>(),
+            _ => throw new ArgumentOutOfRangeException(nameof(terminal))
+        };
+
+        // The terminal is called here, in the test method: a call made through an async assertion helper installs its
+        // holder in the flow of that helper, so the test would not observe the context of the caller.
+        var task = act();
+        var thrown = await CaptureFailureAsync(task);
+
+        // The mapper failed after the response arrived (not a setup failure of the test)
+        thrown.Should().NotBeNull();
+        thrown!.ToString().Should().Contain("boom");
+
+        DynamoDbOperationContext.Current.Should().BeSameAs(completed);
+        completed!.TableName.Should().Be("M1");
+    }
+
+    [Fact]
+    public async Task AProjectionMapperFailureLeavesTheLastCompletedContextInPlace()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        client.GetItemAsync(Arg.Any<GetItemRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GetItemResponse { Item = StoredItem }));
+        client.QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new QueryResponse
+            {
+                Items = new List<Dictionary<string, AttributeValue>>
+                {
+                    new() { ["pk"] = new AttributeValue { S = "bad" }, ["kind"] = new AttributeValue { S = "probe" } }
+                },
+                Count = 1
+            }));
+        DynamoDbOperationContext.Clear();
+        await GetBuilder(client, "PF1").GetItemAsync<TestEntity>();
+        var completed = DynamoDbOperationContext.Current;
+
+        var act = () => new QueryRequestBuilder<ProjectionAsyncExecutionTests.ProbeEntity>(client).ForTable("PF2")
+            .SetConditionExpression("pk = :pk")
+            .ToListAsync<ProjectionAsyncExecutionTests.ProbeEntity, ProjectionAsyncExecutionTests.AsyncProbe>();
+
+        var task = act();
+        var thrown = await CaptureFailureAsync(task);
+
+        thrown.Should().BeOfType<DynamoDbMappingException>();
+        DynamoDbOperationContext.Current.Should().BeSameAs(completed);
+    }
+
+    private static async Task<Exception?> CaptureFailureAsync(Task task)
+    {
+        try
+        {
+            await task;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    [Fact]
+    public async Task AMapperThatIsStillRunningDoesNotPublishTheContext()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = Substitute.For<IAmazonDynamoDB>();
+        client.GetItemAsync(Arg.Any<GetItemRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GetItemResponse { Item = StoredItem }));
+        client.QueryAsync(Arg.Any<QueryRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new QueryResponse
+            {
+                Items = new List<Dictionary<string, AttributeValue>>
+                {
+                    new() { ["pk"] = new AttributeValue { S = "pause" }, ["kind"] = new AttributeValue { S = "probe" } }
+                },
+                Count = 1
+            }));
+        DynamoDbOperationContext.Clear();
+        await GetBuilder(client, "PP1").GetItemAsync<TestEntity>();
+        var completed = DynamoDbOperationContext.Current;
+        ProjectionAsyncExecutionTests.AsyncProbe.PauseGate = gate;
+        ProjectionAsyncExecutionTests.AsyncProbe.PauseReached = reached;
+        try
+        {
+            var running = new QueryRequestBuilder<ProjectionAsyncExecutionTests.ProbeEntity>(client).ForTable("PP2")
+                .SetConditionExpression("pk = :pk")
+                .ToListAsync<ProjectionAsyncExecutionTests.ProbeEntity, ProjectionAsyncExecutionTests.AsyncProbe>();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // The response is received and the mapper is running, but the call has not completed
+            DynamoDbOperationContext.Current.Should().BeSameAs(completed);
+
+            gate.SetResult();
+            var results = await running;
+
+            results.Should().ContainSingle();
+            // The mapper saw the response of its own call while it ran
+            results[0].SeenContext.Should().NotBeNull();
+            results[0].SeenContext!.TableName.Should().Be("PP2");
+            DynamoDbOperationContext.Current.Should().NotBeSameAs(completed);
+            DynamoDbOperationContext.Current!.TableName.Should().Be("PP2");
+        }
+        finally
+        {
+            ProjectionAsyncExecutionTests.AsyncProbe.PauseGate = null;
+            ProjectionAsyncExecutionTests.AsyncProbe.PauseReached = null;
+        }
     }
 }
