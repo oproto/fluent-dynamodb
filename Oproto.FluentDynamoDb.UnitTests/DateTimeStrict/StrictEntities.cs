@@ -150,7 +150,7 @@ public partial class StrictSlot
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
 
-/// <summary>A Strict entity with a computed key whose component is a DateTime: the key paths are not checked yet (a later change adds them).</summary>
+/// <summary>A Strict entity with a computed key whose component is a DateTime declared Utc, in the Separator form.</summary>
 public partial class StrictKeyedTable;
 [DynamoDbTable(typeof(StrictKeyedTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
 public partial class StrictKeyed
@@ -159,4 +159,66 @@ public partial class StrictKeyed
     [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }
     [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}
+/// <summary>
+/// A Strict entity with every kind of key component (GitHub issue #330, PR 6): an [Extracted] component of the partition key without
+/// a specifier (Utc), an [Extracted] component of the sort key with a specifier (Local), and a mapped component of a computed attribute (Utc; a GSI key is covered by the generator tests, because the generated GSI accessor of a table with no projection hides an inherited method and adds a build warning).
+/// </summary>
+public partial class StrictCalendarTable;
+[DynamoDbTable(typeof(StrictCalendarTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictCalendar
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("Day", "Marker", Separator = "#")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
+    [SortKey] [DynamoDbAttribute("sk")] [Computed("S#{Stamp:yyyy-MM-ddTHH:mm:ssK}#{Zone}")] public string Sk { get; set; } = string.Empty;
+    [Extracted("Sk", 0, DateTimeKind = DateTimeKind.Local)] public DateTime Stamp { get; set; }
+    [Extracted("Sk", 1)] public string Zone { get; set; } = string.Empty;
+    [DynamoDbAttribute("start", DateTimeKind = DateTimeKind.Utc)] public DateTime Start { get; set; }
+    [DynamoDbAttribute("tag")] public string Tag { get; set; } = string.Empty;
+    [DynamoDbAttribute("gsi_pk")] [Computed("Start", "Tag", Separator = "-")] public string GsiPk { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}
+/// <summary>The Lenient twin of <see cref="StrictCalendar"/>: the same members, no mode, and the same declarations.</summary>
+public partial class LenientCalendarTable;
+[DynamoDbTable(typeof(LenientCalendarTable))]
+public partial class LenientCalendar
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("Day", "Marker", Separator = "#")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
+    [SortKey] [DynamoDbAttribute("sk")] [Computed("S#{Stamp:yyyy-MM-ddTHH:mm:ssK}#{Zone}")] public string Sk { get; set; } = string.Empty;
+    [Extracted("Sk", 0, DateTimeKind = DateTimeKind.Local)] public DateTime Stamp { get; set; }
+    [Extracted("Sk", 1)] public string Zone { get; set; } = string.Empty;
+    [DynamoDbAttribute("start", DateTimeKind = DateTimeKind.Utc)] public DateTime Start { get; set; }
+    [DynamoDbAttribute("tag")] public string Tag { get; set; } = string.Empty;
+    [DynamoDbAttribute("gsi_pk")] [Computed("Start", "Tag", Separator = "-")] public string GsiPk { get; set; } = string.Empty;
+    [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
+}
+/// <summary>A Strict entity whose key component sets Lenient: the mode of the component is its own, so its builder has no check.</summary>
+public partial class StrictKeyedLenientDayTable;
+[DynamoDbTable(typeof(StrictKeyedLenientDayTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictKeyedLenientDay
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("Day", "Marker", Separator = "#")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Local, DateTimeEnforcement = DateTimeEnforcement.Lenient)] public DateTime Day { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
+}
+/// <summary>A Strict entity whose key components are not DateTime: nothing is checked.</summary>
+public partial class StrictNumberedKeyTable;
+[DynamoDbTable(typeof(StrictNumberedKeyTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictNumberedKey
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("Number", "Marker", Separator = "#")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)] public int Number { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
+}
+/// <summary>A Strict entity whose Utc component has a specifier that writes no zone: the key read gives the component back with another Kind.</summary>
+public partial class StrictDayKeyedTable;
+[DynamoDbTable(typeof(StrictDayKeyedTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictDayKeyed
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] [Computed("D#{Day:yyyy-MM-dd}#{Marker}")] public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }
+    [Extracted("Pk", 1)] public string Marker { get; set; } = string.Empty;
 }

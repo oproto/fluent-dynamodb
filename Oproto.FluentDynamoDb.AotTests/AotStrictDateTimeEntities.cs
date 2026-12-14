@@ -38,3 +38,27 @@ public partial class AotStrictDateTimeInner
     [DynamoDbAttribute("moment", DateTimeKind = DateTimeKind.Utc)]
     public DateTime Moment { get; set; }
 }
+
+/// <summary>
+/// A <c>Strict</c> entity with <c>DateTime</c> key components (PR 6): the key builder and the mapper check the kind in the native binary.
+/// </summary>
+[DynamoDbTable("aot-strict-datetime-key", DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class AotStrictDateTimeKeyItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Day", "Marker", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]
+    public DateTime Day { get; set; }
+    [Extracted("Pk", 1)]
+    public string Marker { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("S#{Stamp:yyyy-MM-ddTHH:mm:ssK}#{Zone}")]
+    public string Sk { get; set; } = string.Empty;
+    [Extracted("Sk", 0, DateTimeKind = DateTimeKind.Local)]
+    public DateTime Stamp { get; set; }
+    [Extracted("Sk", 1)]
+    public string Zone { get; set; } = string.Empty;
+}

@@ -8,7 +8,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// that sets <c>Lenient</c>, <c>Declared</c> or <c>Strict</c>, on the table, on a property, on a nested entity or on an
 /// <c>[Extracted]</c> key component, generates exactly the files of the same entity without the setting: same file names, same
 /// text. In particular the property metadata does not mention the mode. <c>Strict</c> is the exception since PR 4: it emits the
-/// run-time check of the kind, and <c>DateTimeStrictGeneratedOutputTests</c> pins what it changes.
+/// run-time check of the kind, and <c>DateTimeStrictGeneratedOutputTests</c> pins what it changes. A <c>Strict</c> key component is
+/// the exception since PR 6 (<c>DateTimeStrictKeyComponentGeneratedOutputTests</c>).
 /// </summary>
 [Trait("Category", "Unit")]
 public class DateTimeEnforcementGeneratedOutputTests
@@ -78,10 +79,11 @@ namespace TestNamespace
     public void SettingTheModeOnTheNestedEntity_DoesNotChangeTheGeneratedFiles(string mode) =>
         AssertSameAsBaseline(Entity("", "", $"(DateTimeEnforcement = DateTimeEnforcement.{mode})", ""));
 
+    // Strict on a key component is not in this list: it emits the run-time check of the kind and needs a declared kind (DYNDB149), and
+    // DateTimeStrictKeyComponentGeneratedOutputTests pins what it changes
     [Theory]
     [InlineData("Lenient")]
     [InlineData("Declared")]
-    [InlineData("Strict")]
     public void SettingTheModeOnTheExtractedKeyComponent_DoesNotChangeTheGeneratedFiles(string mode) =>
         AssertSameAsBaseline(Entity("", "", "", Setting(mode)));
 

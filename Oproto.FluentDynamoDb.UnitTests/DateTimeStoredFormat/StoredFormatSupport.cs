@@ -29,6 +29,17 @@ public sealed class ZoneTheoryAttribute : TheoryAttribute
     }
 }
 
+/// <summary>A fact that needs a process time zone other than the one of the machine; skipped on Windows like <see cref="ZoneTheoryAttribute"/>.</summary>
+public sealed class ZoneFactAttribute : FactAttribute
+{
+    public ZoneFactAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip = "The process time zone can only be changed through TZ on Linux and macOS.";
+        }
+    }
+}
 /// <summary>
 /// Runs a piece of code under a process time zone and under each of two cultures, and checks that both really changed,
 /// so a test cannot pass by running in the wrong zone or culture.

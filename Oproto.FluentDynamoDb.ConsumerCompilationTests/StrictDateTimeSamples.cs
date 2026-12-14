@@ -58,3 +58,24 @@ public partial class StrictDateTimeExpiringItem
     [DynamoDbAttribute("expires")]
     public System.DateTime Expires { get; set; }
 }
+public partial class StrictDateTimeKeyedTable;
+[DynamoDbTable(typeof(StrictDateTimeKeyedTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictDateTimeKeyedItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Day", "Marker", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = System.DateTimeKind.Utc)]
+    public System.DateTime Day { get; set; }
+    [Extracted("Pk", 1)]
+    public string Marker { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("S#{Stamp:yyyy-MM-ddTHH:mm:ssK}#{Zone}")]
+    public string Sk { get; set; } = string.Empty;
+    [Extracted("Sk", 0, DateTimeKind = System.DateTimeKind.Local, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public System.DateTime Stamp { get; set; }
+    [Extracted("Sk", 1)]
+    public string Zone { get; set; } = string.Empty;
+}

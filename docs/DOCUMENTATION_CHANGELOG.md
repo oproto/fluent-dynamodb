@@ -53,6 +53,14 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-13]
+### Newly Documented: `DateTimeEnforcement.Strict` for the `DateTime` components of a computed key
+**Affected pages:** `docs/core-features/datetime-kind-guide.md` (new section "Strict for key components"; the sections "What Strict reports at build time", "What Strict checks at run time", "What Strict does not check" and "Adopting Strict" changed), `docs/diagnostics/DYNDB/DYNDB151.md` (new), `docs/diagnostics/DYNDB/DYNDB149.md`, `docs/diagnostics/DYNDB/DYNDB150.md`, `docs/diagnostics/README.md`, `docs/reference/AttributeReference.md`, `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`, `.kiro/steering/entity-patterns.md`
+- A `DateTime` key component declares its kind and mode on `[Extracted(DateTimeKind = ..., DateTimeEnforcement = ...)]`. The declaration is an assertion and never a conversion. A key text without a format specifier ends in a literal `Z`, so only `Utc` is sound for it: a `Local` or `Unspecified` component without a specifier is the warning DYNDB150 in `Declared` and the new error DYNDB151 in `Strict`. A missing declaration of an `[Extracted]` `DateTime` is DYNDB148 (`Declared`) and DYNDB149 (`Strict`).
+- Under `Strict`, `Keys.Pk`, `Keys.Sk`, the key builders of an index, the typed `Get`, `Update` and `Delete` overloads and `Put` require the declared `Kind` of each component (`ArgumentException` with the parameter name, and `DynamoDbMappingException` in `Put`). A value that passes gives the key text of `Lenient`.
+- The pages said that the components of a key are not checked and that the check and the findings for them come later. That is corrected: they are checked. The pages still list what is not checked: an update that assigns into a nested map, a condition on one element of a list, and the key-text helpers `GetPartitionKey` and `GetSortKey`.
+- New adoption guidance: switching an entity with `DateTime` key components to `Strict` can change the key text of the same moment (a `Local` clock gives `clock + Z` today, `Strict` requires the UTC value), so stored keys must be audited and re-keyed first. A date in a key is better as a `DateOnly`.
+
+## [2026-12-13]
 ### Newly Documented: `DateTimeEnforcement.Strict` in conditions, filters, key conditions and updates
 **Affected pages:** `docs/core-features/datetime-kind-guide.md` (new section "Strict in conditions and updates"; the section "What Strict Does Not Check" and the adoption steps changed), `docs/reference/AttributeReference.md`, `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`
 

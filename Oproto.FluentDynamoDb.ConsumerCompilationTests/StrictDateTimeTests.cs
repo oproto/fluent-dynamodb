@@ -62,4 +62,20 @@ public class StrictDateTimeTests
         var ok = StrictDateTimeExpiringItem.ToDynamoDb(new StrictDateTimeExpiringItem { Pk = "p", Expires = System.DateTime.SpecifyKind(future, System.DateTimeKind.Utc) });
         Assert.Equal("1898847000", ok["expires"].N);
     }
+    // GitHub issue #330, PR 6: the key components of a Strict entity (the generated key code needs no using either)
+    [Fact]
+    public void AKeyComponent_IsCheckedByTheKeyBuilderTheMapperAndTheTypedGet()
+    {
+        var local = new System.DateTime(2025, 3, 4, 9, 30, 0, System.DateTimeKind.Local);
+        Assert.Equal("2025-03-04T09:30:00.000Z#m", StrictDateTimeKeyedItem.Keys.Pk(Utc, "m"));
+        var ex = Assert.Throws<System.ArgumentException>(() => StrictDateTimeKeyedItem.Keys.Pk(local, "m"));
+        Assert.Equal("day", ex.ParamName);
+        Assert.Throws<System.ArgumentException>(() =>
+            new StrictDateTimeKeyedTable(null!, "t").StrictDateTimeKeyedItems.Get(local, "m", local, "z"));
+        var mapping = Assert.Throws<Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException>(() =>
+            StrictDateTimeKeyedItem.ToDynamoDb(new StrictDateTimeKeyedItem { Day = local, Marker = "m", Stamp = local, Zone = "z" }));
+        Assert.Equal("Day", mapping.PropertyName);
+        var item = StrictDateTimeKeyedItem.ToDynamoDb(new StrictDateTimeKeyedItem { Day = Utc, Marker = "m", Stamp = local, Zone = "z" });
+        Assert.Equal("2025-03-04T09:30:00.000Z#m", item["pk"].S);
+    }
 }

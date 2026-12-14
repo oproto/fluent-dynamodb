@@ -1,6 +1,6 @@
 # Diagnostics Reference
 
-This reference documents all **174** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
+This reference documents all **175** diagnostic codes defined by the Oproto.FluentDynamoDb source generator and its analyzer. Each code links to a detailed page with the message format, description, triggering example, and fix.
 
 ## Numbering Conventions
 
@@ -161,6 +161,7 @@ Codes `FDDB0020` and `FDDB0021` use four-digit numbering while other FDDB codes 
 | [DYNDB148](DYNDB/DYNDB148.md) | Warning | DateTime has no declared DateTimeKind |
 | [DYNDB149](DYNDB/DYNDB149.md) | Error | DateTime has no declared DateTimeKind |
 | [DYNDB150](DYNDB/DYNDB150.md) | Warning | Key component kind cannot be carried by the key text |
+| [DYNDB151](DYNDB/DYNDB151.md) | Error | Key component kind cannot be carried by the key text |
 | [DYNDB152](DYNDB/DYNDB152.md) | Warning | Format writes a zone that the value does not have |
 | [DYNDB153](DYNDB/DYNDB153.md) | Error | Format writes a zone that the value does not have |
 | [DYNDB154](DYNDB/DYNDB154.md) | Warning | Format drops the zone of a Local value |

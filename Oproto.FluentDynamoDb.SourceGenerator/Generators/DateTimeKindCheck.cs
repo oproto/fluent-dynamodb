@@ -69,6 +69,27 @@ internal sealed class DateTimeKindCheck
     }
 
     /// <summary>
+    /// The check of a <c>DateTime</c> component of a computed key, or <c>null</c> when the component is not <c>Strict</c>, declares no
+    /// kind (a <c>Strict</c> component without one is the build error DYNDB149) or is not a non-nullable <c>DateTime</c>. The component
+    /// is an <c>[Extracted]</c> property (its kind is the argument of <c>[Extracted]</c>) or a mapped property (its kind is the
+    /// argument of <c>[DynamoDbAttribute]</c>). The declared kind is an assertion about the value and never converts it: the key text
+    /// is built from the value as it is, so the check is the only thing that <c>Strict</c> adds to the key.
+    /// </summary>
+    /// <param name="entity">The entity that holds the key.</param>
+    /// <param name="component">The property that is a component of the key.</param>
+    public static DateTimeKindCheck? ForKeyComponent(EntityModel entity, PropertyModel component)
+    {
+        if (component.EffectiveDateTimeEnforcement != DateTimeEnforcement.Strict
+            || !ScalarConversionEmitter.IsDateTime(component.PropertyType))
+        {
+            return null;
+        }
+        var kind = component.ExtractedKey != null ? component.ExtractedKey.DateTimeKind : component.DateTimeKind;
+        return kind is { } declared
+            ? new DateTimeKindCheck(declared, entity.ClassName, component.PropertyName, hidesValue: false)
+            : null;
+    }
+    /// <summary>
     /// Whether the property metadata carries <c>DateTimeEnforcement = Strict</c> for the expression translators (GitHub issue #330): the
     /// property is <c>Strict</c> and is a <c>DateTime</c>, <c>DateTime?</c>, a list of <c>DateTime</c> or a <c>Dictionary&lt;string, DateTime&gt;</c>
     /// that the mapper writes as a native attribute. A <c>[JsonBlob]</c> or <c>[BlobStorage]</c> property is serialized by its provider and
@@ -107,6 +128,15 @@ internal sealed class DateTimeKindCheck
             : $"{Guard}.Require({valueExpression}, {KindLiteral}, typeof({_entityType}), {ScalarConversionEmitter.StringLiteral(_name)})";
     }
 
+    /// <summary>
+    /// The statement that checks a <c>DateTime</c> parameter of a generated key builder, in the same place as the existing check of
+    /// <c>default</c>. It throws an <see cref="System.ArgumentException"/> that names the parameter.
+    /// </summary>
+    /// <param name="parameterName">The name of the parameter as it is declared (it can start with <c>@</c>).</param>
+    public string RequireParameterStatement(string parameterName)
+    {
+        return $"{Guard}.RequireArgument({parameterName}, {KindLiteral}, nameof({parameterName}));";
+    }
     /// <summary>Wraps the expression of a time-to-live value (rejects <c>Unspecified</c> only).</summary>
     /// <param name="valueExpression">The expression of the <c>DateTime</c> (already unwrapped from a nullable).</param>
     public string RequireInstant(string valueExpression)
