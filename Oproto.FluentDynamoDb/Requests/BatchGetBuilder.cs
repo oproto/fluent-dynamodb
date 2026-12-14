@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Requests.Interfaces;
@@ -185,9 +186,31 @@ public class BatchGetBuilder
     /// var user = response.GetItem&lt;User&gt;(0);
     /// </code>
     /// </example>
-    public async Task<BatchGetResponse> ExecuteAsync(
+    public Task<BatchGetResponse> ExecuteAsync(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), client, cancellationToken);
+    }
+
+    private async Task<BatchGetResponse> ExecuteCoreAsync(
+        OperationContextData context,
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
+    {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        context.Publish(result);
+        return response;
+    }
+
+    /// <summary>
+    /// Sends the request and returns the response with the operation context data of the call. The caller makes the data
+    /// visible and completes its holder once its last fallible step has succeeded.
+    /// </summary>
+    private async Task<(BatchGetResponse Response, OperationContextData Result)> SendAsync(
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
     {
         // Calculate total operations across all tables
         var totalOperations = _requestItems.Values.Sum(keysAndAttrs => keysAndAttrs.Keys.Count);
@@ -278,7 +301,14 @@ public class BatchGetBuilder
             }
             
             // Wrap response with table order and requested keys for proper deserialization
-            return new BatchGetResponse(response, _tableOrder, _requestedKeys, _options, _itemOptions.ToList());
+            var result = new OperationContextData
+            {
+                OperationType = "BatchGetItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
+                ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
+                ResponseMetadata = response.ResponseMetadata
+            };
+            return (new BatchGetResponse(response, _tableOrder, _requestedKeys, _options, _itemOptions.ToList()), result);
         }
         catch (Exception ex)
         {
@@ -291,6 +321,26 @@ public class BatchGetBuilder
             
             throw;
         }
+    }
+
+    private Task<TResult> ExecuteAndMapCoreAsync<TResult>(
+        IAmazonDynamoDB? client,
+        Func<BatchGetResponse, Task<TResult>> map,
+        CancellationToken cancellationToken)
+        => MapCoreAsync(DynamoDbOperationContext.BeginOperation(), client, map, cancellationToken);
+
+    private async Task<TResult> MapCoreAsync<TResult>(
+        OperationContextData context,
+        IAmazonDynamoDB? client,
+        Func<BatchGetResponse, Task<TResult>> map,
+        CancellationToken cancellationToken)
+    {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        // Staged here, in this flow, for the mapping below; the caller's holder is completed after the mapping succeeded.
+        DynamoDbOperationContext.Stage(result);
+        var mapped = await map(response).ConfigureAwait(false);
+        context.Publish(result);
+        return mapped;
     }
 
     /// <summary>
@@ -308,13 +358,16 @@ public class BatchGetBuilder
     ///     .ExecuteAndMapAsync&lt;User&gt;();
     /// </code>
     /// </example>
-    public async Task<T1?> ExecuteAndMapAsync<T1>(
+    public Task<T1?> ExecuteAndMapAsync<T1>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false);
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -334,14 +387,17 @@ public class BatchGetBuilder
     ///     .ExecuteAndMapAsync&lt;User, Order&gt;();
     /// </code>
     /// </example>
-    public async Task<(T1?, T2?)> ExecuteAndMapAsync<T1, T2>(
+    public Task<(T1?, T2?)> ExecuteAndMapAsync<T1, T2>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
         where T2 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false));
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false));
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -363,26 +419,29 @@ public class BatchGetBuilder
     ///     .ExecuteAndMapAsync&lt;User, Order, Payment&gt;();
     /// </code>
     /// </example>
-    public async Task<(T1?, T2?, T3?)> ExecuteAndMapAsync<T1, T2, T3>(
+    public Task<(T1?, T2?, T3?)> ExecuteAndMapAsync<T1, T2, T3>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
         where T2 : class, IDynamoDbEntity
         where T3 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Executes the batch and deserializes four items.
     /// Convenience method for batches with four get operations.
     /// </summary>
-    public async Task<(T1?, T2?, T3?, T4?)> ExecuteAndMapAsync<T1, T2, T3, T4>(
+    public Task<(T1?, T2?, T3?, T4?)> ExecuteAndMapAsync<T1, T2, T3, T4>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
@@ -390,20 +449,23 @@ public class BatchGetBuilder
         where T3 : class, IDynamoDbEntity
         where T4 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Executes the batch and deserializes five items.
     /// Convenience method for batches with five get operations.
     /// </summary>
-    public async Task<(T1?, T2?, T3?, T4?, T5?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5>(
+    public Task<(T1?, T2?, T3?, T4?, T5?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
@@ -412,21 +474,24 @@ public class BatchGetBuilder
         where T4 : class, IDynamoDbEntity
         where T5 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Executes the batch and deserializes six items.
     /// Convenience method for batches with six get operations.
     /// </summary>
-    public async Task<(T1?, T2?, T3?, T4?, T5?, T6?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(
+    public Task<(T1?, T2?, T3?, T4?, T5?, T6?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
@@ -436,22 +501,25 @@ public class BatchGetBuilder
         where T5 : class, IDynamoDbEntity
         where T6 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Executes the batch and deserializes seven items.
     /// Convenience method for batches with seven get operations.
     /// </summary>
-    public async Task<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(
+    public Task<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
@@ -462,23 +530,26 @@ public class BatchGetBuilder
         where T6 : class, IDynamoDbEntity
         where T7 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 
     /// <summary>
     /// Executes the batch and deserializes eight items.
     /// Convenience method for batches with eight get operations.
     /// </summary>
-    public async Task<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(
+    public Task<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)> ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
@@ -490,16 +561,19 @@ public class BatchGetBuilder
         where T7 : class, IDynamoDbEntity
         where T8 : class, IDynamoDbEntity
     {
-        var response = await ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-        return (
-            await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
-            await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false),
-            await response.GetItemAsync<T8>(7, cancellationToken).ConfigureAwait(false)
-        );
+        // Not async on purpose: see ExecuteAsync.
+        return ExecuteAndMapCoreAsync(client, async response =>
+        {
+            return (
+                await response.GetItemAsync<T1>(0, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T2>(1, cancellationToken).ConfigureAwait(false), 
+                await response.GetItemAsync<T3>(2, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T4>(3, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T5>(4, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T6>(5, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T7>(6, cancellationToken).ConfigureAwait(false),
+                await response.GetItemAsync<T8>(7, cancellationToken).ConfigureAwait(false)
+            );
+        }, cancellationToken);
     }
 }

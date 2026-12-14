@@ -30,6 +30,41 @@ public static class FluentResultsExtensions
         }
     }
 
+    private static Task<Result<TValue>> StartResultAsync<TValue>(Func<Task<TValue>> start)
+        => StartResultAsync(start, static value => Result.Ok(value));
+    private static Task<Result<TValue>> StartResultAsync<TValue>(Func<Task<TValue>> start, Func<TValue, Result<TValue>> toResult)
+    {
+        Task<TValue> operation;
+        try
+        {
+            operation = start();
+        }
+        catch (OperationCanceledException ex)
+        {
+            return Utility.ConvenienceTaskFault.From<Result<TValue>>(ex);
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(Result.Fail<TValue>(DynamoDbErrors.FromException(ex)));
+        }
+        return ToResultAsync(operation, toResult);
+    }
+    private static async Task<Result<TValue>> ToResultAsync<TValue>(Task<TValue> operation, Func<TValue, Result<TValue>> toResult)
+    {
+        try
+        {
+            return toResult(await operation.ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            // Re-throw cancellation exceptions as they should not be wrapped
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail<TValue>(DynamoDbErrors.FromException(ex));
+        }
+    }
     private static async Task<Result> ToVoidResultAsync(Task operation)
     {
         try
@@ -224,36 +259,31 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution (highest precedence).</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the BatchGetResponse or error details.</returns>
-    public static async Task<Result<BatchGetResponse>> ExecuteAsyncResult(
+    public static Task<Result<BatchGetResponse>> ExecuteAsyncResult(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
     {
-        try
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAsync(client, cancellationToken), ToBatchGetResult);
+    }
+    private static Result<BatchGetResponse> ToBatchGetResult(BatchGetResponse response)
+    {
+        var result = Result.Ok(response);
+        
+        // Add warnings for unprocessed keys
+        if (response.HasUnprocessedKeys)
         {
-            var response = await builder.ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-            var result = Result.Ok(response);
-            
-            // Add warnings for unprocessed keys
-            if (response.HasUnprocessedKeys)
-            {
-                var unprocessedCount = response.UnprocessedKeys.Values.Sum(ka => ka.Keys?.Count ?? 0);
-                result.WithReason(new UnprocessedItemsWarning(
-                    $"Batch get completed with {unprocessedCount} unprocessed keys across {response.UnprocessedKeys.Count} tables.",
-                    unprocessedCount,
-                    response.UnprocessedKeys.Keys.ToList()));
-            }
-            
-            return result;
+            var unprocessedCount = response.UnprocessedKeys.Values.Sum(ka => ka.Keys?.Count ?? 0);
+            result.WithReason(new UnprocessedItemsWarning(
+                $"Batch get completed with {unprocessedCount} unprocessed keys across {response.UnprocessedKeys.Count} tables.",
+                unprocessedCount,
+                response.UnprocessedKeys.Keys.ToList()));
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<BatchGetResponse>(DynamoDbErrors.FromException(ex));
-        }
+        
+        return result;
     }
 
     /// <summary>
@@ -264,36 +294,31 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution (highest precedence).</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the BatchWriteItemResponse or error details.</returns>
-    public static async Task<Result<BatchWriteItemResponse>> ExecuteAsyncResult(
+    public static Task<Result<BatchWriteItemResponse>> ExecuteAsyncResult(
         this BatchWriteBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
     {
-        try
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAsync(client, cancellationToken), ToBatchWriteResult);
+    }
+    private static Result<BatchWriteItemResponse> ToBatchWriteResult(BatchWriteItemResponse response)
+    {
+        var result = Result.Ok(response);
+        
+        // Add warnings for unprocessed items
+        if (response.UnprocessedItems != null && response.UnprocessedItems.Count > 0)
         {
-            var response = await builder.ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-            var result = Result.Ok(response);
-            
-            // Add warnings for unprocessed items
-            if (response.UnprocessedItems != null && response.UnprocessedItems.Count > 0)
-            {
-                var unprocessedCount = response.UnprocessedItems.Values.Sum(list => list.Count);
-                result.WithReason(new UnprocessedItemsWarning(
-                    $"Batch write completed with {unprocessedCount} unprocessed items across {response.UnprocessedItems.Count} tables.",
-                    unprocessedCount,
-                    response.UnprocessedItems.Keys.ToList()));
-            }
-            
-            return result;
+            var unprocessedCount = response.UnprocessedItems.Values.Sum(list => list.Count);
+            result.WithReason(new UnprocessedItemsWarning(
+                $"Batch write completed with {unprocessedCount} unprocessed items across {response.UnprocessedItems.Count} tables.",
+                unprocessedCount,
+                response.UnprocessedItems.Keys.ToList()));
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<BatchWriteItemResponse>(DynamoDbErrors.FromException(ex));
-        }
+        
+        return result;
     }
 
     /// <summary>
@@ -369,25 +394,16 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the deserialized entity (or null if missing) or error details.</returns>
-    public static async Task<Result<T1?>> ExecuteAndMapAsyncResult<T1>(
+    public static Task<Result<T1?>> ExecuteAndMapAsyncResult<T1>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
     {
-        try
-        {
-            var entity = await builder.ExecuteAndMapAsync<T1>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(entity);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<T1?>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1>(client, cancellationToken));
     }
 
     /// <summary>
@@ -399,32 +415,23 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing a tuple of deserialized entities (nulls for missing items) or error details.</returns>
-    public static async Task<Result<(T1?, T2?)>> ExecuteAndMapAsyncResult<T1, T2>(
+    public static Task<Result<(T1?, T2?)>> ExecuteAndMapAsyncResult<T1, T2>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
         where T2 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes three items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?)>> ExecuteAndMapAsyncResult<T1, T2, T3>(
+    public static Task<Result<(T1?, T2?, T3?)>> ExecuteAndMapAsyncResult<T1, T2, T3>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -432,25 +439,16 @@ public static class FluentResultsExtensions
         where T2 : class, IDynamoDbEntity
         where T3 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes four items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4>(
+    public static Task<Result<(T1?, T2?, T3?, T4?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -459,25 +457,16 @@ public static class FluentResultsExtensions
         where T3 : class, IDynamoDbEntity
         where T4 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes five items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -487,25 +476,16 @@ public static class FluentResultsExtensions
         where T4 : class, IDynamoDbEntity
         where T5 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes six items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -516,25 +496,16 @@ public static class FluentResultsExtensions
         where T5 : class, IDynamoDbEntity
         where T6 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes seven items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -546,25 +517,16 @@ public static class FluentResultsExtensions
         where T6 : class, IDynamoDbEntity
         where T7 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the batch and deserializes eight items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7, T8>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7, T8>(
         this BatchGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -577,19 +539,10 @@ public static class FluentResultsExtensions
         where T7 : class, IDynamoDbEntity
         where T8 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(client, cancellationToken));
     }
 
     #endregion
@@ -606,37 +559,15 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution (highest precedence).</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the TransactWriteItemsResponse or error details.</returns>
-    public static async Task<Result<TransactWriteItemsResponse>> ExecuteAsyncResult(
+    public static Task<Result<TransactWriteItemsResponse>> ExecuteAsyncResult(
         this TransactionWriteBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var response = await builder.ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (TransactionCanceledException tce)
-        {
-            // Extract cancellation reasons and create a specific error
-            return Result.Fail<TransactWriteItemsResponse>(DynamoDbErrors.FromException(tce));
-        }
-        catch (TransactionConflictException tcex)
-        {
-            return Result.Fail<TransactWriteItemsResponse>(DynamoDbErrors.FromException(tcex));
-        }
-        catch (IdempotentParameterMismatchException ipmex)
-        {
-            return Result.Fail<TransactWriteItemsResponse>(DynamoDbErrors.FromException(ipmex));
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<TransactWriteItemsResponse>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAsync(client, cancellationToken));
     }
 
     /// <summary>
@@ -646,29 +577,15 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution (highest precedence).</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the TransactionGetResponse or error details.</returns>
-    public static async Task<Result<TransactionGetResponse>> ExecuteAsyncResult(
+    public static Task<Result<TransactionGetResponse>> ExecuteAsyncResult(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var response = await builder.ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (TransactionCanceledException tce)
-        {
-            // Extract cancellation reasons and create a specific error
-            return Result.Fail<TransactionGetResponse>(DynamoDbErrors.FromException(tce));
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<TransactionGetResponse>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAsync(client, cancellationToken));
     }
 
     #region TransactionGetBuilder ExecuteAndMapAsyncResult Overloads
@@ -681,25 +598,16 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the deserialized entity (or null if missing) or error details.</returns>
-    public static async Task<Result<T1?>> ExecuteAndMapAsyncResult<T1>(
+    public static Task<Result<T1?>> ExecuteAndMapAsyncResult<T1>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
     {
-        try
-        {
-            var entity = await builder.ExecuteAndMapAsync<T1>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(entity);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<T1?>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1>(client, cancellationToken));
     }
 
     /// <summary>
@@ -711,32 +619,23 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing a tuple of deserialized entities (nulls for missing items) or error details.</returns>
-    public static async Task<Result<(T1?, T2?)>> ExecuteAndMapAsyncResult<T1, T2>(
+    public static Task<Result<(T1?, T2?)>> ExecuteAndMapAsyncResult<T1, T2>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
         where T1 : class, IDynamoDbEntity
         where T2 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes three items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?)>> ExecuteAndMapAsyncResult<T1, T2, T3>(
+    public static Task<Result<(T1?, T2?, T3?)>> ExecuteAndMapAsyncResult<T1, T2, T3>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -744,25 +643,16 @@ public static class FluentResultsExtensions
         where T2 : class, IDynamoDbEntity
         where T3 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes four items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4>(
+    public static Task<Result<(T1?, T2?, T3?, T4?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -771,25 +661,16 @@ public static class FluentResultsExtensions
         where T3 : class, IDynamoDbEntity
         where T4 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes five items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -799,25 +680,16 @@ public static class FluentResultsExtensions
         where T4 : class, IDynamoDbEntity
         where T5 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes six items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -828,25 +700,16 @@ public static class FluentResultsExtensions
         where T5 : class, IDynamoDbEntity
         where T6 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes seven items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -858,25 +721,16 @@ public static class FluentResultsExtensions
         where T6 : class, IDynamoDbEntity
         where T7 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?, T7?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7>(client, cancellationToken));
     }
 
     /// <summary>
     /// Executes the transaction and deserializes eight items, returning a Result.
     /// </summary>
-    public static async Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7, T8>(
+    public static Task<Result<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>> ExecuteAndMapAsyncResult<T1, T2, T3, T4, T5, T6, T7, T8>(
         this TransactionGetBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
@@ -889,19 +743,10 @@ public static class FluentResultsExtensions
         where T7 : class, IDynamoDbEntity
         where T8 : class, IDynamoDbEntity
     {
-        try
-        {
-            var result = await builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(client, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(result);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<(T1?, T2?, T3?, T4?, T5?, T6?, T7?, T8?)>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the builder terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        // The call can fail before it returns a task (for example on a null builder): that stays a failed Result.
+        return StartResultAsync(() => builder.ExecuteAndMapAsync<T1, T2, T3, T4, T5, T6, T7, T8>(client, cancellationToken));
     }
 
     #endregion
