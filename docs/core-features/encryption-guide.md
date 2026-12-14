@@ -486,7 +486,7 @@ var matches = await table.SsnLookupIndex.Query<Customer>(x => x.SsnLookup == loo
 | `CompoundEntityResult` | `GetEntities<T>()`, `GetFirstEntity<T>()` | `GetEntitiesAsync<T>`, `GetFirstEntityAsync<T>` |
 | `OperationContextData` | `DeserializeRawItem<T>()`, `DeserializeRawItems<T>()`, `DeserializePreOperationValue<T>()`, `DeserializePostOperationValue<T>()` | `DeserializeRawItemAsync<T>(options)`, `DeserializeRawItemsAsync<T>(options)`, `DeserializePreOperationValueAsync<T>(options)`, `DeserializePostOperationValueAsync<T>(options)` |
 
-`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin. A batch get, transaction get or batch PartiQL that mixes tables reads each item with the encryptor and blob provider of the table that requested it.
+`ExecuteAndMapAsync` (batch get, transaction get and batch PartiQL) and `ExecutePartiQL<T>().ToListAsync()` use the async path already. The operation context holds no options, so the async twins take the `FluentDynamoDbOptions` that carry the encryptor and the blob provider, usually `table.GetOptions()`. The sync method of such an entity throws a mapping exception whose message names the twin. A batch get, transaction get or batch PartiQL that mixes tables reads each item with the encryptor and blob provider of the table that requested it. `DynamoDbOperationContext.Current` is readable by the code that awaits the builder terminal; [Operation Context](BasicOperations.md#operation-context) lists the cases where it is not (an async method between your code and the terminal, parallel calls started from one flow).
 
 ```csharp
 var response = await DynamoDbBatch.Get
@@ -494,7 +494,8 @@ var response = await DynamoDbBatch.Get
     .Add(table.Customers.Get("c-2"))
     .ExecuteAsync();
 var first = await response.GetItemAsync<Customer>(0);
-// The raw item of the last operation, mapped with the options of the table
+// The raw item of the last operation, mapped with the options of the table.
+// Current is set for the method that awaits the builder terminal, see the Operation Context section of BasicOperations
 await table.Customers.Get("c-1").GetItemAsync();
 var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
 ```

@@ -985,6 +985,15 @@ var firstUser = await compound.GetFirstEntityAsync<User>();
 var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);
 ```
 
+## Operation Context
+
+A builder terminal (`GetItemAsync`, `ToListAsync`, `ToCompositeEntity*Async`, `PutAsync`, `UpdateAsync`, `DeleteAsync`, the PartiQL and batch PartiQL terminals, `DynamoDbBatch.WriteAsync/GetAsync(client, request)`, `DynamoDbTransactions.WriteAsync/GetAsync(client, request)` and the FluentResults `...AsyncResult()` terminals) installs a new `OperationContextData` in the calling flow and fills it when the call completes, so the method that awaits the terminal reads `DynamoDbOperationContext.Current` (`RawItem`, `RawItems`, `ConsumedCapacity`, `ItemCount`, `ScannedCount`, `LastEvaluatedKey`, `PreOperationValues`, `PostOperationValues`, `ResponseMetadata`) after the `await`. `Current` is the last completed operation; a call that is running or failed leaves it unchanged, and `EncryptionContextId` is kept. It is not set for the caller when an async method sits between the caller and the terminal (a helper `async Task`, the generated convenience methods such as `table.Users.GetAsync(id)`), and after parallel calls started from one flow (`Task.WhenAll`) it points at the call that started last: do not rely on it there, read `builder.Response` or use `Task.Run` per call. `ToDynamoDbResponseAsync()` and the batch get/write and transaction builders do not set it.
+
+```csharp
+await table.Users.Put(user).ReturnAllOldValues().PutAsync();
+var previous = DynamoDbOperationContext.Current?.PreOperationValues;
+```
+
 ## Raw SDK Access
 
 ```csharp
