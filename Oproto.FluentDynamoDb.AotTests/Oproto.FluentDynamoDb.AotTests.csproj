@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The independent recomputation of the blind index text (BCL only), shared with the integration tests: AotBlindIndexTests compares the native binary's output with it -->
+    <Compile Include="..\Oproto.FluentDynamoDb.IntegrationTests\BlindIndex\SpecVector.cs" Link="SpecVector.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="AWSSDK.DynamoDBv2" />
     <PackageReference Include="Amazon.Lambda.DynamoDBEvents" />
   </ItemGroup>

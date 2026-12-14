@@ -47,6 +47,15 @@ and run the binary by hand before merging a change to the projection mapping pat
 `AotCharTimeSpanTests` maps an entity with `char`, `char?`, `TimeSpan`, `TimeSpan?`, `List<char>` and `List<TimeSpan>`
 properties (`AotCharTimeSpanEntities.cs`) through the generated mapper, and translates a `char` filter and a `TimeSpan`
 comparison in the native binary. A `char` is stored as a one-character string, a `TimeSpan` as its tick count.
+### Blind index
+`AotBlindIndexTests` puts, updates (a value, then null) and searches an entity with an encrypted source and two bound blind
+indexes (`AotBlindIndexEntities.cs`, key versions 1 and 2, the local hasher) in the native binary. Every stored index text
+is compared with `SpecVector`, an independent recomputation of the specified algorithm that is linked from
+`Oproto.FluentDynamoDb.IntegrationTests/BlindIndex/SpecVector.cs`. The scenario always runs against an in-memory client
+(`AotFakeDynamoDb`, no network, no mocking library). When `DYNAMODB_LOCAL_PORT` is set, it runs a second time against
+DynamoDB Local on that port with the real AWS SDK client. The update path of the blind index builds the update with
+`Set(x => new ...UpdateModel { ... })`, so the publish shows the same `IL2026` (`Expression.Bind`) warning for the test
+method as the other update tests of this project; no warning comes from the library.
 
 ## Test Suites
 
