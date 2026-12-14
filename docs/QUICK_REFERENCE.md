@@ -25,6 +25,7 @@ Quick lookup for common Oproto.FluentDynamoDb operations and syntax patterns.
 - [GSI Operations](#gsi-operations)
 - [Projection Models](#projection-models)
 - [Composite Entities](#composite-entities)
+- [Searchable Encryption (Blind Index)](#searchable-encryption-blind-index)
 - [Error Handling](#error-handling)
 
 ---
@@ -1114,6 +1115,48 @@ if (invoice != null)
 ```
 
 **Details:** [Composite Entities](advanced-topics/CompositeEntities.md#querying-multi-item-entities)
+
+---
+
+## Searchable Encryption (Blind Index)
+
+Search an `[Encrypted]` `string` property by equality. The index is a keyed hash in its own attribute, written on every put and update of the source.
+
+```csharp
+[DynamoDbTable("employees")]
+public partial class Employee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string TenantId { get; set; } = string.Empty;
+    [SortKey] [DynamoDbAttribute("sk")] public string EmployeeId { get; set; } = string.Empty;
+    [Encrypted] [Sensitive] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+
+    // Written from Ssn, never assigned, reads back null. The key of a GSI, so a search is a key condition.
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+
+IFieldEncryptor fieldEncryptor = null!;   // for example the AwsEncryptionSdkFieldEncryptor
+var masterKey = new byte[32];             // load the real key from your secret store
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(fieldEncryptor)
+    .WithBlindIndex(new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = masterKey }));
+var employees = new EmployeesTable(client, "employees", options);
+DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of the hash, read when the operation runs
+
+await employees.Employees.Put(new Employee { TenantId = "tenant-a", EmployeeId = "e1", Ssn = "123-45-6789" }).PutAsync();
+var found = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789").ToListAsync();
+```
+
+| Rule | Detail |
+|------|--------|
+| What is searched | `x.Ssn == value` or `x.SsnIndex == value`, the plain value. `!=`, ranges, `StartsWith` and `Contains` throw. |
+| Every item is re-checked | After decryption, at every `Bits` value. A page can be short; continue with `StartAt(query.Response.LastEvaluatedKey)`. |
+| Rotation | A second index with another `KeyVersion` and its own GSI. `x.Ssn == value` throws while two exist: search by an index property. |
+| Writes that do not maintain it | `WithItem`, `WithRequest`, manual `Set("SET ...")`, PartiQL and non-.NET writers write the index themselves. |
+
+**Details:** [Searchable Encryption](core-features/searchable-encryption.md)
 
 ---
 

@@ -63,6 +63,7 @@ Comprehensive alphabetical index of all topics covered in the Oproto.FluentDynam
 - Performance: [Performance Optimization](advanced-topics/PerformanceOptimization.md)
 
 **Blind Index**
+- Guide (declare, register a hasher, search, backfill, rotate the key): [Searchable Encryption](core-features/searchable-encryption.md)
 - Attribute (written on a put and on an update of the source; searched by equality): [Attribute Reference](reference/AttributeReference.md#blindindex)
 - Stored format and vectors: [Blind Index Specification](reference/BlindIndexSpecification.md)
 - Diagnostics: [Diagnostics Reference](diagnostics/README.md#bidx--blind-index)

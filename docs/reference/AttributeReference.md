@@ -1612,13 +1612,14 @@ public partial class Employee
 | The index property is the key of a GSI | [BIDX009](../diagnostics/BIDX/BIDX009.md) (information) |
 | The index that has the property as its key projects the source | [BIDX010](../diagnostics/BIDX/BIDX010.md) |
 | A projection does not contain the index property | [BIDX011](../diagnostics/BIDX/BIDX011.md) |
-| `Bits` is 256 (no truncation) | [BIDX012](../diagnostics/BIDX/BIDX012.md) (warning) |
+| `Bits` below 256 (truncated) | [BIDX012](../diagnostics/BIDX/BIDX012.md) (warning) |
 ### Behavior
 - The attribute is `AllowMultiple = false`. A source can still have several indexes, one property each with a different `KeyVersion`.
 - A GSI on the index property is declared with the existing `[GsiPartitionKey]`. Its key attribute type is `S` like any string key.
 - An error of the declaration does not stop the generation of the entity, so that the diagnostic is the only error that is reported. A declaration with an error is not written: its property is mapped like any other string property.
 - The generated update model has no member for the index property, and the metadata marks it sensitive.
 ### See Also
+- [Searchable Encryption](../core-features/searchable-encryption.md): the guide
 - [Blind Index Specification](BlindIndexSpecification.md)
 - [Diagnostics Reference](../diagnostics/README.md)
 - [Encryption Guide](../core-features/encryption-guide.md)

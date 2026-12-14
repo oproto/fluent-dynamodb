@@ -28,6 +28,7 @@ Learn the essential features you'll use every day.
 - **[Batch Operations](core-features/BatchOperations.md)** - Batch get and write operations
 - **[Transactions](core-features/Transactions.md)** - DynamoDB transactions
 - **[Projection Models](core-features/ProjectionModels.md)** - Optimize queries with automatic projections
+- **[Searchable Encryption](core-features/searchable-encryption.md)** - Search an encrypted property by equality with a blind index
 - **[Logging Configuration](core-features/LoggingConfiguration.md)** - Configure logging and diagnostics
 - **[Log Levels and Event IDs](core-features/LogLevelsAndEventIds.md)** - Understand and filter logs
 - **[Structured Logging](core-features/StructuredLogging.md)** - Query and analyze structured logs

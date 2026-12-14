@@ -897,6 +897,22 @@ var products = await productTable.CategoryStatusIndex.Query<Product>()
 // Results are automatically sorted by price (GSI sort key)
 ```
 
+### Pattern 6: A GSI on a Blind Index
+
+To find items by an `[Encrypted]` value, declare a `[BlindIndex]` property and make it the partition key of a GSI. The attribute holds a keyed hash, so the GSI never holds the plaintext.
+
+```csharp fixture=searchable-encryption
+// ssn_idx is the partition key of the ssn-index GSI (see the Employee entity of the Searchable Encryption guide)
+var found = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789").ToListAsync();
+```
+
+- The GSI must project the source property, because the library decrypts every returned item and compares it with the search value. `ProjectionType.All`, or `Include` with the source in `ProjectedProperties`, is allowed. `KeysOnly`, or `Include` without the source, is the build error [BIDX010](../diagnostics/BIDX/BIDX010.md).
+- The GSI is sparse: an item whose source is `null`, or empty after normalization, has no index attribute and is not in the GSI.
+- Use a high-cardinality field. Every item with the same value (inside one tenant) has the same hash, so a field with few values is a hot partition.
+- A second GSI on a second index property is how a key rotation works (see [Key rotation](../core-features/searchable-encryption.md#key-rotation)).
+
+See [Searchable Encryption](../core-features/searchable-encryption.md).
+
 ## Performance and Cost Considerations
 
 ### Read Capacity
