@@ -256,7 +256,7 @@ An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `Date
 
 ## Enforcement Modes (`DateTimeEnforcement`)
 `DateTimeEnforcement` is a setting that says how strictly the generated code treats the `Kind` of a `DateTime`. It has three values: `Lenient` (the default), `Declared` and `Strict`.
-> **Status in this version.** `Lenient` is today's behavior and reports nothing. `Declared` reports at build time and changes nothing else: the generated code, the stored text and the run-time behavior are the same in `Lenient` and `Declared`. `Strict` fails the build for the findings of `Declared` that it escalates and, for the attribute values that an entity writes, checks the `Kind` of every `DateTime` before it is written (see [Strict](#strict)). `Strict` does not yet check the values of lambda conditions and updates or the components of a key: [What `Strict` does not check yet](#what-strict-does-not-check-yet) lists every path.
+> **Status in this version.** `Lenient` is today's behavior and reports nothing. `Declared` reports at build time and changes nothing else: the generated code, the stored text and the run-time behavior are the same in `Lenient` and `Declared`. `Strict` fails the build for the findings of `Declared` that it escalates and, for the attribute values that an entity writes, checks the `Kind` of every `DateTime` before it is written (see [Strict](#strict)). `Strict` also checks the `Kind` of the values of lambda conditions, filters, key conditions and updates (see [Strict in conditions and updates](#strict-in-conditions-and-updates)). It does not yet check the components of a key or an assignment into a nested map in an update: [What `Strict` does not check](#what-strict-does-not-check) lists every path.
 The setting is written as a named argument:
 ```csharp
 // The default of every DateTime of the entity
@@ -313,7 +313,7 @@ Upgrading changes nothing: the default is `Lenient`. The steps for a team that w
 4. **Run the tests in a zone that is not UTC** (for example `TZ=America/Chicago`). A machine in UTC hides the conversions, because `Local` and `Utc` are then the same instant.
 A date that only holds a day (`{Day:yyyy-MM-dd}` in a key, or a property with `Format = "yyyy-MM-dd"`) is better as a `DateOnly`, which has no `Kind` and is outside the setting.
 ### Strict
-`Strict` is `Declared` with two additions. At build time the findings that say a value cannot be checked or can be written falsely are errors. At run time the `Kind` of every `DateTime` that an entity writes must be the `DateTimeKind` that its property declares, or the write throws before any request exists. `Strict` compares the label (`DateTime.Kind`) and not the instant. A value that passes is written with exactly the text that `Lenient` writes for it.
+`Strict` is `Declared` with two additions. At build time the findings that say a value cannot be checked or can be written falsely are errors. At run time the `Kind` of every `DateTime` that an entity writes, and of every `DateTime` that a lambda condition, filter or update compares with a property or assigns to it, must be the `DateTimeKind` that its property declares, or the call throws before any request exists. `Strict` compares the label (`DateTime.Kind`) and not the instant. A value that passes is written with exactly the text that `Lenient` writes for it.
 ```csharp
 [DynamoDbTable("Orders", DateTimeEnforcement = DateTimeEnforcement.Strict)]
 public partial class Order
@@ -371,11 +371,41 @@ Property 'CreatedAt' of Order is declared DateTimeKind.Utc but the value has Kin
 ```
 `DateTime.SpecifyKind(local, DateTimeKind.Utc)` passes the check and stores a wrong instant: `Strict` checks the label and not the truth. Use `SpecifyKind` only for a value that already holds a clock time of that kind.
 A nested type resolves its own mode and a `Strict` parent does not reach into it, because a nested type can be shared by several entities. Set `DateTimeEnforcement = DateTimeEnforcement.Strict` on the `[DynamoDbEntity]` of the nested type. A nested type that has a `Strict` `DateTime` is checked wherever it is written, also inside an entity that says nothing about `Strict`.
-#### What `Strict` does not check yet
+#### Strict in conditions and updates
+A lambda expression is translated when `Where`, `WithFilter`, `Query(...)` or `Set(...)` is called, and the value in it is only known then. The translators read the mode and the declared kind from the generated metadata of the property (`PropertyMetadata.DateTimeEnforcement` and `DateTimeKind`, which the generator emits for a `Strict` `DateTime` property and for nothing else, so the metadata of every other entity is unchanged) and compare the `Kind` of the raw value before anything is converted. A value that fails throws `ExpressionTranslationException` from that call, so no request is built and nothing is sent. A value that passes is written with the text that `Lenient` writes.
+```csharp
+var cutoff = DateTime.UtcNow.AddDays(-7);
+// Passes: the value has the declared kind (Utc)
+var recent = await table.Orders.Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.CreatedAt >= cutoff)
+    .ToListAsync();
+// Throws ExpressionTranslationException when WithFilter is called: DateTime.Now is Local
+var rejected = table.Orders.Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.CreatedAt >= DateTime.Now.AddDays(-7));
+// Throws when Set is called: the second assignment holds a Local value, and nothing from the first is kept in the builder
+var update = table.Orders.Update(customerId, orderId)
+    .Set(x => new OrderUpdateModel { Status = "shipped", CreatedAt = DateTime.Now });
+```
+The check covers these values:
+| Where the value is | Checked |
+|--------------------|---------|
+| `==`, `!=`, `<`, `<=`, `>`, `>=` against a `DateTime` or `DateTime?` property, in either operand order, in `WithFilter`, in the key condition of `Query`, and in the `Where` of `Put`, `Update` and `Delete`. A nullable value (`x.ShippedAt >= maybe`) is checked when it has a value; a `null` is not checked. A conditional value (`x.CreatedAt >= (useCutoff ? cutoff : floor)`): the test is evaluated, the chosen branch is evaluated once, its `Kind` is checked, and that same value is then written as `Lenient` writes it. A branch must be a constant, a variable or a method call (a cast of one is fine); any other shape (`new DateTime(...)`, `a ?? b`, `a + span`) throws `UnsupportedExpressionException`, so compute it into a local variable first | the value |
+| Both bounds of `Between` | each bound |
+| A whole `List<DateTime>` or `Dictionary<string, DateTime>` compared with a property (`x.Events == events`) | each element or value |
+| A `Set` of a `DateTime` or `DateTime?` property, `IfNotExists`, and the recompute of a computed attribute from the assigned source properties | the value |
+| `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` on a list property | the value, or each element of a range |
+| A whole `List<DateTime>` or `Dictionary<string, DateTime>` assigned with `Set` | each element or value, before the conversion of the declared kind and the `Format` |
+| A `[TimeToLive]` property | `Unspecified` is rejected, `Utc` and `Local` pass (the lambda writes the Unix seconds of the instant) |
+| An `[Encrypted]` property in an update | the value, before it is encrypted |
+| A property of a nested `[DynamoDbEntity]` type in a condition (`x.Address.MovedAt == value`) | the value, when the nested type is itself `Strict` |
+| A builder typed on a projection | the generator emits the mode in the metadata of the projection, taken from the source property |
+The check runs before the conversion, so a `Local` value is rejected where the conversion would have turned it into a `Utc` value that passes: the order is the validation of the kind of the value, then the conversion of the declared kind, then the `Format`, then the `AttributeValue`. A property that has a `Format` (`Format = "yyyy-MM-dd"`) is checked like any other, because the check sees the value and not the text.
+The message names the entity (the type that the lambda is written on), the property, the declared kind, the actual kind and how to convert, in the words of the write check. An element names its index (`element 2`) and a value of a dictionary its key (`the value for key 'when'`); the key is left out for a `[Sensitive]` property, and for a map inside a `[Sensitive]` property (`x.PrivateAddress.Visits == visits`), because a key can be personal data. The message never holds the value, and the exception carries no expression (`OriginalExpression` is `null`), because the lambda can hold the value as a literal. A sequence that can be enumerated once (`IEnumerable<DateTime>` from an iterator) is read once.
+A `DateTime` that is written into a nested map by an update, and a condition on one element of a list, are not checked: see the next section.
+#### What `Strict` does not check
 These paths write a `DateTime` that a `Strict` entity does not check in this version. The values that they write are the values that `Lenient` writes.
-- **Lambda conditions and update values**: `Where`, `WithFilter`, key conditions, `Between`, and the values of `Set`, `IfNotExists`, `Append`, `Prepend`, `SetAt` and the other update operations, and the recompute of a computed attribute from assigned values. A later release adds the check. Pass a value that has the declared kind.
-- **A whole `List<DateTime>` or `Dictionary<string, DateTime>` assigned in an update.**
-- **An update that assigns into a nested map** (`Set(x => new Model { Address = new AddressUpdateModel { ... } })`).
+- **An update that assigns into a nested map** (`Set(x => new Model { Address = new AddressUpdateModel { MovedAt = value } })`). The translator has no metadata for a path inside a nested type (the decision is to leave the nested update path unprotected). The value is converted with the declared kind of the nested property, as in `Lenient`. Use `Put` for such a value, or pass a value that has the declared kind.
+- **A condition on one element of a list** (`x.Events[0] == value`). A path through an index has no metadata, and one element is written as `ToString("o")` of the value as it is, as in `Lenient`.
 - **The components of a key**: `Keys.Pk` and `Keys.Sk` of a `[Computed]` key, the typed `Get`, `Update` and `Delete` overloads of a computed key, the key builders of an index, the computed key that `Put` builds, and the `[Extracted]` declaration of a `DateTime` component. A later release adds the check and the findings for them. A key text is the clock of the value and a literal `Z`, with no conversion, so a `Local` value gives a key text that claims UTC.
 - **The `Format` pattern of a `List<DateTime>` or `Dictionary<string, DateTime>`.** The `Format` is applied to every element or value, but the build does not classify its pattern: DYNDB152, DYNDB153 and DYNDB154 report a scalar `DateTime` property and a key component only. A collection declared `Local` or `Unspecified` with a pattern such as `u` or a literal `Z` writes a false UTC claim and builds, in every mode. Declare `Utc` for such a collection, or use a pattern that writes no zone.
 - **The key-text helpers of a bare `DateTime` key** (`GetPartitionKey` and `GetSortKey`). They build a label from a value that was read, and no mode changes them.
@@ -387,7 +417,8 @@ Start with [Adopting Declared](#adopting-declared). Then:
 2. **Fix the call sites that pass the wrong kind.** The first failures are `DateTime.Now`, `DateTime.Today`, `default`, and values parsed from text without a zone. Convert explicitly, with `ToUniversalTime()`, or create the value with `DateTimeKind.Utc`.
 3. **Write the tests with explicit kinds**, and run them in a zone that is not UTC. The check compares the kind only, so a test does not depend on the zone, but the conversion of a value that passes does.
 4. **Give a nested type its own mode**, so that DYNDB158 goes away.
-5. **Do not rely on `Strict` for condition values or keys yet** (see the list above): pass values that have the declared kind there too.
+5. **Fix the lambdas too.** `Where`, `WithFilter`, `Query(...)` and `Set(...)` throw for a `DateTime.Now` or `DateTime.Today` that was accepted before, so check every query and update of the entity. A value that is converted in the lambda (`DateTime.UtcNow.AddDays(-1)`) keeps its kind.
+6. **Do not rely on `Strict` for the components of a key or an assignment into a nested map** (see the list above): pass values that have the declared kind there too.
 Rollback: change the mode back. Stored data does not depend on the mode.
 ## Best Practices
 

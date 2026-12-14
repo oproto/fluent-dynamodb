@@ -114,9 +114,11 @@ public class PropertyMetadata
     /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> that applies to this property.
     /// </summary>
     /// <remarks>
-    /// The generator does not set it in this version, so it is <c>null</c> for every property, and nothing in the library reads it.
-    /// It is the place where a later release emits the mode of a property for the expression translators, which find a property by
-    /// its metadata at run time.
+    /// The generator sets it to <see cref="DateTimeEnforcement.Strict"/> for a <c>DateTime</c>, <c>DateTime?</c>, <c>List&lt;DateTime&gt;</c> or
+    /// <c>Dictionary&lt;string, DateTime&gt;</c> property whose mode is <c>Strict</c>, and leaves it <c>null</c> for every other property, so the
+    /// metadata of an entity that does not use <c>Strict</c> is unchanged. The expression translators find a property by its metadata at
+    /// run time and, when it says <c>Strict</c>, check the <see cref="DateTime.Kind"/> of a condition, filter, key condition or update value
+    /// against <see cref="DateTimeKind"/> before any conversion (<c>Utility.DateTimeKindChecks</c>).
     /// </remarks>
     public DateTimeEnforcement? DateTimeEnforcement { get; set; }
 

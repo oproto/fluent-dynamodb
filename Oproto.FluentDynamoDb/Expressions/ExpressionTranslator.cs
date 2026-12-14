@@ -201,6 +201,8 @@ public partial class ExpressionTranslator
         var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
         var metadataCount = context.ParameterMetadata.Count;
         var blindIndexCount = context.AttributeValues.BlindIndexPredicates.Count;
+        // The DateTimeEnforcement.Strict check of a value names the type that the lambda is written on
+        context.EntityTypeName = typeof(TEntity).Name;
         try
         {
             return TranslateCore(expression, context);
@@ -884,8 +886,65 @@ public partial class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
+        // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) has the raw Kind of its chosen branch checked. What is written
+        // afterwards is what Lenient writes for the same lambda (the branch is visited with no property metadata), see VisitStrictConditionalValue.
+        if (node is ConditionalExpression conditional
+            && propertyMetadata is { DateTimeEnforcement: DateTimeEnforcement.Strict }
+            && !ReferencesEntityParameter(conditional, entityParameter))
+        {
+            return VisitStrictConditionalValue(conditional, entityParameter, context, propertyMetadata);
+        }
         // For other expressions, use standard visit
         return Visit(node, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Translates a conditional value (<c>flag ? a : b</c>) that is compared with a <c>Strict</c> property: the test is evaluated once, the raw
+    /// <c>Kind</c> of the chosen branch is checked, and the branch is then translated as <see cref="VisitConditional"/> translates it in every mode
+    /// (captured with no property metadata, so the text and the accepted shapes are those of <c>Lenient</c>).
+    /// </summary>
+    private string VisitStrictConditionalValue(ConditionalExpression node, ParameterExpression entityParameter, ExpressionContext context, PropertyMetadata propertyMetadata)
+    {
+        bool testResult;
+        try
+        {
+            var testValue = EvaluateExpression(node.Test);
+            testResult = testValue is bool b ? b : Convert.ToBoolean(testValue);
+        }
+        catch (Exception ex)
+        {
+            throw new ExpressionTranslationException(
+                $"Failed to evaluate conditional test expression: {ex.Message}",
+                node);
+        }
+        var branch = testResult ? node.IfTrue : node.IfFalse;
+        // VisitUnary translates a cast as its operand, so the cast is skipped here as well (flag ? Make() : (DateTime?)null)
+        while (branch is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } cast)
+        {
+            branch = cast.Operand;
+        }
+        switch (branch)
+        {
+            case ConditionalExpression nested:
+                return VisitStrictConditionalValue(nested, entityParameter, context, propertyMetadata);
+            case ConstantExpression or MemberExpression or MethodCallExpression:
+            {
+                // The branch is evaluated exactly once, as Lenient evaluates it (VisitConstant, VisitMember and VisitMethodCall). The value that
+                // is checked is the value that is captured: a second evaluation of a method call could return another value or Kind.
+                var value = EvaluateExpression(branch);
+                value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+                // No metadata for the conversion (the text of Lenient), the compared property for the redaction of the log.
+                return CaptureValue(value, context, propertyMetadata: null, redactionMetadata: propertyMetadata);
+            }
+            default:
+                // Any other shape (new, invoke, arithmetic, coalesce) would have to be evaluated once to be checked and translated again to be
+                // written. Lenient does not translate these shapes, and the message gives the way out; it names no value.
+                throw new UnsupportedExpressionException(
+                    $"A conditional value compared with the DateTimeEnforcement.Strict property '{propertyMetadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} " +
+                    "must be a constant, a variable or a method call in each branch. Compute the value into a local variable first " +
+                    "and use the variable in the conditional.",
+                    branch.NodeType);
+        }
     }
 
     /// <summary>
@@ -2119,13 +2178,19 @@ public partial class ExpressionTranslator
     /// <param name="value">The value to capture.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
-    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    /// <param name="redactionMetadata">The property whose sensitivity redacts the debug log when <paramref name="propertyMetadata"/> is
+    /// <see langword="null"/> (a value that is converted with no metadata but is compared with a property). It never changes the conversion.</param>
+    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata, PropertyMetadata? redactionMetadata = null)
     {
+        // DateTimeEnforcement.Strict: the Kind of the raw value must be the declared kind. This is the first statement, because
+        // the conversion of the declared kind below would turn a Local value into a Utc one and a check after it would pass every caller.
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+
         // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
         // the mapper writes that, and a condition has to compare with the stored number (issue #391)
         if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
         {
-            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata);
+            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata ?? redactionMetadata);
         }
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
@@ -2139,7 +2204,7 @@ public partial class ExpressionTranslator
         // Convert the value to an AttributeValue
         var attributeValue = ConvertToAttributeValue(value);
 
-        return AddCapturedValue(attributeValue, value, context, propertyMetadata);
+        return AddCapturedValue(attributeValue, value, context, propertyMetadata ?? redactionMetadata);
     }
 
     /// <summary>
@@ -2238,6 +2303,21 @@ public partial class ExpressionTranslator
         // Evaluate the value once and keep it in the node as a constant for the generic translation
         var valueOperand = propertyOnLeft ? node.Right : node.Left;
         var value = EvaluateExpression(valueOperand);
+        // DateTimeEnforcement.Strict: each element or value is checked before the conversion; a one-shot sequence is read once
+        // A [Sensitive] or [Encrypted] parent of a nested map hides the keys of the dictionary from the message
+        var parentHidesKeys = false;
+        if (propertyOperand.Expression != entityParameter)
+        {
+            var path = new List<string>();
+            Expression? segment = propertyOperand;
+            while (segment is MemberExpression segmentMember)
+            {
+                path.Insert(0, segmentMember.Member.Name);
+                segment = segmentMember.Expression;
+            }
+            parentHidesKeys = NestedPropertyMetadata.ParentHidesValues(context.EntityMetadata, path);
+        }
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName, parentHidesKeys);
         var frozen = Expression.Constant(value, valueOperand.Type);
         node = propertyOnLeft
             ? node.Update(node.Left, node.Conversion, frozen)

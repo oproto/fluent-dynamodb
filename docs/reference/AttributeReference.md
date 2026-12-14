@@ -223,7 +223,7 @@ public partial class LegacyUser
 ```
 
 ### Strict
-`Strict` makes a property check its values. At build time DYNDB148 is the error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and DYNDB152 is the error [DYNDB153](../diagnostics/DYNDB/DYNDB153.md); a `[DynamoDbMap]` property whose nested type has a weaker mode gets the warning [DYNDB158](../diagnostics/DYNDB/DYNDB158.md). At run time the `Kind` of the value must be the declared kind when an entity writes a scalar, a nullable, an `[Encrypted]` value, an element of a list, a value of a map, a `[TimeToLive]` value (`Unspecified` is rejected) or a typed bare-key parameter. A nested type uses its own setting. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#strict) for the exceptions and for the paths that `Strict` does not check yet.
+`Strict` makes a property check its values. At build time DYNDB148 is the error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and DYNDB152 is the error [DYNDB153](../diagnostics/DYNDB/DYNDB153.md); a `[DynamoDbMap]` property whose nested type has a weaker mode gets the warning [DYNDB158](../diagnostics/DYNDB/DYNDB158.md). At run time the `Kind` of the value must be the declared kind when an entity writes a scalar, a nullable, an `[Encrypted]` value, an element of a list, a value of a map, a `[TimeToLive]` value (`Unspecified` is rejected) or a typed bare-key parameter. The same exact match applies to the value of a lambda condition, filter, key condition or update (`ExpressionTranslationException` when `Where`, `WithFilter` or `Set` is called). A nested type uses its own setting. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#strict) for the exceptions and for the paths that `Strict` does not check.
 ### Validation Rules
 
 - `DiscriminatorValue` and `DiscriminatorPattern` are mutually exclusive
@@ -374,13 +374,13 @@ var viaFormatString = await usersTable.Users
 
 ## DateTimeEnforcement
 `DateTimeEnforcement` is a setting of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. It is a named argument of type `Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement`.
-> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` reports the errors [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and [DYNDB153](../diagnostics/DYNDB/DYNDB153.md), the warnings DYNDB154, DYNDB155 and [DYNDB158](../diagnostics/DYNDB/DYNDB158.md), and checks the `Kind` of the attribute values that the mapper writes. It does not yet check lambda conditions, update values or key components.
+> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` sets `PropertyMetadata.DateTimeEnforcement` to `Strict` on the metadata of its `DateTime` properties (the expression translators read it), reports the errors [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and [DYNDB153](../diagnostics/DYNDB/DYNDB153.md), the warnings DYNDB154, DYNDB155 and [DYNDB158](../diagnostics/DYNDB/DYNDB158.md), and checks the `Kind` of the attribute values that the mapper writes and of the values of lambda conditions, filters, key conditions and updates. It does not yet check key components or an update that assigns into a nested map.
 ### Values
 | Value | Meaning |
 |-------|---------|
 | `Lenient` (0) | Today's behavior. The default. |
 | `Declared` (1) | Reports at build time a `DateTime` that has no declared `DateTimeKind` and a `Format` or key specifier that writes a zone the value does not have or drops the zone of a `Local` value. No effect on the generated code or at run time. See [Declared](#declared). |
-| `Strict` (2) | Also fails the build for the findings of `Declared` that it escalates (DYNDB149, DYNDB153) and checks the `Kind` of a `DateTime` when an entity writes it: a value with another kind throws before any request exists. See [Strict](#strict). |
+| `Strict` (2) | Also fails the build for the findings of `Declared` that it escalates (DYNDB149, DYNDB153) and checks the `Kind` of a `DateTime` when an entity writes it or when a lambda condition, filter or update uses it: a value with another kind throws before any request exists. See [Strict](#strict). |
 ### Where it is written and how it resolves
 | Where | Meaning |
 |-------|---------|

@@ -1,4 +1,5 @@
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Mapping;
 using Oproto.FluentDynamoDb.Metadata;
 using Oproto.FluentDynamoDb.Utility;
@@ -7,7 +8,8 @@ namespace Oproto.FluentDynamoDb.ApiConsistencyTests.SingleEntityTables;
 /// <summary>
 /// Compile-time validation of the <c>DateTimeEnforcement</c> API (GitHub issue #330, docs/core-features/datetime-kind-guide.md).
 /// <c>Strict</c> checks the <c>Kind</c> of the attribute values that an entity writes (PR 4: the guard, the exception factory and the
-/// Strict entity of the sample set).
+/// Strict entity of the sample set) and of the values of lambda conditions, filters, key conditions and updates (PR 5: the check of the
+/// translators).
 /// </summary>
 public class DateTimeEnforcementApiSurface
 {
@@ -37,7 +39,7 @@ public class DateTimeEnforcementApiSurface
         // === A Strict entity: every DateTime declares its kind, and the mapper calls the guard ===
         var strictOrder = new StrictOrder { Pk = "p", CreatedAt = DateTime.UtcNow, Events = new List<DateTime> { DateTime.UtcNow } };
         Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> strictItem = StrictOrder.ToDynamoDb(strictOrder);
-        // === The metadata does not carry the mode in this version ===
+        // === The metadata carries the mode of a Strict DateTime property for the expression translators, and null for every other property ===
         EntityMetadata metadata = EnforcementEvent.GetEntityMetadata();
         DateTimeEnforcement? mode = metadata.Properties[0].DateTimeEnforcement;
     }
@@ -56,5 +58,18 @@ public class DateTimeEnforcementApiSurface
         DynamoDbMappingException inCollection = DynamoDbMappingException.DateTimeKindMismatch(typeof(StrictOrder), "Events", DateTimeKind.Utc, DateTimeKind.Local, "element 2");
         string? property = mismatch.PropertyName;
         Type? entityType = inCollection.EntityType;
+    }
+
+    [Fact(Skip = "API Surface Validation")]
+    public void TheStrictCheckOfConditionAndUpdateValues_ShouldCompile()
+    {
+        // The translators call the checks with the raw value of a lambda before any conversion; both are public and hidden from IntelliSense
+        EntityMetadata entityMetadata = EnforcementEvent.GetEntityMetadata();
+        PropertyMetadata propertyMetadata = entityMetadata.Properties[0];
+        object? condition = DateTimeKindChecks.ValidateConditionValue(DateTime.UtcNow, propertyMetadata);
+        object? update = DateTimeKindChecks.ValidateUpdateValue(new List<DateTime> { DateTime.UtcNow }, propertyMetadata, entityMetadata, "EnforcementEvent");
+        // A mismatch throws ExpressionTranslationException from Where, WithFilter or Set, with no value in the message
+        ExpressionTranslationException? rejected = null;
+        string? message = rejected?.Message;
     }
 }

@@ -35,6 +35,29 @@ internal static class NestedPropertyMetadata
     }
 
     /// <summary>
+    /// True when a property on the way to the last segment of <paramref name="path"/> (every segment but the last) is
+    /// <c>[Sensitive]</c> or <c>[Encrypted]</c>. The nested type cannot know that its parent is personal data, so a message about
+    /// the last segment has to leave out what it would otherwise print of a value (the key of a map).
+    /// </summary>
+    internal static bool ParentHidesValues(EntityMetadata? root, IReadOnlyList<string> path)
+    {
+        if (root == null || path.Count < 2)
+        {
+            return false;
+        }
+        var current = FindProperty(root, path[0]);
+        for (var i = 0; i < path.Count - 1 && current != null; i++)
+        {
+            if (current.IsSensitive || current.IsEncrypted)
+            {
+                return true;
+            }
+            current = current.NestedMetadata is { } provider ? FindProperty(provider(), path[i + 1]) : null;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// The attribute name of each segment of <paramref name="path"/>: the attribute name from the metadata where it resolves, and
     /// null where it does not (the caller applies its fallback for that segment).
     /// </summary>

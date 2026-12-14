@@ -332,6 +332,8 @@ namespace TestNamespace
         var result = sb.ToString();
         result = result.Replace("Select((x, i) =>", "Select(x =>");
         result = Regex.Replace(result, @"^[ \t]*catch \(DynamoDbMappingException \w+\) when \([^\r\n]*\)\r?\n[ \t]*\{\r?\n[ \t]*throw;\r?\n[ \t]*\}\r?\n", string.Empty, RegexOptions.Multiline);
+        // The metadata for the expression translators: a line that Lenient does not have
+        result = Regex.Replace(result, @"^[ \t]*DateTimeEnforcement = global::Oproto\.FluentDynamoDb\.Attributes\.DateTimeEnforcement\.Strict,\r?\n", string.Empty, RegexOptions.Multiline);
         return result;
     }
 

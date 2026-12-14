@@ -1,4 +1,7 @@
+using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests;
 namespace Oproto.FluentDynamoDb.AotTests;
 
 /// <summary>
@@ -15,6 +18,8 @@ public static class AotStrictDateTimeTests
         {
             RunWrites();
             Console.WriteLine("  ✓ a Strict entity writes values of the declared kind and rejects the others");
+            RunTranslators();
+            Console.WriteLine("  ✓ the expression translators check the Kind of conditions and update values of a Strict entity");
             return 0;
         }
         catch (Exception ex)
@@ -49,6 +54,44 @@ public static class AotStrictDateTimeTests
         ExpectRejected(new AotStrictDateTimeItem { Pk = "p", CreatedAt = utc, Dates = new List<DateTime> { utc, marker } }, "Dates", "element 1");
         ExpectRejected(new AotStrictDateTimeItem { Pk = "p", CreatedAt = utc, Meta = new Dictionary<string, DateTime> { ["closed"] = marker } }, "Meta", "key 'closed'");
         ExpectRejected(new AotStrictDateTimeItem { Pk = "p", CreatedAt = utc, Inner = new AotStrictDateTimeInner { Moment = marker } }, "Moment", null);
+    }
+
+    // GitHub issue #330, PR 5: the translators read the generated metadata and compare Kind values; no reflection is involved
+    private static void RunTranslators()
+    {
+        var metadata = AotStrictDateTimeItem.GetEntityMetadata();
+        var utc = new DateTime(2025, 3, 4, 9, 30, 0, 123, DateTimeKind.Utc);
+        var marker = new DateTime(1987, 6, 5, 4, 3, 2, 987, DateTimeKind.Local);
+        ExpressionContext Context() => new(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+
+        var translator = new ExpressionTranslator();
+        Expression<Func<AotStrictDateTimeItem, bool>> good = x => x.CreatedAt == utc && x.Dates == new List<DateTime> { utc };
+        Check(translator.Translate(good, Context()).Length > 0, "a condition with the declared kind is translated");
+        Expression<Func<AotStrictDateTimeItem, bool>> bad = x => x.CreatedAt >= marker;
+        ExpectRejected(() => translator.Translate(bad, Context()), "CreatedAt");
+
+        var updates = new UpdateExpressionTranslator(null, null, null, null);
+        Expression<Func<AotStrictDateTimeItemUpdateExpressions, AotStrictDateTimeItemUpdateModel>> goodUpdate =
+            x => new AotStrictDateTimeItemUpdateModel { CreatedAt = utc, Dates = new List<DateTime> { utc } };
+        Check(updates.TranslateUpdateExpression(goodUpdate, Context()).Length > 0, "an update with the declared kind is translated");
+        Expression<Func<AotStrictDateTimeItemUpdateExpressions, AotStrictDateTimeItemUpdateModel>> badUpdate =
+            x => new AotStrictDateTimeItemUpdateModel { Dates = new List<DateTime> { utc, marker } };
+        ExpectRejected(() => updates.TranslateUpdateExpression(badUpdate, Context()), "Dates");
+    }
+
+    private static void ExpectRejected(Action translate, string property)
+    {
+        try
+        {
+            translate();
+        }
+        catch (ExpressionTranslationException ex)
+        {
+            Check(ex.Message.Contains($"Property '{property}' of AotStrictDateTimeItem"), $"{property}: the message names the entity and the property");
+            Check(!ex.Message.Contains("1987") && !ex.ToString().Contains("1987"), $"{property}: the message holds no value");
+            return;
+        }
+        throw new InvalidOperationException($"{property}: a value with another kind was not rejected");
     }
 
     private static void ExpectRejected(AotStrictDateTimeItem entity, string property, string? where)

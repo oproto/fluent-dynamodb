@@ -18,8 +18,8 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// <see cref="Strict"/> turns DYNDB148 and DYNDB152 into the errors DYNDB149 and DYNDB153, keeps the warnings DYNDB154 and
 /// DYNDB155, warns about a nested type with a weaker mode (DYNDB158), and checks at run time that the <see cref="DateTime.Kind"/>
 /// of every <see cref="DateTime"/> that an entity writes is the declared <see cref="DateTimeKind"/>. In this version the check
-/// covers the attribute values that the mapper writes and the typed bare-key parameters; it does not cover lambda conditions and
-/// update values or the components of a key. The errors DYNDB156 (a value that is not a member of this enum) and DYNDB157 (an
+/// covers the attribute values that the mapper writes, the typed bare-key parameters, and the values of lambda conditions, filters,
+/// key conditions and updates; it does not cover the components of a key or an assignment into a nested map in an update. The errors DYNDB156 (a value that is not a member of this enum) and DYNDB157 (an
 /// argument on a property where it has no effect) are reported in every mode.
 /// </para>
 /// <para>
@@ -45,7 +45,7 @@ public enum DateTimeEnforcement
     /// Turns the findings DYNDB148 and DYNDB152 of <see cref="Declared"/> into the build errors DYNDB149 and DYNDB153, and checks
     /// when an attribute value is written that the <see cref="DateTime.Kind"/> of the value is the declared kind: a value with
     /// another kind throws <c>DynamoDbMappingException</c> before any request exists. A value that passes is written with the text
-    /// of <see cref="Lenient"/>. It does not yet check lambda conditions, update values or key components.
+    /// of <see cref="Lenient"/>. The same check applies to the values of lambda conditions, filters, key conditions and top-level update values. It does not yet check key components or an assignment into a nested map in an update.
     /// </summary>
     Strict = 2
 }

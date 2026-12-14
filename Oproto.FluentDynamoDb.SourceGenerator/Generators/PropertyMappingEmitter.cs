@@ -1271,6 +1271,12 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"                        DateTimeKind = {dateTimeKindType}.{property.DateTimeKind.Value},");
         }
 
+        // Strict only: the mode, for the expression translators (Lenient and Declared emit nothing, so their metadata is unchanged)
+        if (DateTimeKindCheck.EmitsEnforcementMetadata(property))
+        {
+            sb.AppendLine("                        DateTimeEnforcement = global::Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement.Strict,");
+        }
+
         // Add ComputedField metadata for non-key computed properties
         if (isEntity && property.IsComputed && !property.IsPartitionKey && !property.IsSortKey)
         {

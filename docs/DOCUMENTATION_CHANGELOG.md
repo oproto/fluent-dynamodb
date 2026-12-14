@@ -53,6 +53,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-13]
+### Newly Documented: `DateTimeEnforcement.Strict` in conditions, filters, key conditions and updates
+**Affected pages:** `docs/core-features/datetime-kind-guide.md` (new section "Strict in conditions and updates"; the section "What Strict Does Not Check" and the adoption steps changed), `docs/reference/AttributeReference.md`, `docs/core-features/EntityDefinition.md`, `.kiro/steering/fluentdynamodb.md`
+
+- `Strict` requires an exact `Kind` match for a `DateTime` that a lambda compares with a property (`Where`, `WithFilter`, key conditions, both bounds of `Between`) or assigns to it (`Set`, `IfNotExists`, `Append`, `Prepend`, `AppendRange`, `PrependRange`, `SetAt`, a whole `List<DateTime>` or `Dictionary<string, DateTime>`, the recompute of a computed attribute). The check sees the raw value, before the conversion of the declared kind and the `Format`. A mismatch throws `ExpressionTranslationException` when `Where`, `WithFilter` or `Set` is called, before a request exists; the message holds no value.
+- The pages said that lambda conditions, update values and a whole collection assigned in an update are not checked. That is corrected: they are. The pages now list what is still not checked: an update that assigns into a nested map, a condition on one element of a list (`x.Events[0] == value`) and the components of a key.
+- `PropertyMetadata.DateTimeEnforcement` is `Strict` in the generated metadata of a `Strict` `DateTime` property (it is `null` for every other property).
 ### Newly Documented: `DateTimeEnforcement.Strict` for attribute values
 **Affected pages:** `docs/core-features/datetime-kind-guide.md` (new section "Strict" with "What Strict Reports at Build Time", "What Strict Checks at Run Time", "What Strict Does Not Check Yet" and "Adopting Strict"), `docs/diagnostics/DYNDB/DYNDB149.md`, `DYNDB153.md`, `DYNDB158.md`, `docs/diagnostics/README.md`
 - `Strict` requires an exact `Kind` match with the declared kind when an entity writes a `DateTime`, and throws `DynamoDbMappingException` (an `ArgumentException` for a typed key parameter) before any request exists. The pages list the writes it covers (scalar, nullable, `[Encrypted]`, list elements, map values, `[TimeToLive]`, nested types, typed bare-key parameters) and what each exception names.
