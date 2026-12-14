@@ -129,7 +129,7 @@ A value that is `null`, or empty after normalization (`"n/a"` with `DigitsOnly`)
 Rules for the declaration:
 
 - **The source must be `[Encrypted]`** ([BIDX003](../diagnostics/BIDX/BIDX003.md)) and a mapped `string` ([BIDX002](../diagnostics/BIDX/BIDX002.md)). Other source types are not supported.
-- **The index property** cannot be a key, `[Encrypted]`, `[Computed]`, `[Extracted]`, a blob, a map, a TTL field or a related entity ([BIDX004](../diagnostics/BIDX/BIDX004.md)). A `[BlindIndex]` works on a `[DynamoDbTable]` entity only ([BIDX008](../diagnostics/BIDX/BIDX008.md)), and a projection cannot contain it ([BIDX011](../diagnostics/BIDX/BIDX011.md)).
+- **The index property** cannot be the base table's partition key or sort key, `[Encrypted]`, `[Computed]`, `[Extracted]`, a blob, a map, a TTL field or a related entity ([BIDX004](../diagnostics/BIDX/BIDX004.md)). A `[BlindIndex]` works on a `[DynamoDbTable]` entity only ([BIDX008](../diagnostics/BIDX/BIDX008.md)), and a projection cannot contain it ([BIDX011](../diagnostics/BIDX/BIDX011.md)).
 - **One index per source and `KeyVersion`** ([BIDX007](../diagnostics/BIDX/BIDX007.md)), and one attribute name per index.
 - **The declaration is part of the data.** The item does not store the key version, the provider, the normalizer, `Bits` or the tenant. The attribute name is an input of the hash too. None of them can change in place once items exist: the stored hashes would stop matching and nothing in the item would say why. To change one, declare a second index and follow [Key rotation](#key-rotation).
 - **The index property is sensitive.** It is treated like a `[Sensitive]` property: the generated logging redacts it.
@@ -373,7 +373,7 @@ A search misses an item that holds no index attribute. This happens for items wr
 | An indexable source and no index attribute | A scan or query with the filter `attribute_type(#src, :B) AND attribute_not_exists(#idx)`. The source of a blind index is always `[Encrypted]`, so it is a binary (`B`) attribute. A source of the DynamoDB `NULL` type has no index by design and is not found. | Put the item back, or write the index attribute alone with a condition (below). |
 | A stale index (the source changed, the index did not) | No filter can tell. Read, decrypt, recompute and compare. | Rewrite the index with the condition `#src = :rawSource AND #idx = :oldStored`. |
 
-A source that holds text that normalizes to nothing (`"n/a"` with `DigitsOnly`) also has no index and the filter cannot know it. Your pass reads such an item on every run, so count it and skip it.
+A source that holds text that normalizes to nothing (`"n/a"` with `DigitsOnly`) also has no index and the filter cannot know it. Your pass reads such an item on every run, so test it with `BlindIndexAlgorithm.Normalize` (it returns `null` for "no index"), count it and skip it. Both recipes below do that.
 
 **Tenant rules for every backfill loop.** The hash and, for a tenant-bound encryptor, the decryption depend on the ambient `EncryptionContextId`. A page that mixes tenants cannot be processed under one id: decryption fails, or the index is computed under the wrong tenant.
 
@@ -386,6 +386,8 @@ The example reads one tenant's partition. Without tenants, use `Scan()` with the
 ```csharp fixture=searchable-encryption
 // Put each item back: the mapper recomputes every declared index.
 // Safe only while nothing else writes these items between the read and the Put.
+using Oproto.FluentDynamoDb.Providers.Encryption;
+var skippedNoIndexByDesign = 0;
 var previousTenant = DynamoDbOperationContext.EncryptionContextId;
 try
 {
@@ -406,6 +408,11 @@ try
             }
             foreach (var employee in await query.ToListAsync())
             {
+                if (BlindIndexAlgorithm.Normalize(employee.Ssn, BlindIndexNormalization.DigitsOnly) is null)
+                {
+                    skippedNoIndexByDesign++;
+                    continue;
+                }
                 await employees.Employees.Put(employee).PutAsync();
             }
             startKey = query.Response?.LastEvaluatedKey is { Count: > 0 } key ? key : null;
@@ -426,6 +433,7 @@ using Oproto.FluentDynamoDb.Providers.Encryption;
 
 DynamoDbOperationContext.EncryptionContextId = tenantId;
 IBlindIndexHasher hasher = options.GetBlindIndexHasher(null)!;
+var skippedNoIndexByDesign = 0;
 
 var query = employees.Employees.Query(x => x.TenantId == tenantId)
     .WithFilter("attribute_type(#src, {0}) AND attribute_not_exists(#idx)", "B")
@@ -440,6 +448,12 @@ foreach (var raw in response.Items)
     var employee = await Employee.FromDynamoDbAsync<Employee>(raw, options.BlobStorageProvider, options.FieldEncryptor, options);
     string? stored = await BlindIndexAlgorithm.ComputeStoredValueAsync(
         hasher, tenantId, "ssn_idx", BlindIndexNormalization.DigitsOnly, 256, 1, employee.Ssn);
+    if (stored is null)
+    {
+        // The source normalizes to nothing: no index by design. Count it and skip it, there is no value to write
+        skippedNoIndexByDesign++;
+        continue;
+    }
     try
     {
         await employees.Employees.Update(raw["pk"].S, raw["sk"].S)
@@ -633,9 +647,9 @@ The cost ends when you remove the old index (step 6) and the old GSI (step 7). T
 ## Failures and logs
 
 - **The library creates no message that holds a hash or a search value.** A hasher failure, an invalid value or a missing key is a `BlindIndexException` or an `InvalidOperationException` that names the index attribute and the reason, with no value, key or tenant.
-- **A failed DynamoDB call of an entity that has a blind index.** For `Put`, `Update`, `Delete`, batch write, transaction write and the search terminals, the log line holds the operation, the table, the index attribute and the exception type, never the exception object or its message. The declared index attributes are removed from the `Item` of a `ConditionalCheckFailedException` and from `TransactionCanceledException.CancellationReasons`. If the text or an item map still holds a hash that the operation sent, the exception is replaced by a `BlindIndexException`.
+- **A failed DynamoDB call of an entity that has a blind index.** For `Put`, `Update`, `Delete`, batch write, transaction write and the search terminals, the log line holds the operation, the table, the index attribute and the exception type, never the exception object or its message. The declared index attributes are removed from the `Item` of a `ConditionalCheckFailedException` and from `TransactionCanceledException.CancellationReasons`. If the text or an item map still holds a hash that the operation generated and recorded (the mapper of a put, a generated update, a generated key condition or filter), the exception is replaced by a `BlindIndexException`.
 - **A cancellation is never replaced.** An HTTP timeout is a `TaskCanceledException` whose inner exception is a `TimeoutException`, and callers rely on that shape. The library logs it without the exception object.
-- **Not covered:** a hash under an attribute name that is not a declared index attribute (a dynamic field that holds a copy, the orphan attribute of a retired index), a changed form of a hash, the request logging of the AWS SDK if you turn it on, and the writers that hold no entity (`DynamoDbBatch.WriteAsync`, `DynamoDbTransactions.WriteAsync`, PartiQL, `DynamicTable`). A response that you ask for (`ReturnValues`) holds the stored item with its index text, like any item that you read.
+- **Not covered:** a hash that you supplied yourself through a manual update expression (`Set("SET #idx = :idx")` with `WithValue`) or a prebuilt update request. The library cannot tell which placeholder is an index, so it does not match such a hash in an exception text; it still removes the declared index attribute names from the supported item maps. A hash under an attribute name that is not a declared index attribute (a dynamic field that holds a copy, the orphan attribute of a retired index), a changed form of a hash, the request logging of the AWS SDK if you turn it on, and the writers that hold no entity (`DynamoDbBatch.WriteAsync`, `DynamoDbTransactions.WriteAsync`, PartiQL, `DynamicTable`). A response that you ask for (`ReturnValues`) holds the stored item with its index text, like any item that you read.
 - **A hash of fewer than 16 hex digits (`Bits` below 64)** is not recognized by its content in a message, because it would match unrelated text. Its attribute is still removed from the item maps.
 
 See [Failures of the DynamoDB call](../reference/BlindIndexSpecification.md#failures-of-the-dynamodb-call) for the rules in full.

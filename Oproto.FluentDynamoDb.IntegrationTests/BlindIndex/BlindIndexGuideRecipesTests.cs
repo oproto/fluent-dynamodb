@@ -110,6 +110,10 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
         // an item without a source has no index by design and is not found by the scan
         DynamoDbOperationContext.EncryptionContextId = "tenant-a";
         await _employees.BiE2eGuideEmployees.Put(new BiE2eGuideEmployee { TenantId = "tenant-a", EmployeeId = "nosource" }).PutAsync();
+        // a source that normalizes to nothing has no index by design, and the filter finds it on every pass: the recipe counts and skips it
+        await _employees.BiE2eGuideEmployees.Put(new BiE2eGuideEmployee { TenantId = "tenant-a", EmployeeId = "nodigits", Ssn = "n/a" }).PutAsync();
+        var skippedNoIndexByDesign = 0;
+        var putBack = 0;
         // the recipe, one tenant at a time: a query of the tenant's partition (the page's code)
         foreach (var tenantId in new[] { "tenant-a", "tenant-b" })
         {
@@ -131,7 +135,13 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
                 {
                     var employee = await BiE2eGuideEmployee.FromDynamoDbAsync<BiE2eGuideEmployee>(
                         raw, _employees.GetOptions()!.BlobStorageProvider, _employees.GetOptions()!.FieldEncryptor, _employees.GetOptions());
+                    if (BlindIndexAlgorithm.Normalize(employee.Ssn, BlindIndexNormalization.DigitsOnly) is null)
+                    {
+                        skippedNoIndexByDesign++;
+                        continue;
+                    }
                     await _employees.BiE2eGuideEmployees.Put(employee).PutAsync();
+                    putBack++;
                 }
                 startKey = response.LastEvaluatedKey is { Count: > 0 } key ? key : null;
             }
@@ -142,13 +152,16 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
             (await RawAsync(tenant, employee))["ssn_idx"].S.Should().Be(Stored(tenant, "ssn_idx", "DigitsOnly", ssn), $"{tenant}/{employee}");
         }
         (await RawAsync("tenant-a", "nosource")).Should().NotContainKey("ssn_idx");
-        // a second pass finds nothing
+        (await RawAsync("tenant-a", "nodigits")).Should().NotContainKey("ssn_idx");
+        putBack.Should().Be(6);
+        skippedNoIndexByDesign.Should().Be(1);
+        // a second pass finds only the item that has no index by design
         DynamoDbOperationContext.EncryptionContextId = "tenant-a";
         var again = await _employees.BiE2eGuideEmployees.Query(x => x.TenantId == "tenant-a")
             .WithFilter("attribute_type(#src, {0}) AND attribute_not_exists(#idx)", "B")
             .WithAttribute("#src", "ssn").WithAttribute("#idx", "ssn_idx")
             .ToListAsync();
-        again.Should().BeEmpty();
+        again.Should().ContainSingle().Which.EmployeeId.Should().Be("nodigits");
     }
     [Fact]
     public async Task TheConditionedIndexWrite_SucceedsWhileTheSourceIsUnchanged_AndFailsAfterAnotherWriterChangedIt()
@@ -158,13 +171,16 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
         await _employees.BiE2eGuideEmployees.Put(new BiE2eGuideEmployee { TenantId = "tenant-a", EmployeeId = "raced", Ssn = Ssn }).PutAsync();
         await RemoveIndexAsync("tenant-a", "ok");
         await RemoveIndexAsync("tenant-a", "raced");
+        // a source that normalizes to nothing: no index by design, the recipe counts and skips it
+        await _employees.BiE2eGuideEmployees.Put(new BiE2eGuideEmployee { TenantId = "tenant-a", EmployeeId = "nodigits", Ssn = "n/a" }).PutAsync();
+        var skippedNoIndexByDesign = 0;
         var hasher = new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [1] = SpecVector.Mk1 });
         // read the items with their raw source (the page's code): the raw response of a scan that holds no search
         var response = await _employees.BiE2eGuideEmployees.Scan()
             .WithFilter("attribute_type(#src, {0}) AND attribute_not_exists(#idx)", "B")
             .WithAttribute("#src", "ssn").WithAttribute("#idx", "ssn_idx")
             .ToDynamoDbResponseAsync();
-        response.Items.Should().HaveCount(2);
+        response.Items.Should().HaveCount(3);
         // another writer replaces the source of one item between the read and the write
         await DynamoDb.UpdateItemAsync(new UpdateItemRequest
         {
@@ -180,6 +196,11 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
             var employee = await BiE2eGuideEmployee.FromDynamoDbAsync<BiE2eGuideEmployee>(raw, _employees.GetOptions()!.BlobStorageProvider, _employees.GetOptions()!.FieldEncryptor, _employees.GetOptions());
             var stored = await BlindIndexAlgorithm.ComputeStoredValueAsync(
                 hasher, "tenant-a", "ssn_idx", BlindIndexNormalization.DigitsOnly, 256, 1, employee.Ssn);
+            if (stored is null)
+            {
+                skippedNoIndexByDesign++;
+                continue;
+            }
             try
             {
                 await _employees.BiE2eGuideEmployees.Update(raw["pk"].S, raw["sk"].S)
@@ -199,6 +220,8 @@ public class BlindIndexGuideRecipesTests : IntegrationTestBase
         }
         written.Should().Be(1);
         skipped.Should().Be(1);
+        skippedNoIndexByDesign.Should().Be(1);
+        (await RawAsync("tenant-a", "nodigits")).Should().NotContainKey("ssn_idx");
         (await RawAsync("tenant-a", "ok"))["ssn_idx"].S.Should().Be(Stored("tenant-a", "ssn_idx", "DigitsOnly", Ssn));
         (await RawAsync("tenant-a", "raced")).Should().NotContainKey("ssn_idx", "the condition held the raw source, so no stale hash was stored");
     }
