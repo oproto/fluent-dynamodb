@@ -598,7 +598,7 @@ public class DynamicTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException<List<DynamicEntity>>(taskFault);
+            return Utility.ConvenienceTaskFault.From<List<DynamicEntity>>(taskFault);
         }
     }
 
@@ -627,7 +627,7 @@ public class DynamicTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException<List<DynamicEntity>>(taskFault);
+            return Utility.ConvenienceTaskFault.From<List<DynamicEntity>>(taskFault);
         }
     }
 

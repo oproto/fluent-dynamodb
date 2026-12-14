@@ -1033,7 +1033,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -1054,7 +1054,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -1190,7 +1190,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -1204,7 +1204,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -1318,7 +1318,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -1332,7 +1332,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -1529,7 +1529,7 @@ internal static class TableGenerator
         sb.AppendLine($"            }}");
         sb.AppendLine($"            catch (System.Exception taskFault)");
         sb.AppendLine($"            {{");
-        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
         sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
@@ -1739,7 +1739,7 @@ internal static class TableGenerator
         sb.AppendLine($"            }}");
         sb.AppendLine($"            catch (System.Exception taskFault)");
         sb.AppendLine($"            {{");
-        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
@@ -2133,7 +2133,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -2231,7 +2231,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -2363,7 +2363,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -2380,7 +2380,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -2552,7 +2552,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -2569,7 +2569,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -5356,7 +5356,7 @@ internal static class TableGenerator
                 sb.AppendLine($"            }}");
                 sb.AppendLine($"            catch (System.Exception taskFault)");
                 sb.AppendLine($"            {{");
-                sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                 sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
@@ -5431,7 +5431,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -5445,7 +5445,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -5532,7 +5532,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -5546,7 +5546,7 @@ internal static class TableGenerator
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"            catch (System.Exception taskFault)");
                     sb.AppendLine($"            {{");
-                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
                     sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
@@ -5619,7 +5619,7 @@ internal static class TableGenerator
                 sb.AppendLine($"            }}");
                 sb.AppendLine($"            catch (System.Exception taskFault)");
                 sb.AppendLine($"            {{");
-                sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
                 sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
@@ -5740,7 +5740,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -5824,7 +5824,7 @@ internal static class TableGenerator
             sb.AppendLine($"            }}");
             sb.AppendLine($"            catch (System.Exception taskFault)");
             sb.AppendLine($"            {{");
-            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
             sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
@@ -5916,7 +5916,7 @@ internal static class TableGenerator
         sb.AppendLine($"            }}");
         sb.AppendLine($"            catch (System.Exception taskFault)");
         sb.AppendLine($"            {{");
-        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
@@ -6679,7 +6679,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6698,7 +6698,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6755,7 +6755,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<TEntity?>(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<TEntity?>(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6781,7 +6781,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<List<TEntity>>(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6807,7 +6807,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<List<TEntity>>(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6833,7 +6833,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6859,7 +6859,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -6885,7 +6885,7 @@ internal static class TableGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        catch (System.Exception taskFault)");
         sb.AppendLine("        {");
-        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();

@@ -146,7 +146,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException<TEntity?>(taskFault);
+            return Utility.ConvenienceTaskFault.From<TEntity?>(taskFault);
         }
     }
 
@@ -188,7 +188,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException(taskFault);
+            return Utility.ConvenienceTaskFault.From(taskFault);
         }
     }
 
@@ -209,7 +209,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException(taskFault);
+            return Utility.ConvenienceTaskFault.From(taskFault);
         }
     }
 
@@ -251,7 +251,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException(taskFault);
+            return Utility.ConvenienceTaskFault.From(taskFault);
         }
     }
 
@@ -293,7 +293,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException(taskFault);
+            return Utility.ConvenienceTaskFault.From(taskFault);
         }
     }
 
@@ -365,7 +365,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException<List<TEntity>>(taskFault);
+            return Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);
         }
     }
 
@@ -396,7 +396,7 @@ internal class GenericTable : IDynamoDbTable
         }
         catch (Exception taskFault)
         {
-            return Task.FromException<List<TEntity>>(taskFault);
+            return Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);
         }
     }
 
