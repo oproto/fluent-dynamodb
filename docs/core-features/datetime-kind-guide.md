@@ -256,7 +256,7 @@ An unencrypted `DateTimeOffset` is stored as `ToString("O")` and read with `Date
 
 ## Enforcement Modes (`DateTimeEnforcement`)
 `DateTimeEnforcement` is a setting that says how strictly the generated code treats the `Kind` of a `DateTime`. It has three values: `Lenient` (the default), `Declared` and `Strict`.
-> **Status in this version.** `Lenient` is today's behavior and reports nothing. `Declared` reports at build time and changes nothing else: the generated code, the stored text and the run-time behavior are the same in `Lenient` and `Declared`. `Strict` fails the build for the findings of `Declared` that it escalates and, for the attribute values that an entity writes, checks the `Kind` of every `DateTime` before it is written (see [Strict](#strict)). `Strict` also checks the `Kind` of the values of lambda conditions, filters, key conditions and updates (see [Strict in conditions and updates](#strict-in-conditions-and-updates)). It does not yet check the components of a key or an assignment into a nested map in an update: [What `Strict` does not check](#what-strict-does-not-check) lists every path.
+> **Status in this version.** `Lenient` is today's behavior and reports nothing. `Declared` reports at build time and changes nothing else: the generated code, the stored text and the run-time behavior are the same in `Lenient` and `Declared`. `Strict` fails the build for the findings of `Declared` that it escalates and, for the attribute values that an entity writes, checks the `Kind` of every `DateTime` before it is written (see [Strict](#strict)). `Strict` also checks the `Kind` of the values of lambda conditions, filters, key conditions and updates (see [Strict in conditions and updates](#strict-in-conditions-and-updates)) and of the `DateTime` components of a computed key (see [Strict for key components](#strict-for-key-components)). It does not check an assignment into a nested map in an update: [What `Strict` does not check](#what-strict-does-not-check) lists every path.
 The setting is written as a named argument:
 ```csharp
 // The default of every DateTime of the entity
@@ -313,7 +313,7 @@ Upgrading changes nothing: the default is `Lenient`. The steps for a team that w
 4. **Run the tests in a zone that is not UTC** (for example `TZ=America/Chicago`). A machine in UTC hides the conversions, because `Local` and `Utc` are then the same instant.
 A date that only holds a day (`{Day:yyyy-MM-dd}` in a key, or a property with `Format = "yyyy-MM-dd"`) is better as a `DateOnly`, which has no `Kind` and is outside the setting.
 ### Strict
-`Strict` is `Declared` with two additions. At build time the findings that say a value cannot be checked or can be written falsely are errors. At run time the `Kind` of every `DateTime` that an entity writes, and of every `DateTime` that a lambda condition, filter or update compares with a property or assigns to it, must be the `DateTimeKind` that its property declares, or the call throws before any request exists. `Strict` compares the label (`DateTime.Kind`) and not the instant. A value that passes is written with exactly the text that `Lenient` writes for it.
+`Strict` is `Declared` with two additions. At build time the findings that say a value cannot be checked or can be written falsely are errors. At run time the `Kind` of every `DateTime` that an entity writes, of every `DateTime` that a lambda condition, filter or update compares with a property or assigns to it, and of every `DateTime` that goes into the text of a computed key, must be the `DateTimeKind` that its property or key component declares, or the call throws before any request exists. `Strict` compares the label (`DateTime.Kind`) and not the instant. A value that passes is written with exactly the text that `Lenient` writes for it.
 ```csharp
 [DynamoDbTable("Orders", DateTimeEnforcement = DateTimeEnforcement.Strict)]
 public partial class Order
@@ -342,10 +342,12 @@ await table.Orders.PutAsync(new Order { OrderId = "3", CreatedAt = DateTime.Now.
 | Finding | `Declared` | `Strict` |
 |---------|------------|----------|
 | A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, bare or index key property, mapped source property of a `[Computed]` key, list or dictionary of `DateTime` has no declared `DateTimeKind` | warning [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) |
+| An `[Extracted]` `DateTime` key component has no declared `DateTimeKind` | warning [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) |
+| A key component declares `Local` or `Unspecified`, but its placeholder has no format specifier, so the key text ends in a literal `Z` | warning [DYNDB150](../diagnostics/DYNDB/DYNDB150.md) | error [DYNDB151](../diagnostics/DYNDB/DYNDB151.md) |
 | A `Format` or key specifier writes a zone the declared kind does not have | warning [DYNDB152](../diagnostics/DYNDB/DYNDB152.md) | error [DYNDB153](../diagnostics/DYNDB/DYNDB153.md) |
 | A `Local` pattern writes no zone, or `DateTimeKind` is on a type with no kind | warning [DYNDB154](../diagnostics/DYNDB/DYNDB154.md), [DYNDB155](../diagnostics/DYNDB/DYNDB155.md) | the same warnings |
 | A `[DynamoDbMap]` property of a `Strict` entity holds a nested type whose mode is weaker and that contains a `DateTime` | nothing | warning [DYNDB158](../diagnostics/DYNDB/DYNDB158.md) |
-A `[TimeToLive]` property needs no declaration. The key-component findings ([DYNDB150](../diagnostics/DYNDB/DYNDB150.md) for a component that declares `Local` or `Unspecified`, and the missing declaration of an `[Extracted]` `DateTime`) are not reported in `Strict` yet. An error cannot be silenced with `#pragma`: to see the findings as warnings, use `Declared`.
+A `[TimeToLive]` property needs no declaration. The error of a key component is reported once for each declaration site: DYNDB149 on the `[Extracted]` attribute that lacks the kind, and DYNDB151 on the `[Computed]` attribute of each key that uses the component (each key has its own fix). A mapped property that is the source of a computed key is reported by the first row of the table, once, whatever number of keys use it. An error cannot be silenced with `#pragma`: to see the findings as warnings, use `Declared`.
 #### What `Strict` checks at run time
 The check is an exact match of `DateTime.Kind` with the declared kind: `DateTime.Now` and `DateTime.Today` are `Local`, `default(DateTime)` and `new DateTime(2025, 3, 4)` are `Unspecified`, and a value deserialized from JSON without a zone is `Unspecified`. For a property declared `Utc`, each of them throws.
 | Declared kind | `Utc` value | `Local` value | `Unspecified` value |
@@ -364,6 +366,8 @@ Where the check runs, and what the exception is:
 | A `[TimeToLive]` `DateTime` | `Unspecified` is rejected, because the write would take it as local time. `Utc` and `Local` pass: both are an instant, and the conversion is exact | `DynamoDbMappingException` |
 | A property of a nested `[DynamoDbEntity]` type | the nested type resolves its own mode (see below) | `DynamoDbMappingException`, naming the nested type |
 | The typed key parameters of `Get`, `Update` and `Delete` for a bare `DateTime` key | the argument | `ArgumentException` with the name of the parameter |
+| A `DateTime` component of a computed key: `Keys.Pk`, `Keys.Sk`, the key builders of an index, and the typed `Get`, `Update` and `Delete` overloads that call them | the argument | `ArgumentException` with the name of the parameter |
+| A `DateTime` component of a computed key that `Put`, a batch write or a transaction write builds from the entity | the property value, before the key text is built | `DynamoDbMappingException`, naming the entity and the component |
 An empty or `null` collection is not written and not checked. The exception of an element or a value reaches the caller as it is, also for a `[Sensitive]` property. A `[Sensitive]` or `[Encrypted]` property that holds a nested type is different: the key of a map inside the nested type can be personal data and the nested type cannot know that its parent is hidden, so the failure of the nested write is reported as the sanitized conversion failure of the parent, without the property, the key and the kinds of the nested check. `PutAsync` and the request builders keep wrapping what the serializer throws (an entity with an `[Encrypted]` property serializes when the request runs), so the exception of the check is then the inner exception of the one that the builder throws. With the result API, the exception is a `MappingError` that names the entity and the property.
 The message holds the entity, the property, the declared kind, the actual kind and how to convert. It never holds the value: the property can be `[Sensitive]` or `[Encrypted]`, and no log call or exception property of the check holds it either.
 ```
@@ -402,11 +406,53 @@ The check covers these values:
 The check runs before the conversion, so a `Local` value is rejected where the conversion would have turned it into a `Utc` value that passes: the order is the validation of the kind of the value, then the conversion of the declared kind, then the `Format`, then the `AttributeValue`. A property that has a `Format` (`Format = "yyyy-MM-dd"`) is checked like any other, because the check sees the value and not the text.
 The message names the entity (the type that the lambda is written on), the property, the declared kind, the actual kind and how to convert, in the words of the write check. An element names its index (`element 2`) and a value of a dictionary its key (`the value for key 'when'`); the key is left out for a `[Sensitive]` property, and for a map inside a `[Sensitive]` property (`x.PrivateAddress.Visits == visits`), because a key can be personal data. The message never holds the value, and the exception carries no expression (`OriginalExpression` is `null`), because the lambda can hold the value as a literal. A sequence that can be enumerated once (`IEnumerable<DateTime>` from an iterator) is read once.
 A `DateTime` that is written into a nested map by an update, and a condition on one element of a list, are not checked: see the next section.
+#### Strict for key components
+A `DateTime` can be a component of a computed key (`[Computed]`). An `[Extracted]` property cannot also carry `[DynamoDbAttribute]`, so a key component declares its kind and its mode on `[Extracted]`, with the same two named arguments:
+```csharp
+[DynamoDbTable("Slots", DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class Slot
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Day", "Marker", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+    // The component declares Utc: the key text is its clock and a literal Z
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]
+    public DateTime Day { get; set; }
+    [Extracted("Pk", 1)]
+    public string Marker { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("S#{Stamp:yyyy-MM-ddTHH:mm:ssK}")]
+    public string Sk { get; set; } = string.Empty;
+    // With a specifier that writes the offset, the component can declare Local
+    [Extracted("Sk", 0, DateTimeKind = DateTimeKind.Local)]
+    public DateTime Stamp { get; set; }
+}
+
+public static class SlotExamples
+{
+    public static async Task Run(SlotsTable table)
+    {
+        // Passes: the component has the declared kind. The key text is the text of Lenient
+        var pk = Slot.Keys.Pk(DateTime.UtcNow, "m");
+        // Throws ArgumentException (parameter "day") before anything is built: DateTime.Now is Local
+        var rejected = Slot.Keys.Pk(DateTime.Now, "m");
+        // The typed overloads call the key builders. Passes: Day is UTC and Stamp is a local time, as declared
+        var slot = await table.Slots.GetAsync(DateTime.UtcNow, "m", DateTime.Now);
+        // Throws ArgumentException (parameter "stamp") and sends nothing: Stamp is declared Local and this value is UTC
+        var failure = await table.Slots.GetAsync(DateTime.UtcNow, "m", DateTime.UtcNow);
+    }
+}
+```
+**The declared kind of a key component is an assertion and never a conversion.** The key text of a `DateTime` component is the clock of the value, as it is, so `Strict` can only check the value that arrives. Converting would re-key the values that are stored now (`ToUniversalTime()` treats an `Unspecified` value as local time). A component that is a mapped property keeps its `[DynamoDbAttribute(DateTimeKind = ...)]` as the declaration: the column converts as before and the key text does not.
+**A key text without a specifier can only say `Utc`.** A placeholder with no format specifier (the `Separator` form, or `{0}` and `{Day}`) writes `yyyy-MM-ddTHH:mm:ss.fffZ`, a literal `Z` after the clock. A `Local` or `Unspecified` component would store a local clock that claims to be UTC, so `Strict` does not build it ([DYNDB151](../diagnostics/DYNDB/DYNDB151.md)). Declare `Utc` and pass UTC values, or give the placeholder a specifier that says what the text means (`{Stamp:yyyy-MM-ddTHH:mm:ssK}` writes the offset of a `Local` value). With a specifier the declared kind may be any kind, and the pattern is classified like the `Format` of a property: a pattern that writes a zone the declared kind does not have is [DYNDB153](../diagnostics/DYNDB/DYNDB153.md), and a `Local` pattern that writes no zone is the warning [DYNDB154](../diagnostics/DYNDB/DYNDB154.md).
+The `Kind` check does not change the key text: a value that passes gives exactly the text that `Lenient` gives, in every process time zone and culture. A `default(DateTime)` is rejected by the check that the key builders always had ("DateTime key parameter cannot be default value"), before the check of the kind. **Reading is not changed.** No mode validates a stored text on read, and the read of a key component does not apply the declared kind. A component without a specifier reads back as `Utc`, so an entity that was read can be written again. A component with a specifier reads back with the kind that its text carries: `{Stamp:yyyy-MM-ddTHH:mm:ssK}` gives `Local` for an offset, but a specifier that writes no zone (`{Day:yyyy-MM-dd}`) gives `Unspecified`, and writing that entity again fails the check of a component declared `Utc` until the code sets the kind (`DateTime.SpecifyKind(entity.Day, DateTimeKind.Utc)`, only for a clock that is UTC).
+**Adopting this changes keys.** See [step 6 of Adopting Strict](#adopting-strict): the same moment can have another key text under `Strict`, and an item that was stored under the old text is not found by the new one.
 #### What `Strict` does not check
 These paths write a `DateTime` that a `Strict` entity does not check in this version. The values that they write are the values that `Lenient` writes.
 - **An update that assigns into a nested map** (`Set(x => new Model { Address = new AddressUpdateModel { MovedAt = value } })`). The translator has no metadata for a path inside a nested type (the decision is to leave the nested update path unprotected). The value is converted with the declared kind of the nested property, as in `Lenient`. Use `Put` for such a value, or pass a value that has the declared kind.
 - **A condition on one element of a list** (`x.Events[0] == value`). A path through an index has no metadata, and one element is written as `ToString("o")` of the value as it is, as in `Lenient`.
-- **The components of a key**: `Keys.Pk` and `Keys.Sk` of a `[Computed]` key, the typed `Get`, `Update` and `Delete` overloads of a computed key, the key builders of an index, the computed key that `Put` builds, and the `[Extracted]` declaration of a `DateTime` component. A later release adds the check and the findings for them. A key text is the clock of the value and a literal `Z`, with no conversion, so a `Local` value gives a key text that claims UTC.
 - **The `Format` pattern of a `List<DateTime>` or `Dictionary<string, DateTime>`.** The `Format` is applied to every element or value, but the build does not classify its pattern: DYNDB152, DYNDB153 and DYNDB154 report a scalar `DateTime` property and a key component only. A collection declared `Local` or `Unspecified` with a pattern such as `u` or a literal `Z` writes a false UTC claim and builds, in every mode. Declare `Utc` for such a collection, or use a pattern that writes no zone.
 - **The key-text helpers of a bare `DateTime` key** (`GetPartitionKey` and `GetSortKey`). They build a label from a value that was read, and no mode changes them.
 - **Reads.** No mode validates a stored text when it is read.
@@ -418,8 +464,10 @@ Start with [Adopting Declared](#adopting-declared). Then:
 3. **Write the tests with explicit kinds**, and run them in a zone that is not UTC. The check compares the kind only, so a test does not depend on the zone, but the conversion of a value that passes does.
 4. **Give a nested type its own mode**, so that DYNDB158 goes away.
 5. **Fix the lambdas too.** `Where`, `WithFilter`, `Query(...)` and `Set(...)` throw for a `DateTime.Now` or `DateTime.Today` that was accepted before, so check every query and update of the entity. A value that is converted in the lambda (`DateTime.UtcNow.AddDays(-1)`) keeps its kind.
-6. **Do not rely on `Strict` for the components of a key or an assignment into a nested map** (see the list above): pass values that have the declared kind there too.
-Rollback: change the mode back. Stored data does not depend on the mode.
+6. **Audit the key components before you switch an entity that has them.** Today a `Local` or `Unspecified` value gives the key text `clock + Z`. Under `Strict` the caller must pass a `Utc` value, which has another clock, so the key text of the same logical moment changes, and an item that was written under the old text is not found by the new one. First find out whether the keys were built from UTC values (then nothing moves) or from local clocks. For local clocks, re-key: `Put` the item under the new key text and `Delete` the old item, in a transaction, as [Data Migration](../reference/DataMigration.md) section 2 describes for the key text of 1.2. If the old values were `Unspecified`, the instant cannot be rebuilt and the old key stays a label. The build cannot tell what the stored keys came from, so this audit is manual.
+7. **Use a `DateOnly` for a date in a key.** A key such as `{Day:yyyy-MM-dd}` or one built from a `DateTime` that only holds a day is better as a `DateOnly`: it has no `Kind`, and the setting does not apply to it.
+8. **Do not rely on `Strict` for an assignment into a nested map** (see the list above): pass values that have the declared kind there too.
+Rollback: change the mode back. Stored data does not depend on the mode: `Strict` writes the text that `Lenient` writes for the same value.
 ## Best Practices
 
 ### 1. Always Use UTC for Timestamps

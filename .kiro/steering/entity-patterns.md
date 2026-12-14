@@ -189,6 +189,7 @@ var sk = InvoiceLine.Keys.Sk("INV-001", 1);  // Returns "INVOICE#INV-001#LINE#1"
 - Parameter names match source property names in camelCase
 - Parameter types match source property types
 - Bare keys (no prefix, no `[Computed]`) produce no `Pk()` or `Sk()` method
+- A `DateTime` component declares its kind on `[Extracted]`, because an `[Extracted]` property cannot also carry `[DynamoDbAttribute]`: `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]`. The declared kind is an assertion and never converts the value. Under `DateTimeEnforcement.Strict` the declaration is required (DYNDB149), a `Local` or `Unspecified` component whose placeholder has no format specifier is DYNDB151, and `Keys.Pk()`/`Keys.Sk()` and `Put` throw for a value of another `Kind`
 
 ```csharp
 // ❌ INCORRECT: BuildPk/BuildSk methods do not exist

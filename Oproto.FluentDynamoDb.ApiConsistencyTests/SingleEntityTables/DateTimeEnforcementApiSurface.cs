@@ -8,8 +8,8 @@ namespace Oproto.FluentDynamoDb.ApiConsistencyTests.SingleEntityTables;
 /// <summary>
 /// Compile-time validation of the <c>DateTimeEnforcement</c> API (GitHub issue #330, docs/core-features/datetime-kind-guide.md).
 /// <c>Strict</c> checks the <c>Kind</c> of the attribute values that an entity writes (PR 4: the guard, the exception factory and the
-/// Strict entity of the sample set) and of the values of lambda conditions, filters, key conditions and updates (PR 5: the check of the
-/// translators).
+/// Strict entity of the sample set), of the values of lambda conditions, filters, key conditions and updates (PR 5: the check of the
+/// translators) and of the <c>DateTime</c> components of a computed key (PR 6: <c>[Extracted(DateTimeKind, DateTimeEnforcement)]</c>).
 /// </summary>
 public class DateTimeEnforcementApiSurface
 {
@@ -39,6 +39,9 @@ public class DateTimeEnforcementApiSurface
         // === A Strict entity: every DateTime declares its kind, and the mapper calls the guard ===
         var strictOrder = new StrictOrder { Pk = "p", CreatedAt = DateTime.UtcNow, Events = new List<DateTime> { DateTime.UtcNow } };
         Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> strictItem = StrictOrder.ToDynamoDb(strictOrder);
+        // === A Strict key component: the key builder and the mapper check its Kind, and the declared kind never converts it (PR 6) ===
+        string keyText = EnforcementEvent.Keys.Pk(DateTime.UtcNow, "m");
+        Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> keyedItem = EnforcementEvent.ToDynamoDb(entity);
         // === The metadata carries the mode of a Strict DateTime property for the expression translators, and null for every other property ===
         EntityMetadata metadata = EnforcementEvent.GetEntityMetadata();
         DateTimeEnforcement? mode = metadata.Properties[0].DateTimeEnforcement;
