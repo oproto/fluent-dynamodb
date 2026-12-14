@@ -232,7 +232,7 @@ public class StrictKeyComponentTests
         });
     }
 
-    [Fact]
+    [ZoneFact]
     public void TheOrphanHazard_ALocalClockAndItsUtcInstant_AreTwoKeys()
     {
         // Under Lenient a Local value gives clock + Z. Under Strict the caller must pass the UTC instant, which has another clock, so
