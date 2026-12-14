@@ -197,7 +197,7 @@ public class ProjectionAsyncExecutionTests
 
         response().Should().NotBeNull();
         response()!.ResultCount.Should().Be(2);
-        // The context is an AsyncLocal assigned inside the terminal, so the mapper is where it can be observed.
+        // The mapper runs inside the terminal after the context is completed, so it can observe it there.
         var context = results[0].SeenContext;
         context.Should().NotBeNull();
         context!.OperationType.Should().Be("Query");

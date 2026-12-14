@@ -13,23 +13,11 @@ namespace Oproto.FluentDynamoDb.FluentResults;
 /// </summary>
 public static class FluentResultsExtensions
 {
-    /// <summary>
-    /// Executes a GetItem operation and maps the result to a strongly-typed entity, returning a Result&lt;T?&gt;.
-    /// This method uses the Primary API which populates DynamoDbOperationContext.Current with operation metadata.
-    /// </summary>
-    /// <typeparam name="T">The entity type that implements IDynamoDbEntity.</typeparam>
-    /// <param name="builder">The GetItemRequestBuilder instance.</param>
-    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
-    /// <returns>A Result containing the mapped entity (or null if not found) or error details.</returns>
-    public static async Task<Result<T?>> GetItemAsyncResult<T>(
-        this GetItemRequestBuilder<T> builder,
-        CancellationToken cancellationToken = default)
-        where T : class, IDynamoDbEntity
+    private static async Task<Result<TValue>> ToResultAsync<TValue>(Task<TValue> operation)
     {
         try
         {
-            var entity = await EntityExecuteAsyncExtensions.GetItemAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(entity);
+            return Result.Ok(await operation.ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -38,8 +26,44 @@ public static class FluentResultsExtensions
         }
         catch (Exception ex)
         {
-            return Result.Fail<T?>(DynamoDbErrors.FromException(ex));
+            return Result.Fail<TValue>(DynamoDbErrors.FromException(ex));
         }
+    }
+
+    private static async Task<Result> ToVoidResultAsync(Task operation)
+    {
+        try
+        {
+            await operation.ConfigureAwait(false);
+            return Result.Ok();
+        }
+        catch (OperationCanceledException)
+        {
+            // Re-throw cancellation exceptions as they should not be wrapped
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result.Fail(DynamoDbErrors.FromException(ex));
+        }
+    }
+
+    /// <summary>
+    /// Executes a GetItem operation and maps the result to a strongly-typed entity, returning a Result&lt;T?&gt;.
+    /// This method uses the Primary API which populates DynamoDbOperationContext.Current with operation metadata.
+    /// </summary>
+    /// <typeparam name="T">The entity type that implements IDynamoDbEntity.</typeparam>
+    /// <param name="builder">The GetItemRequestBuilder instance.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>A Result containing the mapped entity (or null if not found) or error details.</returns>
+    public static Task<Result<T?>> GetItemAsyncResult<T>(
+        this GetItemRequestBuilder<T> builder,
+        CancellationToken cancellationToken = default)
+        where T : class, IDynamoDbEntity
+    {
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.GetItemAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -50,25 +74,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The QueryRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the list of mapped entities or error details.</returns>
-    public static async Task<Result<List<T>>> ToListAsyncResult<T>(
+    public static Task<Result<List<T>>> ToListAsyncResult<T>(
         this QueryRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var response = await EntityExecuteAsyncExtensions.ToListAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.ToListAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -79,25 +92,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The QueryRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the list of composite entities or error details.</returns>
-    public static async Task<Result<List<T>>> ToCompositeEntityListAsyncResult<T>(
+    public static Task<Result<List<T>>> ToCompositeEntityListAsyncResult<T>(
         this QueryRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var response = await EntityExecuteAsyncExtensions.ToCompositeEntityListAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.ToCompositeEntityListAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -108,25 +110,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The QueryRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the single composite entity or error details.</returns>
-    public static async Task<Result<T?>> ToCompositeEntityAsyncResult<T>(
+    public static Task<Result<T?>> ToCompositeEntityAsyncResult<T>(
         this QueryRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var response = await EntityExecuteAsyncExtensions.ToCompositeEntityAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.ToCompositeEntityAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -138,25 +129,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The ScanRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the list of mapped entities or error details.</returns>
-    public static async Task<Result<List<T>>> ToListAsyncResult<T>(
+    public static Task<Result<List<T>>> ToListAsyncResult<T>(
         this ScanRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var response = await EntityExecuteAsyncExtensions.ToListAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.ToListAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -168,25 +148,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The ScanRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the list of composite entities or error details.</returns>
-    public static async Task<Result<List<T>>> ToCompositeEntityListAsyncResult<T>(
+    public static Task<Result<List<T>>> ToCompositeEntityListAsyncResult<T>(
         this ScanRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var response = await EntityExecuteAsyncExtensions.ToCompositeEntityListAsync<T>(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok(response);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(EntityExecuteAsyncExtensions.ToCompositeEntityListAsync<T>(builder, cancellationToken));
     }
 
     /// <summary>
@@ -198,25 +167,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The PutItemRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result indicating success or containing error details.</returns>
-    public static async Task<Result> PutAsyncResult<T>(
+    public static Task<Result> PutAsyncResult<T>(
         this PutItemRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            await EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok();
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToVoidResultAsync(EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken));
     }
 
     /// <summary>
@@ -228,25 +186,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The UpdateItemRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result indicating success or containing error details.</returns>
-    public static async Task<Result> UpdateAsyncResult<T>(
+    public static Task<Result> UpdateAsyncResult<T>(
         this UpdateItemRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            await EntityExecuteAsyncExtensions.UpdateAsync(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok();
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToVoidResultAsync(EntityExecuteAsyncExtensions.UpdateAsync(builder, cancellationToken));
     }
 
     /// <summary>
@@ -257,25 +204,14 @@ public static class FluentResultsExtensions
     /// <param name="builder">The DeleteItemRequestBuilder instance.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result indicating success or containing error details.</returns>
-    public static async Task<Result> DeleteAsyncResult<T>(
+    public static Task<Result> DeleteAsyncResult<T>(
         this DeleteItemRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            await EntityExecuteAsyncExtensions.DeleteAsync(builder, cancellationToken).ConfigureAwait(false);
-            return Result.Ok();
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToVoidResultAsync(EntityExecuteAsyncExtensions.DeleteAsync(builder, cancellationToken));
     }
 
     #region Batch Operation Extensions
@@ -367,16 +303,22 @@ public static class FluentResultsExtensions
     /// <param name="client">Optional DynamoDB client to use for execution (highest precedence).</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A Result containing the BatchPartiQLResponse or error details.</returns>
-    public static async Task<Result<BatchPartiQLResponse>> ExecuteAsyncResult(
+    public static Task<Result<BatchPartiQLResponse>> ExecuteAsyncResult(
         this BatchPartiQLBuilder builder,
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
     {
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToBatchPartiQLResultAsync(builder.ExecuteAsync(client, cancellationToken));
+    }
+
+    private static async Task<Result<BatchPartiQLResponse>> ToBatchPartiQLResultAsync(Task<BatchPartiQLResponse> operation)
+    {
         try
         {
-            var response = await builder.ExecuteAsync(client, cancellationToken).ConfigureAwait(false);
+            var response = await operation.ConfigureAwait(false);
             var result = Result.Ok(response);
-            
             // Add warnings for any statement errors
             if (response.HasAnyErrors)
             {
@@ -390,7 +332,6 @@ public static class FluentResultsExtensions
                         error.Message));
                 }
             }
-            
             return result;
         }
         catch (OperationCanceledException)
@@ -979,25 +920,14 @@ public static class FluentResultsExtensions
     /// }
     /// </code>
     /// </example>
-    public static async Task<Result<List<T>>> ToListAsyncResult<T>(
+    public static Task<Result<List<T>>> ToListAsyncResult<T>(
         this PartiQLRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            var entities = await builder.ToListAsync(cancellationToken).ConfigureAwait(false);
-            return Result.Ok(entities);
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail<List<T>>(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToResultAsync(builder.ToListAsync(cancellationToken));
     }
 
     /// <summary>
@@ -1020,25 +950,14 @@ public static class FluentResultsExtensions
     /// }
     /// </code>
     /// </example>
-    public static async Task<Result> ExecuteAsyncResult<T>(
+    public static Task<Result> ExecuteAsyncResult<T>(
         this PartiQLRequestBuilder<T> builder,
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        try
-        {
-            await builder.ExecuteAsync(cancellationToken).ConfigureAwait(false);
-            return Result.Ok();
-        }
-        catch (OperationCanceledException)
-        {
-            // Re-throw cancellation exceptions as they should not be wrapped
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return Result.Fail(DynamoDbErrors.FromException(ex));
-        }
+        // Not async on purpose: the terminal is called here, in the caller's async flow, so the
+        // DynamoDbOperationContext.Current that it fills is readable by the caller after the await.
+        return ToVoidResultAsync(builder.ExecuteAsync(cancellationToken));
     }
 
     #endregion

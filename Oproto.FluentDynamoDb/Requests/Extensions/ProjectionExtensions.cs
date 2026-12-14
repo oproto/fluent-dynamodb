@@ -97,10 +97,24 @@ public static class ProjectionExtensions
     /// 5.7). The terminal hashes the search texts of this call, sends one request, maps each item and keeps it only when the
     /// re-check of its source text passes. Otherwise it throws before anything is sent.
     /// </remarks>
-    private static async Task<List<TResult>> ExecuteAsync<TEntity, TResult>(
+    private static Task<List<TResult>> ExecuteAsync<TEntity, TResult>(
         QueryRequestBuilder<TEntity> builder,
         Func<Dictionary<string, AttributeValue>, bool>? itemFilter,
         string terminal,
+        CancellationToken cancellationToken)
+        where TEntity : class, IReadOnlyEntity
+        where TResult : class, IProjectionModel<TResult>
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        // The public terminals return this task without awaiting it, for the same reason.
+        return ExecuteCoreAsync<TEntity, TResult>(builder, itemFilter, terminal, DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private static async Task<List<TResult>> ExecuteCoreAsync<TEntity, TResult>(
+        QueryRequestBuilder<TEntity> builder,
+        Func<Dictionary<string, AttributeValue>, bool>? itemFilter,
+        string terminal,
+        OperationContextData context,
         CancellationToken cancellationToken)
         where TEntity : class, IReadOnlyEntity
         where TResult : class, IProjectionModel<TResult>
@@ -119,7 +133,7 @@ public static class ProjectionExtensions
             var (request, response) = await builder.ExecuteAsync(resolved, scope, cancellationToken).ConfigureAwait(false);
             var items = response.Items ?? new List<Dictionary<string, AttributeValue>>();
             // The ambient encryption context id lives inside the current context data. Capture it before that
-            // data is replaced, so the mapper's decrypt still sees it.
+            // data is completed, so the id of this call is the one recorded.
             var encryptionContextId = DynamoDbOperationContext.EncryptionContextId;
             // Populate response metadata
             builder.Response = new QueryOperationResponse
@@ -134,7 +148,7 @@ public static class ProjectionExtensions
             if (resolved == null)
             {
                 // Populate operation context
-                DynamoDbOperationContext.Current = new OperationContextData
+                context.Complete(new OperationContextData
                 {
                     OperationType = "Query",
                     TableName = request.TableName,
@@ -146,8 +160,8 @@ public static class ProjectionExtensions
                     RawItems = items,
                     ResponseMetadata = response.ResponseMetadata,
                     EncryptionContextId = encryptionContextId
-                };
-                DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+                });
+                DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
                 // Map sequentially in response order. Projections don't need MatchesEntity filtering.
                 var results = new List<TResult>(items.Count);
                 foreach (var item in items)
@@ -163,7 +177,7 @@ public static class ProjectionExtensions
 
             // A blind index search: map each item, drop the ones whose source text is not the search text, and record the
             // survivors only, so that DeserializeRawItems never returns a false positive. The ambient id of this call is
-            // still in place while the items are mapped, because the context is replaced after the loop.
+            // still in place while the items are mapped, because the context is completed after the loop.
             var kept = new List<TResult>(items.Count);
             var survivors = new List<Dictionary<string, AttributeValue>>(items.Count);
             var considered = 0;
@@ -182,7 +196,7 @@ public static class ProjectionExtensions
                 kept.Add(mapped);
                 survivors.Add(item);
             }
-            DynamoDbOperationContext.Current = new OperationContextData
+            context.Complete(new OperationContextData
             {
                 OperationType = "Query",
                 TableName = request.TableName,
@@ -194,8 +208,8 @@ public static class ProjectionExtensions
                 RawItems = survivors,
                 ResponseMetadata = response.ResponseMetadata,
                 EncryptionContextId = encryptionContextId
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
+            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
             BlindIndexSearch.LogDropped(options.Logger, resolved, considered, considered - kept.Count);
             return kept;
         }
