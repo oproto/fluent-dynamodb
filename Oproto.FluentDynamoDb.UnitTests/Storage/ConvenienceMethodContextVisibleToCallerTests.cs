@@ -301,6 +301,64 @@ public class ConvenienceMethodContextVisibleToCallerTests
         DynamoDbOperationContext.Current.Should().BeSameAs(completed);
         await _client.DidNotReceive().UpdateItemAsync(Arg.Any<UpdateItemRequest>(), Arg.Any<CancellationToken>());
     }
+
+    // A configure callback that throws OperationCanceledException: the old async method returned a canceled task
+    // (the async state machine maps OperationCanceledException to Canceled), and it must still be canceled.
+    public static IEnumerable<object[]> CancellingUpdateCalls()
+    {
+        yield return new object[] { "accessor" };
+        yield return new object[] { "composite" };
+        yield return new object[] { "constant" };
+    }
+
+    private Task StartUpdateWhoseCallbackIsCancelled(string shape, OperationCanceledException cancellation)
+    {
+        switch (shape)
+        {
+            case "accessor":
+                return Simple().CtxConvSimples.UpdateAsync("id1", _ => throw cancellation);
+            case "composite":
+                return Composite().CtxConvComposites.UpdateAsync("p1", "s1", _ => throw cancellation);
+            default:
+                return Constant().CtxConvConstants.UpdateAsync(_ => throw cancellation);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CancellingUpdateCalls))]
+    public async Task ConvenienceMethod_WhenTheConfigureCallbackIsCancelled_ReturnsACanceledTaskAndLeavesCurrentUnchanged(string shape)
+    {
+        // A builder terminal completes the operation that Current must keep
+        await Simple().CtxConvSimples.Get("id1").GetItemAsync();
+        var completed = DynamoDbOperationContext.Current;
+        completed.Should().NotBeNull();
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var cancellation = new OperationCanceledException("cancelled by the callback", cts.Token);
+
+        var task = StartUpdateWhoseCallbackIsCancelled(shape, cancellation);
+
+        task.IsCanceled.Should().BeTrue("a cancellation is reported as a canceled task, not a faulted one");
+        task.IsFaulted.Should().BeFalse();
+        var act = async () => await task;
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.Should().BeSameAs(cancellation);
+        DynamoDbOperationContext.Current.Should().BeSameAs(completed);
+        await _client.DidNotReceive().UpdateItemAsync(Arg.Any<UpdateItemRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ConvenienceMethod_WhenTheConfigureCallbackIsCancelledWithoutAToken_ReturnsACanceledTask()
+    {
+        // new OperationCanceledException() carries CancellationToken.None: Task.FromCanceled would reject it
+        var cancellation = new OperationCanceledException();
+
+        var task = StartUpdateWhoseCallbackIsCancelled("accessor", cancellation);
+
+        task.IsCanceled.Should().BeTrue();
+        var act = async () => await task;
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.Should().BeSameAs(cancellation);
+    }
 }
 public partial class CtxConvSimpleTable;
 [DynamoDbTable(typeof(CtxConvSimpleTable))]
