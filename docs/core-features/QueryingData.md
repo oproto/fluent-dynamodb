@@ -871,6 +871,16 @@ An attribute that the index does not project cannot be requested. A projection m
 
 See [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md) for advanced GSI patterns.
 
+### Querying a GSI on a Blind Index
+
+A `[BlindIndex]` property that is the partition key of a GSI is searched by equality on the encrypted source, with the plain value on the right. The library hashes the value, sends one query to the index and returns only the items whose decrypted source equals the value:
+
+```csharp fixture=searchable-encryption
+var found = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789").ToListAsync();
+```
+
+The index must project the source property. See [Searchable Encryption](searchable-encryption.md) for the declaration, the filter form for an index without a GSI, short pages and the rejected terminals.
+
 ## Scan Operations
 
 **⚠️ Warning:** Scan operations are expensive and should be used sparingly.

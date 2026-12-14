@@ -1419,7 +1419,7 @@ await table.Users.Query()
 
 ### Overview
 
-A property marked `[Encrypted]` is stored as ciphertext that changes with every write, so a stored value cannot be compared with a value in an expression. When a lambda uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`, the expression throws `UnsupportedExpressionException` as it is built. No request is sent, the values the lambda captured before the rejection are removed from the builder, and the message names the property without the value.
+A property marked `[Encrypted]` is stored as ciphertext that changes with every write, so a stored value cannot be compared with a value in an expression. When a lambda uses an `[Encrypted]` property for anything except an existence check or a comparison with `null`, the expression throws `UnsupportedExpressionException` as it is built. No request is sent, the values the lambda captured before the rejection are removed from the builder, and the message names the property without the value. The exception is `==` on the source of a `[BlindIndex]`, which searches the index (see [Finding Items by an Encrypted Value](#finding-items-by-an-encrypted-value)).
 
 ```csharp
 [DynamoDbTable("patients")]
@@ -1471,8 +1471,7 @@ var patients = await table.Patients.Query(x => x.PatientId == patientId)
 
 ### Finding Items by an Encrypted Value
 
-Compare after the read, or store a separate lookup attribute that is not encrypted (for example an HMAC of the value) and query that. See [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide for both options and the example. The library has no built-in searchable encryption ([#251](https://github.com/oproto/fluent-dynamodb/issues/251)).
-
+Declare a `[BlindIndex]` on a `string` property next to the `[Encrypted]` property, and search it by equality with the same lambda that is rejected without one: `x.Ssn == value` (or `x.SsnIndex == value`) in a GSI key condition, a query filter or a scan filter. The library compares a keyed hash and checks every returned item against its decrypted value. Everything else that compares an `[Encrypted]` property (`!=`, ranges, `StartsWith`, `Contains`, `Between`) stays rejected. See [Searchable Encryption](searchable-encryption.md). Without a blind index, compare after the read, or store a separate lookup attribute that is not encrypted (for example an HMAC of the value) and query that; [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide shows both options.
 ### See Also
 
 - [Field-Level Security Guide](../advanced-topics/FieldLevelSecurity.md) - Complete encryption documentation
@@ -1493,5 +1492,5 @@ LINQ expression support provides a type-safe, intuitive way to write DynamoDB qu
 - String-based expressions remain available for complex scenarios
 - You can mix expression-based and string-based in the same query
 - Properties marked `[Sensitive]` are automatically redacted from logs
-- An `[Encrypted]` property can only be used with `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null`, on the property itself and not on a member or element of it: any other use in a lambda throws `UnsupportedExpressionException`
+- An `[Encrypted]` property can only be used with `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null`, on the property itself and not on a member or element of it: any other use in a lambda throws `UnsupportedExpressionException`. The one exception is `==` on the source of a `[BlindIndex]` ([Searchable Encryption](searchable-encryption.md))
 - Format property on `[DynamoDbAttribute]` ensures consistent value formatting
