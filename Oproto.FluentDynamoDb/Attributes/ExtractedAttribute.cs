@@ -31,8 +31,11 @@ public class ExtractedAttribute : Attribute
     /// </summary>
     /// <remarks>
     /// An <c>[Extracted]</c> property cannot also carry <c>[DynamoDbAttribute]</c>, so this is where a key component declares its
-    /// kind. Writing the argument declares the kind, including <see cref="System.DateTimeKind.Unspecified"/>. This version accepts the
-    /// argument and does not act on it.
+    /// kind. Writing the argument declares the kind, including <see cref="System.DateTimeKind.Unspecified"/>. The key text of a
+    /// component without a format specifier ends in a literal <c>Z</c>, so only <see cref="System.DateTimeKind.Utc"/> is sound for
+    /// it: <see cref="Attributes.DateTimeEnforcement.Declared"/> warns (DYNDB150) and <see cref="Attributes.DateTimeEnforcement.Strict"/>
+    /// fails the build (DYNDB151) for another kind. Under <see cref="Attributes.DateTimeEnforcement.Strict"/> the key builders and the
+    /// mapper check that the <see cref="DateTime.Kind"/> of the value is this kind, and the declaration is required (DYNDB149).
     /// </remarks>
     public DateTimeKind DateTimeKind { get; set; } = DateTimeKind.Unspecified;
 
@@ -41,7 +44,9 @@ public class ExtractedAttribute : Attribute
     /// </summary>
     /// <remarks>
     /// Valid on a non-nullable <see cref="DateTime"/> only. On any other type it is the build error DYNDB157, and a value that is
-    /// not a member of the enum is DYNDB156. This version accepts and validates the argument and does not act on it.
+    /// not a member of the enum is DYNDB156. <see cref="Attributes.DateTimeEnforcement.Declared"/> reports a component without a
+    /// declared kind (DYNDB148); <see cref="Attributes.DateTimeEnforcement.Strict"/> makes it an error (DYNDB149) and checks the
+    /// <see cref="DateTime.Kind"/> of every value that goes into the key text.
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }
 

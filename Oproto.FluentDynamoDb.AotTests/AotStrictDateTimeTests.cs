@@ -20,6 +20,8 @@ public static class AotStrictDateTimeTests
             Console.WriteLine("  ✓ a Strict entity writes values of the declared kind and rejects the others");
             RunTranslators();
             Console.WriteLine("  ✓ the expression translators check the Kind of conditions and update values of a Strict entity");
+            RunKeyComponents();
+            Console.WriteLine("  ✓ the key builders and the mapper check the Kind of the DateTime components of a Strict entity");
             return 0;
         }
         catch (Exception ex)
@@ -79,6 +81,35 @@ public static class AotStrictDateTimeTests
         ExpectRejected(() => updates.TranslateUpdateExpression(badUpdate, Context()), "Dates");
     }
 
+    // GitHub issue #330, PR 6: the check of a key component is a plain static call, no reflection
+    private static void RunKeyComponents()
+    {
+        var utc = new DateTime(2025, 3, 4, 9, 30, 0, 123, DateTimeKind.Utc);
+        var local = new DateTime(2025, 3, 4, 9, 30, 0, 0, DateTimeKind.Local);
+        var marker = new DateTime(1987, 6, 5, 4, 3, 2, 987, DateTimeKind.Unspecified);
+        Check(AotStrictDateTimeKeyItem.Keys.Pk(utc, "m") == "2025-03-04T09:30:00.123Z#m", "a Utc component builds the key text of Lenient");
+        var item = AotStrictDateTimeKeyItem.ToDynamoDb(new AotStrictDateTimeKeyItem { Day = utc, Marker = "m", Stamp = local, Zone = "z" });
+        Check(item["pk"].S == "2025-03-04T09:30:00.123Z#m", "the mapper writes the key text of a Utc component");
+        try
+        {
+            AotStrictDateTimeKeyItem.Keys.Pk(marker, "m");
+            throw new InvalidOperationException("Keys.Pk: a component with another kind was not rejected");
+        }
+        catch (ArgumentException ex)
+        {
+            Check(ex.ParamName == "day", "Keys.Pk: the exception names the parameter");
+            Check(!ex.Message.Contains("1987"), "Keys.Pk: the message holds no value");
+        }
+        try
+        {
+            AotStrictDateTimeKeyItem.ToDynamoDb(new AotStrictDateTimeKeyItem { Day = utc, Marker = "m", Stamp = utc, Zone = "z" });
+            throw new InvalidOperationException("ToDynamoDb: a component with another kind was not rejected");
+        }
+        catch (DynamoDbMappingException ex)
+        {
+            Check(ex.PropertyName == "Stamp", "ToDynamoDb: the exception names the component");
+        }
+    }
     private static void ExpectRejected(Action translate, string property)
     {
         try

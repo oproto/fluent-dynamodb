@@ -80,15 +80,15 @@ namespace TestNamespace
         declared.Diagnostics.Where(d => NewIds.Contains(d.Id)).Should().OnlyContain(d => d.Severity == DiagnosticSeverity.Warning);
     }
     [Fact]
-    public void Strict_ReportsTheErrorsOfAttributeValues_AndTheWarningsOfBothModes()
+    public void Strict_ReportsTheErrors_AndTheWarningsOfBothModes()
     {
         var strict = Generate(Entity(Setting("Strict"), "", "(DateTimeEnforcement = DateTimeEnforcement.Strict)"));
         var ids = strict.Diagnostics.Where(d => NewIds.Contains(d.Id)).Select(d => d.Id).Distinct().OrderBy(x => x).ToList();
-        // DYNDB149 (C1, C2: an undeclared property, list, map) and DYNDB153 (the false claim of a Format and of a key specifier)
-        // are the errors of Strict; DYNDB154 and DYNDB155 are warnings in both modes. DYNDB148, 150 and 152 are Declared only.
-        // DYNDB151 (C5) and the rule C3 belong to the key-component change
-        ids.Should().Equal("DYNDB149", "DYNDB153", "DYNDB154", "DYNDB155");
-        strict.Errors.Select(e => e[..8]).Distinct().Should().BeEquivalentTo(new[] { "DYNDB149", "DYNDB153" });
+        // DYNDB149 (C1, C2: an undeclared property, list, map), DYNDB151 (C5: the Local key component Day has no specifier) and DYNDB153
+        // (the false claim of a Format and of a key specifier) are the errors of Strict; DYNDB154 and DYNDB155 are warnings in both
+        // modes. DYNDB148, 150 and 152 are Declared only
+        ids.Should().Equal("DYNDB149", "DYNDB151", "DYNDB153", "DYNDB154", "DYNDB155");
+        strict.Errors.Select(e => e[..8]).Distinct().Should().BeEquivalentTo(new[] { "DYNDB149", "DYNDB151", "DYNDB153" });
     }
     // #383 (merged): a backslash in a Format or a key specifier builds, and the classifier reads it as the literal Z
     [Fact]

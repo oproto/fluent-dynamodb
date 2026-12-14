@@ -1705,9 +1705,9 @@ internal static class DiagnosticDescriptors
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB148"));
     /// <summary>
     /// Error in <c>Strict</c> mode when a mapped <c>DateTime</c>, <c>DateTime?</c> or collection of <c>DateTime</c> has no declared
-    /// <c>DateTimeKind</c> (rules C1 and C2). The same finding as <see cref="DateTimeWithoutDeclaredKind"/>, an error, so that a
-    /// <c>Strict</c> property always has a kind to check against. An <c>[Extracted]</c> key component (rule C3) is reported by a
-    /// later change.
+    /// <c>DateTimeKind</c> (rules C1 and C2), or an <c>[Extracted]</c> <c>DateTime</c> key component has none (rule C3). The same
+    /// finding as <see cref="DateTimeWithoutDeclaredKind"/>, an error, so that a <c>Strict</c> property or key component always has
+    /// a kind to check against.
     /// </summary>
     public static readonly DiagnosticDescriptor DateTimeWithoutDeclaredKindStrict = new(
         "DYNDB149",
@@ -1716,7 +1716,7 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A DateTimeEnforcement.Strict property checks at run time that the Kind of every value it writes is the DateTimeKind it declares, so it must declare one. Without a declaration there is nothing to check against. Add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to the [DynamoDbAttribute] of the property. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the entity to get the warning DYNDB148 instead.",
+        description: "A DateTimeEnforcement.Strict property checks at run time that the Kind of every value it writes is the DateTimeKind it declares, so it must declare one. Without a declaration there is nothing to check against. Add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to the [DynamoDbAttribute] of the property, or to the [Extracted] attribute of a key component. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on. For a key component the declaration is an assertion and converts nothing, but switching to Strict changes which values the key builders accept, so audit the stored keys first. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the entity to get the warning DYNDB148 instead.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB149"));
     /// <summary>
     /// Warning in <c>Declared</c> mode when a key component declares <c>Local</c> or <c>Unspecified</c> and its placeholder has no
@@ -1731,6 +1731,19 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The key text of a DateTime component without a format specifier is the clock of the value as yyyy-MM-ddTHH:mm:ss.fffZ, with a literal Z and no conversion. A component that declares Local or Unspecified therefore stores a clock that claims to be UTC. Declare DateTimeKind.Utc and pass UTC values, or give the placeholder a format specifier that says what the text means. The warning is reported once for each key that uses the component.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB150"));
+    /// <summary>
+    /// Error in <c>Strict</c> mode when a key component declares <c>Local</c> or <c>Unspecified</c> and its placeholder has no format
+    /// specifier (rule C5). The same finding as <see cref="KeyComponentKindNotCarriedByKeyText"/>, an error.
+    /// </summary>
+    public static readonly DiagnosticDescriptor KeyComponentKindNotCarriedByKeyTextStrict = new(
+        "DYNDB151",
+        "Key component kind cannot be carried by the key text",
+        "Key component '{0}' of '{1}' declares DateTimeKind.{2} but its key text ends in a literal Z; declare DateTimeKind.Utc or add a format specifier to the placeholder",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The key text of a DateTime component without a format specifier is the clock of the value as yyyy-MM-ddTHH:mm:ss.fffZ, with a literal Z and no conversion. A Strict key component that declares Local or Unspecified would store a clock that claims to be UTC, so the entity does not build. Declare DateTimeKind.Utc and pass UTC values, or give the placeholder a format specifier that says what the text means. Changing the kind or the specifier of a key changes its text, and items stored under the old text are not found by the new one. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the component or the entity to get the warning DYNDB150 instead. The error is reported once for each key that uses the component.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB151"));
     /// <summary>
     /// Warning in <c>Declared</c> mode when a <c>Format</c> or a key specifier writes a zone that the declared kind does not have,
     /// or converts by the zone of the machine (rule C6a).

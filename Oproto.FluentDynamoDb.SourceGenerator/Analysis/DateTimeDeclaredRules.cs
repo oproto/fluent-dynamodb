@@ -14,10 +14,10 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// a declared kind, rules C1 to C3), DYNDB150 (a key component whose kind the key text cannot carry, C5), DYNDB152 (a pattern
 /// that writes a zone the value does not have, C6a), DYNDB154 (a pattern that drops the zone of a <c>Local</c> value, C6b) and
 /// DYNDB155 (<c>DateTimeKind</c> on a type that has no kind, C7). <c>Strict</c> reports the errors that correspond to the
-/// escalating warnings: DYNDB149 for C1 and C2 (a mapped property or collection without a declared kind) and DYNDB153 for C6a,
-/// the warnings DYNDB154 and DYNDB155, and DYNDB158 (a nested type with a weaker mode, C10). The error DYNDB151 and the rule C3
-/// for an <c>[Extracted]</c> component belong to the key-component change, so a <c>Strict</c> key component gets neither DYNDB149
-/// nor DYNDB150 or DYNDB151 yet.</para>
+/// escalating warnings: DYNDB149 for C1 to C3 (a mapped property, collection or key component without a declared kind) and DYNDB153 for C6a,
+/// the warnings DYNDB154 and DYNDB155, and DYNDB158 (a nested type with a weaker mode, C10). A <c>Strict</c> key component gets
+/// the errors too: DYNDB149 for an <c>[Extracted]</c> <c>DateTime</c> without a declared kind (rule C3) and DYNDB151 for a declared
+/// <c>Local</c> or <c>Unspecified</c> component whose placeholder has no format specifier (rule C5).</para>
 /// <para>C5, C6a and C6b apply to the key components of a computed table or index key (partition, sort, GSI and LSI keys), not
 /// to a computed attribute that is not a key.</para>
 /// <para>A nested <c>[DynamoDbEntity]</c> type is analyzed as an entity of its own, so it resolves its own setting. An
@@ -131,9 +131,12 @@ internal static class DateTimeDeclaredRules
         var mode = property.EffectiveDateTimeEnforcement;
         if (symbol.Type.SpecialType == SpecialType.System_DateTime)
         {
-            if (extracted.DateTimeKindArgument == null && mode == DateTimeEnforcement.Declared && extracted.Attribute != null)
+            if (extracted.DateTimeKindArgument == null && mode != DateTimeEnforcement.Lenient && extracted.Attribute != null)
             {
-                report(DiagnosticDescriptors.DateTimeWithoutDeclaredKind,
+                // C3: a warning in Declared and an error in Strict (a Strict key component needs a kind to check against)
+                report(mode == DateTimeEnforcement.Strict
+                        ? DiagnosticDescriptors.DateTimeWithoutDeclaredKindStrict
+                        : DiagnosticDescriptors.DateTimeWithoutDeclaredKind,
                     extracted.Attribute.GetLocation(),
                     new object[] { "Key component", property.PropertyName, entity.ClassName, "its [Extracted]" });
             }
@@ -193,10 +196,12 @@ internal static class DateTimeDeclaredRules
             {
                 if (specifier == null)
                 {
-                    // C5: the key text of a component without a specifier ends in a literal Z
-                    if (declared != DateTimeKind.Utc && mode == DateTimeEnforcement.Declared)
+                    // C5: the key text of a component without a specifier ends in a literal Z. A warning in Declared, an error in Strict
+                    if (declared != DateTimeKind.Utc)
                     {
-                        report(DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyText, location,
+                        report(mode == DateTimeEnforcement.Strict
+                                ? DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyTextStrict
+                                : DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyText, location,
                             new object[] { component.PropertyName, entity.ClassName, declared.ToString() });
                         break;
                     }

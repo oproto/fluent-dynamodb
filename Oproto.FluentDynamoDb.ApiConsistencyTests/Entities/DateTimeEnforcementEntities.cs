@@ -3,7 +3,8 @@ namespace Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
 /// <summary>
 /// The <c>DateTimeEnforcement</c> setting (GitHub issue #330): the entity default on <c>[DynamoDbTable]</c>, the override on a
 /// property, a nested type with its own default and a key component with <c>[Extracted(DateTimeKind, DateTimeEnforcement)]</c>.
-/// The setting is accepted and validated and has no run-time effect in this version.
+/// A <c>Strict</c> setting makes the generated code check the <c>Kind</c> of the value (a mapped property, a collection element, a
+/// key component); <c>Declared</c> and <c>Lenient</c> add nothing at run time.
 /// </summary>
 [DynamoDbTable("enforcementEvents", DateTimeEnforcement = DateTimeEnforcement.Declared)]
 public partial class EnforcementEvent

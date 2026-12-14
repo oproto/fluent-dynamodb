@@ -9,8 +9,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Analysis;
 /// GitHub issue #330, PR 3: the compile-time rules of the <c>Declared</c> mode (specification section 4.4). DYNDB148 (C1 to C3),
 /// DYNDB150 (C5), DYNDB152 (C6a), DYNDB154 (C6b) and DYNDB155 (C7). <c>Lenient</c> reports nothing. PR 4 adds the errors of
 /// <c>Strict</c> for attribute values: DYNDB149 (C1, C2), DYNDB153 (C6a) and the warning DYNDB158 (C10, in its own test class).
-/// <c>Strict</c> still reports DYNDB154 and DYNDB155 as warnings. DYNDB150, DYNDB151 and the rule C3 for an <c>[Extracted]</c>
-/// component belong to the key-component change.
+/// <c>Strict</c> still reports DYNDB154 and DYNDB155 as warnings. PR 6 adds the errors of <c>Strict</c> for key components: DYNDB149
+/// for an <c>[Extracted]</c> <c>DateTime</c> without a declared kind (C3) and DYNDB151 (C5).
 /// </summary>
 [Trait("Category", "Unit")]
 public class DateTimeDeclaredRulesTests
@@ -206,11 +206,52 @@ public class DateTimeDeclaredRulesTests
         diagnostics.Where(d => d.Id == "DYNDB148").Should().BeEmpty(Describe(diagnostics));
     }
     [Fact]
-    public void C3_ExtractedDateTimeInLenientAndStrict_IsNotReported()
+    public void C3_ExtractedDateTimeInLenient_IsNotReported()
     {
-        const string member = @"[Extracted(""Pk"", 0)] public DateTime Day { get; set; }";
-        Run(Entity("", member, keyMember: ComputedPk)).Should().BeEmpty();
-        Run(Entity(StrictMode, member, keyMember: ComputedPk)).Should().BeEmpty();
+        Run(Entity("", @"[Extracted(""Pk"", 0)] public DateTime Day { get; set; }", keyMember: ComputedPk)).Should().BeEmpty();
+    }
+    [Fact]
+    public void C3_AnExtractedDateTimeWithoutAKind_InStrict_IsTheErrorDyndb149_OnTheExtractedAttribute_WithTheMessageOfDyndb148()
+    {
+        var source = Entity(StrictMode, @"[Extracted(""Pk"", 0)] public DateTime Day { get; set; }", keyMember: ComputedPk);
+        var diagnostics = Run(source);
+        var diagnostic = diagnostics.Should().ContainSingle(Describe(diagnostics)).Subject;
+        diagnostic.Id.Should().Be("DYNDB149");
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Be(
+            "Key component 'Day' of 'E' is a DateTime without a declared DateTimeKind; add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to its [Extracted]");
+        TextAt(source, diagnostic).Should().Be(@"Extracted(""Pk"", 0)");
+    }
+    [Theory]
+    [InlineData("DateTimeKind.Utc")]
+    [InlineData("DateTimeKind.Local")]
+    [InlineData("DateTimeKind.Unspecified")]
+    [InlineData("(DateTimeKind)1")]
+    public void C3_AnExtractedDateTimeWithAKind_InStrict_IsNotReportedAsUndeclared(string kind)
+    {
+        var diagnostics = Run(Entity(StrictMode, $@"[Extracted(""Pk"", 0, DateTimeKind = {kind})] public DateTime Day {{ get; set; }}", keyMember: ComputedPk));
+        diagnostics.Where(d => d.Id == "DYNDB149").Should().BeEmpty(Describe(diagnostics));
+    }
+    [Fact]
+    public void C3_AStrictExtractedProperty_OnALenientEntity_IsTheError_AndALenientOneOnAStrictEntityIsNot()
+    {
+        var onLenientEntity = Run(Entity("",
+            @"[Extracted(""Pk"", 0, DateTimeEnforcement = DateTimeEnforcement.Strict)] public DateTime Day { get; set; }", keyMember: ComputedPk));
+        onLenientEntity.Should().ContainSingle(Describe(onLenientEntity)).Which.Id.Should().Be("DYNDB149");
+        var onStrictEntity = Run(Entity(StrictMode,
+            @"[Extracted(""Pk"", 0, DateTimeEnforcement = DateTimeEnforcement.Lenient)] public DateTime Day { get; set; }", keyMember: ComputedPk));
+        onStrictEntity.Should().BeEmpty(Describe(onStrictEntity));
+    }
+    [Fact]
+    public void C3_AMappedSourceOfAComputedKey_InStrict_IsC1AndNotC3()
+    {
+        var diagnostics = Run(Entity(StrictMode, @"
+            [SortKey] [DynamoDbAttribute(""sk"")] [Computed(""V"", ""Marker"", Separator = ""#"")] public string Sk { get; set; } = string.Empty;
+            [DynamoDbAttribute(""v"")] public DateTime V { get; set; }
+            [DynamoDbAttribute(""m"")] public string Marker { get; set; } = string.Empty;"));
+        var diagnostic = diagnostics.Should().ContainSingle(Describe(diagnostics)).Subject;
+        diagnostic.Id.Should().Be("DYNDB149");
+        diagnostic.GetMessage().Should().StartWith("Property 'V'");
     }
     [Fact]
     public void C3_ThePropertyModeOfExtracted_DecidesNotTheEntity()
@@ -359,11 +400,64 @@ public class DateTimeDeclaredRulesTests
         diagnostics.Select(d => d.Id).Should().Equal(new[] { "DYNDB152" }, Describe(diagnostics));
     }
     [Fact]
-    public void C5_Lenient_AndStrict_ReportNothing_UntilTheKeyComponentChange()
+    public void C5_Lenient_ReportsNothing()
     {
         const string member = @"[Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.Local)] public DateTime Day { get; set; }";
         Run(Entity("", member, keyMember: ComputedPk)).Should().BeEmpty();
-        Run(Entity(StrictMode, member, keyMember: ComputedPk)).Should().BeEmpty();
+    }
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Unspecified")]
+    public void C5_SeparatorForm_DeclaredLocalOrUnspecified_InStrict_IsTheErrorDyndb151_OnTheComputedAttribute(string kind)
+    {
+        var source = Entity(StrictMode, $@"[Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.{kind})] public DateTime Day {{ get; set; }}", keyMember: ComputedPk);
+        var diagnostics = Run(source);
+        var diagnostic = diagnostics.Should().ContainSingle(Describe(diagnostics)).Subject;
+        diagnostic.Id.Should().Be("DYNDB151");
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Be(
+            $"Key component 'Day' of 'E' declares DateTimeKind.{kind} but its key text ends in a literal Z; declare DateTimeKind.Utc or add a format specifier to the placeholder");
+        TextAt(source, diagnostic).Should().StartWith(@"Computed(""Day"", ""Marker""");
+    }
+    [Fact]
+    public void C5_DeclaredUtc_InStrict_IsNotReported()
+    {
+        var diagnostics = Run(Entity(StrictMode, @"[Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.Utc)] public DateTime Day { get; set; }", keyMember: ComputedPk));
+        diagnostics.Should().BeEmpty(Describe(diagnostics));
+    }
+    [Theory]
+    [InlineData(@"Format = ""PFX#{0}#SUF#{1}""", true)]
+    [InlineData(@"Format = ""PFX#{0:yyyy-MM-dd}#SUF#{1}""", false)]
+    public void C5_FormatForm_InStrict_ReportsOnlyAPlaceholderWithoutASpecifier(string format, bool expected)
+    {
+        var diagnostics = Run(Entity(StrictMode,
+            @"[DynamoDbAttribute(""day"", DateTimeKind = DateTimeKind.Unspecified)] public DateTime Day { get; set; }",
+            keyMember: $@"[PartitionKey] [DynamoDbAttribute(""pk"")] [Computed(""Day"", ""Marker"", {format})] public string Pk {{ get; set; }} = string.Empty;
+                [DynamoDbAttribute(""m"")] public string Marker {{ get; set; }} = string.Empty;"));
+        diagnostics.Select(d => d.Id).Should().Equal(expected ? new[] { "DYNDB151" } : Array.Empty<string>(), Describe(diagnostics));
+    }
+    [Fact]
+    public void C5_AComponentUsedByTwoKeys_InStrict_IsOneDyndb151ForEachKey()
+    {
+        var source = Entity(StrictMode,
+            @"[SortKey] [DynamoDbAttribute(""sk"")] [Computed(""Day"", ""Marker"", Separator = ""-"")] public string Sk { get; set; } = string.Empty;
+              [Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.Local)] public DateTime Day { get; set; }", keyMember: ComputedPk);
+        var diagnostics = Run(source);
+        diagnostics.Select(d => d.Id).Should().Equal(new[] { "DYNDB151", "DYNDB151" }, Describe(diagnostics));
+        diagnostics.Select(d => d.Location.SourceSpan.Start).Distinct().Should().HaveCount(2, "each key has its own [Computed] attribute");
+    }
+    [Fact]
+    public void C5_AComponentWithoutADeclaredKind_InStrict_IsC3AndNotC5()
+    {
+        var diagnostics = Run(Entity(StrictMode, @"[Extracted(""Pk"", 0)] public DateTime Day { get; set; }", keyMember: ComputedPk));
+        diagnostics.Select(d => d.Id).Should().Equal(new[] { "DYNDB149" }, Describe(diagnostics));
+    }
+    [Fact]
+    public void C5_AComponentThatIsDeclaredMode_OnAStrictEntity_IsTheWarning()
+    {
+        var diagnostics = Run(Entity(StrictMode,
+            @"[Extracted(""Pk"", 0, DateTimeKind = DateTimeKind.Local, DateTimeEnforcement = DateTimeEnforcement.Declared)] public DateTime Day { get; set; }", keyMember: ComputedPk));
+        diagnostics.Select(d => d.Id).Should().Equal(new[] { "DYNDB150" }, Describe(diagnostics));
     }
     // ---- C6: a Format of a property, and a specifier of a key placeholder ---------------------------------------------------------
     // pattern, kind, expected id in Declared (null: none), expected id in Strict (null: none)
@@ -820,6 +914,7 @@ public class DateTimeDeclaredRulesTests
         new object[] { "DYNDB148", DiagnosticDescriptors.DateTimeWithoutDeclaredKind },
         new object[] { "DYNDB149", DiagnosticDescriptors.DateTimeWithoutDeclaredKindStrict },
         new object[] { "DYNDB150", DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyText },
+        new object[] { "DYNDB151", DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyTextStrict },
         new object[] { "DYNDB152", DiagnosticDescriptors.FormatWritesFalseZone },
         new object[] { "DYNDB153", DiagnosticDescriptors.FormatWritesFalseZoneStrict },
         new object[] { "DYNDB154", DiagnosticDescriptors.FormatDropsZoneOfLocalValue },
@@ -832,7 +927,7 @@ public class DateTimeDeclaredRulesTests
     {
         var message = descriptor.MessageFormat.ToString();
         descriptor.Id.Should().Be(id);
-        descriptor.DefaultSeverity.Should().Be(id is "DYNDB149" or "DYNDB153" ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning);
+        descriptor.DefaultSeverity.Should().Be(id is "DYNDB149" or "DYNDB151" or "DYNDB153" ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning);
         descriptor.IsEnabledByDefault.Should().BeTrue();
         descriptor.Category.Should().Be("DynamoDb");
         descriptor.HelpLinkUri.Should().Be($"https://fluentdynamodb.dev/diagnostics/{id}");
@@ -852,19 +947,20 @@ public class DateTimeDeclaredRulesTests
         DiagnosticDescriptors.FormatDropsZoneOfLocalValue.Title.ToString().Should().Be("Format drops the zone of a Local value");
         DiagnosticDescriptors.DateTimeKindHasNoEffect.Title.ToString().Should().Be("DateTimeKind has no effect on this type");
         DiagnosticDescriptors.DateTimeWithoutDeclaredKindStrict.Title.ToString().Should().Be("DateTime has no declared DateTimeKind");
+        DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyTextStrict.Title.ToString().Should().Be("Key component kind cannot be carried by the key text");
         DiagnosticDescriptors.FormatWritesFalseZoneStrict.Title.ToString().Should().Be("Format writes a zone that the value does not have");
         DiagnosticDescriptors.NestedTypeWeakerEnforcement.Title.ToString().Should().Be("Nested type has a weaker DateTimeEnforcement than its parent");
     }
-    // DYNDB151 (C5 in Strict) belongs to the key-component change: no descriptor exists yet
     [Fact]
-    public void Dyndb151_IsNotDefinedYet()
+    public void TheFeatureDescriptors_AreDefined_WithTheMessageOfTheirWarning()
     {
         var ids = typeof(DiagnosticDescriptors).GetFields()
             .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
             .Select(f => ((DiagnosticDescriptor)f.GetValue(null)!).Id)
             .ToArray();
-        ids.Should().NotContain("DYNDB151");
-        ids.Should().Contain(new[] { "DYNDB149", "DYNDB153", "DYNDB158" });
+        ids.Should().Contain(new[] { "DYNDB149", "DYNDB151", "DYNDB153", "DYNDB158" });
+        DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyTextStrict.MessageFormat.ToString()
+            .Should().Be(DiagnosticDescriptors.KeyComponentKindNotCarriedByKeyText.MessageFormat.ToString(), "a team tunes the warning and the error with the same text");
     }
     // ---- Helpers ----------------------------------------------------------------------------------------------------------------
     private const string Declared = ", DateTimeEnforcement = DateTimeEnforcement.Declared";

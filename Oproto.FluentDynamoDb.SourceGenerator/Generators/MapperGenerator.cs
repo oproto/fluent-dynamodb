@@ -247,7 +247,7 @@ internal static class MapperGenerator
             sb.AppendLine("                // Compute composite keys before mapping");
             foreach (var computedProperty in computedProperties)
             {
-                GenerateComputedKeyLogic(sb, computedProperty, entity.Properties);
+                GenerateComputedKeyLogic(sb, entity, computedProperty);
             }
             sb.AppendLine();
         }
@@ -572,7 +572,7 @@ internal static class MapperGenerator
             sb.AppendLine("                // Compute composite keys before mapping");
             foreach (var computedProperty in computedProperties)
             {
-                GenerateComputedKeyLogic(sb, computedProperty, entity.Properties);
+                GenerateComputedKeyLogic(sb, entity, computedProperty);
             }
             sb.AppendLine();
         }
@@ -4295,8 +4295,9 @@ internal static class MapperGenerator
         return true;
     }
 
-    private static void GenerateComputedKeyLogic(StringBuilder sb, PropertyModel computedProperty, PropertyModel[] entityProperties)
+    private static void GenerateComputedKeyLogic(StringBuilder sb, EntityModel entity, PropertyModel computedProperty)
     {
+        var entityProperties = entity.Properties;
         var computedKey = computedProperty.ComputedKey!;
         var propertyName = computedProperty.PropertyName;
         var escapedPropertyName = EscapePropertyName(propertyName);
@@ -4315,6 +4316,8 @@ internal static class MapperGenerator
                 {
                     return expr;
                 }
+                // Strict: the Kind of a DateTime component is checked before the key text is built (the text itself does not change)
+                expr = DateTimeKindCheck.ForKeyComponent(entity, sourceProperty)?.Require(expr) ?? expr;
                 return ScalarConversionEmitter.KeyFormatArgument(expr, sourceProperty.PropertyType,
                     specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Mapper);
             }));
@@ -4329,6 +4332,7 @@ internal static class MapperGenerator
                 var expr = $"typedEntity.{EscapePropertyName(sp)}";
                 if (sourceProperty != null)
                 {
+                    expr = DateTimeKindCheck.ForKeyComponent(entity, sourceProperty)?.Require(expr) ?? expr;
                     return ScalarConversionEmitter.KeyTextWrite(expr, sourceProperty.PropertyType);
                 }
                 return expr;

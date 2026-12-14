@@ -378,6 +378,7 @@ internal static class KeysGenerator
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
                 GenerateParameterValidation(sb, paramName, sourceProperty.PropertyType, indentLevel + 1);
+                GenerateDateTimeKindCheck(sb, entity, sourceProperty, paramName, indentLevel + 1);
             }
 
             // Generate key construction logic
@@ -540,6 +541,7 @@ internal static class KeysGenerator
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
                 GenerateParameterValidation(sb, paramName, sourceProperty.PropertyType, indentLevel + 1);
+                GenerateDateTimeKindCheck(sb, entity, sourceProperty, paramName, indentLevel + 1);
             }
 
             // Generate key construction logic
@@ -740,6 +742,23 @@ internal static class KeysGenerator
         }
     }
 
+    /// <summary>
+    /// Under <c>DateTimeEnforcement.Strict</c>, checks that a <c>DateTime</c> component of a computed key has the kind that it declares
+    /// (GitHub issue #330). The statement follows the check of <c>default</c> and is outside the <c>try</c> of the key construction. The
+    /// typed <c>Get</c>, <c>Delete</c> and <c>Update</c> overloads of a computed key call these builders, so they are checked too.
+    /// A component that is not <c>Strict</c> gets no statement.
+    /// </summary>
+    private static void GenerateDateTimeKindCheck(StringBuilder sb, EntityModel entity, PropertyModel component, string parameterName, int indentLevel)
+    {
+        var check = DateTimeKindCheck.ForKeyComponent(entity, component);
+        if (check == null)
+        {
+            return;
+        }
+        var indent = new string(' ', indentLevel * 4);
+        sb.AppendLine($"{indent}{check.RequireParameterStatement(parameterName)}");
+        sb.AppendLine();
+    }
     /// <summary>
     /// Generates comprehensive parameter validation for key builder methods.
     /// </summary>

@@ -46,6 +46,7 @@ DYNDB147 | DynamoDb | Warning | Entity with [Encrypted] or [BlobStorage] propert
 DYNDB148 | DynamoDb | Warning | DateTime has no declared DateTimeKind
 DYNDB149 | DynamoDb | Error | DateTime has no declared DateTimeKind
 DYNDB150 | DynamoDb | Warning | Key component kind cannot be carried by the key text
+DYNDB151 | DynamoDb | Error | Key component kind cannot be carried by the key text
 DYNDB152 | DynamoDb | Warning | Format writes a zone that the value does not have
 DYNDB153 | DynamoDb | Error | Format writes a zone that the value does not have
 DYNDB154 | DynamoDb | Warning | Format drops the zone of a Local value
