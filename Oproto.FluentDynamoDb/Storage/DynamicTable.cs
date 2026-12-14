@@ -588,8 +588,19 @@ public class DynamicTable
     /// <param name="request">The pre-built QueryRequest.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A list of hydrated DynamicEntity instances.</returns>
-    public async Task<List<DynamicEntity>> QueryAsync(QueryRequest request, CancellationToken cancellationToken = default)
-        => await Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Query(request), cancellationToken).ConfigureAwait(false);
+    public Task<List<DynamicEntity>> QueryAsync(QueryRequest request, CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Query(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Task.FromException<List<DynamicEntity>>(taskFault);
+        }
+    }
 
     /// <summary>
     /// Creates a Scan operation builder configured with a pre-built SDK request.
@@ -606,8 +617,19 @@ public class DynamicTable
     /// <param name="request">The pre-built ScanRequest.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A list of hydrated DynamicEntity instances.</returns>
-    public async Task<List<DynamicEntity>> ScanAsync(ScanRequest request, CancellationToken cancellationToken = default)
-        => await Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Scan(request), cancellationToken).ConfigureAwait(false);
+    public Task<List<DynamicEntity>> ScanAsync(ScanRequest request, CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Scan(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Task.FromException<List<DynamicEntity>>(taskFault);
+        }
+    }
 
     /// <summary>
     /// Executes a pre-built GetItemRequest and hydrates the result to DynamicEntity.

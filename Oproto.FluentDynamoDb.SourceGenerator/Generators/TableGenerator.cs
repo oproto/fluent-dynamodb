@@ -1022,12 +1022,19 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task PutAsync({entity.ClassName} entity, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task PutAsync({entity.ClassName} entity, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Put(entity);");
-            sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-            sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-            sb.AppendLine($"            await builder.PutAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Put(entity);");
+            sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+            sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+            sb.AppendLine($"                return builder.PutAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
             
@@ -1039,9 +1046,16 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"item\">The raw DynamoDB attribute dictionary to put.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task PutAsync(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task PutAsync(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            await Put(item).PutAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Put(item).PutAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -1168,16 +1182,30 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -1282,16 +1310,30 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({pkParamName}, {skParamName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({pkParamName}, {skParamName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({pkParamName}, {skParamName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({pkParamName}, {skParamName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -1479,9 +1521,16 @@ internal static class TableGenerator
         }
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({paramList})");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({paramList})");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            return await Get({delegationArgs}).GetItemAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return Get({delegationArgs}).GetItemAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -1679,12 +1728,19 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({paramList})");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({paramList})");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            var builder = Delete({delegationArgs});");
-        sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-        sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-        sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                var builder = Delete({delegationArgs});");
+        sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+        sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+        sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -2067,11 +2123,18 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update({paramName});");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update({paramName});");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -2158,11 +2221,18 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update({pkParamName}, {skParamName});");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update({pkParamName}, {skParamName});");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
             } // end non-constant composite key
@@ -2282,22 +2352,36 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({paramName}, mode);");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({paramName}, mode);");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({paramName});");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({paramName});");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -2457,22 +2541,36 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({pkParamName}, {skParamName}, mode);");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({pkParamName}, {skParamName}, mode);");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({pkParamName}, {skParamName});");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({pkParamName}, {skParamName});");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -5250,9 +5348,16 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// </summary>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            return await Get().GetItemAsync(cancellationToken);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return Get().GetItemAsync(cancellationToken);");
+                sb.AppendLine($"            }}");
+                sb.AppendLine($"            catch (System.Exception taskFault)");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
             }
@@ -5318,16 +5423,30 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -5405,16 +5524,30 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return System.Threading.Tasks.Task.FromException<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -5475,12 +5608,19 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync(KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync(KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete();");
-                sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete();");
+                sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                sb.AppendLine($"            }}");
+                sb.AppendLine($"            catch (System.Exception taskFault)");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+                sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
             }
@@ -5580,19 +5720,28 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
             if (qualifiesForKeyInputMode)
             {
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete({paramName}, mode);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete({paramName}, mode);");
             }
             else
             {
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete({paramName});");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete({paramName});");
             }
-            sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-            sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-            sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+            sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+            sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+            sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -5665,11 +5814,18 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync(System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync(System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update();");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update();");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -5750,11 +5906,18 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({variableKeyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({variableKeyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            var builder = Update({paramName});");
-        sb.AppendLine($"            configureUpdate(builder);");
-        sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                var builder = Update({paramName});");
+        sb.AppendLine($"                configureUpdate(builder);");
+        sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -6505,12 +6668,19 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Express-route method that executes a PutItem operation.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(TEntity entity, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(TEntity entity, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
         sb.AppendLine("    {");
-        sb.AppendLine("        var builder = Put<TEntity>();");
-        sb.AppendLine("        builder = EntityExecuteAsyncExtensions.WithItem(builder, entity);");
-        sb.AppendLine("        await EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var builder = Put<TEntity>();");
+        sb.AppendLine("            builder = EntityExecuteAsyncExtensions.WithItem(builder, entity);");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
         
@@ -6518,11 +6688,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Express-route method that executes a PutItem operation with a raw attribute dictionary.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
         sb.AppendLine("    {");
-        sb.AppendLine("        var builder = Put<TEntity>().WithItem(item);");
-        sb.AppendLine("        await EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var builder = Put<TEntity>().WithItem(item);");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
         
@@ -6569,9 +6746,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built GetItemRequest and hydrates the result to an entity.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<TEntity?>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Query<TEntity>(QueryRequest)
@@ -6586,9 +6772,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built QueryRequest and hydrates the results to entities.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<List<TEntity>>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Scan<TEntity>(ScanRequest)
@@ -6603,9 +6798,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built ScanRequest and hydrates the results to entities.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException<List<TEntity>>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Put<TEntity>(PutItemRequest)
@@ -6620,9 +6824,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built PutItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(PutItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(PutItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Update<TEntity>(UpdateItemRequest)
@@ -6637,9 +6850,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built UpdateItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task UpdateAsync<TEntity>(UpdateItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task UpdateAsync<TEntity>(UpdateItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Delete<TEntity>(DeleteItemRequest)
@@ -6654,9 +6876,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built DeleteItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task DeleteAsync<TEntity>(DeleteItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task DeleteAsync<TEntity>(DeleteItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return System.Threading.Tasks.Task.FromException(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
     }
 }
