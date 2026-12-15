@@ -70,7 +70,7 @@ public class IndexQueryMethodsPropertyTests
                 var generatedCode = TableGenerator.GenerateTableClass(entity);
                 
                 // Assert - should contain Query<T>(Expression<Func<T, bool>>) method
-                var hasQueryWithExpressionMethod = generatedCode.Contains("public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
+                var hasQueryWithExpressionMethod = generatedCode.Contains("public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
                 
                 return hasQueryWithExpressionMethod;
             });
@@ -128,7 +128,7 @@ public class IndexQueryMethodsPropertyTests
                 var generatedCode = TableGenerator.GenerateTableClass(entity);
                 
                 // Assert - should contain Query<T>(Expression, Expression) method
-                var hasQueryWithTwoExpressionsMethod = generatedCode.Contains("public QueryRequestBuilder<T> Query<T>(") &&
+                var hasQueryWithTwoExpressionsMethod = generatedCode.Contains("public new QueryRequestBuilder<T> Query<T>(") &&
                     generatedCode.Contains("Expression<Func<T, bool>> keyCondition,") &&
                     generatedCode.Contains("Expression<Func<T, bool>> filterCondition) where T : class");
                 

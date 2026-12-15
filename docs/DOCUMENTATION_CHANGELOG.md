@@ -53,10 +53,22 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-15]
-### Corrected Behavior: an update of an encrypted property with a `Format` writes the text of a `Put`
-**Affected pages:** `docs/reference/DataMigration.md` (the "What Needs Nothing" bullet about encrypted date and time values written by an update, and the new section "Encrypted Values With a Format That an Update Wrote")
-- The page said that an encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` written by an update "already wrote the new text". That was not true for a property with a `Format`: the update encrypted the text of the `Format` (`20250304`, `14:30`), which the reader rejects. The update now encrypts the same invariant text as a `Put`, so `ExpressionBasedUpdates.md` and `encryption-guide.md`, which say that an update writes what a `Put` writes and that a `Format` on an `[Encrypted]` property is not applied, are correct as they stand.
-- Newly documented: items that an older update wrote still hold the text of the `Format`; 11 of the 17 tested formats throw on read, 3 read the intended value and 3 read a rounded value without an error. The new section of `DataMigration.md` says which types are affected (a `Format` that rounds, `D5`, the number of an enum and a `Guid` with `N` still read) and gives the rewrite job.
+### Corrected Behavior: the XML documentation of the `DateTimeEnforcement` properties said that the setting is not acted on
+**Affected pages:** the XML documentation of `DynamoDbAttributeAttribute.DateTimeEnforcement`, `DynamoDbTableAttribute.DateTimeEnforcement` and `DynamoDbEntityAttribute.DateTimeEnforcement` (IntelliSense); `docs/core-features/datetime-kind-guide.md` is unchanged.
+- The `[2026-12-12]` entry corrected the XML documentation of the `DateTimeEnforcement` enum only. The comments of the three properties still said that this version accepts and validates the setting and does not act on it. `Lenient` and `Declared` generate the same code and store the same text, and `Strict` checks the `Kind` of the `DateTime` values that the mapper writes, the typed bare-key parameters, the `DateTime` components of a computed key and the values of lambda conditions, filters, key conditions and updates, with the exceptions listed on the `DateTimeEnforcement` enum (an assignment into a nested map in an update, and one element of a list in a condition, are not checked).
+### Corrected Behavior: a `DateOnly` or `TimeOnly` written by a format string or a PartiQL parameter is ISO text
+**Affected pages:** `docs/reference/DataMigration.md` ("What Needs Nothing", group 8), `docs/core-features/format-strings-guide.md` ("Best Practices").
+- "What Needs Nothing" said that the stored text of a `DateOnly` and a `TimeOnly` in an `S` attribute did not change. That holds for the entity mapper only. A format string and a PartiQL parameter wrote the text of the current culture in 1.1.1 and write `yyyy-MM-dd` and `HH:mm:ss.fffffff` in every culture now. Group 8 of the migration page describes how to find and rewrite the old text.
+- A format specifier (`{0:dd.MM.yyyy}`) requests another text and is applied with the invariant culture. A string that was formatted before it is passed in is stored as it is. An entity property that is read through the mapper needs the same text as its declared `Format`.
+### Newly Documented: stored-data changes of the migration page without a group
+**Affected pages:** `docs/reference/DataMigration.md`.
+- Group 9: a `List<DateTime>` that declares a `Format` (1.1.1 ignored it, the read throws for such items now), with a detect and rewrite job. A `Dictionary<string, DateTime>` did not compile in 1.1.1, so the group does not cover it.
+- Group 10: constants and `nameof(...)` in attribute arguments, the stray attributes of nested-map updates, a `Format` with a backslash, tables that `CreateTableAsync` created with the old key attribute type, and an explicit `DateTimeKind.Unspecified`. Each says who is affected and what to do.
+- The culture lists (sv-SE, fi-FI, fa-IR; "decimal-comma culture") of groups 1 and 2 and of "What Needs Nothing" are replaced by the rule: a negative sign that is not the hyphen-minus (U+2212 or a direction mark) and a decimal separator that is not the period (a comma or U+066B), which includes the Arabic cultures.
+- The symptom of group 3 is corrected: a plain `N` or `BOOL` attribute under an `[Encrypted]` property reads as the default value of the property with no error, and does not fail the read.
+### Newly Documented: `Utility.ConvenienceTaskFault`
+**Affected pages:** none in `docs/` (the type is for generated code and hidden from IntelliSense; see the `CHANGELOG.md` entry on the generated convenience methods).
+- The generated convenience methods call the public static class `Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault` to report a failure while a builder is configured through the returned task. The earlier statement that no public signature changes held for the existing members only.
 
 ## [2026-12-14]
 
