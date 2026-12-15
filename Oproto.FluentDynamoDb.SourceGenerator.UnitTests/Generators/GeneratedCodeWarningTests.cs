@@ -167,7 +167,102 @@ public class GeneratedCodeWarningTests
             .Should().BeEmpty($"the test source of the {name} must compile");
     }
 
+    // The four generic Query<T> overloads of a typed index class are declared by the class itself (with 'new'), so a call on the
+    // class binds to the generated member and not to the inherited DynamoDbIndex member. The calls of this source are the
+    // forms of the documentation: no argument, a key condition string with values, a key condition lambda, and key
+    // condition and filter lambdas.
+    private const string BindingSource = """
+        #nullable enable
+        using System;
+        using Oproto.FluentDynamoDb.Attributes;
+        namespace Warn.Binding;
+
+        [DynamoDbTable("orders")]
+        public partial class Order
+        {
+            [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+            [GsiPartitionKey("status-index")] [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+        }
+
+        [DynamoDbTable("txns", IsDefault = true)]
+        public partial class Transaction
+        {
+            [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+            [GsiPartitionKey("status-index")] [UseProjection(typeof(TransactionSummary))] [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+        }
+
+        [DynamoDbTable("txns")]
+        public partial class Refund
+        {
+            [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+        }
+
+        [DynamoDbProjection(typeof(Transaction))]
+        public partial class TransactionSummary
+        {
+            public string Pk { get; set; } = string.Empty;
+            public string Status { get; set; } = string.Empty;
+        }
+
+        public static class Calls
+        {
+            public static void Single(OrdersTable table)
+            {
+                _ = table.StatusIndex.Query<Order>();
+                _ = table.StatusIndex.Query<Order>("status = {0}", "open");
+                _ = table.StatusIndex.Query<Order>(x => x.Status == "open");
+                _ = table.StatusIndex.Query<Order>(x => x.Status == "open", x => x.Pk == "p");
+            }
+
+            public static void Aggregated(TxnsTable table)
+            {
+                _ = table.StatusIndex.Query<Transaction>();
+                _ = table.StatusIndex.Query<Transaction>("status = {0}", "open");
+                _ = table.StatusIndex.Query<Transaction>(x => x.Status == "open");
+                _ = table.StatusIndex.Query<Transaction>(x => x.Status == "open", x => x.Pk == "p");
+            }
+        }
+        """;
+
+    [Fact]
+    public void QueryCalls_OnATypedIndexClass_BindToTheGeneratedMembers()
+    {
+        var compilation = Generate(BindingSource, warningsAsErrors: false);
+        compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(Describe).Should().BeEmpty();
+
+        var tree = compilation.SyntaxTrees.Single(t => !IsGeneratedTree(t));
+        var model = compilation.GetSemanticModel(tree);
+        var bound = tree.GetRoot().DescendantNodes()
+            .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>()
+            .Select(call => (call, symbol: model.GetSymbolInfo(call).Symbol as IMethodSymbol))
+            .Where(x => x.symbol is { Name: "Query" })
+            .ToList();
+
+        bound.Should().HaveCount(8);
+        bound.Select(x => $"{x.call.ToString().Split('(')[0]} -> {x.symbol!.ContainingType.Name}.{x.symbol.Name}({x.symbol.Parameters.Length})")
+            .Should().Equal(
+                "table.StatusIndex.Query<Order> -> StatusIndexIndex.Query(0)",
+                "table.StatusIndex.Query<Order> -> StatusIndexIndex.Query(2)",
+                "table.StatusIndex.Query<Order> -> StatusIndexIndex.Query(1)",
+                "table.StatusIndex.Query<Order> -> StatusIndexIndex.Query(2)",
+                "table.StatusIndex.Query<Transaction> -> StatusIndexIndex.Query(0)",
+                "table.StatusIndex.Query<Transaction> -> StatusIndexIndex.Query(2)",
+                "table.StatusIndex.Query<Transaction> -> StatusIndexIndex.Query(1)",
+                "table.StatusIndex.Query<Transaction> -> StatusIndexIndex.Query(2)");
+    }
+
+    private static bool IsGeneratedTree(SyntaxTree tree) =>
+        tree.FilePath is { Length: > 0 } path && path.EndsWith(".g.cs", StringComparison.Ordinal);
+
     private static List<Diagnostic> Compile(string source)
+    {
+        var compilation = Generate(source);
+        return compilation.GetDiagnostics()
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .ToList();
+    }
+
+    private static Compilation Generate(string source, bool warningsAsErrors = true)
     {
         var references = DynamicCompilationHelper.GetFluentDynamoDbReferences().ToList();
         references.Add(DynamicCompilationHelper.CreateReferenceFromType(typeof(global::FluentResults.Result)));
@@ -175,9 +270,14 @@ public class GeneratedCodeWarningTests
 
         // TreatWarningsAsErrors and WarningsAsErrors=CS0108 of a consumer project: every warning is an error, CS0108 by id.
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            .WithNullableContextOptions(NullableContextOptions.Enable)
-            .WithGeneralDiagnosticOption(ReportDiagnostic.Error)
-            .WithSpecificDiagnosticOptions(new Dictionary<string, ReportDiagnostic> { ["CS0108"] = ReportDiagnostic.Error });
+            .WithNullableContextOptions(NullableContextOptions.Enable);
+        if (warningsAsErrors)
+        {
+            options = options
+                .WithGeneralDiagnosticOption(ReportDiagnostic.Error)
+                .WithSpecificDiagnosticOptions(new Dictionary<string, ReportDiagnostic> { ["CS0108"] = ReportDiagnostic.Error });
+        }
+
         var compilation = CSharpCompilation.Create(
             $"GeneratedCodeWarnings_{Guid.NewGuid():N}",
             new[] { CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)) },
@@ -186,10 +286,7 @@ public class GeneratedCodeWarningTests
 
         CSharpGeneratorDriver.Create(new DynamoDbSourceGenerator())
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
-
-        return output.GetDiagnostics()
-            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
-            .ToList();
+        return output;
     }
 
     private static bool IsInGeneratedFile(Diagnostic diagnostic) =>
