@@ -1173,10 +1173,10 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified
-            if (propertyMetadata?.Format != null && value != null)
+            // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
             {
-                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
             }
         }
         
@@ -1259,10 +1259,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -1386,10 +1386,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && defaultValue != null)
+        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && defaultValue != null)
         {
-            defaultValue = ApplyFormat(defaultValue, propertyMetadata.Format, propertyName);
+            defaultValue = ApplyFormat(defaultValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the default value
@@ -1407,10 +1407,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && incrementValue != null)
+        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && incrementValue != null)
         {
-            incrementValue = ApplyFormat(incrementValue, propertyMetadata.Format, propertyName);
+            incrementValue = ApplyFormat(incrementValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the increment value
@@ -1766,10 +1766,10 @@ public class UpdateExpressionTranslator
             }
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -1941,10 +1941,10 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified
-            if (propertyMetadata?.Format != null && value != null)
+            // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
             {
-                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
             }
         }
         
@@ -3691,6 +3691,17 @@ public class UpdateExpressionTranslator
     private bool IsEncryptedProperty(PropertyMetadata propertyMetadata)
     {
         return propertyMetadata.IsEncrypted;
+    }
+
+    /// <summary>
+    /// Whether the <c>Format</c> of the property is applied to a scalar value that an update assigns (issue #425). A property that
+    /// is not encrypted stores the text of its <c>Format</c>, as a Put does. An <c>[Encrypted]</c> property does not: the mapper
+    /// encrypts the invariant text of the value (<c>"O"</c> for a date or a time, the invariant digits of a number, the name of an
+    /// enum) and ignores the <c>Format</c>, and the generated reader parses only that text, so the update encrypts the same text.
+    /// </summary>
+    private static bool AppliesFormat(PropertyMetadata? propertyMetadata)
+    {
+        return propertyMetadata is { Format: not null, IsEncrypted: false };
     }
 
     private object? ApplyEncryption(object? value, string propertyName, string attributeName, Expression expression)
