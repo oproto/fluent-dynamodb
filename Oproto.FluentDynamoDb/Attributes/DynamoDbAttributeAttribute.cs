@@ -138,8 +138,11 @@ public class DynamoDbAttributeAttribute : Attribute
     /// member of the enum is DYNDB156.
     /// </para>
     /// <para>
-    /// This version accepts and validates the argument and does not act on it: the generated code and the stored text are the same
-    /// for every mode.
+    /// <see cref="Attributes.DateTimeEnforcement.Lenient"/> and <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the
+    /// same code and store the same text. <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks at run time that the
+    /// <see cref="DateTime.Kind"/> of a value that the mapper or a lambda condition, filter, key condition or update writes for
+    /// the property is the declared <see cref="DateTimeKind"/>. An assignment into a nested map in an update is not checked; see
+    /// <see cref="Attributes.DateTimeEnforcement"/> for the paths that are checked.
     /// </para>
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }

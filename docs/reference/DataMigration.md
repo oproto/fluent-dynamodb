@@ -1,6 +1,6 @@
 # Data Migration After Upgrading from 1.1.1
 
-This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Seven kinds of stored data can need a one-time rewrite:
+This page is for an application that stores data with version 1.1.1 and upgrades to this release. Most applications need nothing. Nine kinds of stored data can need a one-time rewrite, and group 10 lists changes that need another action:
 
 1. Encrypted values that the generated mapper wrote as text under the old rules.
 2. Computed key text that depended on the culture of the writing process.
@@ -9,27 +9,33 @@ This page is for an application that stores data with version 1.1.1 and upgrades
 5. A member of a nested map that has `[Encrypted]` and that an `Update().Set()` assigned, which was stored in clear text.
 6. S3 objects of a `BlobData<T>` floating-point or decimal number, or a negative integer, that a process wrote without a JSON serializer. Positive and negative infinity are affected in nearly every culture, en-US and en-GB included.
 7. A `[TimeToLive]` attribute that an `Update().Set()` or an `IfNotExists()` wrote as ISO text in an `S` attribute, where the mapper writes Unix seconds in an `N` attribute.
+8. A `DateOnly` or `TimeOnly` that a format string or a PartiQL parameter wrote as the text of the current culture.
+9. A `List<DateTime>` property that declares a `Format`, which 1.1.1 ignored.
+10. Changes that need another action: constants in attribute arguments, stray attributes of nested-map updates, a `Format` with a backslash, tables with a changed key type, and a `DateTime` with an explicit `Unspecified` kind.
 
-This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error or is not found. There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
+This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error, is not found, or reads as the default value of the property (group 3). There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
 
 Each group below says who is affected, how to detect it, and how to migrate it. The jobs read the raw items with the AWS SDK, so they never depend on the mapper reading the old data. They use your `IFieldEncryptor` and the generated `Keys` class, and you can run all of them from one console app. The jobs print the key of an item and the name of an attribute, never a value.
 
 | Group | Stored data | Symptom after the upgrade |
 |-------|-------------|---------------------------|
-| [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a decimal-comma culture; encrypted negative integers under a culture with a non-ASCII minus sign (sv-SE, fi-FI, fa-IR) | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
+| [1](#1-encrypted-values-written-under-the-old-text-rules) | Encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`; encrypted `decimal`, `double`, `float` under a culture whose decimal separator is not the period; encrypted negative integers under a culture whose negative sign is not the hyphen-minus (the rule of [group 6](#6-blob-content-of-a-number-written-without-a-json-serializer)) | `DynamoDbMappingException` with a `FormatException` inside, when the item is read |
 | [2](#2-computed-key-text-written-under-the-old-text-rules) | Key attributes built from a `DateTime` in a `Format`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `decimal`, `double`, `float`, or a negative integer, under some cultures | `Get` returns `null` and `Query` misses the item, or a read throws. A `DateTimeOffset` in a `Separator` key reads as another instant |
 | [3](#3-encrypted-numbers-and-booleans-written-by-an-update) | `[Encrypted]` number or `bool` that `Update().Set()` changed | The stored attribute is `N` or `BOOL` where the reader expects the encrypted `B` |
 | [4](#4-a-dictionary-property-that-an-update-assigned) | A `Dictionary<string, T>` property that `Update().Set()` assigned as a whole | The stored attribute is an `L` of strings where the reader expects an `M`; the dictionary reads back empty, with no error |
 | [5](#5-an-encrypted-member-of-a-nested-map-that-an-update-assigned) | A member of a `[DynamoDbMap]` type that has `[Encrypted]`, assigned through a nested path of `Update().Set()` | The stored attribute is an `S` with the clear text where `[Encrypted]` implies ciphertext; the entity cannot read or write such a map, so a read of the item throws |
 | [6](#6-blob-content-of-a-number-written-without-a-json-serializer) | The S3 object of a `BlobData<float>`, `BlobData<double>`, `BlobData<Half>`, `BlobData<decimal>`, `BlobData<Complex>` or signed integer property, written without a JSON serializer | The text is not the invariant form: a decimal comma or U+066B, a minus sign other than the hyphen-minus, `∞` or a localized NaN. A JSON serializer fails to read such an object |
 | [7](#7-a-timetolive-attribute-that-an-update-wrote-as-text) | The `[TimeToLive]` attribute of an item that `Update().Set()` or `IfNotExists()` changed | The stored attribute is an `S` with ISO text where the mapper writes an `N`. DynamoDB does not expire the item, and a condition on the number does not match it |
+| [8](#8-a-dateonly-or-timeonly-that-a-format-string-or-partiql-wrote) | A `DateOnly` or `TimeOnly` attribute that a format string or a PartiQL parameter wrote | The stored text is the culture text (`3/4/2025`, `2:30 PM`). A read of the item throws a `DynamoDbMappingException` with a `FormatException` inside, in 1.1.1 and in this release |
+| [9](#9-a-list-of-datetime-that-declares-a-format) | A `List<DateTime>` property that declares a `Format` | The stored elements hold the full ISO text. A read of the item throws a `DynamoDbMappingException` |
+| [10](#10-changes-that-need-another-action) | Constants in attribute arguments, stray attributes of nested-map updates, a `Format` with a backslash, tables with a changed key type, an explicit `DateTimeKind.Unspecified` | Described per change in the group |
 
-Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6), [#391](https://github.com/oproto/fluent-dynamodb/issues/391) (group 7).
+Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6), [#391](https://github.com/oproto/fluent-dynamodb/issues/391) (group 7), [#277](https://github.com/oproto/fluent-dynamodb/issues/277) and [#305](https://github.com/oproto/fluent-dynamodb/issues/305) (group 8), [#380](https://github.com/oproto/fluent-dynamodb/issues/380) (group 9), [#355](https://github.com/oproto/fluent-dynamodb/issues/355), [#354](https://github.com/oproto/fluent-dynamodb/issues/354), [#369](https://github.com/oproto/fluent-dynamodb/issues/369), [#382](https://github.com/oproto/fluent-dynamodb/issues/382), [#383](https://github.com/oproto/fluent-dynamodb/issues/383) and [#299](https://github.com/oproto/fluent-dynamodb/issues/299) (group 10).
 
 ## What Needs Nothing
 
-- Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes. Their stored text did not change.
-- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture with a non-ASCII minus sign such as sv-SE, fi-FI or fa-IR), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
+- Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes that the mapper wrote. Their stored text did not change. A `DateOnly` or `TimeOnly` that a format string or a PartiQL parameter wrote is the exception (group 8).
+- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture whose negative sign is not the hyphen-minus, U+2212 in sv-SE and fi-FI, a direction mark in the Arabic cultures), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
 - Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
 - Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
 - Projections. They read what the entity stores and write nothing.
@@ -185,7 +191,7 @@ Version 1.1.1 encrypted the text of a value in the current culture of the writin
 **Who is affected.**
 
 - Every encrypted `DateTime`, `DateTimeOffset` and `TimeOnly` that a `Put` wrote, under any culture, and every encrypted `DateOnly` except the one described below. The old text, such as `12/28/2024 2:30:45 PM`, is not the `"O"` text.
-- Encrypted `decimal`, `double` and `float` written under a culture with a decimal comma (de-DE, fr-FR and others). The old text is `65000,5`.
+- Encrypted `decimal`, `double` and `float` written under a culture whose decimal separator is not the period: a comma (de-DE, fr-FR and others) or U+066B (the Arabic cultures). The old text is `65000,5`.
 - Encrypted negative integers written under a culture with a non-ASCII minus sign (sv-SE writes U+2212).
 
 A few old texts are the new text and read as before. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) is `1990-12-28`, which is the `"O"` form. The job skips such a value.
@@ -293,8 +299,8 @@ The text of a component in a computed key (`Separator`, `Format` or a prefixed k
 | `DateTimeOffset` | The clock time and a literal `Z`, with no offset, in a `Separator` or prefixed key (`2025-03-04T09:30:00.000Z`). The culture text with the offset and the whole seconds in a `Format` key. | The UTC instant, `2025-03-04T15:30:00.000Z` |
 | `DateOnly` | `12/25/2024` (en-US), `25.12.2024` (de-DE), `25/12/2024` (en-GB) | `2024-12-25` |
 | `TimeOnly` | `2:30 PM` (en-US), `14:30` (de-DE, en-GB) | `14:30:45.1234567` |
-| `decimal`, `double`, `float` under a decimal-comma culture | `1234,5` | `1234.5` |
-| Negative `int` and `long` under sv-SE, fi-FI or fa-IR | `−12` with U+2212 | `-12` |
+| `decimal`, `double`, `float` under a culture whose decimal separator is not the period | `1234,5` (comma) or `1234٫5` (U+066B, Arabic cultures) | `1234.5` |
+| Negative `int` and `long` under a culture whose negative sign is not the hyphen-minus | `−12` with U+2212 (sv-SE, fi-FI, fa-IR and others) or a direction mark before the hyphen-minus (the Arabic cultures) | `-12` |
 
 **Which culture wrote the text.** A `Separator` key, a prefixed key and a `Format` key with no specifier on any placeholder were written with the culture of the writing process. A `Format` key with a specifier on another placeholder (`D#{Day}#{Seq:D4}`) was written with the invariant culture, whatever the culture of the process: `MM/dd/yyyy` for a `DateOnly`, `HH:mm` for a `TimeOnly`, `MM/dd/yyyy HH:mm:ss` for a `DateTime` and `MM/dd/yyyy HH:mm:ss zzz` for a `DateTimeOffset`. Parse that text with `CultureInfo.InvariantCulture`. The text `03/04/2024` written by a de-DE process in such a key is 4 March, and `DateOnly.Parse("03/04/2024", de-DE)` reads 3 April without an error. A `decimal`, `double` and `float` in such a key were already invariant text and need nothing.
 
@@ -431,7 +437,7 @@ do
 
 ## 3. Encrypted Numbers and Booleans Written by an Update
 
-In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decimal`, `double`, `bool` (or another numeric type) to an `[Encrypted]` property sent the value as plaintext `N` or `BOOL`. It replaced the ciphertext `B` that a `Put` writes, so the next read of the item failed. This release encrypts the value in the update. A `TimeSpan` property exists only from this release, so 1.1.1 data has none.
+In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decimal`, `double`, `bool` (or another numeric type) to an `[Encrypted]` property sent the value as plaintext `N` or `BOOL`. It replaced the ciphertext `B` that a `Put` writes, so the next read of the item returned the default value of the property (`0`, `false`, `null`) with no error. This release encrypts the value in the update. A `TimeSpan` property exists only from this release, so 1.1.1 data has none.
 
 **Who is affected.** Items on which an update of an encrypted number or `bool` property ran under 1.1.1. A later `Put` of the whole item wrote `B` again, and such an item is fine. The plaintext was stored unencrypted in DynamoDB, so rewriting the attribute also removes it from the table, though not from backups or streams.
 
@@ -765,6 +771,170 @@ do
 ```
 
 DynamoDB deletes an item whose number lies in the past, so repairing an item whose time has already passed lets the sweeper delete it within the usual 48 hours. Check the dry run output against what you want to keep before you run the job without it.
+
+## 8. A DateOnly or TimeOnly That a Format String or PartiQL Wrote
+
+A `DateOnly` or `TimeOnly` that a format string (`Set("SET approved_on = {0}", date)`, `Where`, `WithFilter`) or a PartiQL parameter (`ExecutePartiQL("UPDATE ... SET approved_on = {0}", date)`) wrote was stored as `ToString()` of the current culture of the writing process in 1.1.1: `3/4/2025` and `2:30 PM` in en-US, `04.03.2025` and `14:30` in de-DE, a Hijri date in ar-SA. A `TimeOnly` lost its seconds in every culture. This release stores `yyyy-MM-dd` and `HH:mm:ss.fffffff` (`ToString("O", CultureInfo.InvariantCulture)`), the text that the entity mapper writes, in every culture including en-US. The mapper never read the culture text. A `Put` and a lambda `Update(...).Set(...)` already wrote the ISO text.
+
+**Who is affected.** Items on which a format-string or PartiQL write stored such an attribute under 1.1.1. A read of such an item throws a `DynamoDbMappingException` with a `FormatException` inside, in 1.1.1 and in this release, and a filter `approved_on = {0}` that matched the old text in the culture that wrote it does not match it now. While 1.1.1 and this release both write the table, one attribute holds both forms. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA) is the ISO text already, and the job skips it.
+
+**Another text.** A format specifier requests a different text: `{0:dd.MM.yyyy}` is applied with the invariant culture in a format string and in PartiQL. A string that was formatted before it is passed in is stored as it is, so format it with `CultureInfo.InvariantCulture`. An entity property that is read through the mapper needs the same text as its declared `Format` (`[DynamoDbAttribute("approved_on", Format = "dd.MM.yyyy")]`); without a `Format` the mapper reads the `"O"` text only.
+
+**Detect.** Scan for the attribute with the DynamoDB type `S` and compare its text with the ISO form. The dry run prints the key and the attribute name, never the value.
+
+**Migrate.** Parse the old text with the culture that wrote it and write the ISO text back, with a condition on the old text. The migrated `TimeOnly` ends in `:00` seconds, because the old text never held them. Never try several cultures on the same item (see [Before You Start](#before-you-start)).
+
+```csharp fixture=data-migration
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+var invariant = CultureInfo.InvariantCulture;
+
+// attribute name -> new text for an old text, or null when the stored text is already the new text
+var columns = new Dictionary<string, Func<string, CultureInfo, string?>>
+{
+    ["approved_on"] = (text, writer) =>
+        DateOnly.TryParseExact(text, "O", invariant, DateTimeStyles.None, out _)
+            ? null : DateOnly.Parse(text, writer).ToString("O", invariant),
+    ["approved_at"] = (text, writer) =>
+        TimeOnly.TryParseExact(text, "O", invariant, DateTimeStyles.None, out _)
+            ? null : TimeOnly.Parse(text, writer).ToString("O", invariant),
+};
+
+var request = new ScanRequest
+{
+    TableName = "timesheets",
+    // An attribute that is present and is a string
+    FilterExpression = string.Join(" OR ", columns.Keys.Select(a => $"attribute_type(#{a}, :string)")),
+    ExpressionAttributeNames = columns.Keys.ToDictionary(a => $"#{a}", a => a),
+    ExpressionAttributeValues = new() { [":string"] = new AttributeValue { S = "S" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        // The culture of the process that wrote the item
+        var writer = CultureInfo.GetCultureInfo(item["locale"].S);
+
+        foreach (var (attribute, newText) in columns)
+        {
+            if (!item.TryGetValue(attribute, out var stored) || stored.S is null)
+                continue;
+
+            var text = newText(stored.S, writer);
+            if (text is null)
+                continue;
+
+            Console.WriteLine($"{item["pk"].S} {item["sk"].S} {attribute}: old text");
+            if (dryRun)
+                continue;
+
+            await client.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = "timesheets",
+                Key = new() { ["pk"] = item["pk"], ["sk"] = item["sk"] },
+                UpdateExpression = "SET #a = :new",
+                ConditionExpression = "#a = :old",
+                ExpressionAttributeNames = new() { ["#a"] = attribute },
+                ExpressionAttributeValues = new()
+                {
+                    [":new"] = new AttributeValue { S = text },
+                    [":old"] = stored
+                }
+            });
+        }
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+## 9. A List of DateTime That Declares a Format
+
+1.1.1 ignored the `Format` of a `List<DateTime>` property and stored every element as the full ISO text. This release applies the declared `DateTimeKind` and `Format` to each element, as for a `DateTime` property, and reads each one with that format. A list that declares only a kind and no `Format` reads the old text and needs nothing. A `Dictionary<string, DateTime>` property did not compile in 1.1.1, so no 1.1.1 item holds one and it needs no migration.
+
+**Who is affected.** A property such as `[DynamoDbAttribute("slots", Format = "yyyy-MM-dd", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> Slots` whose items were written under 1.1.1. A read of such an item throws a `DynamoDbMappingException` for the whole item. If the `Format` was never meant to apply, remove it from the property and nothing needs a rewrite.
+
+**Detect.** Scan for the attribute with the DynamoDB type `L` and test each element against the format. The dry run prints the key and the attribute name.
+
+**Migrate.** Parse each element as ISO text and write it back with the format. A format without a time part drops the time of day, so the rewritten value is the date only. The job reads the old text as UTC, the kind that this property declares (`DateTimeStyles.AdjustToUniversal`). For a property that declares `Local`, parse with `DateTimeStyles.AdjustToLocal`. For a property that declares no kind, the new text is the clock of the old text, so read the clock with `DateTimeOffset.Parse(element.S, invariant).DateTime` and do not convert it.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using Amazon.DynamoDBv2.Model;
+
+var dryRun = true;
+var invariant = CultureInfo.InvariantCulture;
+const string format = "yyyy-MM-dd";   // The Format of the List<DateTime> property
+
+var request = new ScanRequest
+{
+    TableName = "events",
+    FilterExpression = "attribute_type(#slots, :list)",
+    ExpressionAttributeNames = new() { ["#slots"] = "slots" },
+    ExpressionAttributeValues = new() { [":list"] = new AttributeValue { S = "L" } }
+};
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        var stored = item["slots"];
+        var rewritten = new List<AttributeValue>();
+        var changed = false;
+        foreach (var element in stored.L)
+        {
+            if (element.S is null || DateTime.TryParseExact(element.S, format, invariant, DateTimeStyles.None, out _))
+            {
+                rewritten.Add(element);   // already the new text
+                continue;
+            }
+
+            changed = true;
+            var value = DateTime.Parse(element.S, invariant, DateTimeStyles.AdjustToUniversal);
+            rewritten.Add(new AttributeValue { S = value.ToString(format, invariant) });
+        }
+
+        if (!changed)
+            continue;
+
+        Console.WriteLine($"{item["pk"].S} slots: old text");
+        if (dryRun)
+            continue;
+
+        await client.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = "events",
+            Key = new() { ["pk"] = item["pk"] },
+            UpdateExpression = "SET #slots = :new",
+            ConditionExpression = "#slots = :old",
+            ExpressionAttributeNames = new() { ["#slots"] = "slots" },
+            ExpressionAttributeValues = new()
+            {
+                [":new"] = new AttributeValue { L = rewritten },
+                [":old"] = stored
+            }
+        });
+    }
+
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
+
+
+## 10. Changes That Need Another Action
+
+These changes have no scan-and-rewrite job, because what to change depends on your code. Each says who is affected and what to do.
+
+- **A constant or `nameof(...)` in an attribute argument.** 1.1.1 skipped such an argument and generated the entity as if it were not set; this release reads it. A property with `[DynamoDbAttribute(Names.Pk)]` or `[DynamoDbAttribute(nameof(Name))]` was not mapped at all, so it was neither written nor read, and it is now stored under that name: existing items have no such attribute until the next `Put`, and the property reads as its default value until then. A key with `[PartitionKey(Prefix = Names.Order)]` had no prefix and is now prefixed, so `Put` writes other key text and `Get` does not find the items that were written without the prefix. **What to do:** search your entities for attribute arguments that are not a literal. For a prefixed key, move the items to the new key as in [group 2](#2-computed-key-text-written-under-the-old-text-rules): build the new key with the generated `Keys` class, write the item under it and delete the old one. See the [DYNDB159](../diagnostics/DYNDB/DYNDB159.md) page for the arguments that are read.
+- **An update through a nested `[DynamoDbMap]` path.** 1.1.1 wrote the attribute named like the member with a lower-case first letter (`atUtc`) and not the `[DynamoDbAttribute]` name of the nested property (`at_utc`), and it applied no `Format` and no `DateTimeKind`. This release writes the attribute name and the format of the mapper. **Who is affected:** an application that updated a nested member whose `[DynamoDbAttribute]` name is not its camel-case member name, or that declares a `Format` or a `DateTimeKind`. The stray attributes that earlier updates created (`inner.atUtc`) stay in the item, hold the newest value that the application wrote, and are not read by the mapper. **What to do:** read them as raw attributes, update the real attribute with the value if it is newer, and remove the stray attribute with `REMOVE #inner.#atUtc`. A value that an earlier update wrote into a member with a `Format` as another text cannot be read by the mapper: write the formatted text back.
+- **A `Format` or key specifier with a backslash.** The generator wrote the text into the generated code without escaping it. A backslash before a character that C# has an escape for (`Format = "yyyy-MM-dd\\tHH"`, the format `yyyy-MM-dd\tHH`) was written as that escape, so the stored text differed from the format that you declared. This release uses the format as it is. **Who is affected:** an entity that has such a `Format` or `[Computed]` specifier and built on 1.1.1. **What to do:** search `Format = ` and `[Computed(` for a backslash, and rewrite the stored attribute values and the keys of the affected items with the new text (for keys, as in group 2).
+- **A table that `CreateTableAsync` created for a number key with a `Format`, or for an `sbyte` key.** The key attribute type is `S` for a number key with a `Format` (it was `N`) and `N` for an `sbyte` key (it was `S`). A table or index that an older version created has the other type, never accepted an item (the mapper writes the other type), and `SchemaValidator` reports it as a mismatch. **What to do:** recreate the table or the index. A table that was created by hand with the right type validates now.
+- **A `DateTime` property with an explicit `DateTimeKind.Unspecified`.** The stored text does not change, and no item needs a rewrite. The read does: a text with an offset or a `Z` is read as the UTC clock of the instant with kind `Unspecified`, where 1.1.1 returned the instant as a `Local` value. The stored `2025-07-04T15:45:30.5000000-04:00` reads as `15:45:30.5` in 1.1.1 and as `19:45:30.5` in this release on a machine in America/New_York. A `Local` value that this release writes with its offset therefore does not round trip through such a property. **What to do:** declare the kind that the property holds (`Utc` for an instant, `Local` for local time), or store the value without an offset.
 
 ## After the Migration
 
