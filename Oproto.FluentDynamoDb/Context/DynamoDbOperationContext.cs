@@ -21,9 +21,10 @@ namespace Oproto.FluentDynamoDb.Context;
 /// Read the result of each call from the builder (<c>builder.Response</c>) or run each call in its own flow (<c>Task.Run</c>).
 /// </para>
 /// <para>
-/// The async convenience methods that wrap a terminal in an <c>async</c> method (for example the generated
-/// <c>table.Users.GetAsync(id)</c>) fill the holder inside their own flow, so the caller does not see it. Use the builder
-/// terminal (<c>table.Users.Get(id).GetItemAsync()</c>) to read <see cref="Current"/> afterwards.
+/// The generated convenience methods (for example <c>table.Users.GetAsync(id)</c>) are not <c>async</c> methods: they
+/// return the task of the builder terminal, so <see cref="Current"/> is readable after their <c>await</c> as well.
+/// An <c>async</c> method of your own between the caller and the terminal (<c>async Task LoadAsync() =&gt; await ...</c>)
+/// keeps the holder inside its own flow, so read <see cref="Current"/> in the method that awaits the terminal.
 /// </para>
 /// </remarks>
 /// <example>

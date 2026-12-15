@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Mapping;
@@ -376,9 +377,31 @@ public class TransactionWriteBuilder
     ///     .ExecuteAsync();
     /// </code>
     /// </example>
-    public async Task<TransactWriteItemsResponse> ExecuteAsync(
+    public Task<TransactWriteItemsResponse> ExecuteAsync(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), client, cancellationToken);
+    }
+
+    private async Task<TransactWriteItemsResponse> ExecuteCoreAsync(
+        OperationContextData context,
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
+    {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        context.Publish(result);
+        return response;
+    }
+
+    /// <summary>
+    /// Sends the request and returns the response with the operation context data of the call. The caller makes the data
+    /// visible and completes its holder once its last fallible step has succeeded.
+    /// </summary>
+    private async Task<(TransactWriteItemsResponse Response, OperationContextData Result)> SendAsync(
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
     {
         // Check for empty transaction first
         if (_items.Count == 0)
@@ -598,7 +621,14 @@ public class TransactionWriteBuilder
                 }
             }
             
-            return response;
+            var contextData = new OperationContextData
+            {
+                OperationType = "TransactWriteItems",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
+                ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
+                ResponseMetadata = response.ResponseMetadata
+            };
+            return (response, contextData);
         }
         catch (Exception ex)
         {

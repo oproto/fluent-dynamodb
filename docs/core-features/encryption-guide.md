@@ -495,7 +495,7 @@ var response = await DynamoDbBatch.Get
     .ExecuteAsync();
 var first = await response.GetItemAsync<Customer>(0);
 // The raw item of the last operation, mapped with the options of the table.
-// Current is set for the method that awaits the builder terminal, see the Operation Context section of BasicOperations
+// Current is readable after the await of a terminal or of a generated convenience method, see the Operation Context section of BasicOperations
 await table.Customers.Get("c-1").GetItemAsync();
 var mapped = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<Customer>(table.GetOptions()!);
 ```
