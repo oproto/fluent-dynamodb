@@ -160,7 +160,10 @@ public class DynamoDbTableAttribute : Attribute
     /// <remarks>
     /// Writing the argument sets the default. Without it the entity uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>.
     /// The default is not inherited by a nested <c>[DynamoDbEntity]</c> type, which uses its own. A value that is not a member of
-    /// the enum is the build error DYNDB156. This version accepts and validates the setting and does not act on it.
+    /// the enum is the build error DYNDB156. <see cref="Attributes.DateTimeEnforcement.Lenient"/> and
+    /// <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the same code and store the same text;
+    /// <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks the <see cref="DateTime.Kind"/> of the values that the entity
+    /// writes.
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }
 

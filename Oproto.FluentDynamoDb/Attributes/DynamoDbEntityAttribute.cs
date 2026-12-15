@@ -24,7 +24,10 @@ public sealed class DynamoDbEntityAttribute : Attribute
     /// <remarks>
     /// A nested type can be shared by several entities, so it uses its own setting and never the setting of the entity that
     /// contains it. Without the argument the type uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>. A value that is not a
-    /// member of the enum is the build error DYNDB156. This version accepts and validates the setting and does not act on it.
+    /// member of the enum is the build error DYNDB156. <see cref="Attributes.DateTimeEnforcement.Lenient"/> and
+    /// <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the same code and store the same text;
+    /// <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks the <see cref="DateTime.Kind"/> of the values that the type
+    /// writes.
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }
 }

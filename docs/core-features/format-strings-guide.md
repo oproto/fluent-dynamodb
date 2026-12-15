@@ -301,7 +301,7 @@ Format string application has minimal performance impact:
 
 ### Best Practices
 
-1. **Use InvariantCulture**: All formatting uses `CultureInfo.InvariantCulture` automatically for consistency
+1. **Use InvariantCulture**: All formatting uses `CultureInfo.InvariantCulture` automatically for consistency. A `DateOnly` or `TimeOnly` without a specifier is written as `yyyy-MM-dd` or `HH:mm:ss.fffffff`, in a format string and in a PartiQL parameter. A specifier such as `{0:dd.MM.yyyy}` requests another text and is applied with the invariant culture. A string that you formatted yourself is stored as it is, so format it with `CultureInfo.InvariantCulture`. An entity property that is read through the mapper needs the same text as its declared `Format`.
 2. **Cache Format Strings**: Format strings are compile-time constants, so no runtime caching is needed
 3. **Avoid Complex Formats**: Simple format strings (e.g., "F2", "yyyy-MM-dd") are faster than complex ones
 4. **Consider Storage Size**: Formatted strings may be longer than binary representations
