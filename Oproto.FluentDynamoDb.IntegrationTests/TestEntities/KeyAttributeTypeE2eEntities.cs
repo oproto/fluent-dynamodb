@@ -4,8 +4,7 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 // with the attribute type that the mapper writes, so a Put succeeds on a table that CreateTableAsync made.
 public partial class SbyteKeyE2eTable;
 /// <summary>
-/// An <c>sbyte</c> partition key, sort key and index keys. An <c>sbyte</c> is stored as a number (N). The table has two
-/// entities, so its index is a plain <c>DynamoDbIndex</c> (a typed index class of a single-entity table gives CS0108).
+/// An <c>sbyte</c> partition key, sort key and index keys. An <c>sbyte</c> is stored as a number (N).
 /// </summary>
 [DynamoDbTable(typeof(SbyteKeyE2eTable), IsDefault = true)]
 public partial class SbyteKeyE2eItem
@@ -16,17 +15,10 @@ public partial class SbyteKeyE2eItem
     [GsiSortKey("sbyte-index")] [DynamoDbAttribute("k2")] public sbyte K2 { get; set; }
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
 }
-/// <summary>A second entity of <see cref="SbyteKeyE2eTable"/>.</summary>
-[DynamoDbTable(typeof(SbyteKeyE2eTable))]
-public partial class SbyteKeyE2eOther
-{
-    [PartitionKey] [DynamoDbAttribute("pk")] public sbyte Pk { get; set; }
-    [SortKey] [DynamoDbAttribute("sk")] public sbyte Sk { get; set; }
-}
 public partial class FormattedKeyE2eTable;
 /// <summary>
 /// Number keys with a <c>Format</c>: the mapper writes <c>00042</c> as text (S), so table creation declares S. The
-/// index keys do the same. The table has two entities, so its indexes are plain <c>DynamoDbIndex</c> classes.
+/// index keys do the same.
 /// </summary>
 [DynamoDbTable(typeof(FormattedKeyE2eTable), IsDefault = true)]
 public partial class FormattedKeyE2eItem
@@ -37,13 +29,6 @@ public partial class FormattedKeyE2eItem
     [GsiSortKey("fint-index")] [DynamoDbAttribute("k_fdec", Format = "F2")] public decimal FormattedDecimalKey { get; set; }
     [GsiPartitionKey("plain-index", Name = "PlainIndex")] [DynamoDbAttribute("k_plain")] public int PlainIntKey { get; set; }
     [DynamoDbAttribute("note")] public string Note { get; set; } = string.Empty;
-}
-/// <summary>A second entity of <see cref="FormattedKeyE2eTable"/>.</summary>
-[DynamoDbTable(typeof(FormattedKeyE2eTable))]
-public partial class FormattedKeyE2eOther
-{
-    [PartitionKey] [DynamoDbAttribute("pk", Format = "D5")] public int Pk { get; set; }
-    [SortKey] [DynamoDbAttribute("sk", Format = "D8")] public long Sk { get; set; }
 }
 public partial class NonStringPartitionKeyE2eTable;
 /// <summary>

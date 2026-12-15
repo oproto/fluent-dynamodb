@@ -4895,7 +4895,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <typeparam name=\"T\">The entity type to query and deserialize results into.</typeparam>");
         sb.AppendLine($"        /// <param name=\"keyCondition\">The LINQ expression representing the key condition.</param>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured with the key condition.</returns>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition);");
         sb.AppendLine($"        }}");
@@ -4909,7 +4909,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"keyCondition\">The LINQ expression representing the key condition.</param>");
         sb.AppendLine($"        /// <param name=\"filterCondition\">The LINQ expression representing the filter condition.</param>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured with both key condition and filter.</returns>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(");
         sb.AppendLine($"            Expression<Func<T, bool>> keyCondition,");
         sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
@@ -5117,7 +5117,7 @@ internal static class TableGenerator
         }
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition);");
         sb.AppendLine($"        }}");
@@ -5142,7 +5142,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// ).ToListAsync();");
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(");
         sb.AppendLine($"            Expression<Func<T, bool>> keyCondition,");
         sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
