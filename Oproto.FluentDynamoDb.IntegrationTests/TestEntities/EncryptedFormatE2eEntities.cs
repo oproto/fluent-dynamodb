@@ -67,10 +67,9 @@ public partial class EncryptedFormatComputedE2eItem
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [GsiPartitionKey("by-day")]
-    [DynamoDbAttribute("gsi1pk")]
-    [Computed("Stamp", "Marker", Separator = "#")]
-    public string Gsi1Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("day_key")]
+    [Computed("DAY#{Stamp:yyyy-MM-dd}#{Marker}")]
+    public string DayKey { get; set; } = string.Empty;
 
     [Encrypted] [DynamoDbAttribute("e_stamp", Format = "yyyy-MM-dd")] public DateTime Stamp { get; set; }
     [DynamoDbAttribute("marker")] public string Marker { get; set; } = string.Empty;

@@ -3457,7 +3457,8 @@ public class UpdateExpressionTranslator
         }
 
         value = DeclaredDateTimeKind.Apply(value, metadata);
-        return metadata.Format != null ? ApplyFormat(value!, metadata.Format, metadata.PropertyName) : value;
+        // An [Encrypted] column is written as the invariant text of a Put, never as the text of its Format (issue #425, see AppliesFormat)
+        return AppliesFormat(metadata) ? ApplyFormat(value!, metadata.Format!, metadata.PropertyName) : value;
     }
 
     /// <summary>

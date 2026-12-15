@@ -311,7 +311,7 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
             {
                 items[pk] = (await DynamoDb.GetItemAsync(computedTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = pk } })).Item;
             }
-            items["upd"]["gsi1pk"].S.Should().Be(items["ref"]["gsi1pk"].S, "the recomputed key is the key of a Put");
+            items["upd"]["day_key"].S.Should().Be(items["ref"]["day_key"].S, "the recomputed key is the key of a Put");
             (await DecryptedAsync(encryptor, "Stamp", items["upd"]["e_stamp"])).Should().Be(putText);
             var read = await table.EncryptedFormatComputedE2eItems.Get("upd").GetItemAsync();
             read!.Stamp.Should().Be(NewDateTime);
