@@ -56,7 +56,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ### Corrected Behavior: an update of an encrypted property with a `Format` writes the text of a `Put`
 **Affected pages:** `docs/reference/DataMigration.md` (the "What Needs Nothing" bullet about encrypted date and time values written by an update, and the new section "Encrypted Values With a Format That an Update Wrote")
 - The page said that an encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` written by an update "already wrote the new text". That was not true for a property with a `Format`: the update encrypted the text of the `Format` (`20250304`, `14:30`), which the reader rejects. The update now encrypts the same invariant text as a `Put`, so `ExpressionBasedUpdates.md` and `encryption-guide.md`, which say that an update writes what a `Put` writes and that a `Format` on an `[Encrypted]` property is not applied, are correct as they stand.
-- Newly documented: items that an older update wrote still hold the text of the `Format`; 11 of the 16 tested formats throw on read, 2 read the intended value and 3 read a rounded value without an error. The new section of `DataMigration.md` says which types are affected (a `Format` that rounds, `D5` and the number of an enum still read) and gives the rewrite job.
+- Newly documented: items that an older update wrote still hold the text of the `Format`; 11 of the 17 tested formats throw on read, 3 read the intended value and 3 read a rounded value without an error. The new section of `DataMigration.md` says which types are affected (a `Format` that rounds, `D5`, the number of an enum and a `Guid` with `N` still read) and gives the rewrite job.
 
 ## [2026-12-14]
 
