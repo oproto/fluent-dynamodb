@@ -37,6 +37,7 @@ public class EncryptedFormatUpdateTextTests
         public UpdateExpressionProperty<double> DoubleExp { get; } = new();
         public UpdateExpressionProperty<float> FloatRounded { get; } = new();
         public UpdateExpressionProperty<Level> LevelNumber { get; } = new();
+        public UpdateExpressionProperty<Guid> GuidN { get; } = new();
         public UpdateExpressionProperty<DateTime> PlainDate { get; } = new();
         public UpdateExpressionProperty<int> PlainPadded { get; } = new();
     }
@@ -57,6 +58,7 @@ public class EncryptedFormatUpdateTextTests
         public double? DoubleExp { get; set; }
         public float? FloatRounded { get; set; }
         public Level? LevelNumber { get; set; }
+        public Guid? GuidN { get; set; }
         public DateTime? PlainDate { get; set; }
         public int? PlainPadded { get; set; }
     }
@@ -78,6 +80,7 @@ public class EncryptedFormatUpdateTextTests
         ("DoubleExp", typeof(double), "E3", true),
         ("FloatRounded", typeof(float), "F1", true),
         ("LevelNumber", typeof(Level), "D", true),
+        ("GuidN", typeof(Guid), "N", true),
         ("PlainDate", typeof(DateTime), "yyyy-MM-dd", false),
         ("PlainPadded", typeof(int), "D5", false),
     };
@@ -93,6 +96,7 @@ public class EncryptedFormatUpdateTextTests
     private const double SampleDouble = 12345.6789d;
     private const float SampleFloat = 1.25f;
     private const Level SampleLevel = Level.High;
+    private static readonly Guid SampleGuid = new("6f9619ff-8b86-d011-b42d-00c04fc964ff");
 
     private static ExpressionContext CreateContext()
     {
@@ -137,12 +141,12 @@ public class EncryptedFormatUpdateTextTests
             var doubleValue = SampleDouble;
             var floatValue = SampleFloat;
             var level = SampleLevel;
-
+            var guid = SampleGuid;
             var context = Translate(x => new FormatUpdateModel
             {
                 DateTimeDate = dateTime, DateTimeMinuteN = dateTime, Offset = offset, DateOnlyCompact = date, TimeOnlyMinute = time,
                 IntGrouped = grouped, IntPadded = grouped, LongHex = hex, DecimalGrouped = decimalValue, DecimalRounded = decimalValue,
-                DecimalGroupedN = decimalValue, DoubleExp = doubleValue, FloatRounded = floatValue, LevelNumber = level,
+                DecimalGroupedN = decimalValue, DoubleExp = doubleValue, FloatRounded = floatValue, LevelNumber = level, GuidN = guid,
             });
 
             // The text of a Put: "O" for a date or a time, the invariant digits of a number, the name of an enum
@@ -160,7 +164,8 @@ public class EncryptedFormatUpdateTextTests
             Staged(context, ":p11").Should().Be("12345.6789");
             Staged(context, ":p12").Should().Be("1.25");
             Staged(context, ":p13").Should().Be("High");
-            context.ParameterMetadata.Should().HaveCount(14).And.OnlyContain(p => p.RequiresEncryption);
+            Staged(context, ":p14").Should().Be("6f9619ff-8b86-d011-b42d-00c04fc964ff");   // Guid.ToString(), with hyphens, not the "N" digits
+            context.ParameterMetadata.Should().HaveCount(15).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
 
@@ -183,6 +188,7 @@ public class EncryptedFormatUpdateTextTests
                 // Computed in the expression (method calls): evaluated before the value is captured
                 TimeOnlyMinute = baseTime.AddMinutes(30),
                 IntPadded = Math.Max(baseInt, 1234567),
+                GuidN = Guid.Parse("6f9619ff-8b86-d011-b42d-00c04fc964ff"),
             });
 
             Staged(context, ":p0").Should().Be("2025-03-04");
@@ -191,7 +197,8 @@ public class EncryptedFormatUpdateTextTests
             Staged(context, ":p3").Should().Be("12345.6789");
             Staged(context, ":p4").Should().Be("14:30:00.0000000");
             Staged(context, ":p5").Should().Be("1234567");
-            context.ParameterMetadata.Should().HaveCount(6).And.OnlyContain(p => p.RequiresEncryption);
+            Staged(context, ":p6").Should().Be("6f9619ff-8b86-d011-b42d-00c04fc964ff");
+            context.ParameterMetadata.Should().HaveCount(7).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
 
@@ -244,6 +251,63 @@ public class EncryptedFormatUpdateTextTests
             Staged(context, ":p0").Should().Be("2025-03-04");
             Staged(context, ":p1").Should().Be("00042");
             context.ParameterMetadata.Should().BeEmpty();
+        });
+    }
+
+    private class StampUpdateExpressions
+    {
+        public UpdateExpressionProperty<DateTime> Stamp { get; } = new();
+        public UpdateExpressionProperty<string> Marker { get; } = new();
+    }
+
+    private class StampUpdateModel
+    {
+        public DateTime? Stamp { get; set; }
+        public string? Marker { get; set; }
+    }
+
+    // The source of a computed non-key field that is also a mapped column goes through the translator's computed-field path, which
+    // writes the column on its own. Proves: an [Encrypted] DateTime source with a Format stages the text of a Put for the column,
+    // and the recomputed key keeps the key text of the clock.
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void ComputedFieldSource_EncryptedDateTimeWithAFormat_StagesTheInvariantTextOfAPut(string culture)
+    {
+        WithCulture(culture, () =>
+        {
+            var stamp = SampleDateTime;
+            var marker = "m";
+            var metadata = new EntityMetadata
+            {
+                TableName = "TestTable",
+                Properties = new[]
+                {
+                    new PropertyMetadata { PropertyName = "Id", AttributeName = "pk", PropertyType = typeof(string), IsPartitionKey = true },
+                    new PropertyMetadata
+                    {
+                        PropertyName = "ComputedKey", AttributeName = "gsi1pk", PropertyType = typeof(string),
+                        ComputedField = new ComputedFieldMetadata { SourceProperties = new[] { "Stamp", "Marker" }, Format = "KEY#{0:yyyy-MM-dd}#{1}" }
+                    },
+                    new PropertyMetadata
+                    {
+                        PropertyName = "Stamp", AttributeName = "stamp", PropertyType = typeof(DateTime), Format = "yyyy-MM-dd", IsEncrypted = true,
+                        ComputedFieldTargets = new[] { "ComputedKey" }
+                    },
+                    new PropertyMetadata
+                    {
+                        PropertyName = "Marker", AttributeName = "marker", PropertyType = typeof(string),
+                        ComputedFieldTargets = new[] { "ComputedKey" }
+                    },
+                }
+            };
+            var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+            new UpdateExpressionTranslator(logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null)
+                .TranslateUpdateExpression<StampUpdateExpressions, StampUpdateModel>(x => new StampUpdateModel { Stamp = stamp, Marker = marker }, context);
+            var texts = context.AttributeValues.AttributeValues.Values.Select(v => v.S).ToArray();
+            texts.Should().Contain("KEY#2025-03-04#m", "the key text is built from the clock with the specifier of the key");
+            texts.Should().Contain("2025-03-04T09:30:15.1234567Z", "the encrypted column holds the invariant text of a Put");
+            texts.Should().NotContain("2025-03-04", "the Format text is not written to an encrypted column");
+            context.ParameterMetadata.Should().ContainSingle(p => p.PropertyName == "Stamp" && p.RequiresEncryption);
         });
     }
 

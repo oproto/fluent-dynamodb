@@ -42,6 +42,8 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
     private static readonly DateOnly OldDate = new(2024, 1, 2);
     private static readonly DateOnly NewDate = new(2025, 3, 4);
     private static readonly TimeOnly OldTime = new(1, 2, 3);
+    private static readonly Guid OldGuid = new("00000000-0000-0000-0000-000000000001");
+    private static readonly Guid NewGuid = new("6f9619ff-8b86-d011-b42d-00c04fc964ff");
     private static readonly TimeOnly NewTime = new TimeOnly(14, 30, 45, 123).Add(TimeSpan.FromTicks(4567));
 
     private static readonly Dictionary<string, Case> Cases = BuildCases().ToDictionary(c => c.Prop);
@@ -74,6 +76,7 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         var newDouble = 12345.6789d;
         var newFloat = 1.25f;
         var newLevel = EncryptedFormatE2eLevel.High;
+        var newGuid = NewGuid;
 
         yield return new("DateTimeDate", "e_dateTimeDate", i => i.DateTimeDate = OldDateTime, i => i.DateTimeDate = NewDateTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeDate = newDateTime }).UpdateAsync(),
@@ -123,6 +126,10 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         yield return new("LevelNumber", "e_levelNumber", i => i.LevelNumber = EncryptedFormatE2eLevel.Low, i => i.LevelNumber = EncryptedFormatE2eLevel.High,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { LevelNumber = newLevel }).UpdateAsync(),
             i => i.LevelNumber, EncryptedFormatE2eLevel.High, "1", EncryptedFormatE2eLevel.High);
+        // Format "N": the update wrote 32 digits, a Put writes Guid.ToString() with hyphens. Guid.TryParse reads both.
+        yield return new("GuidN", "e_guidN", i => i.GuidN = OldGuid, i => i.GuidN = NewGuid,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { GuidN = newGuid }).UpdateAsync(),
+            i => i.GuidN, NewGuid, "6f9619ff8b86d011b42d00c04fc964ff", NewGuid);
     }
 
     public EncryptedFormatUpdateRoundTripTests(DynamoDbLocalFixture fixture) : base(fixture)
@@ -273,6 +280,49 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         read.DecimalGrouped.Should().Be(1234567.891m);
     }
 
+    // Proves: an [Encrypted] DateTime with a Format that is the source of a computed non-key field is written by the computed-field
+    // path of the translator, and that path writes the text of a Put too: the plaintext equals the Put's, the item reads back as the
+    // new value, and the recomputed key equals the key a Put stores.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    public async Task Update_EncryptedComputedFieldSourceWithAFormat_WritesWhatAPutWrites(string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var computedTableName = TableName + "-computed";
+        await EncryptedFormatComputedE2eTable.CreateTableAsync(DynamoDb, computedTableName, new TableCreationOptions { WaitForActive = true });
+        try
+        {
+            var putEncryptor = new MockFieldEncryptor();
+            var putTable = new EncryptedFormatComputedE2eTable(DynamoDb, computedTableName, new FluentDynamoDbOptions().WithEncryption(putEncryptor));
+            await putTable.EncryptedFormatComputedE2eItems.Put(new EncryptedFormatComputedE2eItem { Pk = "ref", Stamp = NewDateTime, Marker = "m" }).PutAsync();
+            var putText = PlaintextOf(putEncryptor, "Stamp");
+            var encryptor = new MockFieldEncryptor();
+            var table = new EncryptedFormatComputedE2eTable(DynamoDb, computedTableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+            await table.EncryptedFormatComputedE2eItems.Put(new EncryptedFormatComputedE2eItem { Pk = "upd", Stamp = OldDateTime, Marker = "old" }).PutAsync();
+            encryptor.EncryptCalls.Clear();
+            var stamp = NewDateTime;
+            var marker = "m";
+            await table.EncryptedFormatComputedE2eItems.Update("upd")
+                .Set(x => new EncryptedFormatComputedE2eItemUpdateModel { Stamp = stamp, Marker = marker }).UpdateAsync();
+            PlaintextOf(encryptor, "Stamp").Should().Be(putText, "the computed-field path must encrypt the text that a Put encrypts");
+            var items = new Dictionary<string, Dictionary<string, AttributeValue>>();
+            foreach (var pk in new[] { "ref", "upd" })
+            {
+                items[pk] = (await DynamoDb.GetItemAsync(computedTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = pk } })).Item;
+            }
+            items["upd"]["gsi1pk"].S.Should().Be(items["ref"]["gsi1pk"].S, "the recomputed key is the key of a Put");
+            (await DecryptedAsync(encryptor, "Stamp", items["upd"]["e_stamp"])).Should().Be(putText);
+            var read = await table.EncryptedFormatComputedE2eItems.Get("upd").GetItemAsync();
+            read!.Stamp.Should().Be(NewDateTime);
+        }
+        finally
+        {
+            try { await DynamoDb.DeleteTableAsync(computedTableName); }
+            catch (ResourceNotFoundException) { }
+        }
+    }
+
     // Proves (control): a property that is not encrypted keeps the text of its Format, in a Put and in an update, so the two
     // store the same attribute value there.
     [Theory]
@@ -294,9 +344,9 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         upd["plain_padded"].S.Should().Be("00042").And.Be(put["plain_padded"].S);
     }
 
-    // Proves: the text that an older update wrote (the text of the Format) is not what the current reader parses. Of the 16
-    // encrypted properties, 11 throw a DynamoDbMappingException and 5 read a value (the number of an enum, a padded number, a rounded
-    // number, an exponent text and a rounded float). The failure holds no plaintext: not the text of the Format, not the invariant text, in the
+    // Proves: the text that an older update wrote (the text of the Format) is not what the current reader parses. Of the 17
+    // encrypted properties, 11 throw a DynamoDbMappingException and 6 read a value (the number of an enum, a padded number, a Guid without
+    // hyphens, a rounded number, an exponent text and a rounded float). The failure holds no plaintext: not the text of the Format, not the invariant text, in the
     // message, ToString(), Data, the mapping context or any inner exception.
     [Theory]
     [MemberData(nameof(CaseNames))]
@@ -355,13 +405,13 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         c.Read((await table.EncryptedFormatE2eItems.Get("older").GetItemAsync())!).Should().Be(c.Expected);
     }
 
-    // Proves: the count in the comment of the test above (11 fail, 5 read a value).
+    // Proves: the count in the comment of the test above (11 fail, 6 read a value).
     [Fact]
-    public void OlderUpdateText_ThrowsForElevenOfSixteenProperties()
+    public void OlderUpdateText_ThrowsForElevenOfSeventeenProperties()
     {
         Cases.Values.Count(c => c.OlderUpdateReadsAs == null).Should().Be(11);
-        Cases.Values.Count(c => c.OlderUpdateReadsAs != null).Should().Be(5);
-        Cases.Should().HaveCount(16);
+        Cases.Values.Count(c => c.OlderUpdateReadsAs != null).Should().Be(6);
+        Cases.Should().HaveCount(17);
     }
 
     private static IEnumerable<string> ChainStrings(Exception root)
