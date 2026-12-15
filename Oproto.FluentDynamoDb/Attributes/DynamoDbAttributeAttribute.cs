@@ -140,7 +140,9 @@ public class DynamoDbAttributeAttribute : Attribute
     /// <para>
     /// <see cref="Attributes.DateTimeEnforcement.Lenient"/> and <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the
     /// same code and store the same text. <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks at run time that the
-    /// <see cref="DateTime.Kind"/> of every value that the property writes is the declared <see cref="DateTimeKind"/>.
+    /// <see cref="DateTime.Kind"/> of a value that the mapper or a lambda condition, filter, key condition or update writes for
+    /// the property is the declared <see cref="DateTimeKind"/>. An assignment into a nested map in an update is not checked; see
+    /// <see cref="Attributes.DateTimeEnforcement"/> for the paths that are checked.
     /// </para>
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }

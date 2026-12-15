@@ -162,8 +162,9 @@ public class DynamoDbTableAttribute : Attribute
     /// The default is not inherited by a nested <c>[DynamoDbEntity]</c> type, which uses its own. A value that is not a member of
     /// the enum is the build error DYNDB156. <see cref="Attributes.DateTimeEnforcement.Lenient"/> and
     /// <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the same code and store the same text;
-    /// <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks the <see cref="DateTime.Kind"/> of the values that the entity
-    /// writes.
+    /// <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks the <see cref="DateTime.Kind"/> of the values that the mapper,
+    /// the key builders and lambda conditions, filters, key conditions and updates write for the entity. An assignment into a
+    /// nested map in an update is not checked; see <see cref="Attributes.DateTimeEnforcement"/> for the paths that are checked.
     /// </remarks>
     public DateTimeEnforcement DateTimeEnforcement { get; set; }
 

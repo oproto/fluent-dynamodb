@@ -10,7 +10,7 @@ This page is for an application that stores data with version 1.1.1 and upgrades
 6. S3 objects of a `BlobData<T>` floating-point or decimal number, or a negative integer, that a process wrote without a JSON serializer. Positive and negative infinity are affected in nearly every culture, en-US and en-GB included.
 7. A `[TimeToLive]` attribute that an `Update().Set()` or an `IfNotExists()` wrote as ISO text in an `S` attribute, where the mapper writes Unix seconds in an `N` attribute.
 8. A `DateOnly` or `TimeOnly` that a format string or a PartiQL parameter wrote as the text of the current culture.
-9. A `List<DateTime>` or `Dictionary<string, DateTime>` property that declares a `Format`, which 1.1.1 ignored.
+9. A `List<DateTime>` property that declares a `Format`, which 1.1.1 ignored.
 10. Changes that need another action: constants in attribute arguments, stray attributes of nested-map updates, a `Format` with a backslash, tables with a changed key type, and a `DateTime` with an explicit `Unspecified` kind.
 
 This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error, is not found, or reads as the default value of the property (group 3). There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
@@ -27,7 +27,7 @@ Each group below says who is affected, how to detect it, and how to migrate it. 
 | [6](#6-blob-content-of-a-number-written-without-a-json-serializer) | The S3 object of a `BlobData<float>`, `BlobData<double>`, `BlobData<Half>`, `BlobData<decimal>`, `BlobData<Complex>` or signed integer property, written without a JSON serializer | The text is not the invariant form: a decimal comma or U+066B, a minus sign other than the hyphen-minus, `∞` or a localized NaN. A JSON serializer fails to read such an object |
 | [7](#7-a-timetolive-attribute-that-an-update-wrote-as-text) | The `[TimeToLive]` attribute of an item that `Update().Set()` or `IfNotExists()` changed | The stored attribute is an `S` with ISO text where the mapper writes an `N`. DynamoDB does not expire the item, and a condition on the number does not match it |
 | [8](#8-a-dateonly-or-timeonly-that-a-format-string-or-partiql-wrote) | A `DateOnly` or `TimeOnly` attribute that a format string or a PartiQL parameter wrote | The stored text is the culture text (`3/4/2025`, `2:30 PM`). A read of the item throws a `DynamoDbMappingException` with a `FormatException` inside, in 1.1.1 and in this release |
-| [9](#9-a-list-or-dictionary-of-datetime-that-declares-a-format) | A `List<DateTime>` or `Dictionary<string, DateTime>` property that declares a `Format` | The stored elements hold the full ISO text. A read of the item throws a `DynamoDbMappingException` |
+| [9](#9-a-list-of-datetime-that-declares-a-format) | A `List<DateTime>` property that declares a `Format` | The stored elements hold the full ISO text. A read of the item throws a `DynamoDbMappingException` |
 | [10](#10-changes-that-need-another-action) | Constants in attribute arguments, stray attributes of nested-map updates, a `Format` with a backslash, tables with a changed key type, an explicit `DateTimeKind.Unspecified` | Described per change in the group |
 
 Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (group 1), [#331](https://github.com/oproto/fluent-dynamodb/pull/331) and [#333](https://github.com/oproto/fluent-dynamodb/pull/333) (group 2), [#297](https://github.com/oproto/fluent-dynamodb/pull/297) (group 3), [#392](https://github.com/oproto/fluent-dynamodb/issues/392) (group 5), [#395](https://github.com/oproto/fluent-dynamodb/issues/395) (group 6), [#391](https://github.com/oproto/fluent-dynamodb/issues/391) (group 7), [#277](https://github.com/oproto/fluent-dynamodb/issues/277) and [#305](https://github.com/oproto/fluent-dynamodb/issues/305) (group 8), [#380](https://github.com/oproto/fluent-dynamodb/issues/380) (group 9), [#355](https://github.com/oproto/fluent-dynamodb/issues/355), [#354](https://github.com/oproto/fluent-dynamodb/issues/354), [#369](https://github.com/oproto/fluent-dynamodb/issues/369), [#382](https://github.com/oproto/fluent-dynamodb/issues/382), [#383](https://github.com/oproto/fluent-dynamodb/issues/383) and [#299](https://github.com/oproto/fluent-dynamodb/issues/299) (group 10).
@@ -852,15 +852,15 @@ do
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
 
-## 9. A List or Dictionary of DateTime That Declares a Format
+## 9. A List of DateTime That Declares a Format
 
-1.1.1 ignored the `Format` of a `List<DateTime>` or `Dictionary<string, DateTime>` property and stored every element as the full ISO text. This release applies the declared `DateTimeKind` and `Format` to each element and value, as for a `DateTime` property, and reads each one with that format. A list that declares only a kind and no `Format` reads the old text and needs nothing.
+1.1.1 ignored the `Format` of a `List<DateTime>` property and stored every element as the full ISO text. This release applies the declared `DateTimeKind` and `Format` to each element, as for a `DateTime` property, and reads each one with that format. A list that declares only a kind and no `Format` reads the old text and needs nothing. A `Dictionary<string, DateTime>` property did not compile in 1.1.1, so no 1.1.1 item holds one and it needs no migration.
 
-**Who is affected.** A property such as `[DynamoDbAttribute("slots", Format = "yyyy-MM-dd")] public List<DateTime> Slots` whose items were written under 1.1.1. A read of such an item throws a `DynamoDbMappingException` for the whole item. If the `Format` was never meant to apply, remove it from the property and nothing needs a rewrite.
+**Who is affected.** A property such as `[DynamoDbAttribute("slots", Format = "yyyy-MM-dd", DateTimeKind = DateTimeKind.Utc)] public List<DateTime> Slots` whose items were written under 1.1.1. A read of such an item throws a `DynamoDbMappingException` for the whole item. If the `Format` was never meant to apply, remove it from the property and nothing needs a rewrite.
 
-**Detect.** Scan for the attribute with the DynamoDB type `L` (`M` for a dictionary) and test each element against the format. The dry run prints the key and the attribute name.
+**Detect.** Scan for the attribute with the DynamoDB type `L` and test each element against the format. The dry run prints the key and the attribute name.
 
-**Migrate.** Parse each element as ISO text and write it back with the format. A format without a time part drops the time of day, so the rewritten value is the date only. The job reads the old text as UTC, the kind that this property declares; use the matching `DateTimeStyles` for another declared kind.
+**Migrate.** Parse each element as ISO text and write it back with the format. A format without a time part drops the time of day, so the rewritten value is the date only. The job reads the old text as UTC, the kind that this property declares (`DateTimeStyles.AdjustToUniversal`). For a property that declares `Local`, parse with `DateTimeStyles.AdjustToLocal`. For a property that declares no kind, the new text is the clock of the old text, so read the clock with `DateTimeOffset.Parse(element.S, invariant).DateTime` and do not convert it.
 
 ```csharp fixture=data-migration
 using System.Globalization;
@@ -925,7 +925,6 @@ do
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
 
-A `Dictionary<string, DateTime>` is stored as an `M`: run the same job over the values of the map.
 
 ## 10. Changes That Need Another Action
 
