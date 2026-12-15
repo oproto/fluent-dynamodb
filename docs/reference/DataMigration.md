@@ -30,7 +30,7 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 
 - Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes. Their stored text did not change.
 - Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture with a non-ASCII minus sign such as sv-SE, fi-FI or fa-IR), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
-- Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
+- Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote, when the property has no `Format`. It already wrote the new text. With a `Format` it wrote the text of the `Format`, see [Encrypted Values With a Format That an Update Wrote](#encrypted-values-with-a-format-that-an-update-wrote).
 - Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
 - Projections. They read what the entity stores and write nothing.
 - `decimal`, `double` and `float` list elements, and the latitude and longitude of a `GeoLocation` with `[StoreCoordinates]`, in `N` attributes, and the geohash, S2 token and H3 index text. Their stored text did not change. 1.1.1 wrote a `decimal` list element with the current culture, so a decimal-comma culture sent text such as `10,5`, which DynamoDB rejects, and nothing was stored. The coordinates and the geohash, S2 and H3 text were already invariant. The read side differed: 1.1.1 read a `decimal`, `double` or `float` with the current culture, so a decimal-comma culture read the stored `10.5` as `105`. Stored data is correct, and values that such a process wrote back after reading them are not. Compare those values with a source of truth: the stored text cannot show them.
@@ -500,6 +500,54 @@ do
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
 
+## Encrypted Values With a Format That an Update Wrote
+`Update(...).Set(...)` of an `[Encrypted]` property that has a `Format` encrypted the text of the `Format` (`20250304`, `1,234,567`, `14:30`) in 1.1.1 and in every later version before this fix. A `Put` encrypts the invariant text, the reader of this release accepts only that text, and the update now writes it too ([#425](https://github.com/oproto/fluent-dynamodb/issues/425)). An item that an older update wrote stays as it is, so a read of it fails with a `DynamoDbMappingException`. The failure names the property and the type and holds no part of the value. 1.1.1 read the date and time texts, so these items worked before the upgrade.
+
+**Who is affected.** Items on which an update of an encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, number or enum property with a `Format` ran, and that no later `Put` replaced. A text such as `00042` (`D5`) or the number of an enum (`D`) still reads. A `Format` that rounds (`F2`, `E3`) wrote the rounded number, which reads as that number: the rewrite below keeps it, and the original digits come only from your source of truth.
+
+**Migrate.** Decrypt each value, parse it with the `Format` of the property, encrypt the invariant text and write it back with a condition on the old ciphertext, like the job of group 1. The job below handles a `DateOnly` with `Format = "yyyyMMdd"` and skips a value that is already the new text. For a number parse with `decimal.Parse(text, NumberStyles.Number, invariant)`, for a `DateTime` with `DateTime.ParseExact(text, format, invariant, DateTimeStyles.RoundtripKind)`, and write `ToString(invariant)` or `ToString("O", invariant)`.
+
+```csharp fixture=data-migration
+using System.Globalization;
+using System.Text;
+using Amazon.DynamoDBv2.Model;
+var dryRun = true;
+var invariant = CultureInfo.InvariantCulture;
+const string attribute = "start_date";   // [Encrypted] DateOnly StartDate with Format = "yyyyMMdd"
+var request = new ScanRequest { TableName = "employees" };
+ScanResponse page;
+do
+{
+    page = await client.ScanAsync(request);
+    foreach (var item in page.Items)
+    {
+        if (!item.TryGetValue(attribute, out var stored) || stored.B is null)
+            continue;
+        var oldText = Encoding.UTF8.GetString(
+            await encryptor.DecryptAsync(stored.B.ToArray(), "StartDate", context));
+        if (!DateOnly.TryParseExact(oldText, "yyyyMMdd", invariant, DateTimeStyles.None, out var date))
+            continue;   // already the new text
+        Console.WriteLine($"{item["pk"].S} {attribute}: text of the Format");
+        if (dryRun)
+            continue;
+        var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(date.ToString("O", invariant)), "StartDate", context);
+        await client.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = "employees",
+            Key = new() { ["pk"] = item["pk"] },
+            UpdateExpression = "SET #a = :new",
+            ConditionExpression = "#a = :old",
+            ExpressionAttributeNames = new() { ["#a"] = attribute },
+            ExpressionAttributeValues = new()
+            {
+                [":new"] = new AttributeValue { B = new MemoryStream(ciphertext) },
+                [":old"] = stored
+            }
+        });
+    }
+    request.ExclusiveStartKey = page.LastEvaluatedKey;
+} while (page.LastEvaluatedKey is { Count: > 0 });
+```
 ## 4. A Dictionary Property That an Update Assigned
 
 In 1.1.1 an update that assigned a whole dictionary property (`Set(x => new OrderUpdateModel { Labels = labels })`, for a `Dictionary<string, string>` or a `Dictionary<string, object>`, the dictionary types that 1.1.1 supports) stored the attribute as an `L` with one string per entry, `[key, value]`, where the value text was `value.ToString()` in the culture of the writing process. A `Put` stores the same property as an `M`, and the mapper reads a dictionary property from an `M` only, so such an item reads back with an empty dictionary and no error. This release stores an `M` with the values converted as a `Put` converts them, and an update that assigns the dictionary again replaces the old `L`.
