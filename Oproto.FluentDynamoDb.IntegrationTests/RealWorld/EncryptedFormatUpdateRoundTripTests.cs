@@ -11,7 +11,7 @@ namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// <summary>
 /// GitHub issue #425: a <c>Format</c> on an <c>[Encrypted]</c> property is applied before the value is encrypted, in a Put and in
 /// <c>Update(...).Set(...)</c>: both encrypt the text of the <c>Format</c> (what a property that is not encrypted stores), and the
-/// reader parses it, then falls back to the invariant text that 1.1.1 and 1.2 wrote with a Put. For every type, the item is stored
+/// reader parses it, then falls back to the invariant text that a Put of an earlier 1.2 build wrote (1.1.1 wrote culture text for dates and numbers, DataMigration group 1). For every type, the item is stored
 /// with a Put, the property is updated, and the item is read back: the plaintext that the update hands to the encryptor and the
 /// plaintext of the stored ciphertext must equal what a Put of the same value hands to it, and equal the text of the Format. The
 /// same holds for a constant, a computed value, <c>IfNotExists</c> and an update inside a transaction. Items that an older version
@@ -66,8 +66,8 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
     }
     // Text: what a Put and an update encrypt now. ReadBack: what a read of that text returns (a value that the Format keeps; null
     // when the text cannot be read back: hexadecimal with a letter, as on a plain property).
-    // OldPutText / OldPutReadBack: the invariant text that a Put of 1.1.1 and 1.2 encrypted, and what the fallback reads from it.
-    // OlderUpdateText: what Update(...).Set(...) of 1.1.1 and 1.2 wrote (the Format applied to the new value).
+    // OldPutText / OldPutReadBack: the invariant text that a Put of an earlier 1.2 build encrypted (an invariant-form compatibility case, not a 1.1.1 sample), and what the fallback reads from it.
+    // OlderUpdateText: what Update(...).Set(...) of 1.1.1 and earlier 1.2 builds wrote (the Format applied to the new value).
     private static IEnumerable<Case> BuildCases()
     {
         var newDateTime = NewDateTime;
@@ -252,7 +252,7 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         (await DecryptedAsync(updateEncryptor, c.Prop, stored)).Should().Be(putText);
         await AssertReadsBackAsync(table, "upd", c, c.ReadBack, "must read back the updated value");
     }
-    // Proves: an item that a Put of 1.1.1 or 1.2 wrote (the invariant text, no Format) reads through the fallback, as the value that the
+    // Proves: an item that a Put of an earlier 1.2 build wrote (the invariant text, no Format; 1.1.1 culture text is DataMigration group 1) reads through the fallback, as the value that the
     // reader made of it before. DateOnlyDayFirstIso is the pinned case where the text has the shape of the Format with permuted fields.
     [Theory]
     [MemberData(nameof(CaseNames))]
@@ -435,6 +435,59 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         }
     }
 
+    // Proves: encrypted computed-field sources of a number, DateOnly, enum and decimal type with a Format are written by the
+    // computed-field path with the text that a Put encrypts, and the item reads back.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    public async Task Update_EncryptedComputedFieldSourcesOfOtherTypes_WriteWhatAPutWrites(string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var mixedTableName = TableName + "-mixed";
+        await EncryptedFormatComputedMixedE2eTable.CreateTableAsync(DynamoDb, mixedTableName, new TableCreationOptions { WaitForActive = true });
+        try
+        {
+            var putEncryptor = new MockFieldEncryptor();
+            var putTable = new EncryptedFormatComputedMixedE2eTable(DynamoDb, mixedTableName, new FluentDynamoDbOptions().WithEncryption(putEncryptor));
+            await putTable.EncryptedFormatComputedMixedE2eItems.Put(new EncryptedFormatComputedMixedE2eItem
+            {
+                Pk = "ref", Count = 42, Day = NewDate, Level = EncryptedFormatE2eLevel.High, Amount = 1234567.89m
+            }).PutAsync();
+            var encryptor = new MockFieldEncryptor();
+            var table = new EncryptedFormatComputedMixedE2eTable(DynamoDb, mixedTableName, new FluentDynamoDbOptions().WithEncryption(encryptor));
+            await table.EncryptedFormatComputedMixedE2eItems.Put(new EncryptedFormatComputedMixedE2eItem
+            {
+                Pk = "upd", Count = 1, Day = OldDate, Level = EncryptedFormatE2eLevel.Low, Amount = 1m
+            }).PutAsync();
+            encryptor.EncryptCalls.Clear();
+            var day = NewDate;
+            var amount = 1234567.89m;
+            await table.EncryptedFormatComputedMixedE2eItems.Update("upd")
+                .Set(x => new EncryptedFormatComputedMixedE2eItemUpdateModel { Count = 42, Day = day, Level = EncryptedFormatE2eLevel.High, Amount = amount })
+                .UpdateAsync();
+            foreach (var prop in new[] { "Count", "Day", "Level", "Amount" })
+            {
+                PlaintextOf(encryptor, prop).Should().Be(PlaintextOf(putEncryptor, prop), $"the computed-field path must encrypt the text that a Put encrypts for {prop}");
+            }
+            PlaintextOf(encryptor, "Count").Should().Be("00042");
+            PlaintextOf(encryptor, "Day").Should().Be("04.03.2025");
+            PlaintextOf(encryptor, "Level").Should().Be("1");
+            PlaintextOf(encryptor, "Amount").Should().Be("1,234,567.89");
+            var key = (await DynamoDb.GetItemAsync(mixedTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "upd" } })).Item["mix_key"].S;
+            var refKey = (await DynamoDb.GetItemAsync(mixedTableName, new Dictionary<string, AttributeValue> { ["pk"] = new() { S = "ref" } })).Item["mix_key"].S;
+            key.Should().Be(refKey, "the recomputed key is the key of a Put");
+            var read = await table.EncryptedFormatComputedMixedE2eItems.Get("upd").GetItemAsync();
+            read!.Count.Should().Be(42);
+            read.Day.Should().Be(NewDate);
+            read.Level.Should().Be(EncryptedFormatE2eLevel.High);
+            read.Amount.Should().Be(1234567.89m);
+        }
+        finally
+        {
+            try { await DynamoDb.DeleteTableAsync(mixedTableName); }
+            catch (ResourceNotFoundException) { }
+        }
+    }
     // Proves (control): a property that is not encrypted keeps the text of its Format, in a Put and in an update, so the two
     // store the same attribute value there.
     [Theory]

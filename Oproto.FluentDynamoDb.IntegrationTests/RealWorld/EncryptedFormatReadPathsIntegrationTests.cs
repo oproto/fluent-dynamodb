@@ -8,7 +8,7 @@ using Oproto.FluentDynamoDb.Providers.Encryption;
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 /// <summary>
 /// GitHub issue #425: every async read terminal reads an <c>[Encrypted]</c> property that declares a <c>Format</c> through the same
-/// generated read: it parses the text of the Format, and falls back to the invariant text that 1.1.1 and 1.2 wrote. The terminals are
+/// generated read: it parses the text of the Format, and falls back to the invariant text that a Put of an earlier 1.2 build wrote. The terminals are
 /// <c>GetItemAsync</c>, query, a projection, batch get, transaction get, PartiQL, <c>OperationContext.DeserializeRawItemAsync</c> and
 /// the composite entity assembly. Each is read twice: an item written by this version (the text of the Format) and an item whose
 /// encrypted texts are the old invariant ones.
@@ -61,7 +61,7 @@ public class EncryptedFormatReadPathsIntegrationTests : IntegrationTestBase
     };
     // pk "new": the encrypted texts are the texts of the Format (what a Put of this version encrypts, see EncryptedFormatUpdateRoundTripTests;
     // written here with the text spelled out, so that the read terminals are checked on their own). pk "old": the invariant text of a Put of
-    // 1.1.1 and 1.2.
+    // an earlier 1.2 build (not 1.1.1, which wrote culture text for dates and numbers: DataMigration group 1).
     private async Task SeedAsync()
     {
         var newTexts = new Dictionary<string, string>

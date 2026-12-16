@@ -2276,7 +2276,7 @@ internal static class ScalarConversionEmitter
     /// <param name="format">
     /// The declared <c>Format</c> of the property, or null. For a type that applies it (<see cref="EncryptedFormatApplies"/>) the text is parsed
     /// as the text of the <c>Format</c> first (an exact parse), and the lines above are the <c>else</c> branch: the fallback to the invariant
-    /// text of 1.1.1 and 1.2 (issue #425). With no <c>Format</c> the lines are the invariant ones only.
+    /// text of earlier 1.2 builds (issue #425). With no <c>Format</c> the lines are the invariant ones only.
     /// </param>
     /// <returns>The lines of the statements, without indentation.</returns>
     internal static IReadOnlyList<string> EncryptedTextReadLines(
@@ -2290,7 +2290,7 @@ internal static class ScalarConversionEmitter
             return invariantLines;
         }
         // A property that declares a Format applies it on the write (issue #425), so the text is read as the text of the Format first.
-        // A text that does not parse that way is read as the invariant text that a Put of 1.1.1 and 1.2 wrote. Both parses are exact
+        // A text that does not parse that way is read as the invariant text that a Put of an earlier 1.2 build wrote. Both parses are exact
         // (an exact date or time format, a number that formats back to the same text): a text is never guessed into another value.
         // Both failing throws the sanitized exception of the invariant lines, which holds neither text.
         var formattedVariable = parsedVariable + "Formatted";

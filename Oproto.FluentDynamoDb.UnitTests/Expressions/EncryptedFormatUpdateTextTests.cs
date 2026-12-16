@@ -232,7 +232,7 @@ public class EncryptedFormatUpdateTextTests
             context.ParameterMetadata.Should().HaveCount(2).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
-    // A property without a Format keeps the invariant text of 1.1.1 and 1.2 (no Format is no change)
+    // A property without a Format keeps the invariant text of earlier 1.2 builds (no Format is no change)
     [Fact]
     public void AnEncryptedPropertyWithoutAFormat_StagesTheInvariantText()
     {
@@ -343,6 +343,63 @@ public class EncryptedFormatUpdateTextTests
         });
     }
 
+    private enum SourceLevel { Low, High }
+    private class MixedSourceUpdateExpressions
+    {
+        public UpdateExpressionProperty<int> Count { get; } = new();
+        public UpdateExpressionProperty<DateOnly> Day { get; } = new();
+        public UpdateExpressionProperty<SourceLevel> Level { get; } = new();
+        public UpdateExpressionProperty<decimal> Amount { get; } = new();
+        public UpdateExpressionProperty<int> PlainCount { get; } = new();
+    }
+    private class MixedSourceUpdateModel
+    {
+        public int? Count { get; set; }
+        public DateOnly? Day { get; set; }
+        public SourceLevel? Level { get; set; }
+        public decimal? Amount { get; set; }
+        public int? PlainCount { get; set; }
+    }
+    // Proves: the column of an [Encrypted] computed-field source of every type that applies a Format is the text of the Format
+    // (number, DateOnly, enum D, decimal), as a Put encrypts it, and the column of a source that is not encrypted keeps its value.
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void ComputedFieldSource_EncryptedNonDateTimeTypesWithAFormat_StageTheTextOfTheFormat(string culture)
+    {
+        WithCulture(culture, () =>
+        {
+            var metadata = new EntityMetadata
+            {
+                TableName = "TestTable",
+                Properties = new[]
+                {
+                    new PropertyMetadata { PropertyName = "Id", AttributeName = "pk", PropertyType = typeof(string), IsPartitionKey = true },
+                    new PropertyMetadata
+                    {
+                        PropertyName = "ComputedKey", AttributeName = "gsi1pk", PropertyType = typeof(string),
+                        ComputedField = new ComputedFieldMetadata
+                        {
+                            SourceProperties = new[] { "Count", "Day", "Level", "Amount", "PlainCount" },
+                            Format = "K#{0}#{1}#{2}#{3}#{4}"
+                        }
+                    },
+                    new PropertyMetadata { PropertyName = "Count", AttributeName = "count", PropertyType = typeof(int), Format = "D5", IsEncrypted = true, ComputedFieldTargets = new[] { "ComputedKey" } },
+                    new PropertyMetadata { PropertyName = "Day", AttributeName = "day", PropertyType = typeof(DateOnly), Format = "dd.MM.yyyy", IsEncrypted = true, ComputedFieldTargets = new[] { "ComputedKey" } },
+                    new PropertyMetadata { PropertyName = "Level", AttributeName = "level", PropertyType = typeof(SourceLevel), Format = "D", IsEncrypted = true, ComputedFieldTargets = new[] { "ComputedKey" } },
+                    new PropertyMetadata { PropertyName = "Amount", AttributeName = "amount", PropertyType = typeof(decimal), Format = "F2", IsEncrypted = true, ComputedFieldTargets = new[] { "ComputedKey" } },
+                    new PropertyMetadata { PropertyName = "PlainCount", AttributeName = "plain", PropertyType = typeof(int), Format = "D5", ComputedFieldTargets = new[] { "ComputedKey" } },
+                }
+            };
+            var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+            new UpdateExpressionTranslator(logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null)
+                .TranslateUpdateExpression<MixedSourceUpdateExpressions, MixedSourceUpdateModel>(
+                    x => new MixedSourceUpdateModel { Count = 42, Day = new DateOnly(2025, 3, 4), Level = SourceLevel.High, Amount = 3.5m, PlainCount = 42 }, context);
+            var texts = context.AttributeValues.AttributeValues.Values.Select(v => v.S).Where(t => t != null).ToArray();
+            texts.Should().Contain(new[] { "00042", "04.03.2025", "1", "3.50" }, "each encrypted column is the text of its Format, as a Put encrypts it");
+            context.AttributeValues.AttributeValues.Values.Count(v => v.N == "42").Should().Be(1, "the column that is not encrypted keeps its number");
+            context.ParameterMetadata.Count(p => p.RequiresEncryption).Should().Be(4);
+        });
+    }
     private static void WithCulture(string name, Action action)
     {
         var original = CultureInfo.CurrentCulture;

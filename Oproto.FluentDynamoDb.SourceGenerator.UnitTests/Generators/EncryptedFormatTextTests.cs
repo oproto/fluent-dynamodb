@@ -14,7 +14,7 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// One declaration of the matrix of <see cref="EncryptedFormatTextTests"/>: an <c>[Encrypted]</c> property with a <c>Format</c>.
 /// </summary>
 /// <param name="Name">A short name; the entity gets <c>P{Name}</c> (encrypted with the Format), <c>T{Name}</c> (not encrypted, same Format, a twin of the
-/// text a plain property stores) and <c>U{Name}</c> (encrypted, same kind, no Format: the text that 1.1.1 and 1.2 Put wrote).</param>
+/// text a plain property stores) and <c>U{Name}</c> (encrypted, same kind, no Format: the invariant text that a Put of an earlier 1.2 build wrote).</param>
 /// <param name="Type">The C# type.</param>
 /// <param name="Format">The <c>Format</c>.</param>
 /// <param name="Value">A C# expression of the value that is written.</param>
@@ -47,7 +47,7 @@ internal sealed record FormatCase(
 /// <summary>
 /// GitHub issue #425. A <c>Format</c> on an <c>[Encrypted]</c> property is applied before the value is encrypted, as on a property that
 /// is not encrypted: the plaintext is the text of the Format. The read parses that text and falls back to the invariant text that
-/// 1.1.1 and 1.2 Put wrote. These tests compile one entity with the real generator and run its mappers (entity, projection) and
+/// a Put of an earlier 1.2 build wrote (invariant-form compatibility; 1.1.1 culture text is DataMigration group 1). These tests compile one entity with the real generator and run its mappers (entity, projection) and
 /// the stream mapper, under en-US and de-DE.
 /// </summary>
 [Collection("LocalTimeZone")]
@@ -158,7 +158,7 @@ public class EncryptedFormatTextTests
             item["m_t" + name.ToLowerInvariant()].S.Should().Be(c.PutText, "a plain property with the same Format stores this text");
         encryptor.PlaintextOf("P" + name).Should().Be(c.Applies ? c.PutText : encryptor.PlaintextOf("U" + name));
     }
-    // Proves: a property without a Format keeps the plaintext of 1.1.1 and 1.2 (the invariant text), under both cultures.
+    // Proves: a property without a Format keeps the invariant plaintext of earlier 1.2 builds, under both cultures.
     [Theory]
     [InlineData("en-US")]
     [InlineData("de-DE")]
@@ -290,7 +290,7 @@ namespace {StrictNs}
         strictEncryptor.Calls.Should().Be(0, "nothing is encrypted for a value of the wrong kind");
     }
     // ---- 3. Read of the text that an older Put wrote: the fallback --------------------------------------------------------
-    // Proves: the invariant text of 1.1.1 and 1.2 (what the same property writes without a Format) reads through the fallback as
+    // Proves: the invariant text of earlier 1.2 builds (what the same property writes without a Format) reads through the fallback as
     // the same value that the property without a Format reads, except for the Formats of the permuted shape (see below).
     [Theory]
     [MemberData(nameof(AppliedCaseCultures))]

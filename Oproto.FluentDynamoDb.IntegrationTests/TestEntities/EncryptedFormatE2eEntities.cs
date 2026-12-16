@@ -11,7 +11,7 @@ public enum EncryptedFormatE2eLevel
 
 /// <summary>
 /// Generated table class for the tests of GitHub issue #425 (a <c>Format</c> on an <c>[Encrypted]</c> property is applied before
-/// the value is encrypted, in a Put and in an update, and the reader falls back to the invariant text of 1.1.1 and 1.2).
+/// the value is encrypted, in a Put and in an update, and the reader falls back to the invariant text of earlier 1.2 builds).
 /// </summary>
 public partial class EncryptedFormatE2eTable;
 
@@ -79,6 +79,26 @@ public partial class EncryptedFormatComputedE2eItem
 
     [Encrypted] [DynamoDbAttribute("e_stamp", Format = "yyyy-MM-dd")] public DateTime Stamp { get; set; }
     [DynamoDbAttribute("marker")] public string Marker { get; set; } = string.Empty;
+}
+/// <summary>Generated table class for the computed-source tests with number, date and enum sources (issue #425).</summary>
+public partial class EncryptedFormatComputedMixedE2eTable;
+/// <summary>
+/// Entity whose <c>[Encrypted]</c> number, <c>DateOnly</c>, enum and <c>decimal</c> properties with a <c>Format</c> are the sources of a
+/// computed non-key field. An update of the sources writes their columns on the computed-field path of the translator (issue #425).
+/// </summary>
+[DynamoDbTable(typeof(EncryptedFormatComputedMixedE2eTable))]
+public partial class EncryptedFormatComputedMixedE2eItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("mix_key")]
+    [Computed("MIX#{Count}#{Day}#{Level}#{Amount}")]
+    public string MixKey { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("e_count", Format = "D5")] public int Count { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_day", Format = "dd.MM.yyyy")] public DateOnly Day { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_level", Format = "D")] public EncryptedFormatE2eLevel Level { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_amount", Format = "N2")] public decimal Amount { get; set; }
 }
 /// <summary>
 /// A projection of <see cref="EncryptedFormatE2eItem"/> with encrypted properties that declare a <c>Format</c>: a query that returns it

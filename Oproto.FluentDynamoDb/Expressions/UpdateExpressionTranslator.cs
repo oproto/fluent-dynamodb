@@ -3447,13 +3447,17 @@ public class UpdateExpressionTranslator
     /// <summary>
     /// The value that is written to the column of a source property of a computed key when the update recomputes the key:
     /// a <see cref="DateTime"/> is converted to the declared kind and then formatted, as a Put writes the column (issue #378).
-    /// The key text is built from the unconverted value, as the mapper builds it. Any other value is returned as it is.
+    /// The key text is built from the unconverted value, as the mapper builds it. The column of an <c>[Encrypted]</c> source of any type
+    /// that applies a <c>Format</c> before encryption (see <see cref="AppliesFormat"/>) is written as the text of that <c>Format</c>, as a
+    /// Put writes it (issue #425). Any other value is returned as it is (a column that is not encrypted keeps the behavior it had).
     /// </summary>
     private object? PrepareDateTimeColumnValue(object? value, PropertyMetadata metadata)
     {
         if (value is not DateTime)
         {
-            return value;
+            return value != null && metadata.IsEncrypted && AppliesFormat(metadata)
+                ? ApplyFormat(value, metadata.Format!, metadata.PropertyName)
+                : value;
         }
 
         value = DeclaredDateTimeKind.Apply(value, metadata);
