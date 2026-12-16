@@ -538,9 +538,7 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ### Semantic Versioning
 
-This project uses [Semantic Versioning 2.0.0](https://semver.org/) version numbers. Breaking changes go into a major release where possible. Version 1.2.0 is a minor release that contains breaking changes (removals of API that never worked or had no effect, changes to the projection and index types, and changes to stored data and run-time behavior); they are listed under *Before you upgrade* in its release notes in `CHANGELOG.md`.
-
-The rules below are the intended policy:
+This project follows [Semantic Versioning 2.0.0](https://semver.org/):
 
 **Version Format**: `MAJOR.MINOR.PATCH[-PRERELEASE]`
 
@@ -886,7 +884,7 @@ dotnet tool install -g NuGetPackageExplorer
 
 **Check for**:
 - Breaking changes are documented
-- Version number follows semantic versioning, or the release notes state the exception (1.2.0 is a minor release with breaking changes, see *Before you upgrade* in `CHANGELOG.md`)
+- Version number follows semantic versioning
 - Changelog reflects all changes
 
 ### Manual NuGet Publishing Steps
