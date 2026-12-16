@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.extract.outputs.version }}
-      release-notes: ${{ steps.extract.outputs.release-notes }}
       is-prerelease: ${{ steps.extract.outputs.is-prerelease }}
     
     steps:
@@ -46,63 +45,38 @@ jobs:
           
           echo "✅ Version format is valid"
           
-          # Check if this is a pre-release
-          if echo "$VERSION" | grep -q '-'; then
-            echo "is-prerelease=true" >> $GITHUB_OUTPUT
-            echo "📦 Pre-release version detected"
-          else
-            echo "is-prerelease=false" >> $GITHUB_OUTPUT
-            echo "📦 Stable release version detected"
-          fi
-          
-          # Changelog validation — required for stable releases, optional for pre-releases
-          if echo "$VERSION" | grep -q '-'; then
-            # Pre-release: changelog is optional
-            if grep -q "## \[$VERSION\]" CHANGELOG.md 2>/dev/null; then
-              echo "✅ Changelog entry found for pre-release version $VERSION"
-            else
-              echo "ℹ️ No changelog entry for pre-release version $VERSION (this is fine)"
-            fi
-          else
-            # Stable release: changelog is required
-            if [ ! -f "CHANGELOG.md" ]; then
-              echo "❌ CHANGELOG.md not found in repository root"
-              exit 1
-            fi
-            
-            if ! grep -q "## \[$VERSION\]" CHANGELOG.md; then
-              echo "❌ Changelog entry not found for version $VERSION"
-              echo "Please add a section in CHANGELOG.md:"
-              echo "## [$VERSION] - $(date +%Y-%m-%d)"
-              exit 1
-            fi
-            
-            echo "✅ Changelog entry found for version $VERSION"
-          fi
-          
-          # Extract release notes from changelog
-          # Find the section for this version and extract until the next version section
-          RELEASE_NOTES=$(awk "/## \[$VERSION\]/,/## \[/" CHANGELOG.md | sed '1d;$d' | sed '/^$/d')
-          
-          if [ -z "$RELEASE_NOTES" ]; then
-            echo "⚠️  Warning: Release notes are empty for version $VERSION"
-            RELEASE_NOTES="Release $VERSION"
-          fi
-          
-          # Save outputs
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          
-          # Save release notes to a file to handle multiline content
-          echo "$RELEASE_NOTES" > /tmp/release-notes.txt
-          {
-            echo 'release-notes<<EOF'
-            cat /tmp/release-notes.txt
-            echo EOF
-          } >> $GITHUB_OUTPUT
-          
+          # Pre-release: the version has a hyphen (1.2.0-beta.3, 1.0.0-rc.1)
+          case "$VERSION" in
+            *-*)
+              IS_PRERELEASE=true
+              echo "📦 Pre-release version detected"
+              ;;
+            *)
+              IS_PRERELEASE=false
+              echo "📦 Stable release version detected"
+              ;;
+          esac
+          echo "is-prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          # Release notes come from CHANGELOG.md: the section "## [$VERSION]" when
+          # it exists, else "## [Unreleased]". The script fails when that section
+          # is missing or empty, keeps the notes under the GitHub body limit and
+          # writes them to a file (the content is never put into a shell command).
+          mkdir -p release-notes
+          sh .github/scripts/extract-release-notes.sh "$TAG_NAME" CHANGELOG.md release-notes/release-notes.md
+
           echo "✅ Version validation complete"
           echo "Version: $VERSION"
-          echo "Pre-release: $(echo "$VERSION" | grep -q '-' && echo 'Yes' || echo 'No')"
+          echo "Pre-release: $IS_PRERELEASE"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes/release-notes.md
+          retention-days: 90
+          if-no-files-found: error
 
   build-packages:
     name: Build NuGet Packages
@@ -346,11 +320,16 @@ jobs:
           echo "📦 Downloaded packages:"
           ls -lh ./packages/
       
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ./release-notes
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           name: Release v${{ needs.validate-tag.outputs.version }}
-          body: ${{ needs.validate-tag.outputs.release-notes }}
+          body_path: ./release-notes/release-notes.md
           prerelease: ${{ needs.validate-tag.outputs.is-prerelease }}
           files: |
             ./packages/*.nupkg
@@ -386,7 +365,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "## 📝 Release Notes" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "${{ needs.validate-tag.outputs.release-notes }}" >> $GITHUB_STEP_SUMMARY
+          cat ./release-notes/release-notes.md >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
