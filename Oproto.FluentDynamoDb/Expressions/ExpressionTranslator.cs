@@ -864,6 +864,15 @@ public partial class ExpressionTranslator
             return Visit(node, entityParameter, context);
         }
         
+        // A value that is compared with a short, byte, sbyte or ushort property that has a Format is evaluated as written, so an explicit cast
+        // on the value side ((byte)raw with raw = 257 is 1) keeps its C# meaning before the value is converted to the property type (issue #436)
+        if (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } valueConversion
+            && propertyMetadata?.Format != null
+            && FormattedNumberValue.IsSmallIntegerType(propertyMetadata.PropertyType)
+            && !ReferencesEntityParameter(valueConversion, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(valueConversion), context, propertyMetadata);
+        }
         // Handle type conversions (like nullable to non-nullable) by unwrapping and continuing
         if (node is UnaryExpression unary && (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
         {
@@ -1624,10 +1633,13 @@ public partial class ExpressionTranslator
         {
             // First argument is the value (x.Age)
             // Second and third arguments are low and high bounds
-            if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
+            // A short, byte, sbyte or ushort property with a Format that Between promoted to int (x.Short.Between(1, 9)) is looked through,
+            // so both bounds are converted to the property type and formatted (issue #436)
+            var betweenValue = UnwrapFormattedNumberWidening(node.Arguments[0], entityParameter, context);
+            if (IsEntityPropertyAccess(betweenValue, entityParameter))
             {
-                var propertyMetadata = GetPropertyMetadata(node.Arguments[0], entityParameter, context);
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                var propertyMetadata = GetPropertyMetadata(betweenValue, entityParameter, context);
+                var attributeName = Visit(betweenValue, entityParameter, context);
                 var low = VisitWithPropertyMetadata(node.Arguments[1], entityParameter, context, propertyMetadata);
                 var high = VisitWithPropertyMetadata(node.Arguments[2], entityParameter, context, propertyMetadata);
                 
