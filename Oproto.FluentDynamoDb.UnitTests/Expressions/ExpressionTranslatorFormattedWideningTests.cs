@@ -467,4 +467,71 @@ public class ExpressionTranslatorFormattedWideningTests
         failure.Should().BeOfType<UnsupportedExpressionException>();
         failure!.Message.Should().Contain("'Short'").And.Contain("D5");
     }
+
+    // ---- conversions that are not the compiler's lossless widening: never silently another comparison ----
+    private static void ShouldThrowUnsupported(Expression<Func<Item, bool>> lambda, string property, string format)
+    {
+        var failure = Record.Exception(() => new ExpressionTranslator().Translate(lambda, Context()));
+        failure.Should().BeOfType<UnsupportedExpressionException>(lambda.ToString());
+        failure!.Message.Should().Contain($"'{property}'").And.Contain($"'{format}'");
+    }
+    [Fact]
+    public void AnExplicitNarrowingOrALossyCast_OfAFormattedProperty_Throws_AndNamesThePropertyAndTheFormat()
+    {
+        short s = 1;
+        byte b = 1;
+        float f = 1;
+        double d = 1.5;
+        // (byte)x.Short is 1 for a stored 257, so comparing the stored text with the text of 1 would be another comparison
+        ShouldThrowUnsupported(x => (byte)x.Short == (byte)1, "Short", "D5");
+        ShouldThrowUnsupported(x => (byte)x.Short == b, "Short", "D5");
+        ShouldThrowUnsupported(x => (short)x.Int == s, "Int", "D5");
+        ShouldThrowUnsupported(x => (short)x.ShortN == s, "ShortN", "D5");
+        // int to float and long to double lose digits above 2^24 and 2^53
+        ShouldThrowUnsupported(x => (float)x.Int == f, "Int", "D5");
+        ShouldThrowUnsupported(x => x.Int == f, "Int", "D5");
+        ShouldThrowUnsupported(x => x.Uint == f, "Uint", "N0");
+        ShouldThrowUnsupported(x => x.Long == d, "Long", "D8");
+        ShouldThrowUnsupported(x => x.Ulong == d, "Ulong", "0");
+    }
+    [Fact]
+    public void ALosslessExplicitCast_OfAFormattedProperty_IsTheFormattedText()
+    {
+        var number = 7;
+        long big = 7;
+        One(x => (int)x.Short == number).Should().Be("S:00007");
+        One(x => (long)x.Int == big).Should().Be("S:00007");
+        One(x => (double)x.Int == 7.0).Should().Be("S:00007");
+    }
+    [Fact]
+    public void FloatProperty_AgainstADoubleOrIntegerThatIsNotAFloat_Throws_AndAFloatValueIsFormatted()
+    {
+        var exact = 16_777_216d;
+        var inexact = 16_777_217d;
+        var inexactInt = 16_777_217;
+        var tenth = 1.1d;
+        One(x => x.Float == exact).Should().Be("S:16777216.000");
+        One(x => x.Float > exact).Should().Be("S:16777216.000");
+        One(x => x.Float == 1.5).Should().Be("S:1.500");
+        foreach (var lambda in new Expression<Func<Item, bool>>[]
+                 {
+                     x => x.Float == inexact, x => x.Float != inexact, x => x.Float < inexact, x => x.Float >= inexact,
+                     x => x.Float == tenth, x => x.FloatN == inexact, x => x.Float == inexactInt
+                 })
+        {
+            var failure = Record.Exception(() => new ExpressionTranslator().Translate(lambda, Context()));
+            failure.Should().BeOfType<ExpressionTranslationException>(lambda.ToString());
+            failure!.Message.Should().Contain("not exactly representable").And.Contain("F3");
+        }
+    }
+    [Fact]
+    public void CompareToOnAFormattedNumberProperty_Throws_AndNamesThePropertyAndTheFormat()
+    {
+        short s = 7;
+        int number = 7;
+        ShouldThrowUnsupported(x => x.Short.CompareTo(s) >= 0, "Short", "D5");
+        ShouldThrowUnsupported(x => x.Short.CompareTo(s) == 0, "Short", "D5");
+        ShouldThrowUnsupported(x => x.Int.CompareTo(number) < 0, "Int", "D5");
+        ShouldThrowUnsupported(x => x.Ushort.CompareTo((ushort)7) > 0, "Ushort", "N0");
+    }
 }
