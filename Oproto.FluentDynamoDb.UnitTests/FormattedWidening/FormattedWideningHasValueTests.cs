@@ -25,18 +25,24 @@ public class FormattedWideningHasValueTests
     }.Select(p => new object[] { p.Property, p.Format });
 
     /// <summary>The shapes of a lambda condition that read <c>HasValue</c> of the property, as the compiler writes them.</summary>
-    private static IEnumerable<Expression<Func<FwNullableItem, bool>>> HasValueShapes(string property)
+    private static IEnumerable<Expression<Func<FwNullableItem, bool>>> HasValueShapes(string property, bool keyCondition = false)
     {
         var x = Expression.Parameter(typeof(FwNullableItem), "x");
         var hasValue = Expression.Property(Expression.Property(x, property), "HasValue");
-        var plain = Expression.Equal(Expression.Property(x, nameof(FwNullableItem.PlainShort)), Expression.Constant((short)1));
+        // In a key condition the other operand is the partition key: the guard is reached in any order
+        var plain = keyCondition
+            ? Expression.Equal(Expression.Property(x, nameof(FwNullableItem.Pk)), Expression.Constant("p"))
+            : Expression.Equal(Expression.Property(x, nameof(FwNullableItem.PlainShort)), Expression.Constant((short)1));
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.Equal(hasValue, Expression.Constant(true)), x);
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.Equal(hasValue, Expression.Constant(false)), x);
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(hasValue, x);
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.Not(hasValue), x);
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.AndAlso(hasValue, plain), x);
         yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.AndAlso(plain, hasValue), x);
-        yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.OrElse(plain, Expression.Not(hasValue)), x);
+        if (!keyCondition) // a key condition rejects OR before it reaches the property
+        {
+            yield return Expression.Lambda<Func<FwNullableItem, bool>>(Expression.OrElse(plain, Expression.Not(hasValue)), x);
+        }
     }
 
     /// <summary>The shapes that read <c>GetValueOrDefault()</c> of the property (the compiler widens the result to <c>int</c>).</summary>
@@ -90,7 +96,7 @@ public class FormattedWideningHasValueTests
     {
         // The property is not a key (a nullable key part is DYNDB132): the shape is rejected before the key check, with the same error
         var table = Table();
-        foreach (var shape in AllShapes(property))
+        foreach (var shape in HasValueShapes(property, keyCondition: true).Concat(GetValueOrDefaultShapes(property)))
         {
             ShouldNameThePropertyAndTheFormat(
                 Record.Exception(() => table.FwNullableItems.Query().Where(shape)), property, format, shape.ToString());

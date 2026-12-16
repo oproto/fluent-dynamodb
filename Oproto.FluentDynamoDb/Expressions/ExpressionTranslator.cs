@@ -975,7 +975,7 @@ public partial class ExpressionTranslator
         // Check if this is entity property access (x.PropertyName or x.Address.City)
         if (IsEntityPropertyAccess(node, entityParameter))
         {
-            // x.ShortN.Value of a nullable short, byte, sbyte or ushort property with a Format is the property itself, not a child of the stored text (issue #436)
+            // x.ShortN.Value and x.ShortN.HasValue of a nullable short, byte, sbyte or ushort property with a Format are not children of the stored text (issue #436)
             ThrowForNullableValueOfFormattedNumber(node, entityParameter, context);
             // Check if this is nested property access (x.Address.City)
             if (IsNestedPropertyAccess(node, entityParameter))
@@ -1056,15 +1056,43 @@ public partial class ExpressionTranslator
     }
 
     /// <summary>
-    /// Rejects <c>x.Prop.Value</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c> (issue #436). The access is the
-    /// value of the property, but it would be rendered as the document path of a child of the stored text and compared without the
-    /// <c>Format</c>, so the comparison could not match. The property itself (<c>x.Prop == 7</c>) is supported.
+    /// Rejects <c>x.Prop.Value</c> and <c>x.Prop.HasValue</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c>
+    /// (issue #436). Both would be rendered as the document path of a child of the stored text (<c>#prop.#Value</c>, <c>#prop.#HasValue</c>) although the attribute is a scalar text,
+    /// so the request would be wrong without a failure. The property itself (<c>x.Prop == 7</c>), <c>AttributeExists()</c> and <c>== null</c> are supported.
     /// </summary>
     private void ThrowForNullableValueOfFormattedNumber(MemberExpression node, ParameterExpression entityParameter, ExpressionContext context)
     {
         if (context.EntityMetadata == null
-            || node.Member.Name != "Value"
+            || node.Member.Name is not ("Value" or "HasValue")
             || node.Expression is not MemberExpression property
+            || Nullable.GetUnderlyingType(property.Type) is not { } underlying
+            || !FormattedNumberValue.IsSmallIntegerType(underlying)
+            || !IsEntityPropertyAccess(property, entityParameter))
+        {
+            return;
+        }
+        var metadata = GetPropertyMetadata(property, entityParameter, context);
+        if (metadata?.Format != null)
+        {
+            var advice = node.Member.Name == "Value"
+                ? $"Use the property itself, for example x.{metadata.PropertyName} == value."
+                : $"Use x.{metadata.PropertyName}.AttributeExists() or x.{metadata.PropertyName} == null to test for the attribute, or the property itself, for example x.{metadata.PropertyName} == value.";
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                $"so its {node.Member.Name} member cannot be used in an expression: it would be read as a child of the stored attribute and compared without the Format. " +
+                advice,
+                node);
+        }
+    }
+    /// <summary>
+    /// Rejects <c>x.Prop.GetValueOrDefault()</c> (with or without a default argument) where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property
+    /// that declares a <c>Format</c> (issue #436), with the property and the <c>Format</c> named like <see cref="ThrowForNullableValueOfFormattedNumber"/>.
+    /// </summary>
+    private void ThrowForGetValueOrDefaultOfFormattedNumber(MethodCallExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null
+            || node.Method.Name != "GetValueOrDefault"
+            || node.Object is not MemberExpression property
             || Nullable.GetUnderlyingType(property.Type) is not { } underlying
             || !FormattedNumberValue.IsSmallIntegerType(underlying)
             || !IsEntityPropertyAccess(property, entityParameter))
@@ -1076,7 +1104,7 @@ public partial class ExpressionTranslator
         {
             throw new UnsupportedExpressionException(
                 $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
-                "so its Value member cannot be used in an expression: it would be read as a child of the stored attribute and compared without the Format. " +
+                "so its GetValueOrDefault method cannot be used in an expression: the stored attribute would be compared without the Format. " +
                 $"Use the property itself, for example x.{metadata.PropertyName} == value.",
                 node);
         }
@@ -1521,6 +1549,8 @@ public partial class ExpressionTranslator
                 }
             }
         }
+        // x.ShortN.GetValueOrDefault() of a nullable short, byte, sbyte or ushort property with a Format is not a function of the stored text (issue #436)
+        ThrowForGetValueOrDefaultOfFormattedNumber(node, entityParameter, context);
         // Reject method calls that reference the entity parameter
         if (ReferencesEntityParameter(node, entityParameter))
         {
