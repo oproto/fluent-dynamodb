@@ -7,9 +7,12 @@
 # Allowed differences, each listed in a versioned, tab-separated file:
 #   tools/changelog-detail-corrections.tsv   old line -> new text
 #       columns: old line (absolute line number in CHANGELOG.md at the base commit, or
-#                sha256:<hex> of that line's text), new text, reason, PR/issue
-#       A fence-flag-only edit (for example `skip` or `fixture=<name>` added to an opening
-#       code fence) is a correction of this kind and is listed the same way.
+#                sha256:<hex> of that line's text), new text, reason, PR/issue, category
+#       category is one of: factual, link-rebase, fence-skip, factual+link-rebase.
+#       factual: a statement the 1.2 work made untrue. link-rebase: a link rewritten
+#       because the page moved from the repository root to docs/reference/. fence-skip:
+#       a fence flag (`skip`) added to an opening code fence so docs-validate can pass.
+#       The page body is identical to the old section except for the rows of this file.
 #   tools/changelog-detail-additions.tsv     lines added later
 #       columns: after (absolute old line number after which the line goes; 0 = before the
 #                first old line), text, reason, PR/issue
@@ -87,7 +90,8 @@ awk -F'\t' -v first="$FIRST_OLD" -v nold="$OLD_COUNT" -v BEGIN_OFFSET="$BEGIN_L"
   FILENAME == ARGV[3] { nw[FNR] = $0; nnew = FNR; next }
   FILENAME == ARGV[4] {
     if ($0 == "" || substr($0, 1, 1) == "#") next
-    if (NF != 4) { bad = bad "corrections line " FNR ": expected 4 tab-separated columns, found " NF "\n"; next }
+    if (NF != 5) { bad = bad "corrections line " FNR ": expected 5 tab-separated columns, found " NF "\n"; next }
+    if ($5 != "factual" && $5 != "link-rebase" && $5 != "fence-skip" && $5 != "factual+link-rebase") { bad = bad "corrections line " FNR ": category must be factual, link-rebase, fence-skip or factual+link-rebase, found " $5 "\n"; next }
     key = $1
     if (key ~ /^sha256:/) {
       h = substr(key, 8)
@@ -97,7 +101,7 @@ awk -F'\t' -v first="$FIRST_OLD" -v nold="$OLD_COUNT" -v BEGIN_OFFSET="$BEGIN_L"
     if (key !~ /^[0-9]+$/ || key + 0 < first || key + 0 >= first + nold) { bad = bad "corrections line " FNR ": old line " key " is not in the old section\n"; next }
     k = key - first + 1
     if (k in corr) { bad = bad "corrections line " FNR ": old line " key " is listed twice\n"; next }
-    corr[k] = $2; corr_row[k] = FNR; ncorr_listed++
+    corr[k] = $2; corr_cat[k] = $5; corr_row[k] = FNR; ncorr_listed++
     next
   }
   FILENAME == ARGV[5] {
@@ -116,7 +120,7 @@ awk -F'\t' -v first="$FIRST_OLD" -v nold="$OLD_COUNT" -v BEGIN_OFFSET="$BEGIN_L"
       if (o <= nold) {
         want = (o in corr) ? corr[o] : old[o]
         if (nw[n] == want) {
-          if (o in corr) { corrected++; corr_used[o] = 1 } else identical++
+          if (o in corr) { corrected++; corr_used[o] = 1; ncat[corr_cat[o]]++ } else identical++
           o++; n++; last = o - 1; continue
         }
       }
@@ -145,5 +149,6 @@ awk -F'\t' -v first="$FIRST_OLD" -v nold="$OLD_COUNT" -v BEGIN_OFFSET="$BEGIN_L"
     if (unused) exit 1
     printf "old lines %d, identical %d, corrected %d, missing 0\n", nold, identical, corrected
     printf "page body lines %d = identical %d + corrected %d + added %d\n", nnew, identical, corrected, added
+    printf "corrected by category: factual %d, factual+link-rebase %d, link-rebase %d, fence-skip %d\n", ncat["factual"] + 0, ncat["factual+link-rebase"] + 0, ncat["link-rebase"] + 0, ncat["fence-skip"] + 0
   }
 ' "$TMP/hashes" "$TMP/old" "$TMP/new" "$CORR" "$ADDS" || exit 1
