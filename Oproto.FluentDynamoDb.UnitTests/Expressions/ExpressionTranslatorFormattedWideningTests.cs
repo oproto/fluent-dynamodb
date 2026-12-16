@@ -534,4 +534,19 @@ public class ExpressionTranslatorFormattedWideningTests
         ShouldThrowUnsupported(x => x.Int.CompareTo(number) < 0, "Int", "D5");
         ShouldThrowUnsupported(x => x.Ushort.CompareTo((ushort)7) > 0, "Ushort", "N0");
     }
+    [Fact]
+    public void TheValueMemberOfANullableFormattedProperty_Throws_AndNamesThePropertyAndTheFormat()
+    {
+        short s = 7;
+        short? sMaybe = 7;
+        int number = 7;
+        ShouldThrowUnsupported(x => x.ShortN.Value == 7, "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN.Value == s, "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN.Value != number, "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN.Value >= sMaybe, "ShortN", "D5");
+        ShouldThrowUnsupported(x => 7 < x.ShortN.Value, "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN.Value.CompareTo(s) >= 0, "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN.Value.Between((short)1, (short)9), "ShortN", "D5");
+        ShouldThrowUnsupported(x => x.ShortN == 7 && x.ShortN.Value == 7, "ShortN", "D5");
+    }
 }

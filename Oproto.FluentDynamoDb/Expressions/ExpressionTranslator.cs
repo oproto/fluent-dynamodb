@@ -966,6 +966,8 @@ public partial class ExpressionTranslator
         // Check if this is entity property access (x.PropertyName or x.Address.City)
         if (IsEntityPropertyAccess(node, entityParameter))
         {
+            // x.ShortN.Value of a nullable number property with a Format is the property itself, not a child of the stored text (issue #436)
+            ThrowForNullableValueOfFormattedNumber(node, entityParameter, context);
             // Check if this is nested property access (x.Address.City)
             if (IsNestedPropertyAccess(node, entityParameter))
             {
@@ -1044,6 +1046,32 @@ public partial class ExpressionTranslator
         return CaptureValue(value, context, propertyMetadata: null);
     }
 
+    /// <summary>
+    /// Rejects <c>x.Prop.Value</c> where <c>Prop</c> is a nullable number property that declares a <c>Format</c> (issue #436). The access is the
+    /// value of the property, but it would be rendered as the document path of a child of the stored text and compared without the
+    /// <c>Format</c>, so the comparison could not match. The property itself (<c>x.Prop == 7</c>) is supported.
+    /// </summary>
+    private void ThrowForNullableValueOfFormattedNumber(MemberExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null
+            || node.Member.Name != "Value"
+            || node.Expression is not MemberExpression property
+            || Nullable.GetUnderlyingType(property.Type) is not { } underlying
+            || !FormattedNumberValue.IsNumberType(underlying)
+            || !IsEntityPropertyAccess(property, entityParameter))
+        {
+            return;
+        }
+        var metadata = GetPropertyMetadata(property, entityParameter, context);
+        if (metadata?.Format != null)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                "so its Value member cannot be used in an expression: it would be read as a child of the stored attribute and compared without the Format. " +
+                $"Use the property itself, for example x.{metadata.PropertyName} == value.",
+                node);
+        }
+    }
     /// <summary>
     /// Gets a human-readable path string for a nested property access (for error messages).
     /// </summary>
@@ -1466,7 +1494,12 @@ public partial class ExpressionTranslator
         if (node.Method.Name == "CompareTo" && node.Object != null && context.EntityMetadata != null)
         {
             var compared = StripConvert(node.Object);
-            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsNumberType(compared.Type))
+            if (compared is MemberExpression { Member.Name: "Value", Expression: MemberExpression nullableProperty }
+                && Nullable.GetUnderlyingType(nullableProperty.Type) != null)
+            {
+                compared = nullableProperty;
+            }
+            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsNumberType(Nullable.GetUnderlyingType(compared.Type) ?? compared.Type))
             {
                 var comparedMetadata = GetPropertyMetadata(compared, entityParameter, context);
                 if (comparedMetadata?.Format != null)
