@@ -7,7 +7,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
-These notes use the Keep a Changelog headings (Added, Changed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
+These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
 
 **1.2.0 is a reliability release.** Since 1.1.1 it makes the generator emit code that compiles, or one named error, for entity shapes that used to fail in a generated file; it writes numbers, dates, times and keys as the same text in every culture; it makes conditions, filters and updates write the text that `Put` writes; and it closes several paths where a decrypted value could reach an exception or a log. It adds the blind index (search an `[Encrypted]` `string` property by equality) and the opt-in `DateTimeEnforcement` setting. Because it fixes the text that is written, **1.2.0 also changes stored data and key text, and it removes or changes some public API.** The version stays 1.2.0, and every breaking change is labeled below.
 
@@ -177,7 +177,201 @@ New with a 1.2 feature and so not possible on unchanged 1.1.1 code: `BIDX001` to
 
 The stored-data, key-text, read and request-text changes above were **not** in 1.2.0-beta.1 or 1.2.0-beta.2. The audit compared beta.2 with 1.1.1 on 7,575 written records, 569 request builds and every read family it measured, and found no difference in what is stored, keyed, matched or sent (beta.1 is an ancestor of beta.2); one read family of computed `DateTime` key components differed. An application that ran only on a beta has data in the 1.1.1 format, so the [DataMigration](docs/reference/DataMigration.md) groups apply to it as they do to a 1.1.1 application, and a beta user has not yet seen any of these changes. The removals and interface changes in the source and binary table came after beta.2 as well.
 
-<!-- CURATED-PART-2-HERE -->
+### Added
+
+#### Blind index: search an `[Encrypted]` property by equality
+
+- `[BlindIndex(Source = nameof(Ssn))]` on a `string` property stores a keyed hash (HMAC-SHA-256, lowercase hex) of an `[Encrypted]` `string` property of the same entity, so that property can be found by equality. Options: `KeyVersion` (default 1), `Provider`, `Normalization` (`None`, `Trim`, `AsciiLowercase`, `Email`, `DigitsOnly`) and `Bits` (default 256). Guide: [Searchable Encryption](docs/core-features/searchable-encryption.md) (#320).
+- The generated mapper writes the index on `Put`, in a batch put and in a transaction put. `Update(...).Set(...)` of the source keeps the index in the same request, also in a transaction (#320).
+- `x.Ssn == value` and `x.SsnIndex == value` search in a GSI key condition, a query filter and a scan filter. The library sends one request with the hash, decrypts every returned item and drops the ones whose decrypted value differs, so the result is exact at every `Bits`. A page can be shorter than DynamoDB's count and keeps DynamoDB's `LastEvaluatedKey` (#320).
+- A projection that lists the source property answers a search too. `Count()`, a manual `WithProjection`, the composite terminals, `ToDynamoDbResponseAsync()` and `ToQueryRequest()` throw `InvalidOperationException` for a search, before any request (#320).
+- `LocalBlindIndexHasher` and `KmsBlindIndexHasher` (AWS KMS `GenerateMac`, in `Oproto.FluentDynamoDb.Encryption.Kms`) are registered with `WithBlindIndex(hasher)` or `WithBlindIndex(name, hasher)`. The tenant is the ambient `DynamoDbOperationContext.EncryptionContextId` (#320).
+- A second index on the same source with another `KeyVersion` and its own GSI supports key rotation and a switch between KMS and local hashing. A search names one index property. The guide has a backfill recipe for items that have no index yet and a rotation recipe (#320).
+- Build diagnostics BIDX001 to BIDX011 check each declaration. BIDX012 warns for `Bits` below 256, because the check after a search compares values only and a table that tenants share can return an item of another tenant (#320).
+- When a write of an entity with a blind index fails, the library puts no stored hash into an exception message or a log line, and removes the index attributes from the item maps of `ConditionalCheckFailedException` and `TransactionCanceledException` (#320).
+
+#### `DateTimeEnforcement`: check the `Kind` of a `DateTime`
+
+- `DateTimeEnforcement` (`Lenient`, `Declared`, `Strict`) is a named argument of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. `Lenient` is the default and changes nothing: an entity that sets nothing generates the same code as before (#330, #306).
+- `Declared` adds build warnings: DYNDB148 (a `DateTime` without a declared `DateTimeKind`), DYNDB150 (a key component that declares `Local` or `Unspecified` while its key text ends in a literal `Z`), DYNDB152 (a `Format` that writes a zone the value does not have), DYNDB154 (a `Local` pattern that drops the zone) and DYNDB155 (`DateTimeKind` on a type that has no kind) (#330, #306).
+- `Strict` makes DYNDB148, DYNDB150 and DYNDB152 errors (DYNDB149, DYNDB151 and DYNDB153), and warns DYNDB158 when a nested type has a weaker mode than its parent (#330, #306).
+- Under `Strict`, the `Kind` of every `DateTime` that an entity writes must equal the declared kind. A mismatch throws `DynamoDbMappingException` in `Put`, a batch write and a transaction write, `ArgumentException` in `Keys.Pk`, `Keys.Sk` and the typed `Get`, `Update` and `Delete`, and `ExpressionTranslationException` in a lambda condition, filter, key condition or update. It throws before any request, and the message never holds the value (#330, #306).
+- A `DateTime` key component declares its kind on `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]`. The declaration is an assertion and never converts the value, so it changes no stored key (#330, #306).
+- DYNDB156 rejects a `DateTimeEnforcement` value that is not a member of the enum, and DYNDB157 rejects the argument on a property where it has no effect (`DateTimeOffset`, `DateOnly`, `TimeOnly`, other types) (#330, #306).
+- [Stored Formats](docs/reference/StoredFormats.md) lists the text and DynamoDB type that every date and time value is stored as, what a read returns, the formats that write a false zone, and the rules for clients that are not .NET (#330, #306).
+
+#### Property types and keys
+
+- `char`, `char?`, `TimeSpan`, `TimeSpan?`, `List<char>` and `List<TimeSpan>` are supported property types. A `char` is stored as a one-character `S`. A `TimeSpan` is stored as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order (#285).
+- `x.C.CompareTo('a')` and `x.Ts.CompareTo(span)` translate in filters and key conditions, and `Keys.Extract*Components` parses `char` and `TimeSpan` components (#285).
+- New errors for the new types: DYNDB128 (a `Format` on `char` or `TimeSpan`), DYNDB129 (a `Prefix` on such a key; now every non-string key) and DYNDB130 (a format specifier on a `TimeSpan` key component, which `Keys.Extract*Components` could not read) (#285, #291, #295, #304).
+- A `byte[]` property is stored as Binary (`B`), also with `[Encrypted]` (the raw bytes are encrypted), in entities, multi-item entities, nested types and projections. `byte[]` in `Set`, conditions and format-string values sends `B` (#247, #279, #365).
+- `Dictionary<string, T>` with a number, `bool`, `char`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, enum or `byte[]` value is stored as a map. `Dictionary<string, AttributeValue>` is the map itself, and `List<enum>` is a list of names (#248).
+- An enum `Format` of `D` stores the number as text in an `S` attribute (not an `N`), `G` stores the name and `F` the flag names. The reader takes a name or a number text and does not read an `N` attribute. An `[Encrypted]` enum encrypts its name, or the text of `D`, `G` or `F` (#248, #128, #425, #428).
+
+#### Projections and indexes
+
+- `IReadOnlyEntity.FromDynamoDbAsync` maps a projection that has an `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` source property. The query terminals decrypt and load these properties with the encryptor, blob providers and JSON serializer of the table (#267, #268, #264). See [Projection Models](docs/core-features/ProjectionModels.md).
+- `ProjectedProperties` on `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` lists the non-key properties of a `ProjectionType.Include` index, and `CreateTableAsync` sends them as `NonKeyAttributes`. Before, no setting listed them and DynamoDB rejected the `INCLUDE` projection. DYNDB142, DYNDB143 and DYNDB144 check the list (#300).
+- PROJ005 is reported for a `[UseProjection(typeof(T))]` where `T` does not exist, is not a class or is not a projection model. Before, the diagnostic was defined and never reported, and the build gave `CS0246` or `CS0311` (#301).
+
+#### Streams
+
+- An entity with `[GenerateStreamConversion]` and a nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>`, a `[JsonBlob]` or a `GeoLocation` gets mapper overloads that take `FluentDynamoDbOptions`. `WithOptions` passes the options through the stream pipeline (#341). See [Stream Conversion](docs/advanced-topics/StreamConversion.md).
+- `WithFieldEncryptor(IFieldEncryptor)` on the stream processor, on `DiscriminatorStreamProcessorBuilder` (the default for every `For<T>()`) and on a `For<T>()` registration decrypts `[Encrypted]` properties in `Process<T>()` and `table.OnStream(record)`. An entity with `[Encrypted]` properties gets `FromDynamoDbStreamAsync` and `FromStreamImageAsync` (#338, #281, #292, #310).
+- DYNDB131 warns for a property that the generated stream mapper does not read, and says why (#292). `DiscriminatorStrategy.Complex = 4` routes patterns with an inner wildcard, and `WithRegistry` is public (#281, #292, #310, #338, #341).
+
+#### Builders, expressions and tables
+
+- `UsingConsistentRead(bool)` on the Get, Query and Scan builders: `.UsingConsistentRead(false)` opts one operation out of a `UseConsistentRead(true)` default of the options. `UsingConsistentRead()` is unchanged (#231).
+- `Between` on a nullable value type property (`x.SeenAt.Between(from, to)` for a `DateTime?`, `int?` or `decimal?`) translates to one `BETWEEN`. Before, it did not compile (`CS0313`) and the workaround produced two conditions. The bounds are not nullable and get the `Format`, declared kind and TTL conversion of the property (#393).
+- Named placeholders in `[Computed]`: `[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]` and `{Date:yyyy-MM-dd}` replace the list of source properties and positional `{N}` indices, with the same generated code. FDDB092 to FDDB095 reject an unresolved, mixed, malformed or empty placeholder, FDDB091 rejects an ambiguous use, and the warning FDDB096 reports a `{0}` that is also a property name (#224).
+- A bare `[RelatedEntity]` takes the child type from `List<T>` and the sort key pattern from the child's `DerivedDiscriminatorPattern`, so the child's key definition is the single source of truth. FDDB130 to FDDB133 say why an inference fails. An explicit pattern works as before (#223).
+- Async twins read an entity that has `[Encrypted]` or `[BlobStorage]` properties: `GetItemAsync<T>`, `GetItemsAsync<T>` and `GetItemsRangeAsync<T>` on `BatchGetResponse` and `TransactionGetResponse`, `GetItemAsync<T>` and `GetItemsAsync<T>` on `BatchPartiQLResponse`, `GetEntitiesAsync<T>` and `GetFirstEntityAsync<T>` on `CompoundEntityResult`, and `DeserializeRawItemAsync<T>` and the other `Deserialize...Async<T>` methods on `OperationContextData` (#270).
+- Analyzer DYNDB147 warns about a sync read of an `[Encrypted]` or `[BlobStorage]` entity through the batch, transaction, PartiQL, compound-result and operation-context readers, and names the async twin (#306).
+- `PropertyMetadata.IsBlobStored` is `true` for a `[JsonBlob]` or `[BlobStorage]` property of an entity and of its projections. A lambda condition on a `[JsonBlob]` `List<DateTime>` or `Dictionary<string, DateTime>` uses it to keep its translation on a builder typed on a projection (#378).
+
+#### Documentation and tooling
+
+- New pages: [Data Migration](docs/reference/DataMigration.md) (what to detect and rewrite when you upgrade from 1.1.1), [Stored Formats](docs/reference/StoredFormats.md), [Searchable Encryption](docs/core-features/searchable-encryption.md), the [Blind Index Specification](docs/reference/BlindIndexSpecification.md), [Stream Conversion](docs/advanced-topics/StreamConversion.md) and [Discriminator Pattern Matching](docs/reference/DiscriminatorPatternMatching.md). The projection pages describe the current design (#264).
+- `tools/docs-validate` compiles the C# snippets of `docs/`, `README.md` and `.kiro/steering/` against the library and the generator, flags removed API patterns and checks links. A CI job runs it, and `AGENTS.md` and the pull request template describe it (#233, #237, #239, #242, #243, #244).
+
+### Changed
+
+Changes that can break an application are in [Before you upgrade](#before-you-upgrade). These are the others.
+
+- `ToListAsync<TEntity, TResult>` and `ToDiscriminatedListAsync` run through the executor of `ToListAsync<T>`. They map each item with `TResult.FromDynamoDbAsync<TResult>` and the options of the table (before, with no options) and fill `builder.Response`. Results are the same for projections without encrypted or blob properties (#264).
+- A projection terminal sets the generated attribute names for the duration of the call. A `QueryRequestBuilder` that served one terminal can be reused for another result type or for an entity terminal, and `ToQueryRequest()` does not keep the generated projection. A manual `WithProjection` is permanent, as before (#264).
+- Sync read methods of the batch, transaction, PartiQL, compound-result and operation-context readers still throw `DynamoDbMappingException` (inner `NotSupportedException`) for an entity with `[Encrypted]` or `[BlobStorage]` properties, and the message now names the async twin (#270).
+- `BatchGetResponse`, `TransactionGetResponse` and `BatchPartiQLResponse` map each item with the options of the builder it came from. 1.1.1 kept the options of the first builder and mapped every item with them, which mattered for a batch that mixes tables with different encryptors or blob providers (#270).
+- The stream pipeline still throws `StreamDeserializationException` (with `EntityType`) for an entity with `[Encrypted]` properties and no encryptor, and the message now says to call `WithFieldEncryptor` on the processor or the discriminator builder (#338).
+- The `UnsupportedExpressionException` for a collection assigned to an `[Encrypted]` property says `collection` and no longer `collection or byte array`, because a `byte[]` is allowed. It still throws for every collection (#365).
+
+### Removed
+
+Removed API (`BlobReferenceAttribute`, `JsonBlobAttribute.InlineThreshold`, `EncryptionExtensions`, `ProjectionValidationException`, `{X}Metadata` of a projection) is listed under "Removals, stated plainly" in [Before you upgrade](#before-you-upgrade). Also removed:
+
+- Diagnostics `PROJ006` and `FDDB062` and their pages. Both were defined and never reported, so no build produced them; a `NoWarn` or `#pragma` for either has no effect (#301).
+- The migration documents `docs/BREAKING_CHANGES_v0.9.md`, `docs/BREAKING_CHANGES_v1.0.md` and `docs/reference/ApiImprovementsMigration.md`. [Data Migration](docs/reference/DataMigration.md) and the notes above replace them for an upgrade from 1.1.1 (#231, #243).
+
+### Fixed
+
+Fixes are grouped by theme. The fixes that change stored data, keys or behavior, and the breaking build errors, are in [Before you upgrade](#before-you-upgrade) and Security, and the themes below point to them. [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md) has the text of each pull request.
+
+#### Culture
+
+- Numbers are written and read with the invariant culture in `N` attributes, list elements, sets, TTL, dictionaries, keys-only records, the stream mapper, `WithValue(decimal?)`, the public set and list overloads, format strings and PartiQL. Under de-DE a `decimal` 3.5 was written as `N = "3,5"`, which DynamoDB rejects, and `1234567.891` read back as `1234567891` (#277, #305).
+- Key text, encrypted text, and the `DateOnly` and `TimeOnly` text of format strings and PartiQL are invariant too. They change stored data and are in [Before you upgrade](#before-you-upgrade) (#277, #295, #304, #305).
+- An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` without a `Format` is encrypted as `ToString("O", CultureInfo.InvariantCulture)` and read with `ParseExact(text, "O", ...)`, and `Put` and an update expression encrypt the same text. A property that declares a `Format` is encrypted as the text of its `Format` and read as that text first and then as the invariant text (see the entry on #425) (#277, #305).
+- `DynamicTable` `GetAsync`, `DeleteAsync` and `Update` with a negative `long` key sent `N = "−5"` under a culture whose minus sign is not the hyphen-minus (sv-SE, fi-FI, fa-IR), and DynamoDB rejected the call. The key is invariant now (#395).
+- `GeoLocation.ToString()` and `GeoBoundingBox.ToString()` write `37.7749,-122.4194` in every culture. Under de-DE or fr-FR they wrote `37,7749,-122,4194`, which cannot be split at the comma. Code that compared or logged the old text of such a process sees the change (#395).
+- The keys-only record reads an index key with the invariant culture. 1.1.1 used the current culture, and de-DE read `1234.5` as 12345 (#319).
+
+#### DateTime
+
+- A `DateTime` with a declared kind is read without a time zone shift (#299), one without a declared kind reads the date and time of the text in every zone (#381), and projections do not shift a `DateTime` (#269). Lambda conditions, filters, key conditions and updates apply the declared kind and `Format` like `Put` (#378, #382). Lists and dictionaries of `DateTime` take them too (#380, #385), and `[TimeToLive]` conditions and updates use Unix seconds (#391). All of these are in [Before you upgrade](#before-you-upgrade).
+- A formatted property compared with a nullable value of its own type (`x.Count == nullableCount`) gets its `Format`. C# lifts the property to `T?`, and the translator looked through that conversion for a `DateTime` property only, so the value was sent without the `Format` (#394, #378).
+- A date or time key component with a format specifier (`[Computed("D#{Day:dd.MM.yyyy}#{Seq}")]`) is read back with `ParseExact` and that specifier, so a day-first text such as `05.12.2024` is not read month first (#295, #304).
+- `DateOnly` and `TimeOnly` components of a computed key extract. They were missing from the type switch of the generator, which fell through to `Enum.Parse`, so `FromDynamoDb` threw `ArgumentException` at run time (no issue number).
+- The generated metadata of a `DateTime` property with a declared `DateTimeKind` that is the source of a computed attribute compiles. A missing comma gave `CS1003` in the generated file (no issue number).
+
+#### Encryption
+
+Security fixes (#285, #297, #311, #320, #344, #349, #392) are under [Security](#security).
+
+- Entity terminals keep the ambient `DynamoDbOperationContext.EncryptionContextId`. They replaced `DynamoDbOperationContext.Current` with a holder that did not copy it, so a context-bound `IFieldEncryptor` (for example one KMS key per tenant) got no context id when it decrypted (#276).
+- `Update(...).Set(x => new M { Secret = bytes })` on an `[Encrypted] byte[]` property threw `UnsupportedExpressionException`. It encrypts the raw bytes and sends a `B` attribute, as `Put` does, and `null` still sets `NULL` without calling the encryptor. The stream mapper reads an `[Encrypted] byte[]` (#365).
+- A projection with an `[Encrypted]` property decrypts it. Before, the generated mapper did not compile, or the sync mapper threw `NotSupportedException` (#267).
+- A projection with a `[BlobStorage]` or `[JsonBlob]` property loads the blob through the blob provider and JSON serializer of the options, eagerly unless the source property has `LazyLoad = true` (#268).
+- `ExecuteAndMapAsync` of batch get, transaction get and batch PartiQL, and `ExecutePartiQL<T>().ToListAsync()`, read an entity with `[Encrypted]` or `[BlobStorage]` properties. They threw `DynamoDbMappingException` (inner `NotSupportedException`: "has encrypted properties and requires async methods") before any data was read (#270).
+- An update of an `[Encrypted]` property that declares a `Format` wrote text that the reader could not read. A `Format` on an `[Encrypted]` property is now applied before the value is encrypted, in `Put` and in `Update(...).Set(...)`, for a number, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and an enum with the format `D`, `G` or `F`. It is ignored for a `string`, `Guid`, `bool` and `byte[]`. The reader parses the text of the `Format` first and then the invariant text (#425, #428).
+
+#### Keys
+
+- The static `GetPartitionKey(item)` of an entity returns the key text for a key that is not a string. A key stored as `N` returned `''`, and `ToCompositeEntityListAsync` grouped items by that text, so every item of such an entity fell into one group and the list held one entity instead of one per key (#356, #293).
+- The keys-only record of a `ProjectionType.KeysOnly` index compiles when a key of the base table is not a `string` (`int`, `long`, `decimal`, `Guid`, `DateTime`, ...), reads an index key of any type (#319), and can be queried: it implements `IProjectionModel<T>` (#293, #319, #250).
+- A computed partition key and a computed sort key built from the same source property (the daily partition pattern) generate typed overloads with unique parameter names. The table class did not compile (`CS0100`, `CS0229`) (#249).
+- `[Extracted]` properties are populated on an entity that has a `[RelatedEntity]` property. The multi-item read path skipped the extraction and left them at their default (#221).
+- A named placeholder can reference a property that has `[Extracted]` and no `[DynamoDbAttribute]`. Before, only properties with `[DynamoDbAttribute]` were found and the placeholder was reported as unresolved (no issue number).
+- `Keys.Extract*Components` and `[Extracted]` read `short`, `ushort`, `uint`, `ulong`, `byte` and `sbyte` components. They used `Enum.Parse` and threw for every value (#295).
+- Key text that changes stored keys (#295, #304, #326) is in [Before you upgrade](#before-you-upgrade).
+
+#### Discriminators
+
+- One set of rules for a discriminator pattern in `MatchesEntity`, the projection mapper, the stream mapper and `DiscriminatorStreamProcessorBuilder` (#343, #374). The items that these rules reject, and the exact rules, are in [Before you upgrade](#before-you-upgrade) and [Discriminator Pattern Matching](docs/reference/DiscriminatorPatternMatching.md).
+- The generated stream mapper of an entity with an inner-wildcard pattern compared the discriminator with the pattern text (`!= "INVOICE#*#LINE#*"`) and rejected every real item. `DiscriminatorStreamProcessorBuilder` treated the inner `*` as a literal, so `For<T>("INVOICE#*#LINE#*")` never routed a real record. Both match the pattern now (#374).
+- `MatchesEntity` threw `ArgumentOutOfRangeException` for a key that is exactly the first part of a pattern with a repeated part (`EMPLOYEE#` against `EMPLOYEE#*#`, `CAP#` against `CAP#*#*`). It returns `false` (#374).
+- In a table with several entities, the exclusion guard of a less specific entity (`ITEM#*`) is exact. In 1.1.1 `ITEM#SUB#x` was claimed by the entity with the pattern `ITEM#*#SUB#*`, although the parts overlap, and `ITEM#xx#ADJ#x` was claimed by no entity and was not read (#374).
+- A trailing bare-separator pattern matches: `EMPLOYEE#abc#` (from `[Computed("EmployeeId", Format = "EMPLOYEE#{0}#")]`) was rejected by `MatchesEntity` (#218).
+- Discriminator checks, sort-key prefix checks that find the parent of a composite entity, and `DiscriminatorStreamProcessorBuilder` compare ordinally. A culture-sensitive `StartsWith`, `EndsWith` or `IndexOf` skips ignorable characters such as a soft hyphen (#342).
+- Generated `[RelatedEntity]` matching uses `string.Split` and segment comparison instead of `Regex.IsMatch`, so it is AOT-safe. Results are the same (#222).
+
+#### Generator output
+
+Shapes that failed with `CS` errors in a generated file and now give one named error (#248, #314, #329, #280, #366, #368) are in [Before you upgrade](#before-you-upgrade). These shapes now compile and work:
+
+- Properties declared as `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `ISet<T>` or `IReadOnlySet<T>` (`CS0266` before). They are stored as `List<T>` or `HashSet<T>` and read back as one (#339).
+- `[TimeToLive]` or `GeoLocation` together with `[RelatedEntity]` (`CS0103` before) (#348).
+- A single-valued `[RelatedEntity]` property (`[RelatedEntity("SHIPPING")] public Shipping? Ship`), which `DYNDB009` rejected although the attribute documentation shows it (#282).
+- A related entity named like a C# keyword (`typeof(@do)`), which `DYNDB015` rejected, and an entity whose accessor name is a keyword (`a` gives `as`, `i` gives `is`), which gave a table class that did not parse. The generator escapes derived names with `@` (#351, #337).
+- Entities, projections and table classes in the global namespace (`CS1001`, `CS1514`, `CS1061` before) (#294).
+- Generated projection and KeysOnly record code in a project without `global using` directives for `Oproto.FluentDynamoDb`, `Oproto.FluentDynamoDb.Mapping` and `Oproto.FluentDynamoDb.Attributes` (`CS0246`, `CS0535`, `CS0103` before) (#245).
+- The typed index class of an index with `[UseProjection]` (`CS0311` before, because its `Query<T>` constraint was weaker than the one of `DynamoDbIndex.Query<TEntity>`) (#234).
+- The generated typed index classes of a single-entity table compile without warning `CS0108`. The warning was raised only by builds of the 1.2 development between the typed index change (#238, after `v1.2.0-beta.2`) and #427, which declares the two `Query<T>` members `new`. 1.1.1 and `v1.2.0-beta.2` were not affected, and the class name and the bound member are unchanged (#424, #427).
+- A `Format` on a `short`, `byte`, `sbyte`, `ushort`, `uint` or `ulong` property (also nullable) compiles and reads back. The entity and projection mappers failed with `CS0029`, and the write already stored the formatted text in an `S` attribute like `int` (#431, #435). A lambda comparison of such a property is a known limitation (#436).
+- `[GenerateEntityProperty(Modifier = ...)]` and `[GenerateAccessors(Operations = ...)]` read their argument as a constant. A static import (`Modifier = Private`), a named constant, a cast or a parenthesized value was ignored without a message (#315).
+- `{Entity}UpdateBuilder` declares `IfExists()`, `IfNotExists()` and `WithKeyCondition(KeyCondition)` and returns itself, so `table.Users.Update("1").IfExists().Set(x => new UserUpdateModel { ... })` compiles. Code recompiled against 1.2 binds to the derived methods, and an existing binary keeps its binding (#236).
+- `DynamicFieldCollection.ChangesOnly(bool resetTracking = true)` is two overloads, `ChangesOnly()` and `ChangesOnly(bool resetTracking)`. The optional argument made `Set(x => new XUpdateModel { DynamicFields = fields.ChangesOnly() })`, the documented pattern, fail with `CS0854`. Existing callers compile and run unchanged. Inside a `Set` lambda, pass the argument by position (`ChangesOnly(false)`), because an expression tree does not allow a named argument (#235).
+- `DYNDB009` and `DYNDB106` are not reported for a property without `[DynamoDbAttribute]`, because the mapper never reads or writes it, and `DYNDB023` is not reported for `byte[]`. A build that relied on the error to find a forgotten attribute no longer gets it (#361, #247).
+
+#### Expressions and requests
+
+- `Set(x => x.Tags.Append("a"))` and the other single list or set calls as the whole lambda body (`Prepend`, `AppendRange`, `PrependRange`, `ListAppend`, `ListPrepend`, `SetAt` also chained, `RemoveAt`, set `Add` and `Delete`) compiled and threw `UnsupportedExpressionException`. They work (#252).
+- Members of a nested map can be read in update lambdas. This changes the type of the map property in `{Entity}UpdateExpressions` and is in [Before you upgrade](#before-you-upgrade) (#335).
+- `Update(...).Set(...)` with a `byte[]` stored a number set (`NS`), and `x.Payload == bytes` and a format-string value sent the text `System.Byte[]`. All three send Binary (`B`), which is what the mapper stores (#247).
+- Lambda key conditions and filters work on projection types and KeysOnly records. `Query<Summary>(x => x.Status == "a")`, `.Where(lambda)` and `.WithFilter(lambda)` threw `UnsupportedExpressionException` ("marked as non-queryable") (#259, #264).
+- An unfiltered `Scan()` is accepted by DynamoDB. `ToScanRequest()` sends no `ExpressionAttributeValues` instead of an empty dictionary, which AWSSDK.DynamoDBv2 4.x serialized as `{}` and DynamoDB rejected. A caller-supplied empty dictionary on a prebuilt `ScanRequest` is replaced by `null` (#229).
+- `DynamoDbOperationContext.Current` is readable by the caller after the `await` of a terminal and of a generated convenience method (`GetAsync`, `PutAsync`, `UpdateAsync`, `DeleteAsync` and their variants). Before, the caller read `null` or the data of an earlier call, in 1.1.1 too (#418, #421).
+
+#### Streams
+
+The stream mapper that compiles for every property type, reads nested entities, lists, dictionaries, `[JsonBlob]`, `GeoLocation` and dynamic fields, and gets async methods for an entity with `[Encrypted]` properties (#281, #292, #310, #341, #365) is in [Before you upgrade](#before-you-upgrade).
+
+- `Process<T>()`, `Process().WithDiscriminator(...).For<T>()` and `table.OnStream(record)` read an entity with `[Encrypted]` properties when `WithFieldEncryptor` is called. Before, the pipeline found only the sync mapper and the first record failed with `StreamDeserializationException` (#338).
+
+#### Projections and indexes
+
+- A projection query names its attributes through aliases (`ProjectedAttributeNames`). Before, the projection expression named them directly, and DynamoDB rejected a reserved word such as `status`, `name` or `type`, and a hyphenated or dotted name (#265, #264).
+- `Query<Summary>()` on an index with `[UseProjection(typeof(Summary))]` requests the attributes of `Summary`. It sent only the index and table keys, so every other property came back as its default. The result type decides what is requested: `Query<Order>()` returns whole items (#258, #264).
+- A projection reads every property type like the entity does: `bool`, enums, `DateOnly`, `TimeOnly`, `Guid`, `DateTimeOffset`, collections, maps, nested `[DynamoDbMap]` types, TTL and geospatial properties. The projection mapper is generated by the code that maps entities (#246, #269).
+
+#### Documentation
+
+- PartiQL statements use the `{0}` placeholder. `ExecutePartiQL` replaces `{0}` with a `?` parameter, so a statement that already contains `?` sends no parameter and DynamoDB answers "Number of parameters in request and statement don't match". The steering reference, the FluentResults page and the XML comments showed `?`. They show `{0}` now, and the docs check rejects `?` (#384).
+- An old encrypted `DateOnly` that was written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) reads, because that text is the `"O"` text. The notes and guides said that every old encrypted date and time fails to read. The other three types fail in every culture (#346).
+- The enum pages say how an enum is stored (name in an `S`, `Format = "D"` the number as text in an `S`, `G`, `F`), and `HashSet<enum>` is `DYNDB106` (#128).
+- The README of `Oproto.FluentDynamoDb.Encryption.Kms` no longer describes options and APIs that do not exist or have no effect (`DefaultKeyId`, `ContextKeyMap`, a sync `ResolveKeyId`, `CacheTtlSeconds`), and no longer gives unmeasured latency numbers (no issue number).
+- Code examples in the README, getting-started, core-feature, reference and guide pages compile against the current API and are checked by `tools/docs-validate`. They no longer use removed APIs such as `[GlobalSecondaryIndex]`, `Keys.BuildPk` or `[Queryable]` (#237, #239, #242, #243).
+- The Credential Caching section of `docs/advanced-topics/ScopedSecurity.md` reuses the assumed-role client within a request first, describes a bounded cross-request cache (size limit, expiry before the credentials expire, disposal of evicted clients) as optional, and points to `AssumeRoleAWSCredentials` for automatic refresh (#243).
+
+### Known limitations
+
+These behaviors are in 1.2.0. Each names a workaround or a tracking issue where there is one.
+
+- **Typed index class name (unchanged since 1.1.1).** The nested class of an index property is named `{PropertyName}Index`, so a property named `StatusIndex` has the class `StatusIndexIndex`, and index names that map to the same property name (`StatusIndex`, `status-index`, `status_index`) fail with `CS0102`. The property name is not affected, so `table.StatusIndex.Query(...)` works. Not changed in 1.2 (#432).
+- **Computed partition key with a non-string bare sort key does not compile.** An entity with a `[Computed]` partition key and a bare `DateTimeOffset` (or other non-string) sort key generates a typed `Get` overload that forwards the string sort key argument without a conversion (`CS1503`). 1.1.1 and 1.2.0 behave the same. This is not new in 1.2.0, and a fix is planned after the release (#433).
+- **A non-`B` attribute under an `[Encrypted]` property reads as the default value (unchanged since 1.1.1).** An attribute that is not binary (`B`), for example an `N`, `BOOL` or `S` that an old update or another client wrote in clear text, is not an error. The generated reader decrypts only a `B` attribute, so the property keeps its default value (`0`, `false`, `null`, or the initializer of a `string`) and no exception is thrown. A `Put` of the whole entity that was read this way writes that default value back as ciphertext and the original value is lost. Find such items with the scan job of [Data Migration](docs/reference/DataMigration.md#3-encrypted-numbers-and-booleans-written-by-an-update) before you write them again. A field-read hook that lets an application handle this is planned for 1.3 (#429).
+- **Values in a format-string or `WithValue` expression are not typed to a property.** `Where("sk = {0}", value)`, `Set("SET ...", value)` and `WithValue(...)` do not know which attribute the value meets, so a number is sent as `N` without the `Format` of the property, and nothing is found where the property stores the text of a `Format` such as `D5`. Pass the formatted text yourself, or use the lambda form. See [Expression Formatting](docs/core-features/ExpressionFormatting.md).
+- **A lambda comparison of a `short`, `byte`, `sbyte` or `ushort` property that declares a `Format` finds nothing**, whether the value is nullable or not: C# widens both operands to `int`, and the translator sends `N` where the property is stored as `S`. `uint`, `ulong` and their nullable forms are compared with the formatted text. Declare the property as an `int`, or compare it with a format-string expression and the formatted text (#436).
+- **A `Put` and an update can write different text for an `[Encrypted]` `DateTime` that declares both a `DateTimeKind` and a `Format`** when the `Kind` of the value differs from the declared kind. `Put` converts to the declared kind first, and the update applies the `Format` to the value as it is. Pass a value that has the declared kind.
+- **Hexadecimal `Format = "X"` on an `[Encrypted]` property cannot be read back** (`FF` fails, and a text of digits only reads as the decimal number), as on a property that is not encrypted (#428).
+- **Only a single value is encrypted by an update.** A collection assigned to an `[Encrypted]` property in an update (`Set` of a list or set, `Add`, `Delete`, `Append`, `Prepend`, `SetAt`) throws `UnsupportedExpressionException`. `[Encrypted]` on a collection, map, nested entity, `GeoLocation` or JSON blob is error DYNDB133, and `[BlobStorage]` with `[Encrypted]` is error DYNDB140: encrypting blob content before the upload is not implemented (#314, #280).
+- **The blind index is maintained by the generated mapper only.** A raw item, a prebuilt request, a manual `Set("SET ...")` expression and PartiQL do not write it, and the guide shows how to write it with `BlindIndexAlgorithm.ComputeStoredValueAsync`. With `Bits` below 256 on a table that tenants share, scope a search to the tenant (BIDX012) (#320).
+- **`DateTimeEnforcement.Strict` does not check** an update into a nested map or one element of a list in a condition (#330).
+- **`DateTimeEnforcement.Declared` detects a zone in a `Format` only as a whole word** (`Z`, `GMT` or `UTC`). A literal such as `'CET'` is not detected (#330).
+- **A `DateTimeOffset` in a computed key keeps three fraction digits.** The key text is the UTC instant with milliseconds, so sub-millisecond ticks are cut. A `DateTimeOffset` read from such a key has offset `+00:00` (#295, #304).
+- **Not supported:** `HashSet<char>`, `HashSet<TimeSpan>` and `HashSet<enum>` (DYNDB106), arithmetic on a `TimeSpan` in an update expression and an `Add(...)` overload for `TimeSpan` (#285), and a nested entity as a list element in an update (`Lines = new List<Line> {...}`, `Append`, `SetAt`): write such items with `Put`.
+- **Mixed fleets.** Do not run 1.1.1 and 1.2.0 writers side by side on the same data for the families named in [Before you upgrade](#before-you-upgrade); migrate first, then roll every writer.
 
 ## [1.1.1] - 2026-09-06
 
