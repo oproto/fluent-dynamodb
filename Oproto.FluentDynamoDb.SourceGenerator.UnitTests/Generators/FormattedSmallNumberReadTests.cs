@@ -484,6 +484,89 @@ namespace {ns}
         });
     }
 
+    // ---- A nested entity ------------------------------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(CultureNames))]
+    public void FormattedSmallNumbers_InANestedEntity_AreReadByTheEntityMapperAndTheStreamMapper(string culture)
+    {
+        var ns = NextNamespace("FmtSmallNested");
+        var source = $@"
+using System;
+using System.Collections.Generic;
+using Oproto.FluentDynamoDb.Attributes;
+namespace {ns}
+{{
+    [DynamoDbEntity]
+    public partial class Dims
+    {{
+        [DynamoDbAttribute(""w"", Format = ""D4"")] public byte W {{ get; set; }}
+        [DynamoDbAttribute(""h"", Format = ""N0"")] public ushort? H {{ get; set; }}
+        [DynamoDbAttribute(""big"", Format = ""0"")] public ulong Big {{ get; set; }}
+        [DynamoDbAttribute(""s"", Format = ""D3"")] public sbyte S {{ get; set; }}
+    }}
+    [DynamoDbTable(""boxes"")]
+    [GenerateStreamConversion]
+    public partial class Box
+    {{
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Pk {{ get; set; }} = string.Empty;
+        [DynamoDbMap] [DynamoDbAttribute(""dims"")] public Dims Dims {{ get; set; }} = new();
+    }}
+}}";
+        var references = DynamicCompilationHelper.GetLambdaReferences()
+            .Append(DynamicCompilationHelper.CreateReferenceFromType(typeof(Oproto.FluentDynamoDb.Streams.Processing.StreamRecordProcessorBuilder)));
+        var result = DynamicCompilationHelper.CompileAndLoad(source, references, new DynamoDbSourceGenerator());
+        result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+        var box = result.Assembly.GetType($"{ns}.Box", throwOnError: true)!;
+        var dimsType = result.Assembly.GetType($"{ns}.Dims", throwOnError: true)!;
+        var dims = Activator.CreateInstance(dimsType)!;
+        dimsType.GetProperty("W")!.SetValue(dims, byte.MaxValue);
+        dimsType.GetProperty("H")!.SetValue(dims, ushort.MaxValue);
+        dimsType.GetProperty("Big")!.SetValue(dims, ulong.MaxValue);
+        dimsType.GetProperty("S")!.SetValue(dims, sbyte.MinValue);
+        var entity = Activator.CreateInstance(box)!;
+        box.GetProperty("Pk")!.SetValue(entity, "p");
+        box.GetProperty("Dims")!.SetValue(entity, dims);
+        var toDynamoDb = box.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "ToDynamoDb" && m.IsGenericMethod && m.GetParameters().Length == 2).MakeGenericMethod(box);
+        var fromDynamoDb = box.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "FromDynamoDb" && m.IsGenericMethod
+                && m.GetParameters()[0].ParameterType == typeof(Dictionary<string, AttributeValue>)).MakeGenericMethod(box);
+        WithCulture(culture, () =>
+        {
+            var item = (Dictionary<string, AttributeValue>)Invoke(toDynamoDb, entity, null)!;
+            item["dims"].M["w"].S.Should().Be("0255");
+            item["dims"].M["h"].S.Should().Be("65,535");
+            item["dims"].M["big"].S.Should().Be("18446744073709551615");
+            item["dims"].M["s"].S.Should().Be("-128");
+            var read = Invoke(fromDynamoDb, item, null)!;
+            var readDims = Get(read, "Dims")!;
+            Describe(Get(readDims, "W")).Should().Be("255");
+            Describe(Get(readDims, "H")).Should().Be("65535");
+            Describe(Get(readDims, "Big")).Should().Be("18446744073709551615");
+            Describe(Get(readDims, "S")).Should().Be("-128");
+            var image = new Dictionary<string, DynamoDBEvent.AttributeValue>
+            {
+                ["pk"] = new() { S = "p" },
+                ["dims"] = new()
+                {
+                    M = new Dictionary<string, DynamoDBEvent.AttributeValue>
+                    {
+                        ["w"] = new() { S = "0255" }, ["h"] = new() { S = "65,535" }, ["big"] = new() { S = "18446744073709551615" }, ["s"] = new() { S = "-128" },
+                    },
+                },
+            };
+            var streamMethod = box.GetMethod("FromDynamoDbStream", BindingFlags.Public | BindingFlags.Static,
+                new[] { typeof(Dictionary<string, DynamoDBEvent.AttributeValue>), typeof(FluentDynamoDbOptions) })!;
+            var fromStream = streamMethod.Invoke(null, new object?[] { image, new FluentDynamoDbOptions() })!;
+            var streamDims = Get(fromStream, "Dims")!;
+            Describe(Get(streamDims, "W")).Should().Be("255");
+            Describe(Get(streamDims, "H")).Should().Be("65535");
+            Describe(Get(streamDims, "Big")).Should().Be("18446744073709551615");
+            Describe(Get(streamDims, "S")).Should().Be("-128");
+        });
+    }
+
     // ---- Keys -----------------------------------------------------------------------------------------------------
 
     [Theory]

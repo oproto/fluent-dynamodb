@@ -691,78 +691,18 @@ internal static partial class PropertyMappingEmitter
             sb.AppendLine($"{indentation}                $\"Common TimeOnly formats: {ScalarConversionEmitter.TimeOnlyFormatExamples}.\");");
             sb.AppendLine($"{indentation}        }}");
         }
-        // Handle int
-        else if (baseType is "int" or "System.Int32")
+        // Handle the eleven number types (int, long, double, float, decimal and the six that GitHub issue #431 left out)
+        else if (ScalarConversionEmitter.NumberKeyword(baseType) is { } numberKeyword)
         {
-            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("int", varName)})");
+            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse(numberKeyword, varName)})");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
             sb.AppendLine($"{indentation}        }}");
             sb.AppendLine($"{indentation}        else");
             sb.AppendLine($"{indentation}        {{");
             sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse int value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid integer. \" +");
-            sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine($"{indentation}        }}");
-        }
-        // Handle long
-        else if (baseType is "long" or "System.Int64")
-        {
-            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("long", varName)})");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine($"{indentation}        }}");
-            sb.AppendLine($"{indentation}        else");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse long value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid long integer. \" +");
-            sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine($"{indentation}        }}");
-        }
-        // Handle double
-        else if (baseType is "double" or "System.Double")
-        {
-            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("double", varName)})");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine($"{indentation}        }}");
-            sb.AppendLine($"{indentation}        else");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse double value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid double-precision number. \" +");
-            sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine($"{indentation}        }}");
-        }
-        // Handle float
-        else if (baseType is "float" or "System.Single")
-        {
-            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("float", varName)})");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine($"{indentation}        }}");
-            sb.AppendLine($"{indentation}        else");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse float value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid single-precision number. \" +");
-            sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
-            sb.AppendLine($"{indentation}        }}");
-        }
-        // Handle decimal
-        else if (baseType is "decimal" or "System.Decimal")
-        {
-            sb.AppendLine($"{indentation}        if ({ScalarConversionEmitter.NumberFormattedTryParse("decimal", varName)})");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            entity.{escapedPropertyName} = parsed;");
-            sb.AppendLine($"{indentation}        }}");
-            sb.AppendLine($"{indentation}        else");
-            sb.AppendLine($"{indentation}        {{");
-            sb.AppendLine($"{indentation}            throw new DynamoDbMappingException(");
-            sb.AppendLine($"{indentation}                $\"Failed to parse decimal value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
-            sb.AppendLine($"{indentation}                $\"Ensure the stored value is a valid decimal number. \" +");
+            sb.AppendLine($"{indentation}                $\"Failed to parse {numberKeyword} value '{{{varName}.S}}' for property '{propertyName}' (DynamoDB attribute: '{property.AttributeName}'). \" +");
+            sb.AppendLine($"{indentation}                $\"Ensure the stored value is {ScalarConversionEmitter.NumberFormattedParseDescription(numberKeyword)}. \" +");
             sb.AppendLine($"{indentation}                $\"If using a format string, verify it matches the stored data format.\");");
             sb.AppendLine($"{indentation}        }}");
         }
