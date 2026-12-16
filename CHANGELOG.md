@@ -18,7 +18,7 @@ Who must read what:
 - **Code with hand-written projections, `IProjectionModel<T>`, index constructors, `[BlobReference]`, `WithEncryptionContext` or `ProjectionValidationException`:** the removals list.
 - **Everything else:** the build-error table and the new diagnostics. Most entities build and run unchanged.
 
-The full per-pull-request log of the 1.2 work (the entries that these notes were written from) is kept in [Changelog 1.2 Detail](CHANGELOG-1.2-DETAIL.md). Each item below names the issue or pull request numbers to look up there.
+The full per-pull-request log of the 1.2 work (the entries that these notes were written from) is kept in [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md). Each item below names the issue or pull request numbers to look up there.
 
 ### Security
 
@@ -256,7 +256,7 @@ Removed API (`BlobReferenceAttribute`, `JsonBlobAttribute.InlineThreshold`, `Enc
 
 ### Fixed
 
-Fixes are grouped by theme. The fixes that change stored data, keys or behavior, and the breaking build errors, are in [Before you upgrade](#before-you-upgrade) and Security, and the themes below point to them. [Changelog 1.2 Detail](CHANGELOG-1.2-DETAIL.md) has the text of each pull request.
+Fixes are grouped by theme. The fixes that change stored data, keys or behavior, and the breaking build errors, are in [Before you upgrade](#before-you-upgrade) and Security, and the themes below point to them. [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md) has the text of each pull request.
 
 #### Culture
 
