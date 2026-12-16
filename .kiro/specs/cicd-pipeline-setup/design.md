@@ -374,7 +374,7 @@ Please investigate and fix the failing workflow.
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) version numbers (release 1.2.0 is a documented exception: a minor release with breaking changes, stated in its notes).
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
@@ -696,7 +696,7 @@ main (protected)
 
 **Semantic Versioning**: MAJOR.MINOR.PATCH[-PRERELEASE]
 
-**MAJOR**: Incremented for breaking changes (release 1.2.0 is a documented exception: a minor release with breaking changes)
+**MAJOR**: Incremented for breaking changes
 - API changes that break backward compatibility
 - Removal of deprecated features
 - Major architectural changes
