@@ -52,6 +52,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-16]
+
+### Corrected Behavior: a lambda condition on a `short`, `byte`, `sbyte` or `ushort` property with a `Format`
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
+
+- The pages said that a `byte`, `sbyte`, `short` or `ushort` property is not covered when the value is nullable and that the value of a non-nullable comparison is formatted. Both were wrong: C# widens the property to `int` in every comparison and the translator sent the number in `N` where a Put stores the formatted text in `S`. The `Format` is now applied in every shape (`T`, `T?`, an `int` constant or variable, a wider value).
+- The same rule covers an `int` or `uint` property compared with a `long` value and a `float` property compared with a `double` value.
+- A value that does not fit the property type (`x.Short == 70000`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
 ## [2026-12-15]
 ### Corrected Behavior: a `Format` on an `[Encrypted]` property is applied before encryption
 **Affected pages:** `docs/core-features/encryption-guide.md` ("The Text of an Encrypted Value", new section "A `Format` on an Encrypted Property"), `docs/reference/StoredFormats.md`, `docs/reference/DataMigration.md` (section "Encrypted Values With a Format"), `docs/core-features/datetime-kind-guide.md`, `docs/core-features/EntityDefinition.md` (encrypted enums), `docs/core-features/ExpressionBasedUpdates.md`, `docs/diagnostics/DYNDB/DYNDB145.md`, `DYNDB152.md`, `DYNDB153.md`, `DYNDB154.md`, `.kiro/steering/fluentdynamodb.md`.

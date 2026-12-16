@@ -12,7 +12,8 @@ namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 /// GitHub issue #394: a property of a value type <c>T</c> compared with a <c>T?</c> value is lifted by the compiler to
 /// <c>Convert(x.Prop, T?)</c>. The translator looks through that lifting conversion for every property type, so the <c>Format</c> of the
 /// property is applied to the value as it is for a <c>T</c> value (a Put stores the formatted text). The widening conversions
-/// (int to long, an enum to its integer type, char to int) are not lifting conversions and keep their handling.
+/// of a number property (short to int, int to long) are looked through for a property with a <c>Format</c> as well (issue #436, see
+/// <see cref="ExpressionTranslatorFormattedWideningTests"/>). An enum to its integer type and char to int keep their handling.
 /// </summary>
 public class ExpressionTranslatorLiftedNullableFormatTests
 {
@@ -199,20 +200,21 @@ public class ExpressionTranslatorLiftedNullableFormatTests
         Captured(x => x.Count == none).NULL.Should().BeTrue();
     }
 
-    // Widening conversions are not lifting conversions. They keep their handling: the property is not unwrapped, so no Format is applied
-    // to the (already widened) value and the value is sent as the number it is.
+    // A widening conversion is not a lifting conversion, and the translator looks through it for a number property that declares a Format
+    // (issue #436). The test pinned the text "N" for these three shapes (issue #394 did not cover them). A Put stores such a property as the
+    // formatted text in S, so a request with N matched nothing: the pinned value was the defect.
     [Fact]
-    public void WideningConversions_AreNotUnwrapped()
+    public void WideningConversions_OfAFormattedNumberProperty_AreFormatted()
     {
         long wide = 7;
         long? wideMaybe = 7;
         short? small = 3;
-        // short property, short? value: the compiler promotes both to int?, Convert(Convert(x.Small, int), int?), which is not a lifting conversion
-        Captured(x => x.Small == small).N.Should().Be("3");
-        // int property, long value: Convert(x.Count, long) is a widening conversion, the comparison keeps its translation
-        Captured(x => x.Count == wide).N.Should().Be("7");
+        // short property, short? value: the compiler promotes both to int?, Convert(Convert(x.Small, int), int?)
+        Captured(x => x.Small == small).S.Should().Be("0003");
+        // int property, long value: Convert(x.Count, long) is a widening conversion
+        Captured(x => x.Count == wide).S.Should().Be("00007");
         // int property, long? value: Convert(x.Count, long?) widens to a nullable type of another underlying type
-        Captured(x => x.Count == wideMaybe).N.Should().Be("7");
+        Captured(x => x.Count == wideMaybe).S.Should().Be("00007");
     }
 
     // The char property keeps the widening handling: its value is converted back to a char and sent as a one-character string.

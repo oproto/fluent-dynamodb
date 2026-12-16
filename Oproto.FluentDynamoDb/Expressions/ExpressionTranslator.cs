@@ -640,8 +640,10 @@ public partial class ExpressionTranslator
         
         // Check if left side is entity property access (a property of a value type T compared with a T? value is lifted by
         // the compiler to Convert(x.Prop, T?), so that wrapper is looked through, issues #378 and #394)
-        var leftProperty = UnwrapLiftedProperty(node.Left, node.Right);
-        var rightProperty = UnwrapLiftedProperty(node.Right, node.Left);
+        // A number property with a Format that the compiler widened (short to int, int to long, float to double) is looked through as
+        // well, so its Format is applied to the value (issue #436)
+        var leftProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Left, node.Right), entityParameter, context);
+        var rightProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Right, node.Left), entityParameter, context);
         if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
         {
             propertyMetadata = GetPropertyMetadata(leftProperty, entityParameter, context);
@@ -886,6 +888,15 @@ public partial class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
+        // A conditional value (flag ? a : b) compared with a number property that has a Format is evaluated and formatted as the property is
+        // written, like any other value (issue #436)
+        if (node is ConditionalExpression numberConditional
+            && propertyMetadata?.Format != null
+            && FormattedNumberValue.IsNumberType(propertyMetadata.PropertyType)
+            && !ReferencesEntityParameter(numberConditional, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(numberConditional), context, propertyMetadata);
+        }
         // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) has the raw Kind of its chosen branch checked. What is written
         // afterwards is what Lenient writes for the same lambda (the branch is visited with no property metadata), see VisitStrictConditionalValue.
         if (node is ConditionalExpression conditional
@@ -2195,6 +2206,9 @@ public partial class ExpressionTranslator
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
+        // A number with a Format is formatted as a value of the property type: the compiler widens the operands of a comparison and the value
+        // can be of another number type (issue #436). A value that does not fit the property type throws.
+        value = FormattedNumberValue.ToPropertyType(value, propertyMetadata, context.EntityTypeName);
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
@@ -2489,8 +2503,9 @@ public partial class ExpressionTranslator
     /// its type is the <see cref="Nullable{T}"/> of the type of its operand. An enum is the one other shape: the compiler lifts a comparison
     /// of an enum <c>E</c> or <c>E?</c> with an <c>E</c> or <c>E?</c> value to <c>Convert(x.Prop, U?)</c> against <c>Convert(value, U?)</c>
     /// with <c>U</c> the underlying type of <c>E</c>, so the conversion is looked through when the other operand is the same conversion of a
-    /// value of the same enum. Any other operand is returned as it is, so the widening conversions (char to int, an enum compared with an
-    /// integer or with an enum value that is not nullable, int to long or <c>long?</c>) and the conversions of reference types keep their
+    /// value of the same enum. Any other operand is returned as it is: the widening conversions of a number property that declares a
+    /// <c>Format</c> are looked through by <see cref="UnwrapFormattedNumberWidening"/> (issue #436), and the remaining ones (char to int,
+    /// an enum compared with an integer or with an enum value that is not nullable) and the conversions of reference types keep their
     /// existing handling.
     /// </summary>
     /// <param name="node">The operand of the comparison.</param>
@@ -2527,6 +2542,57 @@ public partial class ExpressionTranslator
         }
 
         return node;
+    }
+
+    /// <summary>
+    /// Returns the property access under the number conversions that the compiler adds to a comparison of a number property with a value of
+    /// another type (<c>Convert(x.Short, int)</c>, <c>Convert(Convert(x.Short, int), int?)</c> for <c>short == short?</c>, <c>Convert(x.Int, long)</c>,
+    /// <c>Convert(x.Float, double)</c>), when the property declares a <c>Format</c>. The property then has its metadata, and the value is
+    /// converted to the property type and formatted as a Put writes it (issue #436). A property without a <c>Format</c> and any other operand
+    /// are returned as they are, so their requests do not change.
+    /// </summary>
+    /// <exception cref="UnsupportedExpressionException">The operand is a number property with a <c>Format</c> under a conversion that is not
+    /// a number to number conversion. The comparison would send the number where the property is stored as text.</exception>
+    private Expression UnwrapFormattedNumberWidening(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } || context.EntityMetadata == null)
+        {
+            return node;
+        }
+
+        var current = node;
+        var onlyNumberConversions = true;
+        while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
+        {
+            if (!FormattedNumberValue.IsNumberType(conversion.Type) || !FormattedNumberValue.IsNumberType(conversion.Operand.Type))
+            {
+                onlyNumberConversions = false;
+            }
+
+            current = conversion.Operand;
+        }
+
+        if (!IsEntityPropertyAccess(current, entityParameter) || !FormattedNumberValue.IsNumberType(current.Type))
+        {
+            return node;
+        }
+
+        var metadata = GetPropertyMetadata(current, entityParameter, context);
+        if (metadata?.Format == null)
+        {
+            return node;
+        }
+
+        if (!onlyNumberConversions)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                "but the comparison converts it to a type that is not a number, so the value cannot be formatted like the stored text. " +
+                "Compare the property with a value of a number type.",
+                node);
+        }
+
+        return current;
     }
 
     /// <summary>

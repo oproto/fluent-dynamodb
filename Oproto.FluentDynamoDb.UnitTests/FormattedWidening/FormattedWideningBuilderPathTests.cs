@@ -6,6 +6,9 @@ using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 using Xunit;
 
+// The tests compare a property with a constant outside its type on purpose: the translator rejects it.
+#pragma warning disable CS0652
+
 namespace Oproto.FluentDynamoDb.UnitTests.FormattedWidening;
 
 /// <summary>
@@ -46,13 +49,13 @@ public class FormattedWideningBuilderPathTests
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.UshortN == usMaybe).ToQueryRequest().ExpressionAttributeValues)
             .Should().Equal("S:p", "S:1234");
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.ShortD5 == number).ToQueryRequest().ExpressionAttributeValues)
-            .Should().Equal("S:p", "S:00007", "an int variable");
+            .Should().Equal("S:p", "S:00007");
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.ShortD5 == 7).ToQueryRequest().ExpressionAttributeValues)
-            .Should().Equal("S:p", "S:00007", "an int constant");
+            .Should().Equal("S:p", "S:00007");
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.ShortD5.Between((short)1, (short)5)).ToQueryRequest().ExpressionAttributeValues)
             .Should().Equal("S:p", "S:00001", "S:00005");
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.IntD5 == (long)number).ToQueryRequest().ExpressionAttributeValues)
-            .Should().Equal("S:p", "S:00007", "an int property compared with a long");
+            .Should().Equal("S:p", "S:00007");
     }
 
     [Fact]
@@ -62,7 +65,7 @@ public class FormattedWideningBuilderPathTests
         var table = Table();
         Shown(table.FwItems.Scan().WithFilter(x => x.ShortD5 == s).ToScanRequest().ExpressionAttributeValues).Should().Equal("S:00007");
         Shown(table.FwItems.Scan().WithFilter(x => x.UshortN == usMaybe).ToScanRequest().ExpressionAttributeValues).Should().Equal("S:1234");
-        Shown(table.FwItems.Scan().WithFilter(x => x.PlainShort == s).ToScanRequest().ExpressionAttributeValues).Should().Equal("N:7", "no Format: a number, as before");
+        Shown(table.FwItems.Scan().WithFilter(x => x.PlainShort == s).ToScanRequest().ExpressionAttributeValues).Should().Equal("N:7");
     }
 
     [Fact]

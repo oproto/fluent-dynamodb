@@ -195,11 +195,11 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
         var number = 7;
         long wide = 12;
         (await FindAsync(x => x.ShortD5 == s)).Should().Equal("a");
-        (await FindAsync(x => x.ShortD5 == number)).Should().Equal("a", "an int variable");
-        (await FindAsync(x => x.ShortD5 == 7)).Should().Equal("a", "an int constant");
+        (await FindAsync(x => x.ShortD5 == number)).Should().Equal("a");
+        (await FindAsync(x => x.ShortD5 == 7)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 == sMaybe)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 != s)).Should().Equal("b");
-        (await FindAsync(x => x.ShortD5 >= s)).Should().Equal("a", "b", "00007 and 00008 order as text");
+        (await FindAsync(x => x.ShortD5 >= s)).Should().Equal("a", "b");
         (await FindAsync(x => x.ShortD5 > s)).Should().Equal("b");
         (await FindAsync(x => x.ShortD5 < 8)).Should().Equal("a");
         (await FindAsync(x => x.ByteD5 == b)).Should().Equal("a");
@@ -221,7 +221,7 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
         (await FindAsync(x => x.UshortN == us)).Should().Equal("a");
         (await FindAsync(x => x.UshortN == usMaybe)).Should().Equal("a");
         (await FindAsync(x => x.UshortN != usMaybe)).Should().Equal("b");
-        (await FindAsync(x => x.IntD5 == wide)).Should().Equal("a", "an int column compared with a long");
+        (await FindAsync(x => x.IntD5 == wide)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5.Between((short)7, (short)7))).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 == s || x.UshortN0 == 1234)).Should().Equal("a", "b");
     }
@@ -243,7 +243,7 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
                 .Set(x => new FormattedSmallNumberE2eItemUpdateModel { IntD5 = 98 })
                 .Where(x => x.ShortD5 == s)
                 .UpdateAsync())
-            .Should().ThrowAsync<ConditionalCheckFailedException>();
+            .Should().ThrowAsync<Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException>();
         await _table.FormattedSmallNumberE2eItems
             .Put(new FormattedSmallNumberE2eItem { Pk = "a", ShortD5 = 1 })
             .Where(x => x.ShortD5 == s && x.UshortN == us)

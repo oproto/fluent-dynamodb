@@ -6,6 +6,9 @@ using Oproto.FluentDynamoDb.Requests;
 using EntityMetadata = Oproto.FluentDynamoDb.Metadata.EntityMetadata;
 using PropertyMetadata = Oproto.FluentDynamoDb.Metadata.PropertyMetadata;
 
+// The tests compare a property with a constant outside its type on purpose: the translator rejects it.
+#pragma warning disable CS0652
+
 namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 
 /// <summary>
@@ -126,7 +129,7 @@ public class ExpressionTranslatorFormattedWideningTests
         One(x => x.Short == 7).Should().Be("S:00007");
         One(x => x.Short == (short)7).Should().Be("S:00007");
         One(x => 7 == x.Short).Should().Be("S:00007");
-        One(x => x.Short >= -3).Should().Be("S:-0003");
+        One(x => x.Short >= -3).Should().Be("S:-00003");
     }
 
     [Fact]
