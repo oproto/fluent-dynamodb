@@ -1462,6 +1462,23 @@ public partial class ExpressionTranslator
             return dynamoDbFunction!;
         }
 
+        // A number property with a Format is stored as text: CompareTo on it cannot be translated (issue #436)
+        if (node.Method.Name == "CompareTo" && node.Object != null && context.EntityMetadata != null)
+        {
+            var compared = StripConvert(node.Object);
+            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsNumberType(compared.Type))
+            {
+                var comparedMetadata = GetPropertyMetadata(compared, entityParameter, context);
+                if (comparedMetadata?.Format != null)
+                {
+                    throw new UnsupportedExpressionException(
+                        $"Property '{comparedMetadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{comparedMetadata.Format}' and is stored as text, " +
+                        "so CompareTo cannot be translated: it would compare the number where the stored text is compared as text. " +
+                        "Use ==, !=, <, <=, > or >= with a number, or Between with bounds of the property type.",
+                        node);
+                }
+            }
+        }
         // Reject method calls that reference the entity parameter
         if (ReferencesEntityParameter(node, entityParameter))
         {
@@ -2552,7 +2569,9 @@ public partial class ExpressionTranslator
     /// are returned as they are, so their requests do not change.
     /// </summary>
     /// <exception cref="UnsupportedExpressionException">The operand is a number property with a <c>Format</c> under a conversion that is not
-    /// a number to number conversion. The comparison would send the number where the property is stored as text.</exception>
+    /// the lossless widening that the compiler adds (an explicit narrowing, a lossy promotion such as <c>int</c> to <c>float</c> or <c>long</c> to
+    /// <c>double</c>, a conversion to another type). The comparison would send the number where the property is stored as text, or compare
+    /// other values than the C# expression does.</exception>
     private Expression UnwrapFormattedNumberWidening(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
         if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } || context.EntityMetadata == null)
@@ -2561,37 +2580,33 @@ public partial class ExpressionTranslator
         }
 
         var current = node;
-        var onlyNumberConversions = true;
+        var onlyLosslessWidenings = true;
         while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
         {
-            if (!FormattedNumberValue.IsNumberType(conversion.Type) || !FormattedNumberValue.IsNumberType(conversion.Operand.Type))
+            if (!FormattedNumberValue.IsLosslessNumberConversion(conversion.Operand.Type, conversion.Type))
             {
-                onlyNumberConversions = false;
+                onlyLosslessWidenings = false;
             }
-
             current = conversion.Operand;
         }
-
         if (!IsEntityPropertyAccess(current, entityParameter) || !FormattedNumberValue.IsNumberType(current.Type))
         {
             return node;
         }
-
         var metadata = GetPropertyMetadata(current, entityParameter, context);
         if (metadata?.Format == null)
         {
             return node;
         }
-
-        if (!onlyNumberConversions)
+        if (!onlyLosslessWidenings)
         {
             throw new UnsupportedExpressionException(
                 $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
-                "but the comparison converts it to a type that is not a number, so the value cannot be formatted like the stored text. " +
-                "Compare the property with a value of a number type.",
+                "but the comparison converts it with a conversion that is not a lossless widening of a number (a narrowing or lossy cast, a conversion to a type " +
+                "that is not a number, or a nullable value cast to its value type), so the value cannot be formatted like the stored text. " +
+                "Compare the property with a value of a number type, without a cast on the property.",
                 node);
         }
-
         return current;
     }
 

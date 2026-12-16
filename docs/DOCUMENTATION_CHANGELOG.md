@@ -60,7 +60,8 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 - The pages said that a `byte`, `sbyte`, `short` or `ushort` property is not covered when the value is nullable and that the value of a non-nullable comparison is formatted. Both were wrong: C# widens the property to `int` in every comparison and the translator sent the number in `N` where a Put stores the formatted text in `S`. The `Format` is now applied in every shape (`T`, `T?`, an `int` constant or variable, a wider value).
 - The same rule covers an `int` or `uint` property compared with a `long` value and a `float` property compared with a `double` value.
-- A value that does not fit the property type (`x.Short == 70000`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
+- A value that does not fit the property type (`x.Short == 70000`, or a `double` that is not exactly a `float`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
+- Only the lossless widening that the compiler adds is looked through. A narrowing cast on the property (`(byte)x.Short`), a promotion that loses digits (`long` to `double`, `int` to `float`) and `CompareTo` on the property throw `UnsupportedExpressionException` that names the property and its `Format`.
 
 ### Newly Documented: the 1.2 per-PR log moved to a detail page, and `CHANGELOG.md` holds curated release notes
 **Affected pages:** `CHANGELOG.md`, `docs/reference/Changelog-1.2-Detail.md` (new page).

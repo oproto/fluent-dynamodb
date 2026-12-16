@@ -33,6 +33,41 @@ internal static class FormattedNumberValue
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> when a conversion from <paramref name="from"/> to <paramref name="to"/> is one that the compiler adds
+    /// to a comparison and that loses nothing: the lifting of <c>T</c> to <c>T?</c>, or an implicit widening between number types that every
+    /// value of the source type survives (<c>short</c> to <c>int</c>, <c>int</c> to <c>long</c>, <c>float</c> to <c>double</c>). An explicit
+    /// narrowing (<c>short</c> to <c>byte</c>), a lossy promotion (<c>int</c> or <c>long</c> to <c>float</c>, <c>long</c> to <c>double</c>),
+    /// a nullable value cast to its value type and a conversion to or from a type that is not a number are not.
+    /// </summary>
+    internal static bool IsLosslessNumberConversion(Type from, Type to)
+    {
+        var fromUnderlying = Nullable.GetUnderlyingType(from);
+        var toUnderlying = Nullable.GetUnderlyingType(to);
+        if (fromUnderlying != null && toUnderlying == null)
+        {
+            return false;
+        }
+        var source = fromUnderlying ?? from;
+        var target = toUnderlying ?? to;
+        if (!IsNumberType(source) || !IsNumberType(target))
+        {
+            return false;
+        }
+        if (source == target)
+        {
+            return true;
+        }
+        if (source == typeof(sbyte)) return target == typeof(short) || target == typeof(int) || target == typeof(long) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(byte)) return target == typeof(short) || target == typeof(ushort) || target == typeof(int) || target == typeof(uint) || target == typeof(long) || target == typeof(ulong) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(short)) return target == typeof(int) || target == typeof(long) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(ushort)) return target == typeof(int) || target == typeof(uint) || target == typeof(long) || target == typeof(ulong) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(int)) return target == typeof(long) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(uint)) return target == typeof(long) || target == typeof(ulong) || target == typeof(double) || target == typeof(decimal);
+        if (source == typeof(long) || source == typeof(ulong)) return target == typeof(decimal);
+        if (source == typeof(float)) return target == typeof(double);
+        return false;
+    }
+    /// <summary>
     /// Converts the value of a comparison to the type of the compared property when the property is a number with a <c>Format</c>.
     /// Any other value, property or <see langword="null"/> is returned as it is.
     /// </summary>
@@ -67,7 +102,7 @@ internal static class FormattedNumberValue
             throw new ExpressionTranslationException(
                 $"Property '{metadata.PropertyName}'{(string.IsNullOrEmpty(entityTypeName) ? string.Empty : " of " + entityTypeName)} " +
                 $"is a {Alias(target)} with the Format '{metadata.Format}', stored as formatted text, and the value of the comparison is a {Alias(source)} " +
-                $"that has no representation as a {Alias(target)} (it is out of range or has a fraction). " +
+                $"that has no representation as a {Alias(target)} (it is out of range, has a fraction or is not exactly representable). " +
                 $"Compare it with a value that fits a {Alias(target)}.");
         }
 
@@ -88,27 +123,33 @@ internal static class FormattedNumberValue
         : type == typeof(decimal) ? "decimal"
         : type.Name;
 
-    private static object? ToFloat(object value) => value switch
+    /// <summary>
+    /// The value as a <c>float</c>, only when the <c>float</c> is the same number. C# compares a <c>float</c> property with a <c>double</c> as
+    /// doubles, so <c>16777217d</c> matches no stored <c>float</c>, and rounding it to 16777216f would match one.
+    /// </summary>
+    private static object? ToFloat(object value)
     {
-        double d => ToSingle(d),
-        decimal m => (float)m,
-        sbyte v => (float)v,
-        byte v => (float)v,
-        short v => (float)v,
-        ushort v => (float)v,
-        int v => (float)v,
-        uint v => (float)v,
-        long v => (float)v,
-        ulong v => (float)v,
-        _ => null
-    };
-
-    private static object? ToSingle(double value)
-    {
-        var narrowed = (float)value;
-        return float.IsInfinity(narrowed) && !double.IsInfinity(value) ? null : narrowed;
+        switch (value)
+        {
+            case sbyte v: return (float)v;
+            case byte v: return (float)v;
+            case short v: return (float)v;
+            case ushort v: return (float)v;
+            case double d:
+                var narrowed = (float)d;
+                return !float.IsInfinity(narrowed) && (double)narrowed == d ? narrowed : null;
+            case int v: return ExactFloat((Int128)v);
+            case uint v: return ExactFloat((Int128)v);
+            case long v: return ExactFloat((Int128)v);
+            case ulong v: return ExactFloat((Int128)v);
+            default: return null;
+        }
     }
-
+    private static object? ExactFloat(Int128 value)
+    {
+        var narrowed = (float)(double)value;
+        return (Int128)(double)narrowed == value ? narrowed : null;
+    }
     private static object? ToIntegral(object value, Type target)
     {
         Int128 number;
