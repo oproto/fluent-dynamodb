@@ -10,7 +10,7 @@
 ## Description
 A `Local` clock without a zone can be read by no other client, because the offset of the machine that wrote it is not in the text. The pattern writes the clock only (`yyyy-MM-dd`, `s`, `yyyy-MM-ddTHH:mm:ss`, a literal such as `'T'`), or converts the value to UTC and drops the zone (`U`).
 Nothing false is claimed, so this is a warning in both `Declared` and `Strict`, and it can be suppressed where a local wall clock is intended. A false claim is the separate warning [DYNDB152](DYNDB152.md).
-The warning applies to a property or key component that declares `Local` and has a `Format` or a placeholder specifier. It does not apply to an `[Encrypted]` property, a `[TimeToLive]` property or a collection (the build does not classify the `Format` of a `List<DateTime>` or `Dictionary<string, DateTime>`, although it is applied to every element or value). A `Utc` declaration with a pattern that drops the zone is not reported: the stored text is "the UTC clock" by convention, and the guide recommends `Utc` with `yyyy-MM-dd`.
+The warning applies to a property or key component that declares `Local` and has a `Format` or a placeholder specifier. It does not apply to an `[Encrypted]` property (the build does not check its `Format`, although the `Format` is applied), a `[TimeToLive]` property or a collection (the build does not classify the `Format` of a `List<DateTime>` or `Dictionary<string, DateTime>`, although it is applied to every element or value). A `Utc` declaration with a pattern that drops the zone is not reported: the stored text is "the UTC clock" by convention, and the guide recommends `Utc` with `yyyy-MM-dd`.
 ## Example
 The following code triggers this diagnostic:
 ```csharp skip

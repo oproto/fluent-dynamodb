@@ -1173,10 +1173,10 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified
-            if (propertyMetadata?.Format != null && value != null)
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
             {
-                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
             }
         }
         
@@ -1259,10 +1259,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -1386,10 +1386,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && defaultValue != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && defaultValue != null)
         {
-            defaultValue = ApplyFormat(defaultValue, propertyMetadata.Format, propertyName);
+            defaultValue = ApplyFormat(defaultValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the default value
@@ -1407,10 +1407,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && incrementValue != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && incrementValue != null)
         {
-            incrementValue = ApplyFormat(incrementValue, propertyMetadata.Format, propertyName);
+            incrementValue = ApplyFormat(incrementValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the increment value
@@ -1766,10 +1766,10 @@ public class UpdateExpressionTranslator
             }
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -1941,10 +1941,10 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified
-            if (propertyMetadata?.Format != null && value != null)
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
             {
-                value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
             }
         }
         
@@ -3447,17 +3447,22 @@ public class UpdateExpressionTranslator
     /// <summary>
     /// The value that is written to the column of a source property of a computed key when the update recomputes the key:
     /// a <see cref="DateTime"/> is converted to the declared kind and then formatted, as a Put writes the column (issue #378).
-    /// The key text is built from the unconverted value, as the mapper builds it. Any other value is returned as it is.
+    /// The key text is built from the unconverted value, as the mapper builds it. The column of an <c>[Encrypted]</c> source of any type
+    /// that applies a <c>Format</c> before encryption (see <see cref="AppliesFormat"/>) is written as the text of that <c>Format</c>, as a
+    /// Put writes it (issue #425). Any other value is returned as it is (a column that is not encrypted keeps the behavior it had).
     /// </summary>
     private object? PrepareDateTimeColumnValue(object? value, PropertyMetadata metadata)
     {
         if (value is not DateTime)
         {
-            return value;
+            return value != null && metadata.IsEncrypted && AppliesFormat(metadata)
+                ? ApplyFormat(value, metadata.Format!, metadata.PropertyName)
+                : value;
         }
 
         value = DeclaredDateTimeKind.Apply(value, metadata);
-        return metadata.Format != null ? ApplyFormat(value!, metadata.Format, metadata.PropertyName) : value;
+        // An [Encrypted] column is written as a Put writes it: the text of its Format for a type that applies one (issue #425, see AppliesFormat)
+        return AppliesFormat(metadata) ? ApplyFormat(value!, metadata.Format!, metadata.PropertyName) : value;
     }
 
     /// <summary>
@@ -3691,6 +3696,42 @@ public class UpdateExpressionTranslator
     private bool IsEncryptedProperty(PropertyMetadata propertyMetadata)
     {
         return propertyMetadata.IsEncrypted;
+    }
+
+    /// <summary>
+    /// Whether the <c>Format</c> of the property is applied to a scalar value that an update assigns (issue #425). It is, as a Put
+    /// applies it, for a property that is not encrypted, and for an <c>[Encrypted]</c> property whose type applies a <c>Format</c> before the
+    /// value is encrypted: <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, a number type,
+    /// and an enum with the format <c>D</c>, <c>G</c> or <c>F</c> (the types of which a property that is not encrypted stores the text of its
+    /// <c>Format</c>, nullable forms included). Any other encrypted type (<c>string</c>, <see cref="Guid"/>, <see cref="TimeSpan"/>,
+    /// <c>bool</c>, <c>char</c>, <c>byte[]</c>, an enum with another format) ignores the <c>Format</c> in the mapper of a Put, so the update
+    /// writes the same invariant text. This repeats the decision of the generator (<c>ScalarConversionEmitter.EncryptedFormatApplies</c>); the
+    /// runtime library cannot reference the generator, and a unit test keeps the two equal.
+    /// </summary>
+    private static bool AppliesFormat(PropertyMetadata? propertyMetadata)
+    {
+        if (propertyMetadata?.Format == null)
+        {
+            return false;
+        }
+        if (!propertyMetadata.IsEncrypted)
+        {
+            return true;
+        }
+        var format = propertyMetadata.Format;
+        if (format.Length == 0)
+        {
+            return false;
+        }
+        var type = Nullable.GetUnderlyingType(propertyMetadata.PropertyType) ?? propertyMetadata.PropertyType;
+        if (type.IsEnum)
+        {
+            return format.ToUpperInvariant() is "D" or "G" or "F";
+        }
+        return type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly)
+            || type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+            || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+            || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
     }
 
     private object? ApplyEncryption(object? value, string propertyName, string attributeName, Expression expression)

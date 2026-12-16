@@ -9,10 +9,10 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// </summary>
 internal static class EncryptedTextReadFragments
 {
-    public static IReadOnlyList<string> For(string emittedType, DateTimeKind? kind, bool isEnum = false)
+    public static IReadOnlyList<string> For(string emittedType, DateTimeKind? kind, bool isEnum = false, string? format = null)
     {
         return ScalarConversionEmitter
-            .EncryptedTextReadLines(emittedType, kind, "GoldenPropString", "GoldenProp", "entity.GoldenProp", "GoldenPropParsed", isEnum)
+            .EncryptedTextReadLines(emittedType, kind, "GoldenPropString", "GoldenProp", "entity.GoldenProp", "GoldenPropParsed", isEnum, format: format)
             .Where(l => l.Contains("GoldenProp") && !l.TrimStart().StartsWith("throw", StringComparison.Ordinal))
             .Select(l => l.Trim())
             .ToList();

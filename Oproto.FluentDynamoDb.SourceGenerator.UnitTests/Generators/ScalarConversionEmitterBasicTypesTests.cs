@@ -323,7 +323,7 @@ public class ScalarConversionEmitterBasicTypesTests
         {
             return;
         }
-        var write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable);
+        var write = ScalarConversionEmitter.EncryptedTextWrite(type, "typedEntity.GoldenProp", nullable, format: c.Format, isEnum: type == EnumTypeName);
         result.Add("GetBytes(" + write + ")");
 
         // Read: TryParse of the invariant text (issue #344). The generated code names the Ulid and the enum of the
@@ -334,9 +334,8 @@ public class ScalarConversionEmitterBasicTypesTests
             EnumTypeName => EnumEmittedName,
             _ => type
         };
-        result.AddRange(EncryptedTextReadFragments.For(emitted, null, type == EnumTypeName));
+        result.AddRange(EncryptedTextReadFragments.For(emitted, null, type == EnumTypeName, c.Format));
     }
-
     private static void KeyTextFragments(ScalarConversionGoldenCase c, List<string> result)
     {
         var type = BaseType(c.TypeName);

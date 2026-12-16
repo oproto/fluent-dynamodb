@@ -1867,7 +1867,8 @@ internal static partial class PropertyMappingEmitter
             $"entity.{EscapePropertyName(propertyName)}",
             $"{propertyName}Parsed",
             property.IsEnum,
-            GetTypeForMetadata(property.PropertyType));
+            GetTypeForMetadata(property.PropertyType),
+            property.Format);
         foreach (var line in lines)
         {
             sb.AppendLine(indentation + line);

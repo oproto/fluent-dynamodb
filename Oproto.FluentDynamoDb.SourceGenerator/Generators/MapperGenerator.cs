@@ -4372,7 +4372,10 @@ internal static class MapperGenerator
                 GetBaseType(property.PropertyType),
                 $"typedEntity.{EscapePropertyName(propertyName)}",
                 nullForgiving: property.CanBeNullOnWrite,
-                check: DateTimeKindCheck.ForProperty(entity, property));
+                check: DateTimeKindCheck.ForProperty(entity, property),
+                kind: property.DateTimeKind,
+                format: property.Format,
+                isEnum: property.IsEnum);
             sb.AppendLine($"                    var {propertyName}Plaintext = System.Text.Encoding.UTF8.GetBytes({propertyValueExpression});");
         }
         sb.AppendLine();
