@@ -326,7 +326,7 @@ public partial class Order
 | `List<OrderStatus>` | `L` of `S` names. `Format` is not applied. |
 | `Dictionary<string, OrderStatus>` | `M` of `S` names. `Format` is not applied. |
 | `OrderStatus` in a `[DynamoDbMap]` type | The same as a property of the table entity. |
-| `OrderStatus` with `[Encrypted]` | `B`, the ciphertext of the member name. `Format` is not applied. See [Encrypted Enums](#encrypted-enums). |
+| `OrderStatus` with `[Encrypted]` | `B`, the ciphertext of the member name, or of the text of `Format = "D"`, `G` or `F`. See [Encrypted Enums](#encrypted-enums). |
 | `OrderStatus` as a partition key, sort key or index key | `S`, the member name, or the formatted text with `Format`. See [Non-String Key Types](#non-string-key-types). |
 | `HashSet<OrderStatus>` | Not supported: the build error [DYNDB106](../diagnostics/DYNDB/DYNDB106.md). Use a `List<OrderStatus>`. |
 
@@ -379,7 +379,7 @@ A `[Flags]` enum is stored as the names that `ToString()` gives, for example `Re
 
 #### Encrypted Enums
 
-An `[Encrypted]` enum is encrypted as its member name and stored in a binary (`B`) attribute. A `Format` on it is not applied (`Format = "D"` still encrypts the name), and a `null` of a nullable enum is not written. A decrypted text that is not a member name (a renamed or removed member) throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the type but not the text. A lambda that compares an encrypted enum throws `UnsupportedExpressionException`, as for every encrypted property: see [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
+An `[Encrypted]` enum is encrypted as its member name and stored in a binary (`B`) attribute. A `Format` of `D`, `G` or `F` is applied before the value is encrypted, as on a property that is not encrypted (`Format = "D"` encrypts the number text `1`, `F` the flag names), and any other format is ignored and encrypts the name. The reader parses the name or the number text and has no other form. A `null` of a nullable enum is not written. A decrypted text that is not a member name (a renamed or removed member) throws a `DynamoDbMappingException` whose inner exception is a `FormatException` that names the property and the type but not the text. A lambda that compares an encrypted enum throws `UnsupportedExpressionException`, as for every encrypted property: see [Encrypted Properties in Expressions](encryption-guide.md#encrypted-properties-in-expressions).
 
 ```csharp
 public enum Clearance { Public, Internal, Restricted }

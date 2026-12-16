@@ -15,7 +15,8 @@ Every statement on this page is pinned by a test (see [Tests That Pin This Page]
 | `TimeOnly` | `S` | `HH:mm:ss.fffffff` | |
 | `TimeSpan` | `N` | the tick count (100 ns units) | `TimeSpan.FromHours(2)` is `72000000000`. |
 | `DateTime` with `[TimeToLive]` | `N` | Unix seconds (UTC) | A value before 1970-01-01, `default(DateTime)` included, is rejected: the mapper throws `DynamoDbMappingException` and the `Put` fails. |
-| `[Encrypted]` `DateTime` | `B` | the encryption of the UTF-8 text `ToString("O")` of the value as it is | No conversion. |
+| `[Encrypted]` `DateTime`, no `Format` | `B` | the encryption of the UTF-8 text `ToString("O")` of the value as it is | No conversion. |
+| `[Encrypted]` `DateTime` with `Format` | `B` | the encryption of the UTF-8 text of the `Format`, exactly the text of the `DateTime` with `Format` row, after the conversion of the declared kind | The same rule holds for `DateTimeOffset`, `DateOnly`, `TimeOnly`, the number types and an enum with `D`, `G` or `F`. The read parses the `Format` first and falls back to the `ToString("O")` text. See [A `Format` on an Encrypted Property](../core-features/encryption-guide.md#a-format-on-an-encrypted-property). |
 | `DateTime` in a `[Computed]` key | part of an `S` key | `yyyy-MM-ddTHH:mm:ss.fffZ`: the clock of the value as it is, three fraction digits, a literal `Z`, no conversion | [Date and Time in a Key](#date-and-time-in-a-key). |
 | `DateTime` as a bare key (partition, sort or GSI key property) | the key attribute, `S` | the first row of this table | Not key text. A `Prefix` on it is [DYNDB129](../diagnostics/DYNDB/DYNDB129.md). |
 
@@ -87,7 +88,7 @@ What follows from the table:
 - A nullable `DateTime?` is written like a `DateTime` when it has a value.
 - A nested `[DynamoDbMap]` type uses the declarations of its own properties: a `Local` value in a property of the nested type that declares `Utc` is stored as `15:30:00.1230000Z`, and in a property with no declaration as `09:30:00.1230000-06:00`.
 - A `[TimeToLive]` property stores Unix seconds: `ToUniversalTime()`, then the number. An `Unspecified` value is taken as local: `1741080600` for a `Utc` 09:30, and `1741102200` (15:30Z) for a `Local` or `Unspecified` 09:30 in Chicago.
-- An `[Encrypted]` `DateTime` encrypts `ToString("O")` of the value as it is, so a `Local` value of a property declared `Utc` is encrypted with its offset: `2025-03-04T09:30:00.1230000-06:00`.
+- An `[Encrypted]` `DateTime` without a `Format` encrypts `ToString("O")` of the value as it is, so a `Local` value of a property declared `Utc` is encrypted with its offset: `2025-03-04T09:30:00.1230000-06:00`. With a `Format` it is written as a `DateTime` that is not encrypted is: the declared kind converts the value first (`2025-03-04T15:30Z` for a `Utc` property and the format `yyyy-MM-ddTHH:mm'Z'`), then the `Format` is applied. The encrypted text of a `Format` is read with an exact parse and the declared kind, and an older `"O"` text is read through the fallback; `Format = "o"` reads only the strict `"O"` text.
 - Dynamic fields (`DynamicFieldCollection.SetDateTime`) write `ToString("O")` of the value as it is. `SetMap<T>` writes the typed nested entity with the declarations of `T`.
 - `default(DateTime)` and `DateTime.MinValue` are `Unspecified`. With a declared `Utc` they are shifted by the offset that the zone data has for the year 1, so the stored instant is not a real one (under `UTC` it is `0001-01-01T00:00:00.0000000Z`).
 
@@ -185,6 +186,7 @@ The expected text of each row comes from a probe that ran the code of `develop` 
 | A `DateTime` attribute, formats that write a zone, shapes | `Oproto.FluentDynamoDb.UnitTests/DateTimeStoredFormat/AttributeValueWriteTests.cs` |
 | What a read returns, dynamic fields | `AttributeValueReadTests.cs`, `DateTimeFormatReadTests` and `DateTimeCollectionKindTests` in `Oproto.FluentDynamoDb.SourceGenerator.UnitTests/Generators` (the `Format = "o"` read, the read of collections in the entity, projection and stream mappers), and `GsiAndStreamStoredFormatTests.cs` in `Oproto.FluentDynamoDb.SourceGenerator.UnitTests/Generators/DateTimeStoredFormat` for the stream image |
 | Date and time in a key, bare keys | `KeyTextTests.cs`, and `GsiAndStreamStoredFormatTests.cs` for GSI keys and the key-text helpers |
+| An `[Encrypted]` property with a `Format` | `EncryptedFormatTextTests` in `Oproto.FluentDynamoDb.SourceGenerator.UnitTests/Generators` (the Put text, the read of the text of the `Format`, the fallback, the rejected texts, the stream mapper), `EncryptedFormatUpdateTextTests` (the update text) and `EncryptedFormatUpdateRoundTripTests` on DynamoDB Local |
 | Condition and update values, other builders | `ConditionAndUpdateValueTests.cs`, `OtherBuilderPathTests.cs` |
 | DynamoDB Local: batch, transaction, PartiQL, sort order | `Oproto.FluentDynamoDb.IntegrationTests/RealWorld/DateTimeStoredFormatPathsE2eTests.cs` |
 

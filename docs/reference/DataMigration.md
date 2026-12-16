@@ -506,20 +506,40 @@ do
 } while (page.LastEvaluatedKey is { Count: > 0 });
 ```
 
-## Encrypted Values With a Format That an Update Wrote
-`Update(...).Set(...)` of an `[Encrypted]` property that has a `Format` encrypted the text of the `Format` (`20250304`, `1,234,567`, `14:30`) in 1.1.1 and in every later version before this fix. A `Put` encrypts the invariant text, the reader of this release accepts only that text, and the update now writes it too ([#425](https://github.com/oproto/fluent-dynamodb/issues/425)). An item that an older update wrote stays as it is. Whether a read of it fails depends on the `Format`: of the 17 forms that the tests cover, 11 throw a `DynamoDbMappingException` that names the property and the type and holds no part of the value, 3 read the intended value, and 3 read a changed value without an error. 1.1.1 read the date and time texts, so these items worked before the upgrade.
-
-**Who is affected.** Items on which an update of an encrypted `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, number, enum or `Guid` property with a `Format` ran, and that no later `Put` replaced. Do not use failed reads as the list of items to rewrite: a read fails for the date and time forms, `N0`, `X` and `N2`, but `D5` (`00042`), the number of an enum (`D`) and a `Guid` with `N` (32 digits) read the intended value, and `F2`, `E3` and `F1` read the rounded number that the update stored, such as `12345.68`, without an error. Find the items by the property and the time of the update, not by the read. The rewrite below restores the text but keeps a rounded number as it is: the original digits come only from your source of truth.
-
-**Migrate.** Decrypt each value, parse it with the `Format` of the property, encrypt the invariant text and write it back with a condition on the old ciphertext, like the job of group 1. The job below handles a `DateOnly` with `Format = "yyyyMMdd"` and skips a value that is already the new text. Parse with the type of the property and the styles of its `Format`: a `DateTime` with `DateTime.ParseExact(text, format, invariant, DateTimeStyles.RoundtripKind)`, a grouped or fixed-point number (`N0`, `N2`, `F2`) with `NumberStyles.Number`, hexadecimal text (`X`) with `NumberStyles.HexNumber` (`long.Parse(text, NumberStyles.HexNumber, invariant)`), an exponent text (`E3`) with `NumberStyles.Float`, and a `Guid` with `Guid.ParseExact(text, "N")`. Write `ToString(invariant)`, `ToString("O", invariant)` or, for a `Guid`, `ToString()`.
-
+## Encrypted Values With a Format
+An `[Encrypted]` property that declares a `Format` is encrypted as the text of the `Format` on every path ([#425](https://github.com/oproto/fluent-dynamodb/issues/425)). In 1.1.1 and 1.2 a `Put` ignored the `Format` and encrypted the invariant text, while `Update(...).Set(...)` applied it and encrypted the text of the `Format` (`20250304`, `1,234,567`, `14:30`). The two paths disagreed, and the reader, which parsed only the invariant text, could not read what an update wrote. This release applies the `Format` in both, as it does for a property that is not encrypted, so anyone who holds the key sees the text you chose. The reader parses the text of the `Format` first and falls back to the invariant text of 1.1.1 and 1.2. The rule and the types are in [A `Format` on an Encrypted Property](../core-features/encryption-guide.md#a-format-on-an-encrypted-property). A property without a `Format`, and a `string`, `Guid`, `bool`, `byte[]` or an enum with a `Format` other than `D`, `G` or `F`, keep the text that they had.
+**What reads after the upgrade.**
+| Item written by | Reads in this release |
+|-----------------|-----------------------|
+| `Put` of 1.1.1 or 1.2 (the invariant text) | Yes, through the fallback, as the value that 1.1.1 read it as. One case reads another value: a `Format` with the field order of the ISO text (below). |
+| `Update(...).Set(...)` of 1.1.1 or 1.2 (the text of the `Format`) | Yes when the text matches the declared `Format`: 16 of the 17 formats that the tests cover. 13 read the value of the `Format`, and 3 read the rounded number that the update stored (`F2`, `E3`, `F1`). The 1.2 reader threw a `DynamoDbMappingException` for 11 of the 17 and read the other 6. |
+| `Put` or update of this release | Yes. |
+| Text of a `Format` that you changed later | Only when the text matches the new `Format` or the invariant form. |
+**What still does not read, and what changes without an error.**
+- **Hexadecimal.** `Format = "X"` cannot be read back, as on a property that is not encrypted: `FF` fails with the sanitized `FormatException`, and a text of digits only (`1000` for 4096) reads as the decimal number 1000. Take the `Format` off such a property, and rewrite the items that an older update wrote.
+- **A `Format` with the field order of the ISO text** (`yyyy-dd-MM` for a `DateOnly`) reads an old text (`2025-03-04`) under the `Format`, as the 3rd of April. The two texts cannot be told apart. Rewrite the items before you deploy the `Format`, with the job below.
+- **A text of group 1 that has exactly the declared `Format`.** A `DateOnly` with `Format = "dd.MM.yyyy"` that 1.1.1 wrote under de-DE (`04.03.2025`) now reads as the 4th of March. A text with another shape still throws. No culture is guessed.
+- **A rounded number stays rounded.** `F2` stored `12345.68` for `12345.6789`, and no rewrite brings the digits back. They come only from your source of truth.
+- A text that matches neither the `Format` nor the invariant form fails with a `DynamoDbMappingException` whose inner `FormatException` names the property and the type and holds neither text, as before.
+**A node of 1.1.1 or 1.2 that reads an item of this release.** The readers of 1.1.1 and 1.2 parse only the invariant text of a property, so an item that a node of this release wrote for a property with a `Format` can fail on an older node. Measured with the audit harness: a node of 1.1.1 reads the items that a node of this release wrote with `Put`, in 5 reader cultures (en-US, de-DE, fr-FR, sv-SE, ar-SA), 3 time zones and 5 writer cultures, 75 reads per row. The 1.1.1 reader parses the stored text with the culture of the reading process.
+| Property and `Format` | Text this release encrypts | A node of 1.1.1 reads |
+|-----------------------|----------------------------|-----------------------|
+| `DateTime` `yyyy-MM-dd`, with a declared `Utc` kind or without one | `2025-03-04` | The date as `2025-03-04 00:00` with kind `Unspecified` in en-US, de-DE, fr-FR and sv-SE (60 of 75), a `FormatException` in ar-SA (15 of 75). The kind is the one that 1.1.1 gives every encrypted `DateTime`. |
+| `DateOnly` `dd.MM.yyyy` | `04.03.2025` | The right date in de-DE and fr-FR (30 of 75). **The 3rd of April, with no error,** in en-US and sv-SE (30 of 75). A `FormatException` in ar-SA (15 of 75). |
+| `DateOnly` `yyyyMMdd` | `20250304` | A `FormatException` in every culture (75 of 75). |
+| `int` `N0` | `1,234,567` | A `FormatException` (75 of 75). |
+| `int` `D5` | `00042` | 42 (75 of 75). |
+| `Guid` `N` | the hyphenated `Guid` (the `Format` is ignored) | The right `Guid` (75 of 75). |
+A 1.2 build from before this release parses the invariant text only (group 1), so for the formats that the tests cover it reads 6 of the 17 texts of a `Format` and throws for 11. A custom `Format` on an encrypted date or time therefore needs every reader upgraded first: a 1.2 build from before this release throws, and 1.1.1 can read another date without an error (the `dd.MM.yyyy` row).
+**Deploy order.** Upgrade every node that reads the table before a node that writes an encrypted property with a custom `Format` is in service, or leave the `Format` off the property in the first deploy and add it in a second one. The reader of this release reads both texts, so the second deploy needs no rewrite.
+**Migrate.** Most applications need nothing. The job below is for the one case that cannot read an old text correctly: a `Format` with the field order of the ISO text, such as `Format = "yyyy-dd-MM"` on a `DateOnly`. It rewrites each item from the invariant text to the text of the `Format`, so run it once, before the `Format` is deployed, on a table where every item still holds the invariant text (the two texts of this `Format` cannot be told apart, so a second run would rewrite a text that is already new). It decrypts each value, parses the invariant text, encrypts the text of the `Format` and writes it back with a condition on the old ciphertext, like the job of group 1. Parse the invariant text of the type of the property, `DateOnly.ParseExact(text, "O", ...)`, `DateTime.ParseExact(text, "O", ..., RoundtripKind)`, `ToString("O")` for `DateTimeOffset` and `TimeOnly`, a number with `NumberStyles.Integer` or `NumberStyles.Float`, and write `ToString(format, invariant)`.
 ```csharp fixture=data-migration
 using System.Globalization;
 using System.Text;
 using Amazon.DynamoDBv2.Model;
 var dryRun = true;
 var invariant = CultureInfo.InvariantCulture;
-const string attribute = "start_date";   // [Encrypted] DateOnly StartDate with Format = "yyyyMMdd"
+const string attribute = "start_date";   // [Encrypted] DateOnly StartDate with Format = "yyyy-dd-MM"
 var request = new ScanRequest { TableName = "employees" };
 ScanResponse page;
 do
@@ -531,12 +551,12 @@ do
             continue;
         var oldText = Encoding.UTF8.GetString(
             await encryptor.DecryptAsync(stored.B.ToArray(), "StartDate", context));
-        if (!DateOnly.TryParseExact(oldText, "yyyyMMdd", invariant, DateTimeStyles.None, out var date))
-            continue;   // already the new text
-        Console.WriteLine($"{item["pk"].S} {attribute}: text of the Format");
+        if (!DateOnly.TryParseExact(oldText, "O", invariant, DateTimeStyles.None, out var date))
+            continue;   // not the invariant text
+        Console.WriteLine($"{item["pk"].S} {attribute}: invariant text");
         if (dryRun)
             continue;
-        var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(date.ToString("O", invariant)), "StartDate", context);
+        var ciphertext = await encryptor.EncryptAsync(Encoding.UTF8.GetBytes(date.ToString("yyyy-dd-MM", invariant)), "StartDate", context);
         await client.UpdateItemAsync(new UpdateItemRequest
         {
             TableName = "employees",
