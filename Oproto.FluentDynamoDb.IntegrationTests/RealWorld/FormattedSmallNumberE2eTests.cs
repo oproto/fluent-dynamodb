@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
 using Oproto.FluentDynamoDb.Provisioning;
@@ -136,8 +137,8 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
     }
 
     // Proves (DynamoDB Local, #431): a lambda filter and a lambda condition compare a formatted uint and ulong column (not nullable and
-    // nullable) with the formatted value, so the item that holds the value is found and the other is not. A short, byte, sbyte and
-    // ushort column is not covered: C# promotes both sides of the comparison to int and the translator sends the number (see the PR for #431).
+    // nullable) with the formatted value, so the item that holds the value is found and the other is not. The short, byte, sbyte and
+    // ushort columns are the subject of the next test (#436).
     [Fact]
     public async Task FilterAndCondition_FindTheItemByValue_ForUintAndUlong()
     {
@@ -162,5 +163,133 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
             .Where(x => x.UintN0 == uintValue && x.UlongZero == ulongValue)
             .UpdateAsync();
         (await StoredAsync("a"))["uint_n"].S.Should().Be("9");
+    }
+
+    private async Task<List<string>> FindAsync(System.Linq.Expressions.Expression<Func<FormattedSmallNumberE2eItem, bool>> filter) =>
+        (await _table.FormattedSmallNumberE2eItems.Scan().WithFilter(filter).ToListAsync()).Select(x => x.Pk).OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+    private async Task PutTwoItemsAsync()
+    {
+        await _table.FormattedSmallNumberE2eItems.Put(new FormattedSmallNumberE2eItem
+        {
+            Pk = "a", ShortD5 = 7, ByteD5 = 200, SbyteD5 = -7, UshortN0 = 65535, IntD5 = 12,
+            ShortN = 7, ByteN = 200, SbyteN = -7, UshortN = 65535,
+        }).PutAsync();
+        await _table.FormattedSmallNumberE2eItems.Put(new FormattedSmallNumberE2eItem
+        {
+            Pk = "b", ShortD5 = 8, ByteD5 = 3, SbyteD5 = 5, UshortN0 = 1234, IntD5 = 13,
+            ShortN = 8, ByteN = 3, SbyteN = 5, UshortN = 1234,
+        }).PutAsync();
+    }
+
+    // Proves (DynamoDB Local, #436): a lambda filter on a short, byte, sbyte and ushort column (not nullable and nullable) finds the item by
+    // value for ==, !=, a range operator, a short or int value, a nullable value and an int constant. The compiler widens the property to int in
+    // these comparisons, and the translator sent the number in N where the column holds the formatted text in S, so nothing matched.
+    [Fact]
+    public async Task Filter_FindsTheItemByValue_ForShortByteSbyteAndUshort()
+    {
+        using var _ = new CurrentCultureScope("de-DE");
+        await PutTwoItemsAsync();
+        short s = 7; byte b = 200; sbyte sb = -7; ushort us = 65535;
+        short? sMaybe = 7; byte? bMaybe = 200; sbyte? sbMaybe = -7; ushort? usMaybe = 65535;
+        var number = 7;
+        long wide = 12;
+        (await FindAsync(x => x.ShortD5 == s)).Should().Equal("a");
+        (await FindAsync(x => x.ShortD5 == number)).Should().Equal("a", "an int variable");
+        (await FindAsync(x => x.ShortD5 == 7)).Should().Equal("a", "an int constant");
+        (await FindAsync(x => x.ShortD5 == sMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.ShortD5 != s)).Should().Equal("b");
+        (await FindAsync(x => x.ShortD5 >= s)).Should().Equal("a", "b", "00007 and 00008 order as text");
+        (await FindAsync(x => x.ShortD5 > s)).Should().Equal("b");
+        (await FindAsync(x => x.ShortD5 < 8)).Should().Equal("a");
+        (await FindAsync(x => x.ByteD5 == b)).Should().Equal("a");
+        (await FindAsync(x => x.ByteD5 == bMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.ByteD5 != 200)).Should().Equal("b");
+        (await FindAsync(x => x.SbyteD5 == sb)).Should().Equal("a");
+        (await FindAsync(x => x.SbyteD5 == sbMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.SbyteD5 == 5)).Should().Equal("b");
+        (await FindAsync(x => x.UshortN0 == us)).Should().Equal("a");
+        (await FindAsync(x => x.UshortN0 == usMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.UshortN0 == 1234)).Should().Equal("b");
+        (await FindAsync(x => x.ShortN == s)).Should().Equal("a");
+        (await FindAsync(x => x.ShortN == sMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.ShortN == number)).Should().Equal("a");
+        (await FindAsync(x => x.ByteN == b)).Should().Equal("a");
+        (await FindAsync(x => x.ByteN == bMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.SbyteN == sb)).Should().Equal("a");
+        (await FindAsync(x => x.SbyteN == sbMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.UshortN == us)).Should().Equal("a");
+        (await FindAsync(x => x.UshortN == usMaybe)).Should().Equal("a");
+        (await FindAsync(x => x.UshortN != usMaybe)).Should().Equal("b");
+        (await FindAsync(x => x.IntD5 == wide)).Should().Equal("a", "an int column compared with a long");
+        (await FindAsync(x => x.ShortD5.Between((short)7, (short)7))).Should().Equal("a");
+        (await FindAsync(x => x.ShortD5 == s || x.UshortN0 == 1234)).Should().Equal("a", "b");
+    }
+
+    // Proves (DynamoDB Local, #436): the lambda condition of Update, Put and Delete finds the item the same way: the write happens when the
+    // condition holds and fails with the conditional check when the value is another one.
+    [Fact]
+    public async Task Where_OfUpdatePutAndDelete_FindsTheItemByValue()
+    {
+        using var _ = new CurrentCultureScope("de-DE");
+        await PutTwoItemsAsync();
+        short s = 7; sbyte? sbMaybe = -7; ushort us = 65535; var number = 200;
+        await _table.FormattedSmallNumberE2eItems.Update("a")
+            .Set(x => new FormattedSmallNumberE2eItemUpdateModel { IntD5 = 99 })
+            .Where(x => x.ShortD5 == s && x.SbyteN == sbMaybe && x.UshortN0 == us && x.ByteD5 == number)
+            .UpdateAsync();
+        (await StoredAsync("a"))["int_d5"].S.Should().Be("00099");
+        await FluentActions.Awaiting(() => _table.FormattedSmallNumberE2eItems.Update("b")
+                .Set(x => new FormattedSmallNumberE2eItemUpdateModel { IntD5 = 98 })
+                .Where(x => x.ShortD5 == s)
+                .UpdateAsync())
+            .Should().ThrowAsync<ConditionalCheckFailedException>();
+        await _table.FormattedSmallNumberE2eItems
+            .Put(new FormattedSmallNumberE2eItem { Pk = "a", ShortD5 = 1 })
+            .Where(x => x.ShortD5 == s && x.UshortN == us)
+            .PutAsync();
+        (await StoredAsync("a"))["short_d5"].S.Should().Be("00001");
+        await _table.FormattedSmallNumberE2eItems.Delete("b").Where(x => x.ByteD5 == 3 && x.ShortN == 8).DeleteAsync();
+        ((await StoredAsync("b")) ?? new Dictionary<string, AttributeValue>()).Should().BeEmpty();
+    }
+
+    // Proves (DynamoDB Local, #436): a value that does not fit the column type is rejected before any request, and a filter on a column
+    // without a match returns nothing.
+    [Fact]
+    public async Task AValueOutsideTheColumnType_IsRejected_BeforeARequest()
+    {
+        await PutTwoItemsAsync();
+        var tooBig = 70000;
+        Record.Exception(() => _table.FormattedSmallNumberE2eItems.Scan().WithFilter(x => x.ShortD5 == tooBig))
+            .Should().BeOfType<Oproto.FluentDynamoDb.Expressions.ExpressionTranslationException>();
+        (await FindAsync(x => x.ShortD5 == 9)).Should().BeEmpty();
+    }
+
+    // Proves (DynamoDB Local, #436): a ushort partition key and an sbyte sort key with a Format are S attributes, and a key condition with
+    // the typed values finds the items (it failed with "Condition parameter type does not match schema type" before the fix).
+    [Fact]
+    public async Task KeyCondition_OnAFormattedUshortAndSbyteKey_FindsTheItems()
+    {
+        using var _ = new CurrentCultureScope("de-DE");
+        await FormattedSmallNumberKeyE2eTable.CreateTableAsync(DynamoDb, TableName + "-keys", new TableCreationOptions { WaitForActive = true });
+        try
+        {
+            var table = new FormattedSmallNumberKeyE2eTable(DynamoDb, TableName + "-keys", options: null);
+            foreach (sbyte sk in new sbyte[] { 1, 5, 9 })
+            {
+                await table.FormattedSmallNumberKeyE2eItems.Put(new FormattedSmallNumberKeyE2eItem { Pk = 7, Sk = sk, V = sk }).PutAsync();
+            }
+            await table.FormattedSmallNumberKeyE2eItems.Put(new FormattedSmallNumberKeyE2eItem { Pk = 8, Sk = 5, V = 50 }).PutAsync();
+            ushort us = 7; sbyte low = 5;
+            (await table.FormattedSmallNumberKeyE2eItems.Query(x => x.Pk == us && x.Sk >= low).ToListAsync()).Select(x => x.Sk).Should().Equal(5, 9);
+            (await table.FormattedSmallNumberKeyE2eItems.Query(x => x.Pk == 7 && x.Sk == 1).ToListAsync()).Select(x => x.V).Should().Equal(1);
+            (await table.FormattedSmallNumberKeyE2eItems.Query(x => x.Pk == us).WithFilter(x => x.V == 9).ToListAsync()).Select(x => x.Sk).Should().Equal(9);
+            (await table.FormattedSmallNumberKeyE2eItems.Query(x => x.Pk == us && x.Sk.Between((sbyte)2, (sbyte)9)).ToListAsync()).Select(x => x.Sk).Should().Equal(5, 9);
+        }
+        finally
+        {
+            try { await DynamoDb.DeleteTableAsync(TableName + "-keys"); }
+            catch (ResourceNotFoundException) { }
+        }
     }
 }
