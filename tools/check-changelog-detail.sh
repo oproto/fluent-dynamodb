@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that docs/reference/Changelog-1.2-Detail.md still holds every line of the
+# Checks that CHANGELOG-1.2-DETAIL.md still holds every line of the
 # `## [Unreleased]` section of CHANGELOG.md at a base commit, in order, byte for byte.
 #
 # Usage: tools/check-changelog-detail.sh [base-commit]      (default 7a9b4a3a)
@@ -22,7 +22,7 @@ export LC_ALL=C
 
 BASE="${1:-7a9b4a3a}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PAGE="$ROOT/docs/reference/Changelog-1.2-Detail.md"
+PAGE="$ROOT/CHANGELOG-1.2-DETAIL.md"
 CORR="$ROOT/tools/changelog-detail-corrections.tsv"
 ADDS="$ROOT/tools/changelog-detail-additions.tsv"
 
