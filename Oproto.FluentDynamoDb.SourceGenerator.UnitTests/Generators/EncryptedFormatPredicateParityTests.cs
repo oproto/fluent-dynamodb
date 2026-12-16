@@ -30,13 +30,13 @@ public class EncryptedFormatPredicateParityTests
     };
     private static readonly string?[] Formats = { null, string.Empty, "G", "g", "D", "d", "F", "f", "X", "x", "N", "N2", "D5", "F2", "o", "O", "c", "yyyy-MM-dd", " D ", "E3", "HH:mm" };
     public static IEnumerable<object?[]> Combinations() =>
-        Types.SelectMany(t => Formats.Select(f => new object?[] { t.Type.Name + (t.Type.IsGenericType ? "?" : string.Empty), f }));
+        Types.SelectMany(t => Formats.Select(f => new object?[] { t.Type.ToString(), f }));
     // Proves: the generator and the translator agree on whether the Format of an encrypted property of this type is applied.
     [Theory]
     [MemberData(nameof(Combinations))]
     public void TheGeneratorAndTheTranslator_AgreeOnWhichFormatsApply(string typeName, string? format)
     {
-        var (type, baseType, isEnum) = Types.Single(t => t.Type.Name + (t.Type.IsGenericType ? "?" : string.Empty) == typeName);
+        var (type, baseType, isEnum) = Types.Single(t => t.Type.ToString() == typeName);
         var generator = typeof(ScalarConversionEmitter)
             .GetMethod("EncryptedFormatApplies", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
         generator.Should().NotBeNull("the generator decides which types apply the Format of an encrypted property in one place");

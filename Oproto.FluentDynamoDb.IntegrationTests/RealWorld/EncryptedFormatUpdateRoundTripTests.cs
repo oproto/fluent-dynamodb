@@ -322,7 +322,7 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         var putEncryptor = new MockFieldEncryptor();
         await TableWith(putEncryptor).EncryptedFormatE2eItems.Put(new EncryptedFormatE2eItem
         {
-            Pk = "ref", DateOnlyCompact = NewDate, IntGrouped = 1234567, DecimalRounded = 12345.6789m, DateTimeDate = NewDateTime, LongHex = 255L,
+            Pk = "ref", DateOnlyCompact = NewDate, IntGrouped = 1234567, DecimalRounded = 12345.6789m, DateTimeDate = NewDateTime, DateOnlyDotted = NewDate,
             IntPadded = 42,
         }).PutAsync();
 

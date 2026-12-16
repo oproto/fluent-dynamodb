@@ -223,12 +223,13 @@ public class ScalarConversionEmitterKeyAndEncryptedTextTests
         }
         else if (c.Form == ScalarConversionForm.EncryptedText)
         {
-            result.Add("GetBytes(" + ScalarConversionEmitter.EncryptedTextWrite(emittedBase, "typedEntity.GoldenProp", nullable) + ")");
+            result.Add("GetBytes(" + ScalarConversionEmitter.EncryptedTextWrite(
+                emittedBase, "typedEntity.GoldenProp", nullable, kind: Kind(c.Kind), format: c.Format, isEnum: BaseType(c.TypeName) == EnumTypeName) + ")");
 
             // A string is read as it is, and the row has no line for it.
             if (emittedBase is not ("string" or "System.String"))
             {
-                result.AddRange(EncryptedTextReadFragments.For(emittedBase, Kind(c.Kind), BaseType(c.TypeName) == EnumTypeName));
+                result.AddRange(EncryptedTextReadFragments.For(emittedBase, Kind(c.Kind), BaseType(c.TypeName) == EnumTypeName, c.Format));
             }
         }
         else

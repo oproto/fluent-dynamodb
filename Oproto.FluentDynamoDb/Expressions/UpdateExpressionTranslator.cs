@@ -1173,7 +1173,7 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
             if (AppliesFormat(propertyMetadata) && value != null)
             {
                 value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
@@ -1259,7 +1259,7 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
         if (AppliesFormat(propertyMetadata) && value != null)
         {
             value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
@@ -1386,7 +1386,7 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
         if (AppliesFormat(propertyMetadata) && defaultValue != null)
         {
             defaultValue = ApplyFormat(defaultValue, propertyMetadata!.Format!, propertyName);
@@ -1407,7 +1407,7 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
         if (AppliesFormat(propertyMetadata) && incrementValue != null)
         {
             incrementValue = ApplyFormat(incrementValue, propertyMetadata!.Format!, propertyName);
@@ -1766,7 +1766,7 @@ public class UpdateExpressionTranslator
             }
         }
         
-        // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
         if (AppliesFormat(propertyMetadata) && value != null)
         {
             value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
@@ -1941,7 +1941,7 @@ public class UpdateExpressionTranslator
         {
             value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-            // Apply format if specified (not for an [Encrypted] property, see AppliesFormat)
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
             if (AppliesFormat(propertyMetadata) && value != null)
             {
                 value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
@@ -3457,7 +3457,7 @@ public class UpdateExpressionTranslator
         }
 
         value = DeclaredDateTimeKind.Apply(value, metadata);
-        // An [Encrypted] column is written as the invariant text of a Put, never as the text of its Format (issue #425, see AppliesFormat)
+        // An [Encrypted] column is written as a Put writes it: the text of its Format for a type that applies one (issue #425, see AppliesFormat)
         return AppliesFormat(metadata) ? ApplyFormat(value!, metadata.Format!, metadata.PropertyName) : value;
     }
 
@@ -3695,14 +3695,39 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
-    /// Whether the <c>Format</c> of the property is applied to a scalar value that an update assigns (issue #425). A property that
-    /// is not encrypted stores the text of its <c>Format</c>, as a Put does. An <c>[Encrypted]</c> property does not: the mapper
-    /// encrypts the invariant text of the value (<c>"O"</c> for a date or a time, the invariant digits of a number, the name of an
-    /// enum) and ignores the <c>Format</c>, and the generated reader parses only that text, so the update encrypts the same text.
+    /// Whether the <c>Format</c> of the property is applied to a scalar value that an update assigns (issue #425). It is, as a Put
+    /// applies it, for a property that is not encrypted, and for an <c>[Encrypted]</c> property whose type applies a <c>Format</c> before the
+    /// value is encrypted: <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, a number type,
+    /// and an enum with the format <c>D</c>, <c>G</c> or <c>F</c> (the types of which a property that is not encrypted stores the text of its
+    /// <c>Format</c>, nullable forms included). Any other encrypted type (<c>string</c>, <see cref="Guid"/>, <see cref="TimeSpan"/>,
+    /// <c>bool</c>, <c>char</c>, <c>byte[]</c>, an enum with another format) ignores the <c>Format</c> in the mapper of a Put, so the update
+    /// writes the same invariant text. This repeats the decision of the generator (<c>ScalarConversionEmitter.EncryptedFormatApplies</c>); the
+    /// runtime library cannot reference the generator, and a unit test keeps the two equal.
     /// </summary>
     private static bool AppliesFormat(PropertyMetadata? propertyMetadata)
     {
-        return propertyMetadata is { Format: not null, IsEncrypted: false };
+        if (propertyMetadata?.Format == null)
+        {
+            return false;
+        }
+        if (!propertyMetadata.IsEncrypted)
+        {
+            return true;
+        }
+        var format = propertyMetadata.Format;
+        if (format.Length == 0)
+        {
+            return false;
+        }
+        var type = Nullable.GetUnderlyingType(propertyMetadata.PropertyType) ?? propertyMetadata.PropertyType;
+        if (type.IsEnum)
+        {
+            return format.ToUpperInvariant() is "D" or "G" or "F";
+        }
+        return type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly)
+            || type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+            || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+            || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
     }
 
     private object? ApplyEncryption(object? value, string propertyName, string attributeName, Expression expression)

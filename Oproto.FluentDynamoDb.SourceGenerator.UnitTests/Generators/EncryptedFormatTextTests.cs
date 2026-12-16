@@ -193,7 +193,7 @@ public class EncryptedFormatTextTests
         var sample = Sample.Value;
         var encryptor = new RecordingEncryptor();
         var created = sample.CreateEntity();
-        var item = await ToItemAsync(sample, created, encryptor);
+        var item = await ToItemAsync(sample, created, encryptor, keepUnreadable: c.Unreadable);
         var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
         if (c.Unreadable)
         {
@@ -497,15 +497,20 @@ namespace {StrictNs}
     private static AttributeValue Cipher(RecordingEncryptor encryptor, string plaintext) =>
         new() { B = new MemoryStream(encryptor.Encrypt(Encoding.UTF8.GetBytes(plaintext))) };
     private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
-    private static async Task<Dictionary<string, AttributeValue>> ToItemAsync(CompiledSample sample, object entity, RecordingEncryptor encryptor)
+    private static async Task<Dictionary<string, AttributeValue>> ToItemAsync(
+        CompiledSample sample, object entity, RecordingEncryptor encryptor, bool keepUnreadable = false)
     {
         var type = sample.EntityType;
         var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
         var method = type.GetMethods(PublicStatic)
             .Single(m => m.Name == "ToDynamoDbAsync" && m.IsGenericMethod)
             .MakeGenericMethod(type);
-        return (Dictionary<string, AttributeValue>)await AwaitResult(
+        var item = (Dictionary<string, AttributeValue>)await AwaitResult(
             Invoke(method, entity, options.BlobStorageProvider, options.FieldEncryptor, options, CancellationToken.None)!);
+        // The text of PLongHexLetters (hexadecimal with a letter) cannot be read back: the other tests of the class read the whole item
+        if (!keepUnreadable && item.ContainsKey("m_plonghexletters"))
+            item["m_plonghexletters"] = Cipher(encryptor, "1");
+        return item;
     }
     private static async Task<object> ReadEntityAsync(Type type, Dictionary<string, AttributeValue> item, FluentDynamoDbOptions options)
     {

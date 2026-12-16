@@ -147,6 +147,20 @@ internal static class ScalarConversionEmitter
             return $"new AttributeValue {{ S = {valueExpression}.ToString(\"O\") }}";
         }
 
+        return $"new AttributeValue {{ S = {DateTimeFormattedText(valueExpression, kind, format)} }}";
+    }
+
+    /// <summary>
+    /// The text that a <see cref="DateTime"/> with a declared kind or a format is stored as: the value converted to the declared
+    /// kind first (<c>Utc</c> and <c>Local</c> convert, <c>Unspecified</c> leaves the value as it is), then formatted with the
+    /// declared format, or <c>O</c>, in the invariant culture. <see cref="DateTimeAttributeValueWrite"/> stores it in <c>S</c>, and
+    /// the plaintext of an <c>[Encrypted]</c> property with a <c>Format</c> is the same text (issue #425).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the <see cref="DateTime"/> value (already unwrapped from <c>DateTime?</c>).</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="format">The declared format string, or null or empty.</param>
+    internal static string DateTimeFormattedText(string valueExpression, DateTimeKind? kind, string? format)
+    {
         var convertedValue = valueExpression;
 
         // Apply DateTime Kind conversion if specified
@@ -161,8 +175,8 @@ internal static class ScalarConversionEmitter
         }
 
         // Apply format string if specified, otherwise use ISO 8601 (O format)
-        var effectiveFormat = hasFormat ? format : "O";
-        return $"new AttributeValue {{ S = {convertedValue}.ToString({StringLiteral(effectiveFormat!)}, System.Globalization.CultureInfo.InvariantCulture) }}";
+        var effectiveFormat = string.IsNullOrEmpty(format) ? "O" : format;
+        return $"{convertedValue}.ToString({StringLiteral(effectiveFormat!)}, System.Globalization.CultureInfo.InvariantCulture)";
     }
 
     /// <summary>
@@ -277,18 +291,29 @@ internal static class ScalarConversionEmitter
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedTryParse(string variableName, string format, DateTimeKind? kind)
     {
-        var text = $"{variableName}.S";
+        return DateTimeFormattedTryParseText($"{variableName}.S", format, kind, "parsed");
+    }
+
+    /// <summary>
+    /// <see cref="DateTimeFormattedTryParse"/> for any text expression and out variable: the encrypted read parses the decrypted text
+    /// with the same call (issue #425).
+    /// </summary>
+    /// <param name="textExpression">The string expression to parse.</param>
+    /// <param name="format">The declared format string.</param>
+    /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
+    /// <param name="outVariable">The name of the <c>out</c> variable.</param>
+    private static string DateTimeFormattedTryParseText(string textExpression, string format, DateTimeKind? kind, string outVariable)
+    {
         var roundTrip = IsRoundTripFormat(format);
         if (!kind.HasValue)
         {
             return roundTrip
-                ? UndeclaredDateTimeParse("TryParse", text, null, "parsed")
-                : UndeclaredDateTimeParse("TryParseExact", text, StringLiteral(format), "parsed");
+                ? UndeclaredDateTimeParse("TryParse", textExpression, null, outVariable)
+                : UndeclaredDateTimeParse("TryParseExact", textExpression, StringLiteral(format), outVariable);
         }
-
         return roundTrip
-            ? $"DateTime.TryParse({text}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)"
-            : $"DateTime.TryParseExact({text}, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var parsed)";
+            ? $"DateTime.TryParse({textExpression}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var {outVariable})"
+            : $"DateTime.TryParseExact({textExpression}, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, {DateTimeParseStyles(kind.Value)}, out var {outVariable})";
     }
 
     /// <summary>
@@ -298,7 +323,12 @@ internal static class ScalarConversionEmitter
     /// <param name="kind">The declared <c>DateTimeKind</c>, or null.</param>
     internal static string DateTimeFormattedParsedValue(DateTimeKind? kind)
     {
-        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, "parsed") : "parsed.DateTime";
+        return DateTimeFormattedParsedValueText(kind, "parsed");
+    }
+
+    private static string DateTimeFormattedParsedValueText(DateTimeKind? kind, string parsedVariable)
+    {
+        return kind.HasValue ? ApplyDeclaredDateTimeKind(kind.Value, parsedVariable) : $"{parsedVariable}.DateTime";
     }
 
     // ---- Key text form ---------------------------------------------------------------------------------------
@@ -627,7 +657,12 @@ internal static class ScalarConversionEmitter
     /// <param name="variableName">The name of the <c>AttributeValue</c> variable (its <c>S</c> member is parsed).</param>
     internal static string NumberFormattedTryParse(string typeKeyword, string variableName)
     {
-        return $"{typeKeyword}.TryParse({variableName}.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed)";
+        return NumberFormattedTryParseText(typeKeyword, $"{variableName}.S", "parsed");
+    }
+
+    private static string NumberFormattedTryParseText(string typeKeyword, string textExpression, string outVariable)
+    {
+        return $"{typeKeyword}.TryParse({textExpression}, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var {outVariable})";
     }
 
     /// <summary>
@@ -727,8 +762,18 @@ internal static class ScalarConversionEmitter
     /// <param name="format">The declared format string.</param>
     internal static string EnumFormattedAttributeValueWrite(string valueExpression, string format)
     {
+        return $"new AttributeValue {{ S = {EnumFormattedText(valueExpression, format)} }}";
+    }
+
+    /// <summary>
+    /// An enum with a format string as text (<c>D</c>: the number, <c>G</c>: the name, <c>F</c>: the name or the flag names).
+    /// </summary>
+    /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>
+    /// <param name="format">The declared format string.</param>
+    internal static string EnumFormattedText(string valueExpression, string format)
+    {
         // Enum.ToString(string, IFormatProvider) is obsolete (CS0618) and an enum has no culture: the format alone is used
-        return $"new AttributeValue {{ S = {valueExpression}.ToString({StringLiteral(format)}) }}";
+        return $"{valueExpression}.ToString({StringLiteral(format)})";
     }
 
     /// <summary>
@@ -1411,7 +1456,12 @@ internal static class ScalarConversionEmitter
 
     private static string FormattedDateTryParse(string typeName, string variableName, string format)
     {
-        return $"{typeName}.TryParseExact({variableName}.S, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)";
+        return FormattedDateTryParseText(typeName, $"{variableName}.S", format, "parsed");
+    }
+
+    private static string FormattedDateTryParseText(string typeName, string textExpression, string format, string outVariable)
+    {
+        return $"{typeName}.TryParseExact({textExpression}, {StringLiteral(format)}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var {outVariable})";
     }
 
     /// <summary>The <c>AttributeValue</c> that stores a <see cref="TimeSpan"/> as its tick count in <c>N</c>.</summary>
@@ -2055,8 +2105,21 @@ internal static class ScalarConversionEmitter
     /// <c>.Value</c> for a <see cref="TimeSpan"/>), and the text of any other type a trailing <c>!</c>.
     /// </param>
     /// <param name="check">The <c>Strict</c> check of an encrypted <see cref="DateTime"/>, or null. The plaintext is the one of every other mode.</param>
-    internal static string EncryptedTextWrite(string baseType, string propertyAccess, bool nullForgiving, DateTimeKindCheck? check = null)
+    /// <param name="kind">The declared <c>DateTimeKind</c> of the property, or null (used with a <paramref name="format"/>).</param>
+    /// <param name="format">
+    /// The declared <c>Format</c>, or null. For a type that applies it (<see cref="EncryptedFormatApplies"/>) the plaintext is the text that a
+    /// property that is not encrypted stores in <c>S</c> with the same <c>Format</c> (issue #425). A type that does not apply it, and a
+    /// property without a <c>Format</c>, get the invariant text.
+    /// </param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis (used with a <paramref name="format"/>).</param>
+    internal static string EncryptedTextWrite(
+        string baseType, string propertyAccess, bool nullForgiving, DateTimeKindCheck? check = null,
+        DateTimeKind? kind = null, string? format = null, bool isEnum = false)
     {
+        if (EncryptedFormatWritesFormattedText(baseType, isEnum, format))
+        {
+            return EncryptedFormattedTextWrite(baseType, propertyAccess, nullForgiving, check, kind, format!);
+        }
         if (check != null && IsDateTime(baseType))
         {
             return RoundtripEncryptedTextWrite(check.Require(nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess));
@@ -2085,6 +2148,74 @@ internal static class ScalarConversionEmitter
         return nullForgiving
             ? EncryptedTextWriteDefault($"{propertyAccess}!", baseType) + "!"
             : EncryptedTextWriteDefault(propertyAccess, baseType);
+    }
+
+    /// <summary>
+    /// Whether the <c>Format</c> of an <c>[Encrypted]</c> property is applied before the value is encrypted (issue #425). It is applied to
+    /// exactly the types for which a property that is not encrypted stores the text of its <c>Format</c> in <c>S</c>: <see cref="DateTime"/>,
+    /// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, the eleven number types, and an enum whose format is
+    /// <c>D</c>, <c>G</c> or <c>F</c> (the formats that DYNDB138 accepts, case-insensitive, not trimmed). Every other type (<c>string</c>,
+    /// <c>Guid</c>, <c>Ulid</c>, <c>bool</c>, <c>byte[]</c>, an enum with another format) has no text of a <c>Format</c> on a plain property, so
+    /// the <c>Format</c> stays ignored, as the Put ignored it before. <c>UpdateExpressionTranslator.AppliesFormat</c> repeats this decision at
+    /// run time (the runtime library cannot reference the generator); a unit test keeps the two equal.
+    /// </summary>
+    /// <param name="baseType">The type name without a nullable marker.</param>
+    /// <param name="isEnum">Whether the type is an enum, from semantic analysis.</param>
+    /// <param name="format">The declared <c>Format</c>, or null or empty.</param>
+    internal static bool EncryptedFormatApplies(string baseType, bool isEnum, string? format)
+    {
+        if (string.IsNullOrEmpty(format))
+        {
+            return false;
+        }
+        if (isEnum)
+        {
+            return format!.ToUpperInvariant() is "D" or "G" or "F";
+        }
+        return IsDateTime(baseType) || IsRoundtripDateOrTime(baseType) || IsNumber(baseType);
+    }
+
+    /// <summary>
+    /// Whether the plaintext differs from the invariant text because of the <c>Format</c>: <see cref="EncryptedFormatApplies"/>, except an
+    /// enum with the format <c>G</c>, whose text is the name that <c>ToString()</c> writes without a <c>Format</c>.
+    /// </summary>
+    private static bool EncryptedFormatWritesFormattedText(string baseType, bool isEnum, string? format)
+    {
+        return EncryptedFormatApplies(baseType, isEnum, format)
+            && !(isEnum && format!.ToUpperInvariant() == "G");
+    }
+
+    /// <summary>
+    /// The plaintext of an encrypted property that applies its <c>Format</c>: the text of a plain property with the same <c>Format</c>
+    /// (<see cref="DateTimeFormattedText"/>, <see cref="DateTimeOffsetFormattedText"/>, <see cref="DateOnlyFormattedText"/>,
+    /// <see cref="TimeOnlyFormattedText"/>, <see cref="NumberFormattedText"/>, <see cref="EnumFormattedText"/>).
+    /// </summary>
+    private static string EncryptedFormattedTextWrite(
+        string baseType, string propertyAccess, bool nullForgiving, DateTimeKindCheck? check, DateTimeKind? kind, string format)
+    {
+        // Every type that applies a Format is a value type: a nullable one is read with .Value after its null check
+        var value = nullForgiving ? $"{propertyAccess}!.Value" : propertyAccess;
+        if (IsDateTime(baseType))
+        {
+            return DateTimeFormattedText(check != null ? check.Require(value) : value, kind, format);
+        }
+        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
+        {
+            return DateTimeOffsetFormattedText(value, format);
+        }
+        if (baseType is "DateOnly" or "System.DateOnly")
+        {
+            return DateOnlyFormattedText(value, format);
+        }
+        if (baseType is "TimeOnly" or "System.TimeOnly")
+        {
+            return TimeOnlyFormattedText(value, format);
+        }
+        if (IsNumber(baseType))
+        {
+            return NumberFormattedText(value, format);
+        }
+        return EnumFormattedText(value, format);
     }
 
     /// <summary>Whether the type name (without a nullable marker) is a byte array, which is stored as <c>B</c> (issue #247).</summary>
@@ -2142,10 +2273,91 @@ internal static class ScalarConversionEmitter
     /// (<see cref="SanitizedAssignmentLines"/>), because the setter of the property receives the decrypted value and an
     /// exception that it throws can hold it (issue #349). When it is null the lines are the ones of issue #344.
     /// </param>
+    /// <param name="format">
+    /// The declared <c>Format</c> of the property, or null. For a type that applies it (<see cref="EncryptedFormatApplies"/>) the text is parsed
+    /// as the text of the <c>Format</c> first (an exact parse), and the lines above are the <c>else</c> branch: the fallback to the invariant
+    /// text of 1.1.1 and 1.2 (issue #425). With no <c>Format</c> the lines are the invariant ones only.
+    /// </param>
     /// <returns>The lines of the statements, without indentation.</returns>
     internal static IReadOnlyList<string> EncryptedTextReadLines(
         string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
-        bool isEnum = false, string? sanitizeAssignmentFor = null)
+        bool isEnum = false, string? sanitizeAssignmentFor = null, string? format = null)
+    {
+        var invariantLines = EncryptedInvariantTextReadLines(
+            baseType, kind, stringVariable, propertyName, target, parsedVariable, isEnum, sanitizeAssignmentFor);
+        if (!EncryptedFormatReadsFirst(baseType, isEnum, format))
+        {
+            return invariantLines;
+        }
+        // A property that declares a Format applies it on the write (issue #425), so the text is read as the text of the Format first.
+        // A text that does not parse that way is read as the invariant text that a Put of 1.1.1 and 1.2 wrote. Both parses are exact
+        // (an exact date or time format, a number that formats back to the same text): a text is never guessed into another value.
+        // Both failing throws the sanitized exception of the invariant lines, which holds neither text.
+        var formattedVariable = parsedVariable + "Formatted";
+        var (condition, assigned) = EncryptedFormattedTextRead(baseType, kind, stringVariable, formattedVariable, format!);
+        var assignment = $"{target} = {assigned};";
+        var formattedAssignment = sanitizeAssignmentFor != null
+            ? SanitizedAssignmentLines(assignment, propertyName, sanitizeAssignmentFor)
+            : new[] { assignment };
+        var lines = new List<string> { $"if ({condition})", "{" };
+        lines.AddRange(formattedAssignment.Select(line => "    " + line));
+        lines.Add("}");
+        lines.Add("else");
+        lines.Add("{");
+        lines.AddRange(invariantLines.Select(line => "    " + line));
+        lines.Add("}");
+        return lines;
+    }
+
+    /// <summary>
+    /// Whether the read of an encrypted property parses the text of its <c>Format</c> before the invariant text: the types that apply the
+    /// <c>Format</c> on the write (<see cref="EncryptedFormatApplies"/>), except an enum (<c>Enum.TryParse</c> reads the name and the
+    /// number of every format that is applied) and a date or time with the round-trip format <c>o</c> or <c>O</c>, whose plain read is a
+    /// lenient <c>TryParse</c> that accepts culture text: the strict <c>"O"</c> read of the invariant lines is the exact parse of that format.
+    /// </summary>
+    private static bool EncryptedFormatReadsFirst(string baseType, bool isEnum, string? format)
+    {
+        if (isEnum || !EncryptedFormatApplies(baseType, isEnum, format))
+        {
+            return false;
+        }
+        return !(IsRoundtripDateOrTime(baseType) && IsRoundTripFormat(format!));
+    }
+
+    /// <summary>
+    /// The condition and the assigned value of the read of the text of a <c>Format</c>: the same parse calls as the read of a plain
+    /// property (<see cref="DateTimeFormattedTryParseText"/>, <see cref="FormattedDateTryParseText"/>,
+    /// <see cref="NumberFormattedTryParseText"/>), on the decrypted text. A number must also format back to the text: its plain parse
+    /// is <c>NumberStyles.Any</c>, which accepts a group separator in any place (<c>1234,5</c> is 12345) and an exponent, so the
+    /// round trip is the exact parse of a number.
+    /// </summary>
+    private static (string Condition, string Assigned) EncryptedFormattedTextRead(
+        string baseType, DateTimeKind? kind, string stringVariable, string parsedVariable, string format)
+    {
+        if (IsDateTime(baseType))
+        {
+            return (DateTimeFormattedTryParseText(stringVariable, format, kind, parsedVariable), DateTimeFormattedParsedValueText(kind, parsedVariable));
+        }
+        if (baseType is "DateTimeOffset" or "System.DateTimeOffset")
+        {
+            return (FormattedDateTryParseText("DateTimeOffset", stringVariable, format, parsedVariable), parsedVariable);
+        }
+        if (baseType is "DateOnly" or "System.DateOnly")
+        {
+            return (FormattedDateTryParseText("DateOnly", stringVariable, format, parsedVariable), parsedVariable);
+        }
+        if (baseType is "TimeOnly" or "System.TimeOnly")
+        {
+            return (FormattedDateTryParseText("TimeOnly", stringVariable, format, parsedVariable), parsedVariable);
+        }
+        var keyword = NumberKeyword(baseType)!;
+        var roundTrip = $"string.Equals({NumberFormattedText(parsedVariable, format)}, {stringVariable}, StringComparison.Ordinal)";
+        return ($"{NumberFormattedTryParseText(keyword, stringVariable, parsedVariable)} && {roundTrip}", parsedVariable);
+    }
+
+    private static IReadOnlyList<string> EncryptedInvariantTextReadLines(
+        string baseType, DateTimeKind? kind, string stringVariable, string propertyName, string target, string parsedVariable,
+        bool isEnum, string? sanitizeAssignmentFor)
     {
         var lines = EncryptedTextReadLinesCore(baseType, kind, stringVariable, propertyName, target, parsedVariable, isEnum);
         if (sanitizeAssignmentFor == null || lines.Count == 0)

@@ -1721,27 +1721,33 @@ internal static class ScalarConversionGoldenCases
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
+        // #425: an [Encrypted] property that declares a Format writes the text of the Format (what a property that is not encrypted stores), after the declared DateTimeKind is applied, and reads it back first with an exact parse; a text that does not parse that way is read as the invariant text of 1.1.1 and 1.2 (the lines after it), so an item written by an older Put still reads. A number must also format back to the text.
         new(ScalarConversionForm.EncryptedText, "DateTime", "Utc", "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToUniversalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (DateTime.TryParseExact(GoldenPropString, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsedFormatted))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsedFormatted, DateTimeKind.Utc);
             Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text.
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
+        // #425: an [Encrypted] property that declares a Format writes the text of the Format (what a property that is not encrypted stores), after the declared DateTimeKind is applied, and reads it back first with an exact parse; a text that does not parse that way is read as the invariant text of 1.1.1 and 1.2 (the lines after it), so an item written by an older Put still reads. A number must also format back to the text.
         new(ScalarConversionForm.EncryptedText, "DateTime", null, "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (DateTimeOffset.TryParseExact(GoldenPropString, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var GoldenPropParsedFormatted))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsedFormatted.DateTime;
             Entity.FromDynamoDbAsync | if (!DateTimeOffset.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed.DateTime;
             """),
@@ -1786,40 +1792,49 @@ internal static class ScalarConversionGoldenCases
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
+        // #425: an [Encrypted] property that declares a Format writes the text of the Format (what a property that is not encrypted stores), after the declared DateTimeKind is applied, and reads it back first with an exact parse; a text that does not parse that way is read as the invariant text of 1.1.1 and 1.2 (the lines after it), so an item written by an older Put still reads. A number must also format back to the text.
         new(ScalarConversionForm.EncryptedText, "DateTime?", "Utc", "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToUniversalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (DateTime.TryParseExact(GoldenPropString, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsedFormatted))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsedFormatted, DateTimeKind.Utc);
             Entity.FromDynamoDbAsync | if (!DateTime.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = DateTime.SpecifyKind(GoldenPropParsed, DateTimeKind.Utc);
             """),
         // #305: an encrypted DateTime, DateTimeOffset, DateOnly or TimeOnly is written as ToString("O", InvariantCulture) and read with ParseExact("O"); there is no fallback to the old current-culture text (decision A2). Put and Update write the same text. A nullable property is read with .Value after the null check, because Nullable<T> has no ToString(string, IFormatProvider).
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
+        // #425: an [Encrypted] property that declares a Format writes the text of the Format (what a property that is not encrypted stores), after the declared DateTimeKind is applied, and reads it back first with an exact parse; a text that does not parse that way is read as the invariant text of 1.1.1 and 1.2 (the lines after it), so an item written by an older Put still reads. A number must also format back to the text.
         new(ScalarConversionForm.EncryptedText, "DateTime?", null, "yyyy-MM-dd",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp!.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (DateTimeOffset.TryParseExact(GoldenPropString, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var GoldenPropParsedFormatted))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsedFormatted.DateTime;
             Entity.FromDynamoDbAsync | if (!DateTimeOffset.TryParseExact(GoldenPropString, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed.DateTime;
             """),
         // #277: an encrypted number is written with ToString(InvariantCulture) and read with the invariant culture and no AllowThousands; there is no fallback to the old current-culture text (decision A2).
         // #344: the decrypted text is parsed with TryParse, so the exception does not quote it; a text that does not parse throws a FormatException that names the property and the type (the throw line holds no value and is not a conversion line of the probe).
+        // #425: an [Encrypted] property that declares a Format writes the text of the Format (what a property that is not encrypted stores), after the declared DateTimeKind is applied, and reads it back first with an exact parse; a text that does not parse that way is read as the invariant text of 1.1.1 and 1.2 (the lines after it), so an item written by an older Put still reads. A number must also format back to the text.
         new(ScalarConversionForm.EncryptedText, "int", null, "D5",
             """
-            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Entity.ToDynamoDbAsync | var GoldenPropPlaintext = System.Text.Encoding.UTF8.GetBytes(typedEntity.GoldenProp.ToString("D5", System.Globalization.CultureInfo.InvariantCulture));
             Entity.ToDynamoDbAsync | item["golden_attr"] = new AttributeValue { B = new MemoryStream(GoldenPropCiphertext) };
             Entity.FromDynamoDbAsync | if (goldenpropValue.B != null)
             Entity.FromDynamoDbAsync | using (var ms = goldenpropValue.B)
             Entity.FromDynamoDbAsync | GoldenPropCiphertext = ms.ToArray();
             Entity.FromDynamoDbAsync | var GoldenPropString = System.Text.Encoding.UTF8.GetString(GoldenPropPlaintext);
+            Entity.FromDynamoDbAsync | if (int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsedFormatted) && string.Equals(GoldenPropParsedFormatted.ToString("D5", System.Globalization.CultureInfo.InvariantCulture), GoldenPropString, StringComparison.Ordinal))
+            Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsedFormatted;
             Entity.FromDynamoDbAsync | if (!int.TryParse(GoldenPropString, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var GoldenPropParsed))
             Entity.FromDynamoDbAsync | entity.GoldenProp = GoldenPropParsed;
             """),
