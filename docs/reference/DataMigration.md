@@ -13,7 +13,7 @@ This page is for an application that stores data with version 1.1.1 and upgrades
 9. A `List<DateTime>` property that declares a `Format`, which 1.1.1 ignored.
 10. Changes that need another action: constants in attribute arguments, stray attributes of nested-map updates, a `Format` with a backslash, tables with a changed key type, and a `DateTime` with an explicit `Unspecified` kind.
 
-This release reads only the new text and has no fallback to the old text. An item that still holds old data fails with a mapping error, is not found, or reads as the default value of the property (group 3). There is one exception: a `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2).
+This release reads only the new text and has no fallback to the old culture text. An item that still holds old data fails with a mapping error, is not found, or reads as the default value of the property (group 3). There are two exceptions. A `DateTimeOffset` in a `Separator` or prefixed key at an offset other than 0 reads without an error as a different instant (group 2). An `[Encrypted]` property that declares a `Format` reads the text of its `Format` first and then the invariant text of earlier 1.2 builds, so an old text that matches the `Format` reads; an old culture text that matches neither still fails as described above ([Encrypted Values With a Format](#encrypted-values-with-a-format)).
 
 Each group below says who is affected, how to detect it, and how to migrate it. The jobs read the raw items with the AWS SDK, so they never depend on the mapper reading the old data. They use your `IFieldEncryptor` and the generated `Keys` class, and you can run all of them from one console app. The jobs print the key of an item and the name of an attribute, never a value.
 
@@ -35,8 +35,8 @@ Changelog entries: [#332](https://github.com/oproto/fluent-dynamodb/pull/332) (g
 ## What Needs Nothing
 
 - Plain attribute values: numbers in `N` attributes (DynamoDB only ever stored the invariant form there), and `DateTime`, `DateOnly`, `TimeOnly` and `DateTimeOffset` in `S` attributes that the mapper wrote. Their stored text did not change. A `DateOnly` or `TimeOnly` that a format string or a PartiQL parameter wrote is the exception (group 8).
-- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture whose negative sign is not the hyphen-minus, U+2212 in sv-SE and fi-FI, a direction mark in the Arabic cultures), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text.
-- Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text.
+- Encrypted `string`, `bool`, `Guid`, `char` and `TimeSpan`, encrypted integers (except a negative one written under a culture whose negative sign is not the hyphen-minus, U+2212 in sv-SE and fi-FI, a direction mark in the Arabic cultures), and encrypted `decimal`, `double` and `float` written under en-US, en-GB or the invariant culture. The old text is the new text. An integer, `decimal`, `double` or `float` property that declares a `Format` is encrypted as the text of its `Format` from this release on, and it still reads the old invariant text through the fallback (`string`, `Guid`, `bool` and `byte[]` ignore a `Format`, and `char` and `TimeSpan` cannot declare one) ([Encrypted Values With a Format](#encrypted-values-with-a-format)).
+- Encrypted `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` that an update expression wrote. It already wrote the new text: the `"O"` text, or the text of the `Format` when the property declares one. A text of a `Format` that cannot be read back, such as hexadecimal with a letter, is the exception ([Encrypted Values With a Format](#encrypted-values-with-a-format)).
 - Key text of `string`, `bool`, `Guid`, enums, `char`, `TimeSpan`, a non-negative integer, a `DateTime` in a `Separator` or prefixed key under en-US, de-DE, en-GB, fr-FR, sv-SE, ja-JP, tr-TR or he-IL, and every key component that has a format specifier (`{Day:yyyy-MM-dd}`).
 - Projections. They read what the entity stores and write nothing.
 - `decimal`, `double` and `float` list elements, and the latitude and longitude of a `GeoLocation` with `[StoreCoordinates]`, in `N` attributes, and the geohash, S2 token and H3 index text. Their stored text did not change. 1.1.1 wrote a `decimal` list element with the current culture, so a decimal-comma culture sent text such as `10,5`, which DynamoDB rejects, and nothing was stored. The coordinates and the geohash, S2 and H3 text were already invariant. The read side differed: 1.1.1 read a `decimal`, `double` or `float` with the current culture, so a decimal-comma culture read the stored `10.5` as `105`. Stored data is correct, and values that such a process wrote back after reading them are not. Compare those values with a source of truth: the stored text cannot show them.
@@ -186,7 +186,7 @@ Console.WriteLine(day is null ? "timesheet not found" : $"{day.WorkDate}: {day.H
 
 ## 1. Encrypted Values Written Under the Old Text Rules
 
-Version 1.1.1 encrypted the text of a value in the current culture of the writing process. This release encrypts the invariant text, described in [The Text of an Encrypted Value](../core-features/encryption-guide.md#the-text-of-an-encrypted-value).
+Version 1.1.1 encrypted the text of a value in the current culture of the writing process. This release encrypts the invariant text, described in [The Text of an Encrypted Value](../core-features/encryption-guide.md#the-text-of-an-encrypted-value), or the text of the `Format` for a property that declares one ([Encrypted Values With a Format](#encrypted-values-with-a-format)).
 
 **Who is affected.**
 
@@ -195,6 +195,8 @@ Version 1.1.1 encrypted the text of a value in the current culture of the writin
 - Encrypted negative integers written under a culture with a non-ASCII minus sign (sv-SE writes U+2212).
 
 A few old texts are the new text and read as before. A `DateOnly` written under a culture whose short date is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA) is `1990-12-28`, which is the `"O"` form. The job skips such a value.
+
+The list above is for a property without a `Format`. A property that declares a `Format` also reads an old text that matches its `Format`, for example a `DateOnly` with `Format = "dd.MM.yyyy"` that 1.1.1 wrote under de-DE as `04.03.2025`; [Encrypted Values With a Format](#encrypted-values-with-a-format) says what reads. The job below still works for such a property: the invariant text that it writes reads through the fallback.
 
 Details of the old text:
 
@@ -443,7 +445,7 @@ In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decima
 
 **Detect.** Scan with a filter for an encrypted attribute that exists and is not binary. The job below prints the key, the attribute name and the stored type of each match in the dry run, not the value.
 
-**Migrate.** The new text of a number is its invariant text, and of a `bool` it is `True` or `False`. A `decimal` is formatted without an exponent, because DynamoDB can return a small number as `1E-7`.
+**Migrate.** The new text of a number is its invariant text, and of a `bool` it is `True` or `False`. A `decimal` is formatted without an exponent, because DynamoDB can return a small number as `1E-7`. A number whose property declares a `Format` is written as the text of its `Format` from this release on; the invariant text that this job writes still reads through the fallback ([Encrypted Values With a Format](#encrypted-values-with-a-format)).
 
 ```csharp fixture=data-migration
 using System.Globalization;

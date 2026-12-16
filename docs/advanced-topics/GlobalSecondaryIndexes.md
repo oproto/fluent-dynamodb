@@ -473,6 +473,8 @@ var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsy
 
 The index class never adds an attribute list of its own: the next section lists what each query requests.
 
+**Name of the generated class.** The nested class is named `{PropertyName}Index`, where `{PropertyName}` is the name of the index property: the `Name` of the index attribute, or the index name in PascalCase (`status-index` gives `StatusIndex`, `gsi1` gives `Gsi1`). A property whose name already ends in `Index` therefore has a class with a doubled suffix: the property `StatusIndex` is a `StatusIndexIndex`, and `Name = "OwnerIndex"` gives `OwnerIndexIndex`. The property keeps its name, so `table.StatusIndex.Query(...)` is not affected. The naming rule is the one of 1.1.1, where an index with `[UseProjection]` already generated `StatusIndexIndex`; what changed in 1.2 is that a plain index of a single-entity table also gets a typed class. It is tracked in [#432](https://github.com/oproto/fluent-dynamodb/issues/432).
+
 ### Which Attributes Are Requested
 
 The result type of the query decides. This holds for single-entity and multi-entity tables alike:

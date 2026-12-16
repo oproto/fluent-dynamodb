@@ -306,7 +306,7 @@ The stream mapper of `[GenerateStreamConversion]` reads the property too: `FromS
 
 ### Items Written by an Older Version
 
-Before this change the text was `ToString()` of the value in the current culture of the writer. An older item reads again when its old text is the same as the text above, and fails when it is not. There is no fallback to the old text.
+Before this change the text was `ToString()` of the value in the current culture of the writer. An older item reads again when its old text is the same as the text above, and fails when it is not. There is no fallback to the old culture text. The table is for a property without a `Format`: a property that declares a `Format` also reads an old text that matches its `Format` ([A `Format` on an Encrypted Property](#a-format-on-an-encrypted-property)).
 
 | Type | Old text under en-US and the invariant culture | Old text under de-DE, fr-FR and other comma cultures |
 |------|-----------------------------------------------|------------------------------------------------------|
@@ -315,7 +315,7 @@ Before this change the text was `ToString()` of the value in the current culture
 | `decimal`, `double`, `float` | Same, reads | `3,5` instead of `3.5`: **fails** |
 | `DateTime`, `DateTimeOffset`, `TimeOnly` written by a **Put** | `12/28/2024 2:30:45 PM` is not `"O"`: **fails in every culture** | **Fails** |
 | `DateOnly` written by a **Put** | `12/28/1990` is not `"O"`: **fails** | `28.12.1990` is not `"O"`: **fails**, unless the short date of the culture is `yyyy-MM-dd` (sv-SE, en-CA, lt-LT, fr-CA): `1990-12-28` is the `"O"` text and **reads** |
-| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by an **update expression** | Same, reads (an update already wrote the `"O"` text) | Same, reads |
+| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` written by an **update expression** | Same, reads (an update already wrote the `"O"` text, or the text of the `Format` when the property declares one) | Same, reads |
 
 An encrypted `DateTime`, `DateTimeOffset`, `DateOnly` or `TimeOnly` that an older version wrote with a Put is the biggest impact. A `DateTime`, `DateTimeOffset` or `TimeOnly` fails whatever the culture of the writer, because the short text of no culture is the `"O"` text. A `DateOnly` fails too, except one written under a culture whose short date is `yyyy-MM-dd`: the list of those cultures depends on the ICU data of the machine that wrote the item. The old `TimeOnly` text of a Put was `HH:mm`, so its seconds were never stored.
 
