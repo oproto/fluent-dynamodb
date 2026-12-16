@@ -10,8 +10,8 @@ public enum EncryptedFormatE2eLevel
 }
 
 /// <summary>
-/// Generated table class for the tests of GitHub issue #425 (an update of an <c>[Encrypted]</c> property that declares a
-/// <c>Format</c> writes the text of a Put).
+/// Generated table class for the tests of GitHub issue #425 (a <c>Format</c> on an <c>[Encrypted]</c> property is applied before
+/// the value is encrypted, in a Put and in an update, and the reader falls back to the invariant text of 1.1.1 and 1.2).
 /// </summary>
 public partial class EncryptedFormatE2eTable;
 
@@ -19,8 +19,8 @@ public partial class EncryptedFormatE2eTable;
 #pragma warning disable DYNDB027
 /// <summary>
 /// Entity with an <c>[Encrypted]</c> property for every type that accepts a <c>Format</c>, with formats that change the text
-/// (grouping, padding, rounding, a shorter date or time, hexadecimal, an exponent, the number of an enum, a Guid without hyphens), and with two plain
-/// properties that declare a <c>Format</c> as a control.
+/// (grouping, padding, rounding, a shorter date or time, hexadecimal, an exponent, the number of an enum), with types that ignore a
+/// <c>Format</c> (<c>Guid</c>, <c>string</c>, an enum with <c>X</c>), and with two plain properties that declare a <c>Format</c> as a control.
 /// </summary>
 [DynamoDbTable(typeof(EncryptedFormatE2eTable))]
 public partial class EncryptedFormatE2eItem
@@ -46,6 +46,12 @@ public partial class EncryptedFormatE2eItem
     [Encrypted] [DynamoDbAttribute("e_floatRounded", Format = "F1")] public float FloatRounded { get; set; }
     [Encrypted] [DynamoDbAttribute("e_levelNumber", Format = "D")] public EncryptedFormatE2eLevel LevelNumber { get; set; }
     [Encrypted] [DynamoDbAttribute("e_guidN", Format = "N")] public Guid GuidN { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_longHexDigits", Format = "X")] public long LongHexDigits { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_dateOnlyDotted", Format = "dd.MM.yyyy")] public DateOnly DateOnlyDotted { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_dateOnlyDayFirstIso", Format = "yyyy-dd-MM")] public DateOnly DateOnlyDayFirstIso { get; set; }
+    [Encrypted] [DynamoDbAttribute("e_dateTimeLocal", Format = "yyyy-MM-dd HH:mm", DateTimeKind = DateTimeKind.Local)] public DateTime DateTimeLocal { get; set; } = DateTime.SpecifyKind(new DateTime(2000, 1, 1), DateTimeKind.Local);
+    [Encrypted] [DynamoDbAttribute("e_textX", Format = "X")] public string TextX { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("e_levelX", Format = "X")] public EncryptedFormatE2eLevel LevelX { get; set; }
 
     // Control: not encrypted, so the Format is part of the stored text, in a Put and in an update
     [DynamoDbAttribute("plain_date", Format = "yyyy-MM-dd")] public DateTime PlainDate { get; set; }
@@ -73,4 +79,63 @@ public partial class EncryptedFormatComputedE2eItem
 
     [Encrypted] [DynamoDbAttribute("e_stamp", Format = "yyyy-MM-dd")] public DateTime Stamp { get; set; }
     [DynamoDbAttribute("marker")] public string Marker { get; set; } = string.Empty;
+}
+/// <summary>
+/// A projection of <see cref="EncryptedFormatE2eItem"/> with encrypted properties that declare a <c>Format</c>: a query that returns it
+/// reads them through the async projection mapper.
+/// </summary>
+[DynamoDbProjection(typeof(EncryptedFormatE2eItem))]
+public partial class EncryptedFormatE2eSummary
+{
+    public string Pk { get; set; } = string.Empty;
+    public DateOnly DateOnlyCompact { get; set; }
+    public DateTime DateTimeUtc { get; set; }
+    public int IntPadded { get; set; }
+    public decimal DecimalGrouped { get; set; }
+    public EncryptedFormatE2eLevel LevelNumber { get; set; }
+}
+/// <summary>Generated table class for the composite-entity read of GitHub issue #425.</summary>
+public partial class EncryptedFormatCompositeE2eTable;
+/// <summary>Composite parent with an encrypted <c>DateOnly</c> that declares a <c>Format</c>, and an encrypted related collection.</summary>
+[DynamoDbTable(typeof(EncryptedFormatCompositeE2eTable), IsDefault = true)]
+public partial class EncryptedFormatCompositeE2eParent
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [SortKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("e_day", Format = "yyyyMMdd")] public DateOnly Day { get; set; }
+    [RelatedEntity("ORDER#*#LINE#*", EntityType = typeof(EncryptedFormatCompositeE2eLine))]
+    public List<EncryptedFormatCompositeE2eLine> Lines { get; set; } = new();
+}
+/// <summary>Related child of <see cref="EncryptedFormatCompositeE2eParent"/> with an encrypted number that declares a <c>Format</c>.</summary>
+[DynamoDbTable(typeof(EncryptedFormatCompositeE2eTable))]
+public partial class EncryptedFormatCompositeE2eLine
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("e_quantity", Format = "D5")] public int Quantity { get; set; }
+}
+/// <summary>Generated table class for the blind index test with an encrypted source that declares a <c>Format</c>.</summary>
+public partial class BiE2eFormatTable;
+/// <summary>
+/// A blind index whose <c>[Encrypted]</c> <c>string</c> source declares a <c>Format</c> (a <c>string</c> ignores it, issue #425): the hash,
+/// the re-check and the search value are the plain string, as for a source without a <c>Format</c>.
+/// </summary>
+[DynamoDbTable(typeof(BiE2eFormatTable))]
+[Scannable]
+public partial class BiE2eFormatItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn", Format = "X")] public string? Ssn { get; set; }
+    [BlindIndex(Source = nameof(Ssn))]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
 }

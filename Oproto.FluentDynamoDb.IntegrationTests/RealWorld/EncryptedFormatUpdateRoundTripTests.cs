@@ -9,15 +9,16 @@ using Oproto.FluentDynamoDb.Providers.Encryption;
 namespace Oproto.FluentDynamoDb.IntegrationTests.RealWorld;
 
 /// <summary>
-/// GitHub issue #425: <c>Update(...).Set(...)</c> of an <c>[Encrypted]</c> property that declares a <c>Format</c> encrypts the
-/// same text as a Put (the invariant text the generated mapper writes and the generated reader parses), not the text of the
-/// <c>Format</c>. For every type that accepts a <c>Format</c>, the item is stored with a Put, the property is updated, and the item is
-/// read back: the read must return the new value, the plaintext that the update hands to the encryptor and the plaintext of
-/// the stored ciphertext must equal what a Put of the same value hands to it. The same holds for a constant, a computed value,
-/// <c>IfNotExists</c> and an update inside a transaction. A property that is not encrypted keeps the text of its <c>Format</c>. The
-/// items that an older update wrote (the text of the <c>Format</c>) are not readable by the current reader: the last tests
-/// count which of them fail and check that the failure holds no plaintext. Runs against DynamoDB Local with an in-memory
-/// encryptor under en-US and de-DE.
+/// GitHub issue #425: a <c>Format</c> on an <c>[Encrypted]</c> property is applied before the value is encrypted, in a Put and in
+/// <c>Update(...).Set(...)</c>: both encrypt the text of the <c>Format</c> (what a property that is not encrypted stores), and the
+/// reader parses it, then falls back to the invariant text that 1.1.1 and 1.2 wrote with a Put. For every type, the item is stored
+/// with a Put, the property is updated, and the item is read back: the plaintext that the update hands to the encryptor and the
+/// plaintext of the stored ciphertext must equal what a Put of the same value hands to it, and equal the text of the Format. The
+/// same holds for a constant, a computed value, <c>IfNotExists</c> and an update inside a transaction. Items that an older version
+/// wrote (a Put without the Format, an update with it) are read back, a text that matches neither form is rejected without
+/// holding it, and the async read terminals (query, projection, batch, transaction, PartiQL, operation context, composite) share
+/// the generated read. A property that is not encrypted keeps the text of its <c>Format</c>. Runs against DynamoDB Local with an
+/// in-memory encryptor under en-US and de-DE.
 /// </summary>
 [Collection("DynamoDB Local")]
 [Trait("Category", "Integration")]
@@ -31,12 +32,16 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         Action<EncryptedFormatE2eItem> AssignNew,
         Func<EncryptedFormatE2eTable, string, Task> Update,
         Func<EncryptedFormatE2eItem, object?> Read,
-        object Expected,
+        string Text,
+        object? ReadBack,
+        string OldPutText,
+        object OldPutReadBack,
         string OlderUpdateText,
-        object? OlderUpdateReadsAs);
-
+        bool Original = true);
     private static readonly DateTime OldDateTime = new(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
     private static readonly DateTime NewDateTime = new DateTime(2025, 3, 4, 9, 30, 15, 123, DateTimeKind.Utc).AddTicks(4567);
+    private static readonly DateTime NewClock = new DateTime(2025, 3, 4, 9, 30, 15, DateTimeKind.Unspecified).AddTicks(1234567);
+    private static readonly DateTime NewLocal = DateTime.SpecifyKind(new DateTime(2025, 3, 4, 9, 30, 0), DateTimeKind.Local);
     private static readonly DateTimeOffset OldOffset = new(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly DateTimeOffset NewOffset = new(2025, 3, 4, 9, 30, 15, 123, TimeSpan.FromMinutes(330));
     private static readonly DateOnly OldDate = new(2024, 1, 2);
@@ -45,9 +50,9 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
     private static readonly Guid OldGuid = new("00000000-0000-0000-0000-000000000001");
     private static readonly Guid NewGuid = new("6f9619ff-8b86-d011-b42d-00c04fc964ff");
     private static readonly TimeOnly NewTime = new TimeOnly(14, 30, 45, 123).Add(TimeSpan.FromTicks(4567));
-
+    private static readonly string FloatText = 1.25f.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+    private const string Secret = "SECRET-12/28/1990-9f3";
     private static readonly Dictionary<string, Case> Cases = BuildCases().ToDictionary(c => c.Prop);
-
     public static TheoryData<string, string> CaseNames
     {
         get
@@ -59,9 +64,10 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
             return data;
         }
     }
-
-    // OlderUpdateText: what Update(...).Set(...) wrote before the fix (the Format applied to the new value, invariant culture).
-    // OlderUpdateReadsAs: null when the current reader throws for that text, else the value it returns (the same, a rounded one or another).
+    // Text: what a Put and an update encrypt now. ReadBack: what a read of that text returns (a value that the Format keeps; null
+    // when the text cannot be read back: hexadecimal with a letter, as on a plain property).
+    // OldPutText / OldPutReadBack: the invariant text that a Put of 1.1.1 and 1.2 encrypted, and what the fallback reads from it.
+    // OlderUpdateText: what Update(...).Set(...) of 1.1.1 and 1.2 wrote (the Format applied to the new value).
     private static IEnumerable<Case> BuildCases()
     {
         var newDateTime = NewDateTime;
@@ -71,67 +77,92 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         var newInt = 1234567;
         var newPadded = 42;
         var newLong = 255L;
+        var newLongDigits = 4096L;
         var newDecimal = 1234567.891m;
         var newRounded = 12345.6789m;
         var newDouble = 12345.6789d;
         var newFloat = 1.25f;
         var newLevel = EncryptedFormatE2eLevel.High;
         var newGuid = NewGuid;
-
+        var newLocal = NewLocal;
+        var newText = "abc";
+        const string fullUtc = "2025-03-04T09:30:15.1234567Z";
         yield return new("DateTimeDate", "e_dateTimeDate", i => i.DateTimeDate = OldDateTime, i => i.DateTimeDate = NewDateTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeDate = newDateTime }).UpdateAsync(),
-            i => i.DateTimeDate, NewDateTime, "2025-03-04", null);
+            i => i.DateTimeDate, "2025-03-04", new DateTime(2025, 3, 4), fullUtc, NewClock, "2025-03-04");
         yield return new("DateTimeUtc", "e_dateTimeUtc", i => i.DateTimeUtc = OldDateTime, i => i.DateTimeUtc = NewDateTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeUtc = newDateTime }).UpdateAsync(),
-            i => i.DateTimeUtc, NewDateTime, "2025-03-04 09:30", null);
+            i => i.DateTimeUtc, "2025-03-04 09:30", new DateTime(2025, 3, 4, 9, 30, 0, DateTimeKind.Utc), fullUtc, NewDateTime, "2025-03-04 09:30");
         yield return new("DateTimeMinuteN", "e_dateTimeMinuteN", i => i.DateTimeMinuteN = OldDateTime, i => i.DateTimeMinuteN = NewDateTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeMinuteN = newDateTime }).UpdateAsync(),
-            i => i.DateTimeMinuteN, NewDateTime, "2025-03-04 09:30", null);
+            i => i.DateTimeMinuteN, "2025-03-04 09:30", new DateTime(2025, 3, 4, 9, 30, 0), fullUtc, NewClock, "2025-03-04 09:30");
         yield return new("DateTimeZ", "e_dateTimeZ", i => i.DateTimeZ = OldDateTime, i => i.DateTimeZ = NewDateTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeZ = newDateTime }).UpdateAsync(),
-            i => i.DateTimeZ, NewDateTime, "2025-03-04T09:30:15.123Z", null);
+            i => i.DateTimeZ, "2025-03-04T09:30:15.123Z", new DateTime(2025, 3, 4, 9, 30, 15, 123), fullUtc, NewClock, "2025-03-04T09:30:15.123Z");
         yield return new("Offset", "e_offset", i => i.Offset = OldOffset, i => i.Offset = NewOffset,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { Offset = newOffset }).UpdateAsync(),
-            i => i.Offset, NewOffset, "2025-03-04 09:30 +05:30", null);
+            i => i.Offset, "2025-03-04 09:30 +05:30", new DateTimeOffset(2025, 3, 4, 9, 30, 0, TimeSpan.FromMinutes(330)),
+            "2025-03-04T09:30:15.1230000+05:30", NewOffset, "2025-03-04 09:30 +05:30");
         yield return new("DateOnlyCompact", "e_dateOnly", i => i.DateOnlyCompact = OldDate, i => i.DateOnlyCompact = NewDate,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateOnlyCompact = newDate }).UpdateAsync(),
-            i => i.DateOnlyCompact, NewDate, "20250304", null);
+            i => i.DateOnlyCompact, "20250304", NewDate, "2025-03-04", NewDate, "20250304");
         yield return new("TimeOnlyMinute", "e_timeOnly", i => i.TimeOnlyMinute = OldTime, i => i.TimeOnlyMinute = NewTime,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { TimeOnlyMinute = newTime }).UpdateAsync(),
-            i => i.TimeOnlyMinute, NewTime, "14:30", null);
+            i => i.TimeOnlyMinute, "14:30", new TimeOnly(14, 30), "14:30:45.1234567", NewTime, "14:30");
         yield return new("IntGrouped", "e_intGrouped", i => i.IntGrouped = 7, i => i.IntGrouped = 1234567,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { IntGrouped = newInt }).UpdateAsync(),
-            i => i.IntGrouped, 1234567, "1,234,567", null);
+            i => i.IntGrouped, "1,234,567", 1234567, "1234567", 1234567, "1,234,567");
         yield return new("IntPadded", "e_intPadded", i => i.IntPadded = 7, i => i.IntPadded = 42,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { IntPadded = newPadded }).UpdateAsync(),
-            i => i.IntPadded, 42, "00042", 42);
+            i => i.IntPadded, "00042", 42, "42", 42, "00042");
+        // Hexadecimal with a letter cannot be read back, as on a plain property (the text of the old Put, "255", still reads)
         yield return new("LongHex", "e_longHex", i => i.LongHex = 1L, i => i.LongHex = 255L,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { LongHex = newLong }).UpdateAsync(),
-            i => i.LongHex, 255L, "FF", null);
+            i => i.LongHex, "FF", null, "255", 255L, "FF");
         yield return new("DecimalGrouped", "e_decimalGrouped", i => i.DecimalGrouped = 1m, i => i.DecimalGrouped = 1234567.891m,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DecimalGrouped = newDecimal }).UpdateAsync(),
-            i => i.DecimalGrouped, 1234567.891m, "1,234,567.89", null);
+            i => i.DecimalGrouped, "1,234,567.89", 1234567.89m, "1234567.891", 1234567.891m, "1,234,567.89");
         yield return new("DecimalRounded", "e_decimalRounded", i => i.DecimalRounded = 1m, i => i.DecimalRounded = 12345.6789m,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DecimalRounded = newRounded }).UpdateAsync(),
-            i => i.DecimalRounded, 12345.6789m, "12345.68", 12345.68m);
+            i => i.DecimalRounded, "12345.68", 12345.68m, "12345.6789", 12345.6789m, "12345.68");
         yield return new("DecimalGroupedN", "e_decimalGroupedN", i => i.DecimalGroupedN = 1m, i => i.DecimalGroupedN = 1234567.891m,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DecimalGroupedN = newDecimal }).UpdateAsync(),
-            i => i.DecimalGroupedN, 1234567.891m, "1,234,567.89", null);
+            i => i.DecimalGroupedN, "1,234,567.89", 1234567.89m, "1234567.891", 1234567.891m, "1,234,567.89");
         yield return new("DoubleExp", "e_doubleExp", i => i.DoubleExp = 1d, i => i.DoubleExp = 12345.6789d,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DoubleExp = newDouble }).UpdateAsync(),
-            i => i.DoubleExp, 12345.6789d, "1.235E+004", 12350d);
+            i => i.DoubleExp, "1.235E+004", 12350d, "12345.6789", 12345.6789d, "1.235E+004");
         yield return new("FloatRounded", "e_floatRounded", i => i.FloatRounded = 1f, i => i.FloatRounded = 1.25f,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { FloatRounded = newFloat }).UpdateAsync(),
-            i => i.FloatRounded, 1.25f, "1.2", 1.2f);
+            i => i.FloatRounded, FloatText, float.Parse(FloatText, System.Globalization.CultureInfo.InvariantCulture), "1.25", 1.25f, FloatText);
         yield return new("LevelNumber", "e_levelNumber", i => i.LevelNumber = EncryptedFormatE2eLevel.Low, i => i.LevelNumber = EncryptedFormatE2eLevel.High,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { LevelNumber = newLevel }).UpdateAsync(),
-            i => i.LevelNumber, EncryptedFormatE2eLevel.High, "1", EncryptedFormatE2eLevel.High);
-        // Format "N": the update wrote 32 digits, a Put writes Guid.ToString() with hyphens. Guid.TryParse reads both.
+            i => i.LevelNumber, "1", EncryptedFormatE2eLevel.High, "High", EncryptedFormatE2eLevel.High, "1");
+        // Guid has no Format on a plain property: the Format "N" is ignored (the Put text has hyphens), and the 32 digits that an older
+        // update wrote still parse
         yield return new("GuidN", "e_guidN", i => i.GuidN = OldGuid, i => i.GuidN = NewGuid,
             (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { GuidN = newGuid }).UpdateAsync(),
-            i => i.GuidN, NewGuid, "6f9619ff8b86d011b42d00c04fc964ff", NewGuid);
+            i => i.GuidN, NewGuid.ToString(), NewGuid, NewGuid.ToString(), NewGuid, "6f9619ff8b86d011b42d00c04fc964ff");
+        // Added by the rework
+        yield return new("LongHexDigits", "e_longHexDigits", i => i.LongHexDigits = 1L, i => i.LongHexDigits = 4096L,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { LongHexDigits = newLongDigits }).UpdateAsync(),
+            i => i.LongHexDigits, "1000", 1000L, "4096", 4096L, "1000", Original: false);   // 4096 is written as the hexadecimal text 1000 and reads as the number 1000
+        yield return new("DateOnlyDotted", "e_dateOnlyDotted", i => i.DateOnlyDotted = OldDate, i => i.DateOnlyDotted = NewDate,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateOnlyDotted = newDate }).UpdateAsync(),
+            i => i.DateOnlyDotted, "04.03.2025", NewDate, "2025-03-04", NewDate, "04.03.2025", Original: false);
+        // A Format with the shape of the old text and permuted fields: the old text reads under the Format (the 3rd of April)
+        yield return new("DateOnlyDayFirstIso", "e_dateOnlyDayFirstIso", i => i.DateOnlyDayFirstIso = OldDate, i => i.DateOnlyDayFirstIso = NewDate,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateOnlyDayFirstIso = newDate }).UpdateAsync(),
+            i => i.DateOnlyDayFirstIso, "2025-04-03", NewDate, "2025-03-04", new DateOnly(2025, 4, 3), "2025-04-03", Original: false);
+        yield return new("DateTimeLocal", "e_dateTimeLocal", i => i.DateTimeLocal = NewLocal.AddDays(-1), i => i.DateTimeLocal = NewLocal,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { DateTimeLocal = newLocal }).UpdateAsync(),
+            i => i.DateTimeLocal, "2025-03-04 09:30", NewLocal, NewLocal.ToString("O", System.Globalization.CultureInfo.InvariantCulture), NewLocal, "2025-03-04 09:30", Original: false);
+        yield return new("TextX", "e_textX", i => i.TextX = "old", i => i.TextX = "abc",
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { TextX = newText }).UpdateAsync(),
+            i => i.TextX, "abc", "abc", "abc", "abc", "abc", Original: false);
+        yield return new("LevelX", "e_levelX", i => i.LevelX = EncryptedFormatE2eLevel.Low, i => i.LevelX = EncryptedFormatE2eLevel.High,
+            (t, pk) => t.EncryptedFormatE2eItems.Update(pk).Set(x => new EncryptedFormatE2eItemUpdateModel { LevelX = newLevel }).UpdateAsync(),
+            i => i.LevelX, "High", EncryptedFormatE2eLevel.High, "High", EncryptedFormatE2eLevel.High, "00000001", Original: false);
     }
-
     public EncryptedFormatUpdateRoundTripTests(DynamoDbLocalFixture fixture) : base(fixture)
     {
     }
@@ -164,22 +195,48 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         return Encoding.UTF8.GetString(await encryptor.DecryptAsync(stored.B.ToArray(), prop, call.Context));
     }
 
-    // Proves: Put, then Update().Set(new value) (a captured value), then a read returns the new value, the plaintext that the
-    // update encrypts equals the plaintext that a Put of the same value encrypts, and the stored ciphertext decrypts to it.
+    private async Task AssertReadsBackAsync(EncryptedFormatE2eTable table, string pk, Case c, object? expected, string because)
+    {
+        if (expected == null)
+        {
+            var failure = await Record.ExceptionAsync(() => table.EncryptedFormatE2eItems.Get(pk).GetItemAsync());
+            failure.Should().BeOfType<DynamoDbMappingException>($"{c.Prop}: {because}");
+            return;
+        }
+        var read = await table.EncryptedFormatE2eItems.Get(pk).GetItemAsync();
+        c.Read(read!).Should().Be(expected, $"{c.Prop}: {because}");
+    }
+    // Proves: a Put encrypts the text of the Format (what a property that is not encrypted stores), the stored ciphertext decrypts to
+    // it, and the read parses it: the value that the Format keeps comes back (a rounded number, a date without its time).
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public async Task Put_EncryptedPropertyWithAFormat_EncryptsTheTextOfTheFormat(string name, string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var c = Cases[name];
+        var encryptor = new MockFieldEncryptor();
+        var table = TableWith(encryptor);
+        var item = new EncryptedFormatE2eItem { Pk = "put" };
+        c.AssignNew(item);
+        await table.EncryptedFormatE2eItems.Put(item).PutAsync();
+        PlaintextOf(encryptor, c.Prop).Should().Be(c.Text, $"the Put of {c.Prop} must encrypt the text of the Format");
+        (await DecryptedAsync(encryptor, c.Prop, (await StoredAsync("put"))[c.Attr])).Should().Be(c.Text);
+        await AssertReadsBackAsync(table, "put", c, c.ReadBack, $"must read back the text {c.Text}");
+    }
+    // Proves: Put, then Update().Set(new value) (a captured value), then a read returns the value, the plaintext that the
+    // update encrypts equals the plaintext that a Put of the same value encrypts, and it is the text of the Format.
     [Theory]
     [MemberData(nameof(CaseNames))]
     public async Task Update_EncryptedPropertyWithAFormat_WritesWhatAPutWrites(string name, string culture)
     {
         using var _ = new CurrentCultureScope(culture);
         var c = Cases[name];
-
         // What a Put hands to the encryptor for the new value
         var putEncryptor = new MockFieldEncryptor();
         var reference = new EncryptedFormatE2eItem { Pk = "ref" };
         c.AssignNew(reference);
         await TableWith(putEncryptor).EncryptedFormatE2eItems.Put(reference).PutAsync();
         var putText = PlaintextOf(putEncryptor, c.Prop);
-
         // Put with the old value, then update to the new value
         var updateEncryptor = new MockFieldEncryptor();
         var table = TableWith(updateEncryptor);
@@ -188,17 +245,71 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         await table.EncryptedFormatE2eItems.Put(original).PutAsync();
         updateEncryptor.EncryptCalls.Clear();
         await c.Update(table, "upd");
-
         PlaintextOf(updateEncryptor, c.Prop).Should().Be(putText, $"the update of {c.Prop} must encrypt the text that a Put encrypts");
+        putText.Should().Be(c.Text);
         var stored = (await StoredAsync("upd"))[c.Attr];
         stored.B.Should().NotBeNull($"{c.Prop} is [Encrypted]");
         (await DecryptedAsync(updateEncryptor, c.Prop, stored)).Should().Be(putText);
-
-        var read = await table.EncryptedFormatE2eItems.Get("upd").GetItemAsync();
-        c.Read(read!).Should().Be(c.Expected, $"{c.Prop} must read back as the updated value");
+        await AssertReadsBackAsync(table, "upd", c, c.ReadBack, "must read back the updated value");
     }
-
-    // Proves: a constant, a computed value and IfNotExists write the text of a Put, in one update that mixes several types.
+    // Proves: an item that a Put of 1.1.1 or 1.2 wrote (the invariant text, no Format) reads through the fallback, as the value that the
+    // reader made of it before. DateOnlyDayFirstIso is the pinned case where the text has the shape of the Format with permuted fields.
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public async Task ItemWrittenByAnOlderPut_ReadsThroughTheFallback(string name, string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var c = Cases[name];
+        var inner = new MockFieldEncryptor();
+        var item = new EncryptedFormatE2eItem { Pk = "older" };
+        c.AssignNew(item);
+        await TableWith(new SubstitutingEncryptor(inner, c.Prop, c.OldPutText)).EncryptedFormatE2eItems.Put(item).PutAsync();
+        (await DecryptedAsync(inner, c.Prop, (await StoredAsync("older"))[c.Attr])).Should().Be(c.OldPutText);
+        await AssertReadsBackAsync(TableWith(inner), "older", c, c.OldPutReadBack, $"the old text {c.OldPutText} must read");
+    }
+    // Proves: an item that an older Update wrote (the text of the Format applied to the new value) reads now when that text matches the
+    // Format of the property: 16 of the 17 formats that threw before. The 3 rounded numbers read their rounded value, as they were
+    // stored. Hexadecimal text with a letter ("FF") still throws, and the failure holds no plaintext.
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public async Task ItemWrittenByAnOlderUpdate_ReadsWhenTheTextMatchesTheFormat(string name, string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var c = Cases[name];
+        var inner = new MockFieldEncryptor();
+        var item = new EncryptedFormatE2eItem { Pk = "older" };
+        c.AssignNew(item);
+        await TableWith(new SubstitutingEncryptor(inner, c.Prop, c.OlderUpdateText)).EncryptedFormatE2eItems.Put(item).PutAsync();
+        var table = TableWith(inner);
+        await AssertReadsBackAsync(table, "older", c, c.ReadBack, $"the text {c.OlderUpdateText} of an older update");
+        if (c.ReadBack == null)
+        {
+            var failure = await Record.ExceptionAsync(() => table.EncryptedFormatE2eItems.Get("older").GetItemAsync());
+            ChainStrings(failure!).Should().NotContain(t => t.Contains(c.OlderUpdateText + "\"") || t.Contains($"'{c.OlderUpdateText}'"));
+        }
+    }
+    // Proves: a text that matches neither the Format nor the invariant form is rejected, and the exception chain holds no part of it.
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public async Task ATextOfNeitherForm_IsRejected_WithoutTheText(string name, string culture)
+    {
+        using var _ = new CurrentCultureScope(culture);
+        var c = Cases[name];
+        if (c.Prop == "TextX")
+            return;   // a string reads any text
+        foreach (var text in new[] { Secret, "1234,5", "01/02/2024 10:00:00" })
+        {
+            var inner = new MockFieldEncryptor();
+            var item = new EncryptedFormatE2eItem { Pk = "bad" };
+            c.AssignNew(item);
+            await TableWith(new SubstitutingEncryptor(inner, c.Prop, text)).EncryptedFormatE2eItems.Put(item).PutAsync();
+            var failure = await Record.ExceptionAsync(() => TableWith(inner).EncryptedFormatE2eItems.Get("bad").GetItemAsync());
+            failure.Should().BeOfType<DynamoDbMappingException>($"{c.Prop} must not read '{text.Length}' characters of another text");
+            ChainStrings(failure!).Should().NotContain(t => t.Contains("SECRET-") || t.Contains("12/28/1990") || t.Contains("1234,5") || t.Contains("01/02/2024"),
+                $"the failure for {c.Prop} must not hold the decrypted text");
+        }
+    }
+    // Proves: a constant, a computed value and IfNotExists write the text of the Format (as a Put), in one update that mixes several types.
     [Theory]
     [InlineData("en-US")]
     [InlineData("de-DE")]
@@ -223,11 +334,11 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
             IntGrouped = Math.Max(baseInt, 1234567),                                 // computed
             DecimalRounded = 12345.6789m,                                            // constant
             DateTimeDate = new DateTime(2025, 3, 4, 9, 30, 15, 123, DateTimeKind.Utc).AddTicks(4567), // constant and computed
-            LongHex = x.LongHex.IfNotExists(255L),                                   // IfNotExists on a missing attribute
+            DateOnlyDotted = x.DateOnlyDotted.IfNotExists(NewDate),                  // IfNotExists on a missing attribute
             IntPadded = 42,                                                          // constant
         }).UpdateAsync();
 
-        foreach (var prop in new[] { "DateOnlyCompact", "IntGrouped", "DecimalRounded", "DateTimeDate", "LongHex", "IntPadded" })
+        foreach (var prop in new[] { "DateOnlyCompact", "IntGrouped", "DecimalRounded", "DateTimeDate", "DateOnlyDotted", "IntPadded" })
         {
             PlaintextOf(encryptor, prop).Should().Be(PlaintextOf(putEncryptor, prop), prop);
         }
@@ -235,9 +346,9 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         var read = (await table.EncryptedFormatE2eItems.Get("forms").GetItemAsync())!;
         read.DateOnlyCompact.Should().Be(NewDate);
         read.IntGrouped.Should().Be(1234567);
-        read.DecimalRounded.Should().Be(12345.6789m);
-        read.DateTimeDate.Should().Be(NewDateTime);
-        read.LongHex.Should().Be(255L);
+        read.DecimalRounded.Should().Be(12345.68m, "F2 rounds on a plain property as well");
+        read.DateTimeDate.Should().Be(new DateTime(2025, 3, 4), "yyyy-MM-dd keeps the date");
+        read.DateOnlyDotted.Should().Be(NewDate);
         read.IntPadded.Should().Be(42);
 
         // IfNotExists on an attribute that exists keeps the stored value and encrypts the text of a Put for the default
@@ -275,9 +386,9 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
             PlaintextOf(encryptor, prop).Should().Be(PlaintextOf(putEncryptor, prop), prop);
         }
         var read = (await table.EncryptedFormatE2eItems.Get("txn").GetItemAsync())!;
-        read.DateTimeDate.Should().Be(NewDateTime);
+        read.DateTimeDate.Should().Be(new DateTime(2025, 3, 4));
         read.DateOnlyCompact.Should().Be(NewDate);
-        read.DecimalGrouped.Should().Be(1234567.891m);
+        read.DecimalGrouped.Should().Be(1234567.89m);
     }
 
     // Proves: an [Encrypted] DateTime with a Format that is the source of a computed non-key field is written by the computed-field
@@ -314,7 +425,8 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
             items["upd"]["day_key"].S.Should().Be(items["ref"]["day_key"].S, "the recomputed key is the key of a Put");
             (await DecryptedAsync(encryptor, "Stamp", items["upd"]["e_stamp"])).Should().Be(putText);
             var read = await table.EncryptedFormatComputedE2eItems.Get("upd").GetItemAsync();
-            read!.Stamp.Should().Be(NewDateTime);
+            read!.Stamp.Should().Be(new DateTime(2025, 3, 4), "yyyy-MM-dd keeps the date");
+            putText.Should().Be("2025-03-04");
         }
         finally
         {
@@ -344,76 +456,16 @@ public class EncryptedFormatUpdateRoundTripTests : IntegrationTestBase
         upd["plain_padded"].S.Should().Be("00042").And.Be(put["plain_padded"].S);
     }
 
-    // Proves: the text that an older update wrote (the text of the Format) is not what the current reader parses. Of the 17
-    // encrypted properties, 11 throw a DynamoDbMappingException and 6 read a value (the number of an enum, a padded number, a Guid without
-    // hyphens, a rounded number, an exponent text and a rounded float). The failure holds no plaintext: not the text of the Format, not the invariant text, in the
-    // message, ToString(), Data, the mapping context or any inner exception.
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public async Task ItemWrittenByAnOlderUpdate_IsNotReadableByTheReader_AndTheFailureHoldsNoPlaintext(string name, string culture)
-    {
-        using var _ = new CurrentCultureScope(culture);
-        var c = Cases[name];
-        var inner = new MockFieldEncryptor();
-        var seeding = new SubstitutingEncryptor(inner, c.Prop, c.OlderUpdateText);
-        var item = new EncryptedFormatE2eItem { Pk = "older" };
-        c.AssignNew(item);
-        await TableWith(seeding).EncryptedFormatE2eItems.Put(item).PutAsync();
-
-        (await DecryptedAsync(inner, c.Prop, (await StoredAsync("older"))[c.Attr])).Should().Be(c.OlderUpdateText);
-
-        var table = TableWith(inner);
-        var failure = await Record.ExceptionAsync(() => table.EncryptedFormatE2eItems.Get("older").GetItemAsync());
-        if (c.OlderUpdateReadsAs != null)
-        {
-            failure.Should().BeNull($"{c.Prop}: the reader accepts the text {c.OlderUpdateText}");
-            var read = c.Read((await table.EncryptedFormatE2eItems.Get("older").GetItemAsync())!);
-            read.Should().Be(c.OlderUpdateReadsAs, $"{c.Prop}: the value that the reader makes of {c.OlderUpdateText}");
-        }
-        else
-        {
-            failure.Should().BeOfType<DynamoDbMappingException>($"{c.Prop}: the reader does not accept the text {c.OlderUpdateText}");
-            var putEncryptor = new MockFieldEncryptor();
-            var reference = new EncryptedFormatE2eItem { Pk = "ref" };
-            c.AssignNew(reference);
-            await TableWith(putEncryptor).EncryptedFormatE2eItems.Put(reference).PutAsync();
-            var putText = PlaintextOf(putEncryptor, c.Prop);
-            var chain = ChainStrings(failure!).ToList();
-            foreach (var marker in new[] { c.OlderUpdateText, putText })
-            {
-                chain.Should().NotContain(s => s.Contains(marker), $"the failure for {c.Prop} must not hold the text '{marker}'");
-            }
-        }
-    }
-
-    // Proves: the re-write job of DataMigration.md works. The item that an older update wrote is written again with an update (the
-    // value comes from the application, or is parsed from the decrypted text of the Format), and it reads as the value afterwards.
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public async Task ItemWrittenByAnOlderUpdate_IsReadableAgainWhenAnUpdateWritesItAgain(string name, string culture)
-    {
-        using var _ = new CurrentCultureScope(culture);
-        var c = Cases[name];
-        var inner = new MockFieldEncryptor();
-        var item = new EncryptedFormatE2eItem { Pk = "older" };
-        c.AssignOld(item);
-        await TableWith(new SubstitutingEncryptor(inner, c.Prop, c.OlderUpdateText)).EncryptedFormatE2eItems.Put(item).PutAsync();
-
-        var table = TableWith(inner);
-        await c.Update(table, "older");
-
-        c.Read((await table.EncryptedFormatE2eItems.Get("older").GetItemAsync())!).Should().Be(c.Expected);
-    }
-
-    // Proves: the count in the comment of the test above (11 fail, 6 read a value).
+    // Proves: of the 17 formats of the first version of these tests, the text of an older update reads for 16 (13 the value of the
+    // Format, 3 a rounded number) and throws for one (hexadecimal with a letter). Before the rework 11 threw and 6 read a value.
     [Fact]
-    public void OlderUpdateText_ThrowsForElevenOfSeventeenProperties()
+    public void OlderUpdateText_ReadsForSixteenOfSeventeenProperties()
     {
-        Cases.Values.Count(c => c.OlderUpdateReadsAs == null).Should().Be(11);
-        Cases.Values.Count(c => c.OlderUpdateReadsAs != null).Should().Be(6);
-        Cases.Should().HaveCount(17);
+        var original = Cases.Values.Where(c => c.Original).ToList();
+        original.Should().HaveCount(17);
+        original.Count(c => c.ReadBack == null).Should().Be(1);
+        original.Count(c => c.ReadBack != null).Should().Be(16);
     }
-
     private static IEnumerable<string> ChainStrings(Exception root)
     {
         var seen = new HashSet<Exception>(ReferenceEqualityComparer.Instance);

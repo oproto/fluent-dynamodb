@@ -8,11 +8,12 @@ using Oproto.FluentDynamoDb.Requests;
 namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 
 /// <summary>
-/// GitHub issue #425: an update of an <c>[Encrypted]</c> property that declares a <c>Format</c> encrypts the same text as a
-/// Put (the invariant text that the generated mapper writes and the generated reader parses), not the text of the
-/// <c>Format</c>. The plaintext that reaches the encryptor is what these tests check, for every type that accepts a
-/// <c>Format</c>, for a constant, a captured and a computed value, for <c>IfNotExists</c>, and under en-US and de-DE. A property
-/// that is not encrypted keeps writing the <c>Format</c> text, as a Put does (control).
+/// GitHub issue #425: a <c>Format</c> on an <c>[Encrypted]</c> property is applied before the value is encrypted, on every path.
+/// An update encrypts the text of the <c>Format</c>, the same text that the generated mapper of a Put encrypts and that a property
+/// that is not encrypted stores. The plaintext that reaches the encryptor is what these tests check, for every type that applies a
+/// <c>Format</c> (a type that a plain property cannot declare a <c>Format</c> on ignores it: <c>Guid</c>, <c>TimeSpan</c>, <c>string</c>,
+/// an enum with a format other than D, G or F), for a constant, a captured and a computed value, for <c>IfNotExists</c>, and under
+/// en-US and de-DE. A property that is not encrypted keeps writing the <c>Format</c> text (control).
 /// </summary>
 public class EncryptedFormatUpdateTextTests
 {
@@ -38,6 +39,9 @@ public class EncryptedFormatUpdateTextTests
         public UpdateExpressionProperty<float> FloatRounded { get; } = new();
         public UpdateExpressionProperty<Level> LevelNumber { get; } = new();
         public UpdateExpressionProperty<Guid> GuidN { get; } = new();
+        public UpdateExpressionProperty<TimeSpan> SpanC { get; } = new();
+        public UpdateExpressionProperty<string> TextX { get; } = new();
+        public UpdateExpressionProperty<Level> LevelX { get; } = new();
         public UpdateExpressionProperty<DateTime> PlainDate { get; } = new();
         public UpdateExpressionProperty<int> PlainPadded { get; } = new();
     }
@@ -59,6 +63,9 @@ public class EncryptedFormatUpdateTextTests
         public float? FloatRounded { get; set; }
         public Level? LevelNumber { get; set; }
         public Guid? GuidN { get; set; }
+        public TimeSpan? SpanC { get; set; }
+        public string? TextX { get; set; }
+        public Level? LevelX { get; set; }
         public DateTime? PlainDate { get; set; }
         public int? PlainPadded { get; set; }
     }
@@ -81,6 +88,9 @@ public class EncryptedFormatUpdateTextTests
         ("FloatRounded", typeof(float), "F1", true),
         ("LevelNumber", typeof(Level), "D", true),
         ("GuidN", typeof(Guid), "N", true),
+        ("SpanC", typeof(TimeSpan), "c", true),
+        ("TextX", typeof(string), "X", true),
+        ("LevelX", typeof(Level), "X", true),
         ("PlainDate", typeof(DateTime), "yyyy-MM-dd", false),
         ("PlainPadded", typeof(int), "D5", false),
     };
@@ -127,7 +137,7 @@ public class EncryptedFormatUpdateTextTests
 
     [Theory]
     [MemberData(nameof(Cultures))]
-    public void LambdaWithCapturedValues_StagesTheInvariantTextOfAPut(string culture)
+    public void LambdaWithCapturedValues_StagesTheTextOfTheFormat(string culture)
     {
         WithCulture(culture, () =>
         {
@@ -142,43 +152,47 @@ public class EncryptedFormatUpdateTextTests
             var floatValue = SampleFloat;
             var level = SampleLevel;
             var guid = SampleGuid;
+            var span = TimeSpan.FromMinutes(90);
+            var text = "abc";
             var context = Translate(x => new FormatUpdateModel
             {
                 DateTimeDate = dateTime, DateTimeMinuteN = dateTime, Offset = offset, DateOnlyCompact = date, TimeOnlyMinute = time,
                 IntGrouped = grouped, IntPadded = grouped, LongHex = hex, DecimalGrouped = decimalValue, DecimalRounded = decimalValue,
                 DecimalGroupedN = decimalValue, DoubleExp = doubleValue, FloatRounded = floatValue, LevelNumber = level, GuidN = guid,
+                SpanC = span, TextX = text, LevelX = level,
             });
-
-            // The text of a Put: "O" for a date or a time, the invariant digits of a number, the name of an enum
-            Staged(context, ":p0").Should().Be("2025-03-04T09:30:15.1234567Z");
-            Staged(context, ":p1").Should().Be("2025-03-04T09:30:15.1234567Z");
-            Staged(context, ":p2").Should().Be("2025-03-04T09:30:15.1230000+05:30");
-            Staged(context, ":p3").Should().Be("2025-03-04");
-            Staged(context, ":p4").Should().Be("14:30:45.1234567");
-            Staged(context, ":p5").Should().Be("1234567");
+            // The text of the Format, as a Put encrypts it and a plain property stores it
+            Staged(context, ":p0").Should().Be("2025-03-04");
+            Staged(context, ":p1").Should().Be("2025-03-04 09:30");
+            Staged(context, ":p2").Should().Be("2025-03-04 09:30 +05:30");
+            Staged(context, ":p3").Should().Be("20250304");
+            Staged(context, ":p4").Should().Be("14:30");
+            Staged(context, ":p5").Should().Be("1,234,567");
             Staged(context, ":p6").Should().Be("1234567");
-            Staged(context, ":p7").Should().Be("255");
-            Staged(context, ":p8").Should().Be("1234567.891");
-            Staged(context, ":p9").Should().Be("1234567.891");
-            Staged(context, ":p10").Should().Be("1234567.891");
-            Staged(context, ":p11").Should().Be("12345.6789");
-            Staged(context, ":p12").Should().Be("1.25");
-            Staged(context, ":p13").Should().Be("High");
+            Staged(context, ":p7").Should().Be("FF");
+            Staged(context, ":p8").Should().Be("1,234,567.89");
+            Staged(context, ":p9").Should().Be("1234567.89");
+            Staged(context, ":p10").Should().Be("1,234,567.89");
+            Staged(context, ":p11").Should().Be("1.235E+004");
+            Staged(context, ":p12").Should().Be(SampleFloat.ToString("F1", CultureInfo.InvariantCulture));
+            Staged(context, ":p13").Should().Be("1");
+            // A type for which a plain property has no Format ignores it, as a Put does
             Staged(context, ":p14").Should().Be("6f9619ff-8b86-d011-b42d-00c04fc964ff");   // Guid.ToString(), with hyphens, not the "N" digits
-            context.ParameterMetadata.Should().HaveCount(15).And.OnlyContain(p => p.RequiresEncryption);
+            Staged(context, ":p15").Should().Be(TimeSpan.FromMinutes(90).Ticks.ToString(CultureInfo.InvariantCulture));
+            Staged(context, ":p16").Should().Be("abc");
+            Staged(context, ":p17").Should().Be("High");
+            context.ParameterMetadata.Should().HaveCount(18).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
-
     [Theory]
     [MemberData(nameof(Cultures))]
-    public void LambdaWithConstantsAndComputedValues_StagesTheInvariantTextOfAPut(string culture)
+    public void LambdaWithConstantsAndComputedValues_StagesTheTextOfTheFormat(string culture)
     {
         WithCulture(culture, () =>
         {
             var baseDate = new DateOnly(2025, 3, 3);
             var baseTime = new TimeOnly(14, 0);
             var baseInt = 1234566;
-
             var context = Translate(x => new FormatUpdateModel
             {
                 DateOnlyCompact = baseDate.AddDays(1),
@@ -190,39 +204,57 @@ public class EncryptedFormatUpdateTextTests
                 IntPadded = Math.Max(baseInt, 1234567),
                 GuidN = Guid.Parse("6f9619ff-8b86-d011-b42d-00c04fc964ff"),
             });
-
-            Staged(context, ":p0").Should().Be("2025-03-04");
-            Staged(context, ":p1").Should().Be("2025-03-04T09:30:00.0000000Z");
-            Staged(context, ":p2").Should().Be("1234567");
-            Staged(context, ":p3").Should().Be("12345.6789");
-            Staged(context, ":p4").Should().Be("14:30:00.0000000");
+            Staged(context, ":p0").Should().Be("20250304");
+            Staged(context, ":p1").Should().Be("2025-03-04");
+            Staged(context, ":p2").Should().Be("1,234,567");
+            Staged(context, ":p3").Should().Be("12345.68");
+            Staged(context, ":p4").Should().Be("14:30");
             Staged(context, ":p5").Should().Be("1234567");
             Staged(context, ":p6").Should().Be("6f9619ff-8b86-d011-b42d-00c04fc964ff");
             context.ParameterMetadata.Should().HaveCount(7).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
-
     [Theory]
     [MemberData(nameof(Cultures))]
-    public void IfNotExists_StagesTheInvariantTextOfAPut(string culture)
+    public void IfNotExists_StagesTheTextOfTheFormat(string culture)
     {
         WithCulture(culture, () =>
         {
             var date = SampleDate;
             var number = SampleInt;
-
             var context = Translate(x => new FormatUpdateModel
             {
                 DateOnlyCompact = x.DateOnlyCompact.IfNotExists(date),
                 IntGrouped = x.IntGrouped.IfNotExists(number),
             });
-
-            Staged(context, ":p0").Should().Be("2025-03-04");
-            Staged(context, ":p1").Should().Be("1234567");
+            Staged(context, ":p0").Should().Be("20250304");
+            Staged(context, ":p1").Should().Be("1,234,567");
             context.ParameterMetadata.Should().HaveCount(2).And.OnlyContain(p => p.RequiresEncryption);
         });
     }
-
+    // A property without a Format keeps the invariant text of 1.1.1 and 1.2 (no Format is no change)
+    [Fact]
+    public void AnEncryptedPropertyWithoutAFormat_StagesTheInvariantText()
+    {
+        var metadata = new EntityMetadata
+        {
+            TableName = "TestTable",
+            Properties = new[]
+            {
+                new PropertyMetadata { PropertyName = "DateTimeDate", AttributeName = "d", PropertyType = typeof(DateTime), IsEncrypted = true },
+                new PropertyMetadata { PropertyName = "IntGrouped", AttributeName = "i", PropertyType = typeof(int), IsEncrypted = true },
+                new PropertyMetadata { PropertyName = "LevelNumber", AttributeName = "l", PropertyType = typeof(Level), IsEncrypted = true },
+            }
+        };
+        var dateTime = SampleDateTime;
+        var context = new ExpressionContext(new AttributeValueInternal(), new AttributeNameInternal(), metadata, ExpressionValidationMode.None);
+        new UpdateExpressionTranslator(logger: null, isSensitiveField: null, fieldEncryptor: null, encryptionContextId: null)
+            .TranslateUpdateExpression<FormatUpdateExpressions, FormatUpdateModel>(
+                x => new FormatUpdateModel { DateTimeDate = dateTime, IntGrouped = 1234567, LevelNumber = Level.High }, context);
+        Staged(context, ":p0").Should().Be("2025-03-04T09:30:15.1234567Z");
+        Staged(context, ":p1").Should().Be("1234567");
+        Staged(context, ":p2").Should().Be("High");
+    }
     [Theory]
     [MemberData(nameof(Cultures))]
     public void ANullValue_OfAnEncryptedPropertyWithAFormat_IsStillAttributeNull(string culture)
@@ -267,11 +299,11 @@ public class EncryptedFormatUpdateTextTests
     }
 
     // The source of a computed non-key field that is also a mapped column goes through the translator's computed-field path, which
-    // writes the column on its own. Proves: an [Encrypted] DateTime source with a Format stages the text of a Put for the column,
+    // writes the column on its own. Proves: an [Encrypted] DateTime source with a Format stages the text of the Format for the column,
     // and the recomputed key keeps the key text of the clock.
     [Theory]
     [MemberData(nameof(Cultures))]
-    public void ComputedFieldSource_EncryptedDateTimeWithAFormat_StagesTheInvariantTextOfAPut(string culture)
+    public void ComputedFieldSource_EncryptedDateTimeWithAFormat_StagesTheTextOfTheFormat(string culture)
     {
         WithCulture(culture, () =>
         {
@@ -305,8 +337,8 @@ public class EncryptedFormatUpdateTextTests
                 .TranslateUpdateExpression<StampUpdateExpressions, StampUpdateModel>(x => new StampUpdateModel { Stamp = stamp, Marker = marker }, context);
             var texts = context.AttributeValues.AttributeValues.Values.Select(v => v.S).ToArray();
             texts.Should().Contain("KEY#2025-03-04#m", "the key text is built from the clock with the specifier of the key");
-            texts.Should().Contain("2025-03-04T09:30:15.1234567Z", "the encrypted column holds the invariant text of a Put");
-            texts.Should().NotContain("2025-03-04", "the Format text is not written to an encrypted column");
+            texts.Should().Contain("2025-03-04", "the encrypted column holds the text of its Format, as a Put encrypts it");
+            texts.Should().NotContain("2025-03-04T09:30:15.1234567Z", "the invariant text is not written when the property declares a Format");
             context.ParameterMetadata.Should().ContainSingle(p => p.PropertyName == "Stamp" && p.RequiresEncryption);
         });
     }
