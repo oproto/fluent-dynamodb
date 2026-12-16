@@ -511,73 +511,109 @@ internal static class ScalarConversionGoldenCases
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (short.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse short value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid short integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "short?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (short.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse short value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid short integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "byte", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (byte.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse byte value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned byte. " +
             """),
         new(ScalarConversionForm.AttributeValue, "byte?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (byte.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse byte value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned byte. " +
             """),
         new(ScalarConversionForm.AttributeValue, "sbyte", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (sbyte.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse sbyte value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid signed byte. " +
             """),
         new(ScalarConversionForm.AttributeValue, "sbyte?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (sbyte.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse sbyte value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid signed byte. " +
             """),
         new(ScalarConversionForm.AttributeValue, "ushort", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (ushort.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse ushort value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned short integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "ushort?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (ushort.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse ushort value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned short integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "uint", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (uint.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse uint value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "uint?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (uint.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse uint value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "ulong", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (ulong.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse ulong value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned long integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "ulong?", null, "D",
             """
             Entity.ToDynamoDb | var formatted = typedEntity.GoldenProp.Value.ToString("D", System.Globalization.CultureInfo.InvariantCulture);
             Entity.ToDynamoDb | item["golden_attr"] = new AttributeValue { S = formatted };
-            Entity.FromDynamoDb | entity.GoldenProp = goldenpropValue.S;
+            Entity.FromDynamoDb | if (ulong.TryParse(goldenpropValue.S, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            Entity.FromDynamoDb | entity.GoldenProp = parsed;
+            Entity.FromDynamoDb | $"Failed to parse ulong value '{goldenpropValue.S}' for property 'GoldenProp' (DynamoDB attribute: 'golden_attr'). " +
+            Entity.FromDynamoDb | $"Ensure the stored value is a valid unsigned long integer. " +
             """),
         new(ScalarConversionForm.AttributeValue, "float", null, "F2",
             """

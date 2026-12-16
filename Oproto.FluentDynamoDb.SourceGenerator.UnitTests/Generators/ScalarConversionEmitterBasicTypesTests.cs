@@ -240,10 +240,10 @@ public class ScalarConversionEmitterBasicTypesTests
             ? ScalarConversionEmitter.NumberFormattedText(access, format)
             : ScalarConversionEmitter.FormattableText(access, format)) + ";");
 
-        // Read: int, long, double, float and decimal are parsed, an enum with Enum.Parse, every other type is read as its text.
-        if (type is "int" or "long" or "double" or "float" or "decimal")
+        // Read: each of the eleven number types is parsed (issue #431), an enum with Enum.Parse, every other type is read as its text.
+        if (ScalarConversionEmitter.NumberKeyword(type) is { } numberKeyword)
         {
-            result.Add("if (" + ScalarConversionEmitter.NumberFormattedTryParse(type, Value) + ")");
+            result.Add("if (" + ScalarConversionEmitter.NumberFormattedTryParse(numberKeyword, Value) + ")");
         }
         else if (family == "enum")
         {

@@ -660,6 +660,30 @@ internal static class ScalarConversionEmitter
         return NumberFormattedTryParseText(typeKeyword, $"{variableName}.S", "parsed");
     }
 
+    /// <summary>
+    /// The noun phrase that the error text of a formatted number read uses after "Ensure the stored value is":
+    /// what the stored text must be for the number type.
+    /// </summary>
+    /// <param name="typeKeyword">The C# keyword of the number type (see <see cref="NumberKeyword"/>).</param>
+    internal static string NumberFormattedParseDescription(string typeKeyword)
+    {
+        return typeKeyword switch
+        {
+            "int" => "a valid integer",
+            "long" => "a valid long integer",
+            "double" => "a valid double-precision number",
+            "float" => "a valid single-precision number",
+            "decimal" => "a valid decimal number",
+            "short" => "a valid short integer",
+            "ushort" => "a valid unsigned short integer",
+            "uint" => "a valid unsigned integer",
+            "ulong" => "a valid unsigned long integer",
+            "byte" => "a valid unsigned byte",
+            "sbyte" => "a valid signed byte",
+            _ => $"a valid {typeKeyword} value"
+        };
+    }
+
     private static string NumberFormattedTryParseText(string typeKeyword, string textExpression, string outVariable)
     {
         return $"{typeKeyword}.TryParse({textExpression}, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var {outVariable})";
