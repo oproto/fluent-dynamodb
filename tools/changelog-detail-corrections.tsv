@@ -1,2 +1,5 @@
 # Corrections to the 1.2 detail page. Columns (tab-separated): old line number in CHANGELOG.md at the base commit (or sha256:<hex> of the old line), new text, reason, PR/issue.
 # A fence-flag-only edit (skip, fixture=<name>) is listed here too. Checked by tools/check-changelog-detail.sh.
+96	  ```csharp skip	docs-validate: the fence shows two alternatives of the same member side by side, so it cannot compile as one file (CS0102); fence-flag-only edit	this PR (changelog 1.2 consolidation)
+108	  ```csharp skip	docs-validate: the fence shows two alternatives of the same member side by side, so it cannot compile as one file (CS0102); fence-flag-only edit	this PR (changelog 1.2 consolidation)
+136	  ```csharp skip	docs-validate: the fence shows two alternatives of the same member side by side, so it cannot compile as one file (CS0102); fence-flag-only edit	this PR (changelog 1.2 consolidation)

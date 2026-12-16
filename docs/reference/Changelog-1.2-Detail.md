@@ -91,7 +91,7 @@ Snapshot date: 2026-12-16. The text below is the `## [Unreleased]` section of `C
 
   Named placeholders also work in `[RelatedEntity]` sort key patterns, making patterns self-documenting:
 
-  ```csharp
+  ```csharp skip
   // Named placeholder syntax (preferred):
   [RelatedEntity("{InvoiceNumber}#LINE#*", EntityType = typeof(InvoiceLine))]
   public List<InvoiceLine> Lines { get; set; } = new();
@@ -103,7 +103,7 @@ Snapshot date: 2026-12-16. The text below is the `## [Unreleased]` section of `C
 
   Named placeholders support .NET format specifiers using `{PropertyName:format}` syntax, with the same formatting control as positional placeholders:
 
-  ```csharp
+  ```csharp skip
   // Named with format specifier:
   [Computed("ENTRY#{Date:yyyy-MM-dd}")]
   public string Pk { get; set; } = string.Empty;
@@ -131,7 +131,7 @@ Snapshot date: 2026-12-16. The text below is the `## [Unreleased]` section of `C
 
 - **Bare `[RelatedEntity]` Inference** — Use `[RelatedEntity]` without a pattern string and the source generator infers the sort key matching pattern from the child entity's `DerivedDiscriminatorPattern`. The child entity type is automatically extracted from the property's generic type argument (e.g., `List<InvoiceLine>` → `InvoiceLine`). Explicit `[RelatedEntity("pattern")]` usage is fully backward compatible and unaffected.
 
-  ```csharp
+  ```csharp skip
   // Before (explicit pattern — still supported)
   [RelatedEntity("INVOICE#*#LINE#*", EntityType = typeof(InvoiceLine))]
   public List<InvoiceLine> Lines { get; set; } = new();
