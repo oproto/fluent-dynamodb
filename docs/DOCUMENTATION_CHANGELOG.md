@@ -59,9 +59,9 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
 
 - The pages said that a `byte`, `sbyte`, `short` or `ushort` property is not covered when the value is nullable and that the value of a non-nullable comparison is formatted. Both were wrong: C# widens the property to `int` in every comparison and the translator sent the number in `N` where a Put stores the formatted text in `S`. The `Format` is now applied in every shape (`T`, `T?`, an `int` constant or variable, a wider value).
-- The same rule covers an `int` or `uint` property compared with a `long` value and a `float` property compared with a `double` value.
-- A value that does not fit the property type (`x.Short == 70000`, or a `double` that is not exactly a `float`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
-- Only the lossless widening that the compiler adds is looked through. A narrowing cast on the property (`(byte)x.Short`), a promotion that loses digits (`long` to `double`, `int` to `float`) and `CompareTo` on the property throw `UnsupportedExpressionException` that names the property and its `Format`.
+- A value that does not fit the property type (`x.Short == 70000`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
+- A narrowing cast on the property (`(byte)x.Short`), `CompareTo` on the property and the `Value` member of a nullable property (`x.ShortN.Value`) throw `UnsupportedExpressionException` that names the property and its `Format`.
+- Other number properties (`int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`) are unchanged: a value of the property's own type is formatted, and a value that C# widens the property to (an `int` property compared with a `long`) is sent as the number.
 
 ### Newly Documented: the 1.2 per-PR log moved to a detail page, and `CHANGELOG.md` holds curated release notes
 **Affected pages:** `CHANGELOG.md`, `docs/reference/Changelog-1.2-Detail.md` (new page).

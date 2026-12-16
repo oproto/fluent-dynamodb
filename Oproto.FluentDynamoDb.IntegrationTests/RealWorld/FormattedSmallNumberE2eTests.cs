@@ -193,7 +193,6 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
         short s = 7; byte b = 200; sbyte sb = -7; ushort us = 65535;
         short? sMaybe = 7; byte? bMaybe = 200; sbyte? sbMaybe = -7; ushort? usMaybe = 65535;
         var number = 7;
-        long wide = 12;
         (await FindAsync(x => x.ShortD5 == s)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 == number)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 == 7)).Should().Equal("a");
@@ -221,7 +220,6 @@ public class FormattedSmallNumberE2eTests : IntegrationTestBase
         (await FindAsync(x => x.UshortN == us)).Should().Equal("a");
         (await FindAsync(x => x.UshortN == usMaybe)).Should().Equal("a");
         (await FindAsync(x => x.UshortN != usMaybe)).Should().Equal("b");
-        (await FindAsync(x => x.IntD5 == wide)).Should().Equal("a");
         (await FindAsync(x => x.ShortD5.Between((short)7, (short)7))).Should().Equal("a");
         (await FindAsync(x => x.ShortD5 == s || x.UshortN0 == 1234)).Should().Equal("a", "b");
     }

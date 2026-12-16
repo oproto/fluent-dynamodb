@@ -54,8 +54,6 @@ public class FormattedWideningBuilderPathTests
             .Should().Equal("S:p", "S:00007");
         Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.ShortD5.Between((short)1, (short)5)).ToQueryRequest().ExpressionAttributeValues)
             .Should().Equal("S:p", "S:00001", "S:00005");
-        Shown(table.FwItems.Query(x => x.Pk == "p").WithFilter(x => x.IntD5 == (long)number).ToQueryRequest().ExpressionAttributeValues)
-            .Should().Equal("S:p", "S:00007");
     }
 
     [Fact]

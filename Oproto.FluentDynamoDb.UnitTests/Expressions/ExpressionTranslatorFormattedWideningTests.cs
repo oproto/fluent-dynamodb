@@ -12,11 +12,11 @@ using PropertyMetadata = Oproto.FluentDynamoDb.Metadata.PropertyMetadata;
 namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 
 /// <summary>
-/// GitHub issue #436: the C# compiler widens a <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property to <c>int</c> in a comparison
-/// (and an <c>int</c> or <c>uint</c> property to <c>long</c>, a <c>float</c> property to <c>double</c>, when the value has the wider type), so the
-/// property side is <c>Convert(x.Prop, int)</c> and the translator did not find the property. A property with a <c>Format</c> is stored as the
-/// formatted text in <c>S</c>, and the value was sent as the number in <c>N</c>, so the condition never matched. These tests pin the request
-/// value of every shape: the formatted <c>S</c> for a property with a <c>Format</c>, and the number as before for every other property.
+/// GitHub issue #436: the C# compiler promotes a <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property to <c>int</c> in a comparison,
+/// so the property side is <c>Convert(x.Prop, int)</c> and the translator did not find the property. A property with a <c>Format</c> is stored
+/// as the formatted text in <c>S</c>, and the value was sent as the number in <c>N</c>, so the condition never matched. These tests pin the
+/// request value of every shape: the formatted <c>S</c> for a property of those four types with a <c>Format</c>, and the unchanged request
+/// for every other property (<see cref="ExpressionTranslatorFormattedOtherTypesUnchangedTests"/> pins the other number types).
 /// </summary>
 public class ExpressionTranslatorFormattedWideningTests
 {
@@ -142,7 +142,6 @@ public class ExpressionTranslatorFormattedWideningTests
         One(x => x.Short == GetShort()).Should().Be("S:00007");
         One(x => x.Short == (short)number).Should().Be("S:00007");
         One(x => x.Short == (flag ? number : 0)).Should().Be("S:00007");
-        One(x => x.Int == (flag ? number : 0)).Should().Be("S:00007", "a conditional value is formatted for every formatted number property");
     }
 
     [Fact]
@@ -244,7 +243,6 @@ public class ExpressionTranslatorFormattedWideningTests
         Record.Exception(() => One(x => x.Sbyte == 128)).Should().BeOfType<ExpressionTranslationException>();
         Record.Exception(() => One(x => x.Ushort == -1)).Should().BeOfType<ExpressionTranslationException>();
         Record.Exception(() => One(x => x.Short == wide)).Should().BeOfType<ExpressionTranslationException>();
-        Record.Exception(() => One(x => x.Int == wide)).Should().BeOfType<ExpressionTranslationException>("an int Format property compared with a long that is out of the int range");
     }
 
     [Fact]
@@ -278,44 +276,6 @@ public class ExpressionTranslatorFormattedWideningTests
         Record.Exception(() => One(x => x.Short == decimalFraction)).Should().BeOfType<ExpressionTranslationException>();
         Record.Exception(() => One(x => x.Short == huge)).Should().BeOfType<ExpressionTranslationException>();
         Record.Exception(() => One(x => x.Short == double.NaN)).Should().BeOfType<ExpressionTranslationException>();
-    }
-
-    // ---- int, uint, long and float: a wider value widens the property ----
-
-    [Fact]
-    public void IntProperty_AgainstALongValue_IsTheFormattedText()
-    {
-        long wide = 7;
-        long? wideMaybe = 7;
-        One(x => x.Int == wide).Should().Be("S:00007");
-        One(x => x.Int == wideMaybe).Should().Be("S:00007");
-        One(x => x.Int != wide).Should().Be("S:00007");
-        One(x => x.Int < wide).Should().Be("S:00007");
-        One(x => wide == x.Int).Should().Be("S:00007");
-    }
-
-    [Fact]
-    public void UintProperty_AgainstAnIntOrLongValue_IsTheFormattedText()
-    {
-        var number = 7;
-        long wide = 4_294_967_295;
-        One(x => x.Uint == number).Should().Be("S:7");
-        One(x => x.Uint == wide).Should().Be("S:4,294,967,295");
-        One(x => x.Uint == 7).Should().Be("S:7");
-        Record.Exception(() => One(x => x.Uint == -1)).Should().BeOfType<ExpressionTranslationException>();
-    }
-
-    [Fact]
-    public void FloatProperty_AgainstADouble_IsTheFormattedText()
-    {
-        double wide = 1.5;
-        double? wideMaybe = 1.5;
-        One(x => x.Float == 1.5).Should().Be("S:1.500");
-        One(x => x.Float == wide).Should().Be("S:1.500");
-        One(x => x.Float >= wide).Should().Be("S:1.500");
-        One(x => x.Float == wideMaybe).Should().Be("S:1.500");
-        One(x => x.FloatN == wide).Should().Be("S:1.500");
-        One(x => x.FloatN == wideMaybe).Should().Be("S:1.500");
     }
 
     // ---- shapes that were right and stay as they are ----
@@ -480,58 +440,25 @@ public class ExpressionTranslatorFormattedWideningTests
     {
         short s = 1;
         byte b = 1;
-        float f = 1;
-        double d = 1.5;
         // (byte)x.Short is 1 for a stored 257, so comparing the stored text with the text of 1 would be another comparison
         ShouldThrowUnsupported(x => (byte)x.Short == (byte)1, "Short", "D5");
         ShouldThrowUnsupported(x => (byte)x.Short == b, "Short", "D5");
-        ShouldThrowUnsupported(x => (short)x.Int == s, "Int", "D5");
         ShouldThrowUnsupported(x => (short)x.ShortN == s, "ShortN", "D5");
-        // int to float and long to double lose digits above 2^24 and 2^53
-        ShouldThrowUnsupported(x => (float)x.Int == f, "Int", "D5");
-        ShouldThrowUnsupported(x => x.Int == f, "Int", "D5");
-        ShouldThrowUnsupported(x => x.Uint == f, "Uint", "N0");
-        ShouldThrowUnsupported(x => x.Long == d, "Long", "D8");
-        ShouldThrowUnsupported(x => x.Ulong == d, "Ulong", "0");
     }
     [Fact]
     public void ALosslessExplicitCast_OfAFormattedProperty_IsTheFormattedText()
     {
         var number = 7;
-        long big = 7;
         One(x => (int)x.Short == number).Should().Be("S:00007");
-        One(x => (long)x.Int == big).Should().Be("S:00007");
-        One(x => (double)x.Int == 7.0).Should().Be("S:00007");
-    }
-    [Fact]
-    public void FloatProperty_AgainstADoubleOrIntegerThatIsNotAFloat_Throws_AndAFloatValueIsFormatted()
-    {
-        var exact = 16_777_216d;
-        var inexact = 16_777_217d;
-        var inexactInt = 16_777_217;
-        var tenth = 1.1d;
-        One(x => x.Float == exact).Should().Be("S:16777216.000");
-        One(x => x.Float > exact).Should().Be("S:16777216.000");
-        One(x => x.Float == 1.5).Should().Be("S:1.500");
-        foreach (var lambda in new Expression<Func<Item, bool>>[]
-                 {
-                     x => x.Float == inexact, x => x.Float != inexact, x => x.Float < inexact, x => x.Float >= inexact,
-                     x => x.Float == tenth, x => x.FloatN == inexact, x => x.Float == inexactInt
-                 })
-        {
-            var failure = Record.Exception(() => new ExpressionTranslator().Translate(lambda, Context()));
-            failure.Should().BeOfType<ExpressionTranslationException>(lambda.ToString());
-            failure!.Message.Should().Contain("not exactly representable").And.Contain("F3");
-        }
+        One(x => (long)x.Short == 7L).Should().Be("S:00007");
+        One(x => (double)x.Short == 7.0).Should().Be("S:00007");
     }
     [Fact]
     public void CompareToOnAFormattedNumberProperty_Throws_AndNamesThePropertyAndTheFormat()
     {
         short s = 7;
-        int number = 7;
         ShouldThrowUnsupported(x => x.Short.CompareTo(s) >= 0, "Short", "D5");
         ShouldThrowUnsupported(x => x.Short.CompareTo(s) == 0, "Short", "D5");
-        ShouldThrowUnsupported(x => x.Int.CompareTo(number) < 0, "Int", "D5");
         ShouldThrowUnsupported(x => x.Ushort.CompareTo((ushort)7) > 0, "Ushort", "N0");
     }
     [Fact]

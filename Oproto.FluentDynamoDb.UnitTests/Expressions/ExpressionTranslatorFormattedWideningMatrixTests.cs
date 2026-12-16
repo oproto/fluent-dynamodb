@@ -110,6 +110,41 @@ public class ExpressionTranslatorFormattedWideningMatrixTests
     private static sbyte GetSbyte() => 7;
     private static ushort GetUshort() => 7;
     private static int GetInt() => 7;
+    /// <summary>The supported <c>Between</c> overload of a nullable property (<c>T? value, T low, T high</c>), with bounds of the property type.</summary>
+    [Fact]
+    public void NullableProperties_EveryFormat_Between_IsTheFormattedText()
+    {
+        var failures = new List<string>();
+        short lowShort = 1, highShort = 9;
+        byte lowByte = 1, highByte = 9;
+        sbyte lowSbyte = 1, highSbyte = 9;
+        ushort lowUshort = 1, highUshort = 9;
+        Check(failures, x => x.Short_D5_Null.Between((short)1, (short)9), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Short_D5_Null.Between(lowShort, highShort), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Short_N0_Null.Between((short)1, (short)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Short_N0_Null.Between(lowShort, highShort), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Short_Zero_Null.Between((short)1, (short)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Short_Zero_Null.Between(lowShort, highShort), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Byte_D5_Null.Between((byte)1, (byte)9), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Byte_D5_Null.Between(lowByte, highByte), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Byte_N0_Null.Between((byte)1, (byte)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Byte_N0_Null.Between(lowByte, highByte), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Byte_Zero_Null.Between((byte)1, (byte)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Byte_Zero_Null.Between(lowByte, highByte), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Sbyte_D5_Null.Between((sbyte)1, (sbyte)9), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Sbyte_D5_Null.Between(lowSbyte, highSbyte), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Sbyte_N0_Null.Between((sbyte)1, (sbyte)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Sbyte_N0_Null.Between(lowSbyte, highSbyte), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Sbyte_Zero_Null.Between((sbyte)1, (sbyte)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Sbyte_Zero_Null.Between(lowSbyte, highSbyte), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Ushort_D5_Null.Between((ushort)1, (ushort)9), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Ushort_D5_Null.Between(lowUshort, highUshort), "BETWEEN", "S:00001", "S:00009");
+        Check(failures, x => x.Ushort_N0_Null.Between((ushort)1, (ushort)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Ushort_N0_Null.Between(lowUshort, highUshort), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Ushort_Zero_Null.Between((ushort)1, (ushort)9), "BETWEEN", "S:1", "S:9");
+        Check(failures, x => x.Ushort_Zero_Null.Between(lowUshort, highUshort), "BETWEEN", "S:1", "S:9");
+        failures.Should().BeEmpty(string.Join(Environment.NewLine, failures));
+    }
     [Fact]
     public void ShortProperties_EveryFormat_NullableAndNot_EveryOperatorAndValueShape_AreTheFormattedText()
     {

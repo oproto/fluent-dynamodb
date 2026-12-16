@@ -640,8 +640,8 @@ public partial class ExpressionTranslator
         
         // Check if left side is entity property access (a property of a value type T compared with a T? value is lifted by
         // the compiler to Convert(x.Prop, T?), so that wrapper is looked through, issues #378 and #394)
-        // A number property with a Format that the compiler widened (short to int, int to long, float to double) is looked through as
-        // well, so its Format is applied to the value (issue #436)
+        // A short, byte, sbyte or ushort property with a Format that the compiler promoted to int is looked through as well, so its
+        // Format is applied to the value (issue #436)
         var leftProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Left, node.Right), entityParameter, context);
         var rightProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Right, node.Left), entityParameter, context);
         if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
@@ -888,11 +888,11 @@ public partial class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
-        // A conditional value (flag ? a : b) compared with a number property that has a Format is evaluated and formatted as the property is
+        // A conditional value (flag ? a : b) compared with a short, byte, sbyte or ushort property that has a Format is evaluated and formatted as the property is
         // written, like any other value (issue #436)
         if (node is ConditionalExpression numberConditional
             && propertyMetadata?.Format != null
-            && FormattedNumberValue.IsNumberType(propertyMetadata.PropertyType)
+            && FormattedNumberValue.IsSmallIntegerType(propertyMetadata.PropertyType)
             && !ReferencesEntityParameter(numberConditional, entityParameter))
         {
             return CaptureValue(EvaluateExpression(numberConditional), context, propertyMetadata);
@@ -966,7 +966,7 @@ public partial class ExpressionTranslator
         // Check if this is entity property access (x.PropertyName or x.Address.City)
         if (IsEntityPropertyAccess(node, entityParameter))
         {
-            // x.ShortN.Value of a nullable number property with a Format is the property itself, not a child of the stored text (issue #436)
+            // x.ShortN.Value of a nullable short, byte, sbyte or ushort property with a Format is the property itself, not a child of the stored text (issue #436)
             ThrowForNullableValueOfFormattedNumber(node, entityParameter, context);
             // Check if this is nested property access (x.Address.City)
             if (IsNestedPropertyAccess(node, entityParameter))
@@ -1047,7 +1047,7 @@ public partial class ExpressionTranslator
     }
 
     /// <summary>
-    /// Rejects <c>x.Prop.Value</c> where <c>Prop</c> is a nullable number property that declares a <c>Format</c> (issue #436). The access is the
+    /// Rejects <c>x.Prop.Value</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c> (issue #436). The access is the
     /// value of the property, but it would be rendered as the document path of a child of the stored text and compared without the
     /// <c>Format</c>, so the comparison could not match. The property itself (<c>x.Prop == 7</c>) is supported.
     /// </summary>
@@ -1057,7 +1057,7 @@ public partial class ExpressionTranslator
             || node.Member.Name != "Value"
             || node.Expression is not MemberExpression property
             || Nullable.GetUnderlyingType(property.Type) is not { } underlying
-            || !FormattedNumberValue.IsNumberType(underlying)
+            || !FormattedNumberValue.IsSmallIntegerType(underlying)
             || !IsEntityPropertyAccess(property, entityParameter))
         {
             return;
@@ -1490,7 +1490,7 @@ public partial class ExpressionTranslator
             return dynamoDbFunction!;
         }
 
-        // A number property with a Format is stored as text: CompareTo on it cannot be translated (issue #436)
+        // A short, byte, sbyte or ushort property with a Format is stored as text: CompareTo on it cannot be translated (issue #436)
         if (node.Method.Name == "CompareTo" && node.Object != null && context.EntityMetadata != null)
         {
             var compared = StripConvert(node.Object);
@@ -1499,7 +1499,7 @@ public partial class ExpressionTranslator
             {
                 compared = nullableProperty;
             }
-            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsNumberType(Nullable.GetUnderlyingType(compared.Type) ?? compared.Type))
+            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsSmallIntegerType(compared.Type))
             {
                 var comparedMetadata = GetPropertyMetadata(compared, entityParameter, context);
                 if (comparedMetadata?.Format != null)
@@ -2256,8 +2256,8 @@ public partial class ExpressionTranslator
         // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
         value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
 
-        // A number with a Format is formatted as a value of the property type: the compiler widens the operands of a comparison and the value
-        // can be of another number type (issue #436). A value that does not fit the property type throws.
+        // A short, byte, sbyte or ushort with a Format is formatted as a value of the property type: the compiler promotes the operands of a
+        // comparison to int and the value can be of another number type (issue #436). A value that does not fit the property type throws.
         value = FormattedNumberValue.ToPropertyType(value, propertyMetadata, context.EntityTypeName);
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
@@ -2553,10 +2553,10 @@ public partial class ExpressionTranslator
     /// its type is the <see cref="Nullable{T}"/> of the type of its operand. An enum is the one other shape: the compiler lifts a comparison
     /// of an enum <c>E</c> or <c>E?</c> with an <c>E</c> or <c>E?</c> value to <c>Convert(x.Prop, U?)</c> against <c>Convert(value, U?)</c>
     /// with <c>U</c> the underlying type of <c>E</c>, so the conversion is looked through when the other operand is the same conversion of a
-    /// value of the same enum. Any other operand is returned as it is: the widening conversions of a number property that declares a
-    /// <c>Format</c> are looked through by <see cref="UnwrapFormattedNumberWidening"/> (issue #436), and the remaining ones (char to int,
-    /// an enum compared with an integer or with an enum value that is not nullable) and the conversions of reference types keep their
-    /// existing handling.
+    /// value of the same enum. Any other operand is returned as it is: the promotion to <c>int</c> of a <c>short</c>, <c>byte</c>,
+    /// <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c> is looked through by <see cref="UnwrapFormattedNumberWidening"/>
+    /// (issue #436), and the widening conversions (int to long, char to int, an enum compared with an integer or with an enum value that is
+    /// not nullable) and the conversions of reference types keep their existing handling.
     /// </summary>
     /// <param name="node">The operand of the comparison.</param>
     /// <param name="other">The other operand of the comparison.</param>
@@ -2595,15 +2595,15 @@ public partial class ExpressionTranslator
     }
 
     /// <summary>
-    /// Returns the property access under the number conversions that the compiler adds to a comparison of a number property with a value of
-    /// another type (<c>Convert(x.Short, int)</c>, <c>Convert(Convert(x.Short, int), int?)</c> for <c>short == short?</c>, <c>Convert(x.Int, long)</c>,
-    /// <c>Convert(x.Float, double)</c>), when the property declares a <c>Format</c>. The property then has its metadata, and the value is
-    /// converted to the property type and formatted as a Put writes it (issue #436). A property without a <c>Format</c> and any other operand
-    /// are returned as they are, so their requests do not change.
+    /// Returns the property access under the number conversions that the compiler adds to a comparison of a <c>short</c>, <c>byte</c>,
+    /// <c>sbyte</c> or <c>ushort</c> property with a value of another type (<c>Convert(x.Short, int)</c>, <c>Convert(Convert(x.Short, int), int?)</c>
+    /// for <c>short == short?</c>), when the property declares a <c>Format</c>. The property then has its metadata, and the value is
+    /// converted to the property type and formatted as a Put writes it (issue #436). A property without a <c>Format</c>, a property of any other
+    /// type (<c>int</c>, <c>uint</c>, <c>long</c>, <c>ulong</c>, <c>float</c>, <c>double</c>, <c>decimal</c>) and any other operand are returned as they are,
+    /// so their requests do not change.
     /// </summary>
     /// <exception cref="UnsupportedExpressionException">The operand is a number property with a <c>Format</c> under a conversion that is not
-    /// the lossless widening that the compiler adds (an explicit narrowing, a lossy promotion such as <c>int</c> to <c>float</c> or <c>long</c> to
-    /// <c>double</c>, a conversion to another type). The comparison would send the number where the property is stored as text, or compare
+    /// the lossless widening that the compiler adds (an explicit narrowing, a conversion to another type). The comparison would send the number where the property is stored as text, or compare
     /// other values than the C# expression does.</exception>
     private Expression UnwrapFormattedNumberWidening(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
@@ -2622,7 +2622,7 @@ public partial class ExpressionTranslator
             }
             current = conversion.Operand;
         }
-        if (!IsEntityPropertyAccess(current, entityParameter) || !FormattedNumberValue.IsNumberType(current.Type))
+        if (!IsEntityPropertyAccess(current, entityParameter) || !FormattedNumberValue.IsSmallIntegerType(current.Type))
         {
             return node;
         }
