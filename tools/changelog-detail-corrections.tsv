@@ -1,0 +1,2 @@
+# Corrections to the 1.2 detail page. Columns (tab-separated): old line number in CHANGELOG.md at the base commit (or sha256:<hex> of the old line), new text, reason, PR/issue.
+# A fence-flag-only edit (skip, fixture=<name>) is listed here too. Checked by tools/check-changelog-detail.sh.
