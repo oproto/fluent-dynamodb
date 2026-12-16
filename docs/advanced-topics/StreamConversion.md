@@ -220,7 +220,7 @@ An entity with an `[Encrypted]` property gets asynchronous methods, because `IFi
 var user = await User.FromDynamoDbStreamAsync(record.Dynamodb.NewImage, fieldEncryptor);
 ```
 
-- The encrypted property is stored as the ciphertext in `B`. The method decrypts it with the key alias and cache time of the property, and reads the plaintext in the invariant text form of the entity mapper.
+- The encrypted property is stored as the ciphertext in `B`. The method decrypts it with the key alias and cache time of the property, and reads the plaintext as the entity mapper does: in the invariant text form, or for a property that declares a `Format` as the text of the `Format` first and then in the invariant text form ([A `Format` on an Encrypted Property](../core-features/encryption-guide.md#a-format-on-an-encrypted-property)).
 - The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`, set in the same async flow before the call.
 - An image that holds the encrypted attribute needs an encryptor. Without one, the method throws `InvalidOperationException`.
 - A failure after the decrypt does not carry the value: a failed or cancelled decrypt throws a `FormatException` or an `OperationCanceledException` that names the property (and the type of the encryptor's exception), a text that does not parse throws a `FormatException` that names the property and the type, and a property setter that throws is replaced by a `FormatException` as well. None has an inner exception or `Data`.

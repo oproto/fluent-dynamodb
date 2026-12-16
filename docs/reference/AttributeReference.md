@@ -775,6 +775,7 @@ public partial class User
 public EmailIndexIndex EmailIndex { get; }    // DynamoDbIndex subclass, Query() returns User
 public StatusIndexIndex StatusIndex { get; }  // DynamoDbIndex subclass, Query() returns User
 ```
+The nested class is named `{PropertyName}Index`, where `{PropertyName}` is the name of the index property: the `Name` of the index attribute, or the index name in PascalCase (`status-index` gives `StatusIndex`, `gsi1` gives `Gsi1`). A property whose name already ends in `Index` therefore has a class with a doubled suffix: the property `StatusIndex` is a `StatusIndexIndex`, and `Name = "OwnerIndex"` gives `OwnerIndexIndex`. The property keeps its name, so `table.StatusIndex.Query(...)` is not affected. The naming rule is the one of 1.1.1, where an index with `[UseProjection]` already generated `StatusIndexIndex`; what changed in 1.2 is that a plain index of a single-entity table also gets a typed class. It is tracked in [#432](https://github.com/oproto/fluent-dynamodb/issues/432).
 
 ### See Also
 

@@ -25,6 +25,8 @@ jobs:
         with:
           fetch-depth: 0
       
+      - name: Test release notes extraction (takes about a second)
+        run: sh scripts/test-release-notes-extraction.sh
       - name: Check changelog status (informational)
         id: check-changelog
         run: |

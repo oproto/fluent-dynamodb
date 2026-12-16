@@ -201,7 +201,7 @@ var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == 
 | `DynamoDbIndex` | `(IDynamoDbTable table, string indexName)` | `Query<T>()`, `Query<T>(keyCondition)` and `Query<T>(keyCondition, filterCondition)` as lambdas, and `Query<T>(format, values)`, for any entity or projection type `T` |
 | `DynamoDbIndex<TDefault>` | `(IDynamoDbTable table, string indexName)` | The methods above, and non-generic `Query(...)` methods that return `TDefault` |
 
-An index class adds no projection of its own. The result type decides what is requested: a projection type requests its `ProjectedAttributeNames`, and an entity type requests nothing and returns what the index holds. The generator emits the typed index classes of the table, and a `ProjectionType.KeysOnly` index also gets a nested record named after the index property, for example `StatusIndexKeysProjection`.
+An index class adds no projection of its own. The result type decides what is requested: a projection type requests its `ProjectedAttributeNames`, and an entity type requests nothing and returns what the index holds. The generator emits the typed index classes of the table, and a `ProjectionType.KeysOnly` index also gets a nested record named after the index property, for example `StatusIndexKeysProjection`. The typed index class is named `{PropertyName}Index`, so the property `StatusIndex` has the class `StatusIndexIndex` (unchanged since 1.1.1, tracked in [#432](https://github.com/oproto/fluent-dynamodb/issues/432)).
 
 **Detailed docs:** [ProjectionModels.md](../core-features/ProjectionModels.md), [GlobalSecondaryIndexes.md](../advanced-topics/GlobalSecondaryIndexes.md)
 
