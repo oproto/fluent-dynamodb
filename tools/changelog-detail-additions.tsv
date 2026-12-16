@@ -1,0 +1,2 @@
+# Additions to the 1.2 detail page. Columns (tab-separated): after (old line number the new line follows; 0 = before the first old line), text, reason, PR/issue.
+# Bullets folded in later from merged PRs. Checked by tools/check-changelog-detail.sh.
