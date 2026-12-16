@@ -32,3 +32,24 @@ public partial class FwKeyItem
 }
 
 public partial class FwKeyTable;
+/// <summary>Nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> and <c>ushort</c> properties with the formats D5, N0 and 0 each (HasValue and GetValueOrDefault are rejected).</summary>
+[DynamoDbTable(typeof(FwNullableTable))]
+[Scannable]
+public partial class FwNullableItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("short_d5", Format = "D5")] public short? ShortD5 { get; set; }
+    [DynamoDbAttribute("short_n0", Format = "N0")] public short? ShortN0 { get; set; }
+    [DynamoDbAttribute("short_zero", Format = "0")] public short? ShortZero { get; set; }
+    [DynamoDbAttribute("byte_d5", Format = "D5")] public byte? ByteD5 { get; set; }
+    [DynamoDbAttribute("byte_n0", Format = "N0")] public byte? ByteN0 { get; set; }
+    [DynamoDbAttribute("byte_zero", Format = "0")] public byte? ByteZero { get; set; }
+    [DynamoDbAttribute("sbyte_d5", Format = "D5")] public sbyte? SbyteD5 { get; set; }
+    [DynamoDbAttribute("sbyte_n0", Format = "N0")] public sbyte? SbyteN0 { get; set; }
+    [DynamoDbAttribute("sbyte_zero", Format = "0")] public sbyte? SbyteZero { get; set; }
+    [DynamoDbAttribute("ushort_d5", Format = "D5")] public ushort? UshortD5 { get; set; }
+    [DynamoDbAttribute("ushort_n0", Format = "N0")] public ushort? UshortN0 { get; set; }
+    [DynamoDbAttribute("ushort_zero", Format = "0")] public ushort? UshortZero { get; set; }
+    [DynamoDbAttribute("plain_short")] public short PlainShort { get; set; }
+}
+public partial class FwNullableTable;
