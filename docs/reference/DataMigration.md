@@ -441,7 +441,7 @@ do
 
 In 1.1.1 a lambda `Update(...).Set(...)` that assigned an `int`, `long`, `decimal`, `double`, `bool` (or another numeric type) to an `[Encrypted]` property sent the value as plaintext `N` or `BOOL`. It replaced the ciphertext `B` that a `Put` writes, so the next read of the item returned the default value of the property (`0`, `false`, `null`) with no error. This release encrypts the value in the update. A `TimeSpan` property exists only from this release, so 1.1.1 data has none.
 
-**Who is affected.** Items on which an update of an encrypted number or `bool` property ran under 1.1.1. A later `Put` of the whole item wrote `B` again, and such an item is fine. The plaintext was stored unencrypted in DynamoDB, so rewriting the attribute also removes it from the table, though not from backups or streams.
+**Who is affected.** Items on which an update of an encrypted number or `bool` property ran under 1.1.1. A later `Put` of the whole item that carried the correct value wrote `B` again, and such an item is fine. A `Put` of an entity that was first read from the plaintext item is not: the read returns the default value of the property, and that `Put` encrypts the default, so the original value is lost and the item no longer shows up in the detection scan below. The plaintext was stored unencrypted in DynamoDB, so rewriting the attribute also removes it from the table, though not from backups or streams.
 
 **Detect.** Scan with a filter for an encrypted attribute that exists and is not binary. The job below prints the key, the attribute name and the stored type of each match in the dry run, not the value.
 

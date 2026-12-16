@@ -86,7 +86,7 @@ This document defines the requirements for establishing a comprehensive CI/CD pi
 #### Acceptance Criteria
 
 1. THE Project SHALL follow Semantic Versioning (MAJOR.MINOR.PATCH) for all releases
-2. WHEN breaking changes are introduced, THE Version SHALL increment the MAJOR number
+2. WHEN breaking changes are introduced, THE Version SHALL increment the MAJOR number (release 1.2.0 is a documented exception: a minor release with breaking changes, stated in its `CHANGELOG.md` notes)
 3. WHEN new features are added without breaking changes, THE Version SHALL increment the MINOR number
 4. WHEN bug fixes are made without new features, THE Version SHALL increment the PATCH number
 5. THE Project SHALL support pre-release versions with suffixes (alpha, beta, rc)

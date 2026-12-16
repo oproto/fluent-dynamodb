@@ -886,7 +886,7 @@ dotnet tool install -g NuGetPackageExplorer
 
 **Check for**:
 - Breaking changes are documented
-- Version number follows semantic versioning
+- Version number follows semantic versioning, or the release notes state the exception (1.2.0 is a minor release with breaking changes, see *Before you upgrade* in `CHANGELOG.md`)
 - Changelog reflects all changes
 
 ### Manual NuGet Publishing Steps
