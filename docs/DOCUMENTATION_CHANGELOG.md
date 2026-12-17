@@ -53,6 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-16]
+
+### Corrected Behavior: a lambda condition on a `short`, `byte`, `sbyte` or `ushort` property with a `Format` finds the item (supersedes the next entry on the small number types)
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
+
+- The pages said that a `byte`, `sbyte`, `short` or `ushort` property is not covered when the value is nullable and that the value of a non-nullable comparison is formatted. Both were wrong: C# widens the property to `int` in every comparison and the translator sent the number in `N` where a Put stores the formatted text in `S`. The `Format` is now applied in every shape (`T`, `T?`, an `int` constant or variable, a wider value).
+- A value that does not fit the property type (`x.Short == 70000`) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called.
+- A narrowing cast on the property (`(byte)x.Short`), `CompareTo` on the property and the `Value` member, the `HasValue` member and `GetValueOrDefault()` of a nullable property (`x.ShortN.Value`, `x.ShortN.HasValue`) throw `UnsupportedExpressionException` that names the property and its `Format`.
+- Other number properties (`int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`) are unchanged: a value of the property's own type is formatted, and a value that C# widens the property to (an `int` property compared with a `long`) is sent as the number.
+
 ### Newly Documented: the 1.2 per-PR log moved to a detail page, and `CHANGELOG.md` holds curated release notes
 **Affected pages:** `CHANGELOG.md`, `docs/reference/Changelog-1.2-Detail.md` (new page).
 - The `[Unreleased]` section of `CHANGELOG.md` is no longer the per-pull-request log of the 1.2 work. It holds curated notes: Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) plus a "Before you upgrade" block (build errors, source and binary compatibility, startup, stored data, run-time behavior) and a "Known limitations" block. Each item names the issue or pull request numbers.

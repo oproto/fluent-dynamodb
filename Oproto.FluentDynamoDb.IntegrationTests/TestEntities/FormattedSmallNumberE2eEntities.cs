@@ -28,6 +28,21 @@ public partial class FormattedSmallNumberE2eItem
     [DynamoDbAttribute("int_d5", Format = "D5")] public int IntD5 { get; set; }
 }
 
+/// <summary>Generated table class for the formatted small number key tests (GitHub issue #436).</summary>
+public partial class FormattedSmallNumberKeyE2eTable;
+
+/// <summary>
+/// A <c>ushort</c> partition key and an <c>sbyte</c> sort key with a <c>Format</c> (#436). Both are stored in <c>S</c>, so a key condition has to
+/// send the formatted text.
+/// </summary>
+[DynamoDbTable(typeof(FormattedSmallNumberKeyE2eTable))]
+public partial class FormattedSmallNumberKeyE2eItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk", Format = "D5")] public ushort Pk { get; set; }
+    [SortKey] [DynamoDbAttribute("sk", Format = "D3")] public sbyte Sk { get; set; }
+    [DynamoDbAttribute("v", Format = "D5")] public short V { get; set; }
+}
+
 // The view repeats every property on purpose, to compare it with the entity read.
 #pragma warning disable PROJ101
 /// <summary>Projection of <see cref="FormattedSmallNumberE2eItem"/> with the same formatted properties.</summary>

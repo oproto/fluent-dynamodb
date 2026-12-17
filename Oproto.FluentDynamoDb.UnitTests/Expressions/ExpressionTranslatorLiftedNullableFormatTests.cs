@@ -12,7 +12,9 @@ namespace Oproto.FluentDynamoDb.UnitTests.Expressions;
 /// GitHub issue #394: a property of a value type <c>T</c> compared with a <c>T?</c> value is lifted by the compiler to
 /// <c>Convert(x.Prop, T?)</c>. The translator looks through that lifting conversion for every property type, so the <c>Format</c> of the
 /// property is applied to the value as it is for a <c>T</c> value (a Put stores the formatted text). The widening conversions
-/// (int to long, an enum to its integer type, char to int) are not lifting conversions and keep their handling.
+/// (int to long, an enum to its integer type, char to int) are not lifting conversions and keep their handling. The promotion to <c>int</c>
+/// of a <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property with a <c>Format</c> is looked through (issue #436, see
+/// <see cref="ExpressionTranslatorFormattedWideningTests"/>).
 /// </summary>
 public class ExpressionTranslatorLiftedNullableFormatTests
 {
@@ -206,13 +208,20 @@ public class ExpressionTranslatorLiftedNullableFormatTests
     {
         long wide = 7;
         long? wideMaybe = 7;
-        short? small = 3;
-        // short property, short? value: the compiler promotes both to int?, Convert(Convert(x.Small, int), int?), which is not a lifting conversion
-        Captured(x => x.Small == small).N.Should().Be("3");
         // int property, long value: Convert(x.Count, long) is a widening conversion, the comparison keeps its translation
         Captured(x => x.Count == wide).N.Should().Be("7");
         // int property, long? value: Convert(x.Count, long?) widens to a nullable type of another underlying type
         Captured(x => x.Count == wideMaybe).N.Should().Be("7");
+    }
+
+    // short property, short? value: the compiler promotes both to int?, Convert(Convert(x.Small, int), int?), which is not a lifting
+    // conversion. The test pinned the text "N" for this shape (issue #394 did not cover it, the type could not carry a Format then). A Put stores
+    // a short with a Format as the formatted text in S, so a request with N matched nothing: the pinned value was the defect (issue #436).
+    [Fact]
+    public void ShortPromotedToNullableInt_IsFormatted()
+    {
+        short? small = 3;
+        Captured(x => x.Small == small).S.Should().Be("0003");
     }
 
     // The char property keeps the widening handling: its value is converted back to a char and sent as a one-character string.
