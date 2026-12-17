@@ -81,6 +81,7 @@ jobs:
   build-packages:
     name: Build NuGet Packages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: validate-tag
     
     steps:
@@ -306,6 +307,7 @@ jobs:
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [validate-tag, build-packages]
     
     steps:
@@ -375,6 +377,7 @@ jobs:
   publish-nuget:
     name: Publish to NuGet.org
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [validate-tag, build-packages, create-release]
     environment: production
     permissions:
