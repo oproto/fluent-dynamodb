@@ -1,3 +1,4 @@
+#pragma warning disable DYNDB021 // the attribute name "ttl" is a reserved word, as in the entities of the other TTL tests
 using Oproto.FluentDynamoDb.Attributes;
 namespace Oproto.FluentDynamoDb.UnitTests.TtlRange;
 // GitHub issue #446: the entities of the TTL range tests, one per stored shape (an entity has one [TimeToLive] property). None has

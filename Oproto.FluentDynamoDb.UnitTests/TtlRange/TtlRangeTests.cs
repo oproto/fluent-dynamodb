@@ -97,6 +97,8 @@ public class TtlRangeTests
     }
     // DateTime.MaxValue is the usual "never expires" value. Its UTC clock time is 100 ns short of year 10000: the seconds are
     // 253402300799 (a division of the double TotalSeconds rounded them up to 253402300800, which no reader can convert back).
+    // A Local or Unspecified value is local time, so in a zone east of UTC its instant is earlier (and in a zone west of UTC it is
+    // clamped to MaxValue): the expected seconds come from ToUniversalTime().
     [Theory]
     [InlineData(DateTimeKind.Utc)]
     [InlineData(DateTimeKind.Local)]
@@ -104,12 +106,18 @@ public class TtlRangeTests
     public void DateTime_MaxValue_IsWrittenAndReadBack(DateTimeKind kind)
     {
         var value = DateTime.SpecifyKind(DateTime.MaxValue, kind);
+        var expectedSeconds = (value.ToUniversalTime().Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerSecond;
+        if (kind == DateTimeKind.Utc)
+        {
+            expectedSeconds.Should().Be(253402300799);
+        }
+        var expectedRead = DateTime.UnixEpoch.AddSeconds(expectedSeconds);
         var item = TtlRangeDt.ToDynamoDb(new TtlRangeDt { Ttl = value });
-        Stored(item).N.Should().Be("253402300799");
-        TtlRangeDt.FromDynamoDb<TtlRangeDt>(item).Ttl.Should().Be(new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc));
+        Stored(item).N.Should().Be(expectedSeconds.ToString());
+        TtlRangeDt.FromDynamoDb<TtlRangeDt>(item).Ttl.Should().Be(expectedRead);
         var nullable = TtlRangeDtNullable.ToDynamoDb(new TtlRangeDtNullable { Ttl = value });
-        Stored(nullable).N.Should().Be("253402300799");
-        TtlRangeDtNullable.FromDynamoDb<TtlRangeDtNullable>(nullable).Ttl.Should().Be(new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc));
+        Stored(nullable).N.Should().Be(expectedSeconds.ToString());
+        TtlRangeDtNullable.FromDynamoDb<TtlRangeDtNullable>(nullable).Ttl.Should().Be(expectedRead);
     }
     [Fact]
     public void DateTimeOffset_MaxValue_IsWrittenAndReadBack()

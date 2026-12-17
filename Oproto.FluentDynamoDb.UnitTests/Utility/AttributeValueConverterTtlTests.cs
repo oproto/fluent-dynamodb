@@ -415,7 +415,7 @@ public class AttributeValueConverterTtlTests
     {
         // DateTime.MaxValue is 100 ns short of year 10000. The seconds are truncated (253402300799): a division of the double
         // TotalSeconds rounds them up to 253402300800, which neither DateTime nor DateTimeOffset can read back.
-        var attributeValue = AttributeValueConverter.ToTtl(DateTime.MaxValue.ToUniversalTime());
+        var attributeValue = AttributeValueConverter.ToTtl(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
         attributeValue!.N.Should().Be("253402300799");
         AttributeValueConverter.FromTtl(attributeValue).Should().Be(new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc));
         AttributeValueConverter.FromTtlOffset(attributeValue).Should().Be(new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero));
