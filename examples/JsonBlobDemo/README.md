@@ -83,7 +83,7 @@ public partial class DocumentJsonContext : JsonSerializerContext { }
    java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -sharedDb
    ```
 
-2. **.NET 8.0 SDK** installed
+2. **.NET 10 SDK** installed (the examples reference the library projects, which need it; they run on .NET 8)
 
 ### Run the Application
 

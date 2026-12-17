@@ -23,9 +23,10 @@ Before running integration tests, ensure you have the following installed:
 
 ### Required Software
 
-1. **.NET 8 SDK**
+1. **.NET 10 SDK** and the **.NET 8 runtime** (the project targets `net8.0` and `net10.0`)
    ```bash
-   dotnet --version  # Should be 8.0 or higher
+   dotnet --version  # Should be 10.0 or higher
+   dotnet --list-runtimes  # Should list Microsoft.NETCore.App 8.0.x
    ```
 
 2. **Java 17 or higher** (required for DynamoDB Local)
@@ -771,7 +772,7 @@ For comprehensive CI/CD documentation, see the [CI/CD Integration Guide](../.git
 ### GitHub Actions
 
 The workflow (`.github/workflows/integration-tests.yml`):
-1. Sets up .NET 8 SDK
+1. Sets up the .NET 10 SDK and the .NET 8 runtime
 2. Sets up Java 17
 3. Downloads DynamoDB Local (platform-specific)
 4. Runs unit tests separately

@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-17]
+### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
+**Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`
+- Every package has a `net8.0` and a `net10.0` build with the same API. The pages used to say "Built for .NET 8+" or "target framework `net8.0`" without naming .NET 10. An application on .NET 8 or later uses the packages, and a project file that references them needs no change.
+- Contributors need the .NET 10 SDK to build the solution. The .NET 8 SDK fails with NETSDK1045. The .NET 8 runtime is still needed to run the net8.0 tests.
+
 ## [2026-12-16]
 
 ### Corrected Behavior: a lambda condition on a `short`, `byte`, `sbyte` or `ushort` property with a `Format` finds the item (supersedes the next entry on the small number types)
