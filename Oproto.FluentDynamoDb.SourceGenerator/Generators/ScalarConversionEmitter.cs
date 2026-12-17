@@ -2624,13 +2624,15 @@ internal static class ScalarConversionEmitter
         return $"{valueExpression}.ToUniversalTime()";
     }
     /// <summary>
-    /// The Unix epoch seconds of a UTC <see cref="DateTime"/>: <c>(long)(utc - epoch).TotalSeconds</c>. The
-    /// generated code declares <c>epoch</c> before it.
+    /// The Unix epoch seconds of a UTC <see cref="DateTime"/>: <c>(utc - epoch).Ticks / TimeSpan.TicksPerSecond</c>, the whole
+    /// seconds in integer arithmetic. <c>TotalSeconds</c> is a <see cref="double"/> that rounds a value within 30 microseconds below a
+    /// whole second up to it, which made <c>DateTime.MaxValue</c> the seconds of year 10000 (issue #446). The generated code declares
+    /// <c>epoch</c> before it.
     /// </summary>
     /// <param name="utcExpression">The expression of the UTC value.</param>
     internal static string TtlDateTimeSeconds(string utcExpression)
     {
-        return $"(long)({utcExpression} - epoch).TotalSeconds";
+        return $"({utcExpression} - epoch).Ticks / TimeSpan.TicksPerSecond";
     }
     /// <summary>The Unix epoch seconds of a <see cref="DateTimeOffset"/>: <c>ToUnixTimeSeconds()</c>.</summary>
     /// <param name="valueExpression">The expression of the value (already unwrapped from a nullable).</param>

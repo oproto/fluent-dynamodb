@@ -257,6 +257,7 @@ Changes that can break an application are in [Before you upgrade](#before-you-up
 - `BatchGetResponse`, `TransactionGetResponse` and `BatchPartiQLResponse` map each item with the options of the builder it came from. 1.1.1 kept the options of the first builder and mapped every item with them, which mattered for a batch that mixes tables with different encryptors or blob providers (#270).
 - The stream pipeline still throws `StreamDeserializationException` (with `EntityType`) for an entity with `[Encrypted]` properties and no encryptor, and the message now says to call `WithFieldEncryptor` on the processor or the discriminator builder (#338).
 - The `UnsupportedExpressionException` for a collection assigned to an `[Encrypted]` property says `collection` and no longer `collection or byte array`, because a `byte[]` is allowed. It still throws for every collection (#365).
+- The dependency ranges of `System.Text.Json`, `Microsoft.Extensions.Logging` and `Microsoft.Extensions.Logging.Abstractions` have no upper bound any more; the minimum versions are unchanged (#306).
 
 ### Removed
 
@@ -285,6 +286,7 @@ Fixes are grouped by theme. The fixes that change stored data, keys or behavior,
 - A date or time key component with a format specifier (`[Computed("D#{Day:dd.MM.yyyy}#{Seq}")]`) is read back with `ParseExact` and that specifier, so a day-first text such as `05.12.2024` is not read month first (#295, #304).
 - `DateOnly` and `TimeOnly` components of a computed key extract. They were missing from the type switch of the generator, which fell through to `Enum.Parse`, so `FromDynamoDb` threw `ArgumentException` at run time (no issue number).
 - The generated metadata of a `DateTime` property with a declared `DateTimeKind` that is the source of a computed attribute compiles. A missing comma gave `CS1003` in the generated file (no issue number).
+- A `[TimeToLive]` `DateTime` or `DateTime?` after 2038-01-19 no longer throws on Put (the check was a leftover of a 32-bit assumption; DynamoDB accepts any Unix seconds Number, and `DateTimeOffset` never had the limit). A value before 1970 is still rejected for both types. The whole seconds of a `DateTime` are computed in integer ticks, so `DateTime.MaxValue` is written as `253402300799` and reads back (#446).
 
 #### Encryption
 

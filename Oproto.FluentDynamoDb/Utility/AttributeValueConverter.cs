@@ -305,7 +305,7 @@ public static class AttributeValueConverter
             return null;
 
         var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var seconds = (long)(dateTime.Value.ToUniversalTime() - epoch).TotalSeconds;
+        var seconds = (dateTime.Value.ToUniversalTime() - epoch).Ticks / TimeSpan.TicksPerSecond;
         return new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
     }
 

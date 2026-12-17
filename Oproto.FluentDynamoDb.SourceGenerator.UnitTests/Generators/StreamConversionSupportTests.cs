@@ -85,6 +85,13 @@ public class StreamConversionSupportTests
             new StreamCase("TTL DateTime?", "DateTime?", "new DateTime(2030, 1, 2, 3, 4, 5, DateTimeKind.Utc)", Attributes: "[TimeToLive]"),
             new StreamCase("TTL DateTimeOffset", "DateTimeOffset", "new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero)", Attributes: "[TimeToLive]"),
             new StreamCase("TTL DateTimeOffset?", "DateTimeOffset?", "new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero)", Attributes: "[TimeToLive]"),
+            // Issue #446: no upper bound, from the second after the 32-bit limit to the last second of the DateTime range
+            new StreamCase("TTL DateTime 2038-01-19T03:14:08", "DateTime", "new DateTime(2038, 1, 19, 3, 14, 8, DateTimeKind.Utc)", Attributes: "[TimeToLive]"),
+            new StreamCase("TTL DateTime 9999", "DateTime", "new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc)", Attributes: "[TimeToLive]"),
+            new StreamCase("TTL DateTime? 9999", "DateTime?", "new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc)", Attributes: "[TimeToLive]"),
+            new StreamCase("TTL DateTimeOffset 2038-01-19T03:14:08", "DateTimeOffset", "new DateTimeOffset(2038, 1, 19, 3, 14, 8, TimeSpan.Zero)", Attributes: "[TimeToLive]"),
+            new StreamCase("TTL DateTimeOffset 9999", "DateTimeOffset", "new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero)", Attributes: "[TimeToLive]"),
+            new StreamCase("TTL DateTimeOffset? 9999", "DateTimeOffset?", "new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero)", Attributes: "[TimeToLive]"),
         },
     }.SelectMany(g => g).ToList();
 

@@ -16,6 +16,9 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 /// with the same conversion from the same member, a list or set is built with Select, a Format string is parsed with the
 /// format, and a type with no stream conversion is not read (DYNDB131) and has no conversion line.
 /// #383 added the rows with a backslash, a quote, a newline or a brace in a Format or key specifier (the last rows of the table): the text is written into the generated string literals escaped, and the probe writes the Format of a row into the entity source as an escaped literal.
+/// #446 changed the two <c>DateTime?</c> time-to-live rows of the entity mapper write: the check of a value after 2038-01-19 and its
+/// exception are gone (they pinned a 32-bit assumption that DynamoDB does not have), and the whole seconds are computed from ticks
+/// (<c>.Ticks / TimeSpan.TicksPerSecond</c>) instead of the double <c>TotalSeconds</c>.
 /// The time-to-live and GeoLocation rows pin two conversions that the shared emitter leaves in place (they are
 /// out of its scope), so that a change of them shows up here.
 /// </summary>
@@ -4116,13 +4119,12 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """),
         // #277: the epoch seconds are written with ToString(InvariantCulture) and read with the invariant culture.
+        // #446: no upper bound (the row pinned the 2038-01-19 check and its exception), and the whole seconds come from integer ticks (the double TotalSeconds rounded DateTime.MaxValue up to year 10000).
         new(ScalarConversionForm.TimeToLive, "DateTime?", null, null,
             """
             Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() < epoch)
             Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.");
-            Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))
-            Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.");
-            Entity.ToDynamoDb | var seconds = (long)(typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).TotalSeconds;
+            Entity.ToDynamoDb | var seconds = (typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).Ticks / TimeSpan.TicksPerSecond;
             Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.Value.ToString("O"))
@@ -4483,14 +4485,13 @@ internal static class ScalarConversionGoldenCases
             Entity.FromDynamoDb | entity.GoldenProp = epoch.AddSeconds(seconds);
             Entity.FromDynamoDb | .WithContext("TtlValue", goldenpropValue.N ?? "<null>")
             """, Strict: true),
+        // #446: no upper bound (the row pinned the 2038-01-19 check and its exception), and the whole seconds come from integer ticks.
         new(ScalarConversionForm.TimeToLive, "DateTime?", "Utc", null,
             """
             Entity.ToDynamoDb | Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireInstant(typedEntity.GoldenProp.Value, typeof(<Entity>), "GoldenProp");
             Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() < epoch)
             Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.");
-            Entity.ToDynamoDb | if (typedEntity.GoldenProp.Value.ToUniversalTime() > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))
-            Entity.ToDynamoDb | throw new ArgumentOutOfRangeException(nameof(typedEntity.GoldenProp), $"DateTime value {typedEntity.GoldenProp.Value.ToUniversalTime()} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.");
-            Entity.ToDynamoDb | var seconds = (long)(typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).TotalSeconds;
+            Entity.ToDynamoDb | var seconds = (typedEntity.GoldenProp.Value.ToUniversalTime() - epoch).Ticks / TimeSpan.TicksPerSecond;
             Entity.ToDynamoDb | item["GoldenProp"] = new AttributeValue { N = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             Entity.ToDynamoDb | new AttributeValue { S = typedEntity.GoldenProp.Value.ToString("O") },
             Entity.ToDynamoDb | .WithContext("TtlValue", typedEntity.GoldenProp.Value.ToString("O"))
