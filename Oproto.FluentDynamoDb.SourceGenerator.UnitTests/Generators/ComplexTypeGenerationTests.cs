@@ -686,7 +686,7 @@ namespace TestNamespace
         entityCode.Should().Contain("var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)",
             "should use Unix epoch for TTL conversion");
         // Check that Unix timestamp is calculated and converted to string for DynamoDB Number type
-        entityCode.Should().Contain(".TotalSeconds", "should calculate total seconds from epoch");
+        entityCode.Should().Contain(".Ticks / TimeSpan.TicksPerSecond", "should calculate whole seconds from epoch in integer ticks (a double TotalSeconds rounds DateTime.MaxValue up, issue #446)");
         entityCode.Should().Contain(".ToString(System.Globalization.CultureInfo.InvariantCulture)", "should convert seconds to an invariant string for DynamoDB Number type");
         
         // Check FromDynamoDb reconstructs DateTime

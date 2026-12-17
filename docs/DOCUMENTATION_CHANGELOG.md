@@ -52,6 +52,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-17]
+### Corrected Behavior: a `[TimeToLive]` `DateTime` after 2038-01-19 is written like a `DateTimeOffset`
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` ("TTL" notes and "Conditions and Updates on a TTL Property"), `docs/reference/AttributeReference.md` ("[TimeToLive]"), `docs/reference/StoredFormats.md`, `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property"), the XML documentation of `TimeToLiveAttribute` and `TimeToLiveValue`
+
+- A `DateTime` and a `DateTime?` `[TimeToLive]` property accept every value from 1970-01-01 on, as a `DateTimeOffset` does. The mapper no longer rejects a `DateTime` after 2038-01-19 03:14:07 (the earlier text of the documentation and of the exception named a 2038 limit that DynamoDB does not have). A value before 1970-01-01 is rejected for both types.
+- A `DateTime` is truncated to whole seconds, so `DateTime.MaxValue` is stored as `253402300799`.
 ## [2026-12-16]
 
 ### Corrected Behavior: a lambda condition on a `short`, `byte`, `sbyte` or `ushort` property with a `Format` finds the item (supersedes the next entry on the small number types)

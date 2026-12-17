@@ -1096,10 +1096,6 @@ internal static class MapperGenerator
                 sb.AppendLine("                    {");
                 sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
                 sb.AppendLine("                    }");
-                sb.AppendLine($"                    if ({utcOfValue} > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
-                sb.AppendLine("                    {");
-                sb.AppendLine($"                        throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{{utcOfValue}}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
-                sb.AppendLine("                    }");
                 sb.AppendLine($"                    var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds(utcOfValue)};");
                 sb.AppendLine($"                    item[\"{attributeName}\"] = {attributeValueOfSeconds};");
                 sb.AppendLine("                }");
@@ -1135,10 +1131,6 @@ internal static class MapperGenerator
                 sb.AppendLine("                if (dateTimeUtc < epoch)");
                 sb.AppendLine("                {");
                 sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{dateTimeUtc}} is before Unix epoch (1970-01-01). TTL values must be after 1970-01-01.\");");
-                sb.AppendLine("                }");
-                sb.AppendLine("                if (dateTimeUtc > new DateTime(2038, 1, 19, 3, 14, 7, DateTimeKind.Utc))");
-                sb.AppendLine("                {");
-                sb.AppendLine($"                    throw new ArgumentOutOfRangeException(nameof(typedEntity.{escapedPropertyName}), $\"DateTime value {{dateTimeUtc}} exceeds maximum Unix timestamp (2038-01-19). Consider using DateTimeOffset for dates beyond 2038.\");");
                 sb.AppendLine("                }");
                 sb.AppendLine($"                var seconds = {ScalarConversionEmitter.TtlDateTimeSeconds("dateTimeUtc")};");
                 sb.AppendLine($"                item[\"{attributeName}\"] = {attributeValueOfSeconds};");

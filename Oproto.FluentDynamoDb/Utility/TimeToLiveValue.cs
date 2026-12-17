@@ -7,10 +7,11 @@ namespace Oproto.FluentDynamoDb.Utility;
 /// that is compared with or assigned to the <c>[TimeToLive]</c> property of an entity (issue #391). It is the conversion the generated
 /// mapper applies when it writes the same property: the Unix epoch seconds of the UTC instant, stored in an <c>N</c> attribute.
 /// A <see cref="DateTime"/> is converted with <see cref="DateTime.ToUniversalTime"/> (an <c>Unspecified</c> value is treated as local
-/// time) and then truncated to whole seconds; a <see cref="DateTimeOffset"/> uses <see cref="DateTimeOffset.ToUnixTimeSeconds"/>. The
-/// mapper writes a TTL property as seconds whatever <c>Format</c> and <c>DateTimeKind</c> the property declares, so the translators
-/// apply neither of them to it. The mapper also rejects a value before 1970 or (for a <see cref="DateTime"/>) after 2038 when it writes
-/// an item; a condition and an update value are converted without that range check.
+/// time) and then truncated to whole seconds with integer ticks; a <see cref="DateTimeOffset"/> uses
+/// <see cref="DateTimeOffset.ToUnixTimeSeconds"/>. The mapper writes a TTL property as seconds whatever <c>Format</c> and
+/// <c>DateTimeKind</c> the property declares, so the translators apply neither of them to it. The mapper rejects a value before 1970
+/// when it writes an item, for both types, and has no upper bound (issue #446); a condition and an update value are converted without
+/// the lower bound check.
 /// </summary>
 internal static class TimeToLiveValue
 {
@@ -68,7 +69,7 @@ internal static class TimeToLiveValue
 
         seconds = value switch
         {
-            DateTime dateTime => (long)(dateTime.ToUniversalTime() - Epoch).TotalSeconds,
+            DateTime dateTime => (dateTime.ToUniversalTime() - Epoch).Ticks / TimeSpan.TicksPerSecond,
             DateTimeOffset dateTimeOffset => dateTimeOffset.ToUnixTimeSeconds(),
             _ => 0
         };
