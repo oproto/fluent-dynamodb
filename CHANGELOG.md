@@ -3,13 +3,22 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) version numbers. Version 1.2.0 is a minor release that contains breaking changes (removals of API that never worked or had no effect, changes to the projection and index types, and changes to stored data and run-time behavior); they are listed under *Before you upgrade* in its notes.
+and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) version numbers.
 
 ## [Unreleased]
 
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
 
-**1.2.0 is a reliability release.** Since 1.1.1 it makes the generator emit code that compiles, or one named error, for entity shapes that used to fail in a generated file; it writes numbers, dates, times and keys as the same text in every culture; it makes conditions, filters and updates write the text that `Put` writes (one exception: an `[Encrypted]` `DateTime` with both a `DateTimeKind` and a `Format`, see [Known limitations](#known-limitations)); and it closes several paths where a decrypted value could reach an exception or a log. It adds the blind index (search an `[Encrypted]` `string` property by equality) and the opt-in `DateTimeEnforcement` setting. Because it fixes the text that is written, **1.2.0 also changes stored data and key text, and it removes or changes some public API.** The version stays 1.2.0, and every breaking change is labeled below.
+**1.2.0 is a reliability release.** Most of it fixes places where the library wrote or read the wrong data, or produced code that did not compile:
+
+- Entity shapes that used to generate uncompilable code now compile, or fail with one clear diagnostic that names the problem.
+- Numbers, dates, times and keys are written as the same text in every culture.
+- Conditions, filters and updates write the same text as `Put`. One exception: an `[Encrypted]` `DateTime` with both a `DateTimeKind` and a `Format` (see [Known limitations](#known-limitations)).
+- Several paths where a decrypted value could reach an exception or a log are closed.
+
+It also adds the blind index (search an `[Encrypted]` `string` property by equality) and the opt-in `DateTimeEnforcement` setting.
+
+**1.2.0 also changes stored data and key text, and removes or changes some public API.** Every breaking change is listed under *Before you upgrade*.
 
 Who must read what:
 - **Everyone upgrading from 1.1.1:** [Security](#security) and [Before you upgrade](#before-you-upgrade).
