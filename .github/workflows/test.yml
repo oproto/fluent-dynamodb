@@ -18,6 +18,7 @@ jobs:
   unit-tests:
     name: Unit Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     
     strategy:
       fail-fast: false
@@ -78,7 +79,9 @@ jobs:
             fi
             echo "::group::$name"
             # Keep going after a failing project so one run reports every failure.
+            # --blame-hang-timeout: one test that runs 10 min (longest passing test: 96 s on macOS) fails the run and is named in the log.
             dotnet test "$proj" --configuration Release --no-build ${filter[@]+"${filter[@]}"} \
+              --blame-hang-timeout 10m --blame-hang-dump-type none \
               --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
               --logger "trx;LogFileName=$name.trx" --results-directory ./TestResults/Unit || failed=1
             echo "::endgroup::"
@@ -110,6 +113,7 @@ jobs:
   integration-tests:
     name: Integration Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     
     strategy:
       fail-fast: false
@@ -185,7 +189,7 @@ jobs:
         run: dotnet build Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --no-restore /maxcpucount:1
       
       - name: Run Integration Tests with Coverage
-        run: dotnet test Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --no-build --logger "trx;LogFileName=integration-test-results.trx" --results-directory ./TestResults/Integration --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings
+        run: dotnet test Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 10m --blame-hang-dump-type none --logger "trx;LogFileName=integration-test-results.trx" --results-directory ./TestResults/Integration --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings
         env:
           DYNAMODB_LOCAL_PATH: ${{ github.workspace }}/dynamodb-local
           TEST_METRICS_EXPORT_PATH: ./TestResults/test-metrics-${{ matrix.os }}.json
@@ -263,6 +267,7 @@ jobs:
   test-summary:
     name: Test Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [unit-tests, integration-tests]
     if: always()
     

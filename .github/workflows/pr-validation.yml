@@ -59,6 +59,7 @@ jobs:
   summary:
     name: PR Validation Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [validate-pr, build, test]
     if: always()
     
