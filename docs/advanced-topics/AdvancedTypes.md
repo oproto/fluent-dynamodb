@@ -486,10 +486,10 @@ await table.AuthTokens.PutAsync(token);
 - DynamoDB typically deletes expired items within 48 hours
 - You must enable TTL on the table in AWS Console or via API
 - Use UTC times to avoid timezone issues
-- DateTimeOffset TTL values must be after Unix epoch (1970-01-01)
+- `DateTime` and `DateTimeOffset` TTL values must be after the Unix epoch (1970-01-01), and there is no upper limit beyond the range of the type: a date after 2038-01-19 is written like any other, as DynamoDB accepts any Unix seconds `Number`. A `DateTime` is truncated to whole seconds like a `DateTimeOffset`, so `DateTime.MaxValue` is stored as `253402300799`
 
 ### Conditions and Updates on a TTL Property
-A lambda condition, filter or update value on the `[TimeToLive]` property is written like a Put writes it: a `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` value is converted to Unix epoch seconds (the UTC instant, truncated to whole seconds) and sent as an `N` attribute. A `DateTime` of kind `Local` or `Unspecified` is converted with `ToUniversalTime()`. A `Format` or `DateTimeKind` that the property also declares is ignored, as it is on a Put. The conversion has no range check: a Put rejects a value before 1970 and a `DateTime` after 2038, a condition and an update value do not.
+A lambda condition, filter or update value on the `[TimeToLive]` property is written like a Put writes it: a `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` value is converted to Unix epoch seconds (the UTC instant, truncated to whole seconds) and sent as an `N` attribute. A `DateTime` of kind `Local` or `Unspecified` is converted with `ToUniversalTime()`. A `Format` or `DateTimeKind` that the property also declares is ignored, as it is on a Put. The conversion has no range check: a Put rejects a value before 1970 (a `DateTime` and a `DateTimeOffset` alike), a condition and an update value do not.
 
 ```csharp fixture=advanced-types
 // A filter on the expiration: the value is compared as Unix seconds

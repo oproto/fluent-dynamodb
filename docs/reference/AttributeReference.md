@@ -1841,6 +1841,8 @@ None
 - `DateTime` or `DateTime?`
 - `DateTimeOffset` or `DateTimeOffset?`
 
+Both types are written alike: a value before 1970-01-01 is rejected (`DynamoDbMappingException`, caused by an `ArgumentOutOfRangeException`), and there is no upper limit beyond the range of the type. A date after 2038-01-19 is written as an ordinary Unix seconds number.
+
 ### Example
 
 ```csharp

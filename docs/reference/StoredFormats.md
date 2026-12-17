@@ -14,7 +14,7 @@ Every statement on this page is pinned by a test (see [Tests That Pin This Page]
 | `DateOnly` | `S` | `yyyy-MM-dd` | |
 | `TimeOnly` | `S` | `HH:mm:ss.fffffff` | |
 | `TimeSpan` | `N` | the tick count (100 ns units) | `TimeSpan.FromHours(2)` is `72000000000`. |
-| `DateTime` with `[TimeToLive]` | `N` | Unix seconds (UTC) | A value before 1970-01-01, `default(DateTime)` included, is rejected: the mapper throws `DynamoDbMappingException` and the `Put` fails. |
+| `DateTime` with `[TimeToLive]` | `N` | Unix seconds (UTC) | A value before 1970-01-01, `default(DateTime)` included, is rejected: the mapper throws `DynamoDbMappingException` and the `Put` fails. There is no upper bound: a date after 2038-01-19 is stored as its Unix seconds. |
 | `[Encrypted]` `DateTime`, no `Format` | `B` | the encryption of the UTF-8 text `ToString("O")` of the value as it is | No conversion. |
 | `[Encrypted]` `DateTime` with `Format` | `B` | the encryption of the UTF-8 text of the `Format`, exactly the text of the `DateTime` with `Format` row, after the conversion of the declared kind in a `Put`; an update applies the `Format` to the value as it is, so pass a value that has the declared kind | The same rule holds for `DateTimeOffset`, `DateOnly`, `TimeOnly`, the number types and an enum with `D`, `G` or `F`. The read parses the `Format` first and falls back to the `ToString("O")` text. See [A `Format` on an Encrypted Property](../core-features/encryption-guide.md#a-format-on-an-encrypted-property). |
 | `DateTime` in a `[Computed]` key | part of an `S` key | `yyyy-MM-ddTHH:mm:ss.fffZ`: the clock of the value as it is, three fraction digits, a literal `Z`, no conversion | [Date and Time in a Key](#date-and-time-in-a-key). |
