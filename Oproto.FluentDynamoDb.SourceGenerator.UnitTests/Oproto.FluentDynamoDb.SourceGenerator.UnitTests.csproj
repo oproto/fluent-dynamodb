@@ -6,10 +6,6 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
-        <!-- On net10.0 the test host of this project keeps 3 to 4 times the heap with background GC
-             (15 GB against 36 GB peak on one machine) and is killed on a 7 GB macOS runner (#306).
-             Blocking GCs only: same results, faster, and the host fits in 3 GB. -->
-        <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
         
         <!-- Suppress AOT/trimming warnings - test code doesn't run in AOT mode -->
         <!-- Suppress nullable warnings in test code - test assertions handle null checks -->
