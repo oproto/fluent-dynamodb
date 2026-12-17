@@ -255,6 +255,7 @@ Changes that can break an application are in [Before you upgrade](#before-you-up
 - `BatchGetResponse`, `TransactionGetResponse` and `BatchPartiQLResponse` map each item with the options of the builder it came from. 1.1.1 kept the options of the first builder and mapped every item with them, which mattered for a batch that mixes tables with different encryptors or blob providers (#270).
 - The stream pipeline still throws `StreamDeserializationException` (with `EntityType`) for an entity with `[Encrypted]` properties and no encryptor, and the message now says to call `WithFieldEncryptor` on the processor or the discriminator builder (#338).
 - The `UnsupportedExpressionException` for a collection assigned to an `[Encrypted]` property says `collection` and no longer `collection or byte array`, because a `byte[]` is allowed. It still throws for every collection (#365).
+- The dependency ranges of `System.Text.Json`, `Microsoft.Extensions.Logging` and `Microsoft.Extensions.Logging.Abstractions` have no upper bound any more; the minimum versions are unchanged (#306).
 
 ### Removed
 
