@@ -15,12 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.extract.outputs.version }}
-      release-notes: ${{ steps.extract.outputs.release-notes }}
       is-prerelease: ${{ steps.extract.outputs.is-prerelease }}
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       
@@ -46,77 +45,55 @@ jobs:
           
           echo "✅ Version format is valid"
           
-          # Check if this is a pre-release
-          if echo "$VERSION" | grep -q '-'; then
-            echo "is-prerelease=true" >> $GITHUB_OUTPUT
-            echo "📦 Pre-release version detected"
-          else
-            echo "is-prerelease=false" >> $GITHUB_OUTPUT
-            echo "📦 Stable release version detected"
-          fi
-          
-          # Changelog validation — required for stable releases, optional for pre-releases
-          if echo "$VERSION" | grep -q '-'; then
-            # Pre-release: changelog is optional
-            if grep -q "## \[$VERSION\]" CHANGELOG.md 2>/dev/null; then
-              echo "✅ Changelog entry found for pre-release version $VERSION"
-            else
-              echo "ℹ️ No changelog entry for pre-release version $VERSION (this is fine)"
-            fi
-          else
-            # Stable release: changelog is required
-            if [ ! -f "CHANGELOG.md" ]; then
-              echo "❌ CHANGELOG.md not found in repository root"
-              exit 1
-            fi
-            
-            if ! grep -q "## \[$VERSION\]" CHANGELOG.md; then
-              echo "❌ Changelog entry not found for version $VERSION"
-              echo "Please add a section in CHANGELOG.md:"
-              echo "## [$VERSION] - $(date +%Y-%m-%d)"
-              exit 1
-            fi
-            
-            echo "✅ Changelog entry found for version $VERSION"
-          fi
-          
-          # Extract release notes from changelog
-          # Find the section for this version and extract until the next version section
-          RELEASE_NOTES=$(awk "/## \[$VERSION\]/,/## \[/" CHANGELOG.md | sed '1d;$d' | sed '/^$/d')
-          
-          if [ -z "$RELEASE_NOTES" ]; then
-            echo "⚠️  Warning: Release notes are empty for version $VERSION"
-            RELEASE_NOTES="Release $VERSION"
-          fi
-          
-          # Save outputs
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          
-          # Save release notes to a file to handle multiline content
-          echo "$RELEASE_NOTES" > /tmp/release-notes.txt
-          {
-            echo 'release-notes<<EOF'
-            cat /tmp/release-notes.txt
-            echo EOF
-          } >> $GITHUB_OUTPUT
-          
+          # Pre-release: the version has a hyphen (1.2.0-beta.3, 1.0.0-rc.1)
+          case "$VERSION" in
+            *-*)
+              IS_PRERELEASE=true
+              echo "📦 Pre-release version detected"
+              ;;
+            *)
+              IS_PRERELEASE=false
+              echo "📦 Stable release version detected"
+              ;;
+          esac
+          echo "is-prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          # Release notes come from CHANGELOG.md: the section "## [$VERSION]" when
+          # it exists, else "## [Unreleased]". The script fails when that section
+          # is missing or empty, keeps the notes under the GitHub body limit and
+          # writes them to a file (the content is never put into a shell command).
+          mkdir -p release-notes
+          sh .github/scripts/extract-release-notes.sh "$TAG_NAME" CHANGELOG.md release-notes/release-notes.md
+
           echo "✅ Version validation complete"
           echo "Version: $VERSION"
-          echo "Pre-release: $(echo "$VERSION" | grep -q '-' && echo 'Yes' || echo 'No')"
+          echo "Pre-release: $IS_PRERELEASE"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes/release-notes.md
+          retention-days: 90
+          if-no-files-found: error
 
   build-packages:
     name: Build NuGet Packages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: validate-tag
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       
-      - name: Setup .NET 8.0
+      - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            10.0.x
+            8.0.x
       
       - name: Restore dependencies
         run: dotnet restore
@@ -196,34 +173,10 @@ jobs:
       - name: Validate package dependencies
         run: |
           VERSION="${{ needs.validate-tag.outputs.version }}"
-          echo "📦 Validating package dependencies for version: $VERSION"
-          
-          # Check packages with dependencies on Oproto.FluentDynamoDb
-          for pkg in BlobStorage.S3 Encryption.Kms FluentResults Logging.Extensions; do
-            PACKAGE_FILE="./packages/Oproto.FluentDynamoDb.${pkg}.${VERSION}.nupkg"
-            if [ -f "$PACKAGE_FILE" ]; then
-              echo "Checking $pkg package..."
-              unzip -q -o "$PACKAGE_FILE" -d "./temp-${pkg}"
-              
-              # Extract and check the nuspec file for dependency version
-              NUSPEC_FILE="./temp-${pkg}/Oproto.FluentDynamoDb.${pkg}.nuspec"
-              if [ -f "$NUSPEC_FILE" ] && grep -q "Oproto.FluentDynamoDb" "$NUSPEC_FILE"; then
-                DEP_VERSION=$(grep 'id="Oproto.FluentDynamoDb"' "$NUSPEC_FILE" | sed 's/.*version="\([^"]*\)".*/\1/' || echo "not-found")
-                echo "  Found dependency: Oproto.FluentDynamoDb version $DEP_VERSION"
-                
-                if [ "$DEP_VERSION" != "$VERSION" ] && [ "$DEP_VERSION" != "not-found" ]; then
-                  echo "  ❌ ERROR: Dependency version mismatch! Expected $VERSION but got $DEP_VERSION"
-                  exit 1
-                elif [ "$DEP_VERSION" = "$VERSION" ]; then
-                  echo "  ✅ Dependency version matches: $VERSION"
-                fi
-              fi
-              
-              rm -rf "./temp-${pkg}"
-            fi
-          done
-          
-          echo "✅ All package dependencies validated"
+          # A package has one dependency group per target framework (net8.0 and
+          # net10.0): every Oproto.FluentDynamoDb dependency in the nuspec must be
+          # the released version. Tested by scripts/test-package-dependency-check.sh.
+          sh .github/scripts/check-package-dependencies.sh ./packages "$VERSION"
       
       - name: Validate package contents
         run: |
@@ -243,6 +196,13 @@ jobs:
                 exit 1
               fi
               
+              # Every package ships both target frameworks
+              for tfm in net8.0 net10.0; do
+                if ! find "$TEMP_DIR/lib/$tfm" -maxdepth 1 -name "*.dll" 2>/dev/null | grep -q .; then
+                  echo "❌ No lib/$tfm assembly found in $(basename $package)"
+                  exit 1
+                fi
+              done
               # Check for XML documentation files
               if ! find "$TEMP_DIR" -name "*.xml" | grep -q .; then
                 echo "⚠️  Warning: No XML documentation found in $(basename $package)"
@@ -322,7 +282,7 @@ jobs:
           cat ./packages/package-manifest.json
       
       - name: Upload packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
           path: ./packages/
@@ -332,11 +292,12 @@ jobs:
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [validate-tag, build-packages]
     
     steps:
       - name: Download package artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: nuget-packages
           path: ./packages
@@ -346,11 +307,16 @@ jobs:
           echo "📦 Downloaded packages:"
           ls -lh ./packages/
       
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ./release-notes
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Release v${{ needs.validate-tag.outputs.version }}
-          body: ${{ needs.validate-tag.outputs.release-notes }}
+          body_path: ./release-notes/release-notes.md
           prerelease: ${{ needs.validate-tag.outputs.is-prerelease }}
           files: |
             ./packages/*.nupkg
@@ -386,7 +352,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "## 📝 Release Notes" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "${{ needs.validate-tag.outputs.release-notes }}" >> $GITHUB_STEP_SUMMARY
+          cat ./release-notes/release-notes.md >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -396,6 +362,7 @@ jobs:
   publish-nuget:
     name: Publish to NuGet.org
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [validate-tag, build-packages, create-release]
     environment: production
     permissions:
@@ -403,7 +370,7 @@ jobs:
 
     steps:
       - name: Download package artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: nuget-packages
           path: ./packages

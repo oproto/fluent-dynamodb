@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
@@ -33,6 +34,8 @@ public class BatchWriteBuilder
     private FluentDynamoDbOptions? _options;
     private readonly List<BlobWriteContext> _blobWriteContexts = new();
     private readonly List<BlobDeleteContext> _blobDeleteContexts = new();
+    // Set when an entity of the batch declares a blind index: the error boundary of the SDK call (specification, 5.11)
+    private BlindIndexErrorScope? _blindIndexScope;
 
     /// <summary>
     /// Adds a put operation to the batch.
@@ -58,6 +61,7 @@ public class BatchWriteBuilder
         
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var putBuilder = (ITransactablePutBuilder)builder;
         var tableName = putBuilder.GetTableName();
@@ -132,6 +136,7 @@ public class BatchWriteBuilder
         
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var deleteBuilder = (ITransactableDeleteBuilder)builder;
         var tableName = deleteBuilder.GetTableName();
@@ -300,9 +305,31 @@ public class BatchWriteBuilder
     ///     .ExecuteAsync();
     /// </code>
     /// </example>
-    public async Task<BatchWriteItemResponse> ExecuteAsync(
+    public Task<BatchWriteItemResponse> ExecuteAsync(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), client, cancellationToken);
+    }
+
+    private async Task<BatchWriteItemResponse> ExecuteCoreAsync(
+        OperationContextData context,
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
+    {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        context.Publish(result);
+        return response;
+    }
+
+    /// <summary>
+    /// Sends the request and returns the response with the operation context data of the call. The caller makes the data
+    /// visible and completes its holder once its last fallible step has succeeded.
+    /// </summary>
+    private async Task<(BatchWriteItemResponse Response, OperationContextData Result)> SendAsync(
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
     {
         // Calculate total operations across all tables
         var totalOperations = _requestItems.Values.Sum(list => list.Count);
@@ -378,6 +405,18 @@ public class BatchWriteBuilder
             }
         }
 
+        // The stored index texts that this batch sends (a deferred item is resolved above, a raw item is read as it is)
+        if (_blindIndexScope != null)
+        {
+            foreach (var writeRequests in _requestItems.Values)
+            {
+                foreach (var writeRequest in writeRequests)
+                {
+                    _blindIndexScope.RecordSentTags(writeRequest.PutRequest?.Item);
+                }
+            }
+        }
+
         // Handle blob storage if configured
         var strategy = _options?.BlobStorageStrategy;
         var uploadedContexts = new List<BlobWriteContext>();
@@ -449,10 +488,23 @@ public class BatchWriteBuilder
                     totalOperations, _requestItems.Count);
             }
             
-            return response;
+            var contextData = new OperationContextData
+            {
+                OperationType = "BatchWriteItem",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
+                ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
+                ResponseMetadata = response.ResponseMetadata
+            };
+            return (response, contextData);
         }
         catch (Exception ex)
         {
+            // An entity with a blind index: item maps are redacted in place, the exception is replaced when it holds a sent tag
+            var replacement = _blindIndexScope != null && ex is not OperationCanceledException
+                ? _blindIndexScope.Process(ex, "BatchWriteItem")
+                : null;
+            var reported = replacement ?? ex;
+
             // Step 4a: Handle failure - cleanup uploaded blobs
             if (strategy != null && uploadedContexts.Count > 0)
             {
@@ -460,7 +512,7 @@ public class BatchWriteBuilder
                 {
                     try
                     {
-                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, ex, cancellationToken).ConfigureAwait(false);
+                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, reported, cancellationToken).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -470,12 +522,24 @@ public class BatchWriteBuilder
             }
             
             // Log error with operation details
-            _logger.LogError(
-                LogEventIds.DynamoDbOperationError,
-                ex,
-                "Batch write failed with {TotalOperations} operations across {TableCount} tables. Error: {ErrorMessage}",
-                totalOperations, _requestItems.Count, ex.Message);
-            
+            if (_blindIndexScope != null)
+            {
+                // Neither the exception object nor its message: the item of a failed conditional write holds the stored index text
+                _blindIndexScope.LogFailure(_logger, "BatchWriteItem", string.Join(",", _requestItems.Keys), ex);
+            }
+            else
+            {
+                _logger.LogError(
+                    LogEventIds.DynamoDbOperationError,
+                    ex,
+                    "Batch write failed with {TotalOperations} operations across {TableCount} tables. Error: {ErrorMessage}",
+                    totalOperations, _requestItems.Count, ex.Message);
+            }
+
+            if (replacement != null)
+            {
+                throw replacement;
+            }
             throw;
         }
         finally

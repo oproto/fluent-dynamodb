@@ -18,7 +18,7 @@ Named Blob Providers lets you map each blob property to its appropriate backend 
 
 ## Quick Start
 
-```csharp
+```csharp fixture=named-blob-providers
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 
@@ -85,9 +85,13 @@ var options = new FluentDynamoDbOptions()
 
 Both registration methods support fluent chaining and can be combined freely:
 
-```csharp
+```csharp fixture=named-blob-providers
+var defaultProvider = new S3BlobProvider(s3Client, "default-bucket");
+var imageProvider = new S3BlobProvider(s3Client, "images-bucket");
+var documentProvider = new S3BlobProvider(s3Client, "docs-bucket");
+
 var options = new FluentDynamoDbOptions()
-    .WithLogger(logger)
+    .WithLogger(loggerFactory.ToDynamoDbLogger<MediaTable>())
     .WithBlobStorage(defaultProvider)                      // Default
     .WithBlobStorage("images", imageProvider)              // Named
     .WithBlobStorage("documents", documentProvider)        // Named
@@ -102,7 +106,7 @@ Each call returns a new `FluentDynamoDbOptions` instance following the existing 
 
 Existing `[BlobStorage]` attributes work exactly as before. When no `Provider` is specified, the default provider is used:
 
-```csharp
+```csharp fixture=named-blob-providers
 [BlobStorage]
 [DynamoDbAttribute("content")]
 public BlobData<byte[]> Content { get; set; }
@@ -127,11 +131,11 @@ public BlobData<byte[]> Photo { get; set; }
 public BlobData<byte[]> Report { get; set; }
 ```
 
-The `Provider` property can be combined with `LazyLoad` and other attributes like `[JsonBlob]`, `[Encrypted]`, and `[Sensitive]`.
+The `Provider` property can be combined with `LazyLoad` and other attributes like `[JsonBlob]` and `[Sensitive]`. `[Encrypted]` cannot share a property with `[BlobStorage]` ([DYNDB140](../diagnostics/DYNDB/DYNDB140.md)).
 
 ## Resolution Behavior
 
-At runtime, the source-generated hydration and mapping code calls `options.GetBlobProvider(providerName)` once per blob property, passing the `Provider` value from the attribute (or `null` if not set).
+At runtime, the source-generated hydration and mapping code calls `options.GetBlobProvider(providerName)` once per blob property of each item it maps, passing the `Provider` value from the attribute (or `null` if not set). The call happens for a lazy property too, and for an item that has no value for the property. A missing provider therefore fails the read of every item, not only of items that carry a blob.
 
 ### Default Resolution
 
@@ -140,7 +144,12 @@ When `GetBlobProvider` is called with `null` or an empty string, it returns the 
 ```csharp
 // These properties resolve to the default provider:
 [BlobStorage]                    // Provider is null → GetBlobProvider(null) → default
+[DynamoDbAttribute("image")]
+public BlobData<byte[]> Image { get; set; }
+
 [BlobStorage(Provider = null)]   // Explicit null → same behavior
+[DynamoDbAttribute("video")]
+public BlobData<byte[]> Video { get; set; }
 ```
 
 ### Named Resolution
@@ -150,6 +159,8 @@ When `GetBlobProvider` is called with a non-empty name, it looks up the provider
 ```csharp
 // This property resolves to the "images" named provider:
 [BlobStorage(Provider = "images")]  // → GetBlobProvider("images") → named "images" provider
+[DynamoDbAttribute("banner")]
+public BlobData<byte[]> Banner { get; set; }
 ```
 
 ### Error Messages
@@ -176,7 +187,7 @@ and no named providers have been configured.
 Call .WithBlobStorage("archives", provider) on FluentDynamoDbOptions to register it.
 ```
 
-These exceptions propagate naturally from the generated code without being caught, preserving the full error context for debugging.
+`GetBlobProvider` throws these `InvalidOperationException`s. A put, get or query wraps one in a `DynamoDbMappingException` (for example "Failed to execute Query operation and map to Product"), so the message above is the message of the inner exception. A query that returns a [projection](#projections) wraps it the same way.
 
 ## Complete Example
 
@@ -184,7 +195,7 @@ This end-to-end example shows a multi-tenant document management system where di
 
 ### Entity Definition
 
-```csharp
+```csharp fixture=named-blob-providers
 [DynamoDbTable("TenantDocuments")]
 public partial class TenantDocument
 {
@@ -224,7 +235,11 @@ public partial class TenantDocument
 
 ### Configuration and DI Registration
 
-```csharp
+```csharp fixture=named-blob-providers
+using Amazon.S3;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
 // In your service configuration (e.g., Startup.cs or Program.cs)
 services.AddSingleton(sp =>
 {
@@ -244,7 +259,7 @@ services.AddSingleton(sp =>
 
 ### Usage
 
-```csharp
+```csharp fixture=named-blob-providers
 public class DocumentService
 {
     private readonly TenantDocumentsTable _table;
@@ -275,6 +290,55 @@ public class DocumentService
 }
 ```
 
+## Projections
+
+A [projection model](ProjectionModels.md) can include a blob property of its source entity. The `Provider` and `LazyLoad` settings stay on the source property, so the projection property is routed to the same named provider as the entity property. An attribute written on the projection property is ignored and reported as [PROJ008](../diagnostics/PROJ/PROJ008.md).
+
+```csharp
+[DynamoDbTable("Media")]
+public partial class MediaItem
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [BlobStorage(Provider = "images")]
+    [DynamoDbAttribute("thumbnail")]
+    public BlobData<byte[]>? Thumbnail { get; set; }
+
+    [BlobStorage(Provider = "documents")]
+    [DynamoDbAttribute("contract")]
+    public BlobData<byte[]>? ContractPdf { get; set; }
+}
+
+// The projection repeats no attribute: Provider and LazyLoad stay on the entity property
+[DynamoDbProjection(typeof(MediaItem))]
+public partial class MediaThumbnail
+{
+    public string Pk { get; set; } = string.Empty;
+    public BlobData<byte[]>? Thumbnail { get; set; }   // Resolved from the "images" provider
+}
+```
+
+```csharp fixture=named-blob-providers
+// The projection needs only the providers of its own blob properties
+var options = new FluentDynamoDbOptions()
+    .WithBlobStorage("images", new S3BlobProvider(s3Client, "image-bucket"));
+var mediaTable = new MediaTable(client, "Media", options);
+
+var thumbnails = await mediaTable.Query(x => x.Pk == "item-1")
+    .ToListAsync<MediaItem, MediaThumbnail>();
+```
+
+- **Providers**: only the blob properties in the projection resolve a provider. `MediaThumbnail` needs `"images"`. It does not need the `"documents"` provider or a default provider.
+- **Loading**: an eager source property is loaded while the query maps the item. A lazy source property (`LazyLoad = true`) gives an unloaded `BlobData<T>`, and `LoadAsync()` fetches it from the named provider.
+- **Missing provider**: the query throws a `DynamoDbMappingException` whose inner `InvalidOperationException` is one of the messages above. This also happens for a lazy property, at query time and not at `LoadAsync()`.
+- **Sync mapper**: `FromDynamoDb()` of a projection with a blob property throws `NotSupportedException`. Use a query terminal, or `FromDynamoDbAsync()` with the table options.
+- **Other attributes**: a `[JsonBlob]` property needs `WithSystemTextJson()` or `WithNewtonsoftJson()`. An `[Encrypted]` property needs an encryptor (see [Encrypted Properties in Projections](encryption-guide.md#encrypted-properties-in-projections)).
+- **List views**: a projection without blob properties never touches a provider, so leave blob properties out of list queries.
+
+See [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) for the full rules.
+
 ## Backwards Compatibility
 
 Named Blob Providers is fully backwards compatible with existing code:
@@ -293,3 +357,4 @@ No migration steps are required. Existing entities that use `[BlobStorage]` with
 
 - [Configuration Guide](Configuration.md) — General `FluentDynamoDbOptions` configuration
 - [Entity Definition](EntityDefinition.md) — Defining entities with attributes
+- [Projection Models](ProjectionModels.md#encrypted-blob-and-json-blob-properties) — Blob properties in projections

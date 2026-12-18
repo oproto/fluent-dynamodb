@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Microsoft.CodeAnalysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
@@ -29,11 +30,240 @@ internal static class TableGenerator
         /// <summary>
         /// Initializes a new instance of the TableGenerationResult.
         /// </summary>
-        public TableGenerationResult(string code, IReadOnlyList<Diagnostic> diagnostics)
+        public TableGenerationResult(string code, IReadOnlyList<Diagnostic> diagnostics, bool isRejected = false)
         {
             Code = code;
             Diagnostics = diagnostics;
+            IsRejected = isRejected;
         }
+
+        /// <summary>
+        /// Gets a value indicating whether the table class was rejected because of an error in its member names
+        /// (DYNDB146): no table class is generated, and nothing that extends it should be either.
+        /// </summary>
+        public bool IsRejected { get; }
+    }
+
+    /// <summary>
+    /// The names of the members that every generated table class declares, whatever the entities are.
+    /// An entity type with one of these names is shadowed by the member inside the table class, so a
+    /// static reference such as <c>Options.Keys.Pk(...)</c> binds to the member (CS0120) and the entity
+    /// type must be qualified (see <see cref="EntityTypeReference(EntityModel)"/>).
+    /// A unit test parses a generated table class and checks that every member is listed here.
+    /// </summary>
+    internal static readonly HashSet<string> FixedTableMemberNames = new(StringComparer.Ordinal)
+    {
+        "DynamoDbClient", "Name", "Options", "Logger", "FieldEncryptor", "GetFieldEncryptor", "GetOptions",
+        "Query", "Get", "Update", "Delete", "Put", "ConditionCheck", "ExecutePartiQL", "Scan",
+        "QueryAsync", "GetAsync", "PutAsync", "UpdateAsync", "DeleteAsync", "ScanAsync",
+        "QueryAsyncResult", "GetAsyncResult", "PutAsyncResult", "DeleteAsyncResult",
+        "ValidateSchemaAsync", "CreateTableAsync"
+    };
+
+    /// <summary>
+    /// The member names of the table class that is being generated: the fixed members, the entity accessor
+    /// properties and classes, and the index properties. Set by <see cref="TableMemberScope"/>.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyCollection<string>? currentTableMemberNames;
+
+    /// <summary>
+    /// Makes the member names of a table class available to <see cref="EntityTypeReference(EntityModel)"/>
+    /// while the table class is generated.
+    /// </summary>
+    private readonly struct TableMemberScope : IDisposable
+    {
+        private readonly IReadOnlyCollection<string>? _previous;
+
+        public TableMemberScope(IReadOnlyCollection<string> names)
+        {
+            _previous = currentTableMemberNames;
+            currentTableMemberNames = names;
+        }
+
+        public void Dispose() => currentTableMemberNames = _previous;
+    }
+
+    /// <summary>
+    /// Collects the names of the members that a table class declares besides the fixed ones.
+    /// </summary>
+    private static HashSet<string> CollectTableMemberNames(IEnumerable<EntityModel> entities, IEnumerable<string> indexPropertyNames)
+    {
+        var names = new HashSet<string>(FixedTableMemberNames, StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!entity.EntityPropertyConfig.Generate)
+            {
+                continue;
+            }
+
+            names.Add(GetEntityPropertyName(entity).TrimStart('@'));
+            names.Add($"{entity.ClassName.TrimStart('@')}Accessor");
+        }
+
+        foreach (var indexPropertyName in indexPropertyNames)
+        {
+            // The index property and its nested typed index and keys-only classes
+            names.Add(indexPropertyName.TrimStart('@'));
+            names.Add($"{indexPropertyName.TrimStart('@')}Index");
+            names.Add($"{indexPropertyName.TrimStart('@')}KeysProjection");
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Reports the entity accessor properties and the index properties of a table class whose name is the name of a
+    /// fixed member (<see cref="FixedTableMemberNames"/>) or of an accessor property that comes before it (DYNDB146,
+    /// GitHub issue #368). The generated table class would declare the member twice (CS0102).
+    /// </summary>
+    /// <param name="entities">The entities of the table.</param>
+    /// <param name="aggregatedIndexes">The aggregated indexes of the table.</param>
+    private static List<Diagnostic> ValidateTableMemberNames(IReadOnlyList<EntityModel> entities, IReadOnlyList<AggregatedIndexModel> aggregatedIndexes)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fixedNames = FixedMemberNamesOf(entities);
+        // The name of every accessor and index property that is declared so far, with a description of its owner
+        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!entity.EntityPropertyConfig.Generate)
+            {
+                continue;
+            }
+
+            var name = GetEntityPropertyName(entity).TrimStart('@');
+            var subject = $"The accessor property of entity '{entity.ClassName.TrimStart('@')}'";
+            const string fix = "[GenerateEntityProperty(Name = \"...\")] on the entity";
+            if (fixedNames.Contains(name))
+            {
+                diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, EntityAccessorLocation(entity),
+                    subject, name, "the generated table class already declares as a member", fix));
+            }
+            else if (declared.TryGetValue(name, out var owner))
+            {
+                diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, EntityAccessorLocation(entity),
+                    subject, name, $"is also the name of {owner}", fix));
+            }
+            else
+            {
+                declared[name] = $"the accessor property of entity '{entity.ClassName.TrimStart('@')}'";
+            }
+        }
+
+        // The index properties are generated only when the indexes have no conflict (the aggregator reports those)
+        if (IndexAggregator.HasNoConflicts(aggregatedIndexes.ToList()))
+        {
+            foreach (var index in aggregatedIndexes)
+            {
+                var name = index.ResolvedPropertyName.TrimStart('@');
+                var subject = $"The property of index '{index.DynamoDbIndexName}'";
+                const string fix = "the Name setting of the index attribute, for example [GsiPartitionKey(\"...\", Name = \"...\")]";
+                if (fixedNames.Contains(name))
+                {
+                    diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, IndexPropertyLocation(index),
+                        subject, name, "the generated table class already declares as a member", fix));
+                }
+                else if (declared.TryGetValue(name, out var owner))
+                {
+                    diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.TableMemberNameCollision, IndexPropertyLocation(index),
+                        subject, name, $"is also the name of {owner}", fix));
+                }
+                else
+                {
+                    declared[name] = $"the property of index '{index.DynamoDbIndexName}'";
+                }
+            }
+        }
+
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The fixed members that a table class of these entities declares. <see cref="FixedTableMemberNames"/> lists every
+    /// member that any table class can have; the four <c>...AsyncResult</c> methods exist only when the default entity
+    /// uses FluentResults, and a name that is not declared cannot collide (the entity compiles).
+    /// </summary>
+    private static HashSet<string> FixedMemberNamesOf(IReadOnlyList<EntityModel> entities)
+    {
+        var defaultEntity = entities.Count == 1 ? entities[0] : entities.FirstOrDefault(e => e.IsDefault);
+        var names = new HashSet<string>(FixedTableMemberNames, StringComparer.Ordinal);
+        if (defaultEntity?.UseFluentResults != true)
+        {
+            names.ExceptWith(new[] { "QueryAsyncResult", "GetAsyncResult", "PutAsyncResult", "DeleteAsyncResult" });
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The location of the <c>[GenerateEntityProperty]</c> attribute of an entity when it sets the name, otherwise the
+    /// identifier of the entity class.
+    /// </summary>
+    private static Location EntityAccessorLocation(EntityModel entity)
+    {
+        if (!string.IsNullOrEmpty(entity.EntityPropertyConfig.Name) && entity.ClassDeclaration != null)
+        {
+            var attribute = entity.ClassDeclaration.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .FirstOrDefault(a => a.Name.ToString().Contains("GenerateEntityProperty"));
+            if (attribute != null)
+            {
+                return attribute.GetLocation();
+            }
+        }
+
+        return entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None;
+    }
+
+    /// <summary>
+    /// The location of the property that defines an index: the partition key property of the entity that sets its
+    /// custom name, or of the first entity that references it.
+    /// </summary>
+    private static Location IndexPropertyLocation(AggregatedIndexModel aggregatedIndex)
+    {
+        foreach (var entity in aggregatedIndex.ReferencingEntities)
+        {
+            var index = entity.Indexes.FirstOrDefault(i =>
+                string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
+            var property = index == null
+                ? null
+                : entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
+            if (property?.PropertyDeclaration != null)
+            {
+                return property.PropertyDeclaration.Identifier.GetLocation();
+            }
+        }
+
+        return aggregatedIndex.ReferencingEntities.FirstOrDefault()?.ClassDeclaration?.Identifier.GetLocation() ?? Location.None;
+    }
+
+    /// <summary>
+    /// Returns the entity type as it is written in an expression inside the table class, such as
+    /// <c>Widget.Keys.Pk(...)</c> or <c>Widget.GetEntityMetadata()</c>. A table member with the name of the
+    /// entity type (an accessor property named <c>do</c> for an entity <c>@do</c>, or an entity named
+    /// <c>Options</c>) shadows the type in expression position, so the type is qualified with
+    /// <c>global::</c> and its namespace. Any other entity type is returned unchanged, which keeps the
+    /// generated code of every entity without such a name as it was.
+    /// </summary>
+    internal static string EntityTypeReference(EntityModel entity)
+        => EntityTypeReference(entity, currentTableMemberNames ?? CollectTableMemberNames(new[] { entity }, Array.Empty<string>()));
+
+    /// <inheritdoc cref="EntityTypeReference(EntityModel)"/>
+    /// <param name="entity">The entity whose type is referenced.</param>
+    /// <param name="tableMemberNames">The names of the members of the table class (without a leading <c>@</c>).</param>
+    internal static string EntityTypeReference(EntityModel entity, IReadOnlyCollection<string> tableMemberNames)
+    {
+        var typeName = entity.ClassName.TrimStart('@');
+        if (!tableMemberNames.Contains(typeName))
+        {
+            return entity.ClassName;
+        }
+
+        var escapedName = PropertyMappingEmitter.EscapePropertyName(typeName, includeDynamoDbReservedWords: false);
+        return string.IsNullOrEmpty(entity.Namespace)
+            ? $"global::{escapedName}"
+            : $"global::{entity.Namespace}.{escapedName}";
     }
 
     /// <summary>
@@ -67,6 +297,17 @@ internal static class TableGenerator
         var indexAggregator = new IndexAggregator();
         var aggregatedIndexes = indexAggregator.AggregateIndexes(entities);
         var diagnostics = indexAggregator.Diagnostics.ToList();
+        // An accessor or index property named like another member of the table class gives CS0102: report it and
+        // generate no table class (GitHub issue #368)
+        var nameCollisions = ValidateTableMemberNames(entities, aggregatedIndexes);
+        if (nameCollisions.Count > 0)
+        {
+            diagnostics.AddRange(nameCollisions);
+            return new TableGenerationResult(string.Empty, diagnostics, isRejected: true);
+        }
+        // The member names of the table class decide which entity type references need a qualifier
+        using var memberScope = new TableMemberScope(
+            CollectTableMemberNames(entities, aggregatedIndexes.Select(i => i.ResolvedPropertyName)));
 
         // Check if any entity uses a type-based table reference
         var entityWithTableType = entities.FirstOrDefault(e => e.IsTableTypeReference && !string.IsNullOrEmpty(e.TableTypeName));
@@ -119,7 +360,7 @@ internal static class TableGenerator
         // Add using directives for entity namespaces that differ from the table namespace
         var entityNamespaces = entities
             .Select(e => e.Namespace)
-            .Where(ns => ns != tableNamespace)
+            .Where(ns => ns != tableNamespace && !string.IsNullOrEmpty(ns))
             .Distinct()
             .OrderBy(ns => ns);
         
@@ -131,7 +372,7 @@ internal static class TableGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {tableNamespace};");
+        NamespaceBlock.FileScoped(sb, tableNamespace);
         sb.AppendLine();
         
         // Class declaration - no longer inherits from DynamoDbTableBase
@@ -249,6 +490,13 @@ internal static class TableGenerator
                 ? entity.TableTypeName 
                 : GetTableClassName(entity.TableName ?? entity.ClassName));
 
+        // The single-entity table class has no accessor property, only the fixed members and the index properties
+        using var memberScope = new TableMemberScope(CollectTableMemberNames(
+            Array.Empty<EntityModel>(),
+            entity.Indexes.Select(index => !string.IsNullOrEmpty(index.ResolvedPropertyName)
+                ? index.ResolvedPropertyName
+                : SanitizeIndexName(index.IndexName))));
+
         var sb = new StringBuilder();
         
         // File header with auto-generated comment, nullable directive, timestamp, and version
@@ -283,7 +531,7 @@ internal static class TableGenerator
         var tableNamespace = entity.TableNamespace ?? entity.Namespace;
         
         // Add using directive for entity namespace if it differs from the table namespace
-        if (entity.Namespace != tableNamespace)
+        if (entity.Namespace != tableNamespace && !string.IsNullOrEmpty(entity.Namespace))
         {
             sb.AppendLine($"using {entity.Namespace};");
         }
@@ -291,7 +539,7 @@ internal static class TableGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {tableNamespace};");
+        NamespaceBlock.FileScoped(sb, tableNamespace);
         sb.AppendLine();
         
         // Class declaration - no longer inherits from DynamoDbTableBase
@@ -385,17 +633,19 @@ internal static class TableGenerator
     
     /// <summary>
     /// Gets the entity property name, using custom name if specified or pluralizing the entity class name.
+    /// The name is escaped with @ when it is a reserved C# keyword (an entity named <c>a</c> gets the
+    /// accessor <c>@as</c>), so it works as the declaration and in every expression that reads it.
     /// </summary>
     private static string GetEntityPropertyName(EntityModel entity)
     {
         // Use custom name if specified
         if (!string.IsNullOrEmpty(entity.EntityPropertyConfig.Name))
         {
-            return entity.EntityPropertyConfig.Name;
+            return PropertyMappingEmitter.EscapePropertyName(entity.EntityPropertyConfig.Name!, includeDynamoDbReservedWords: false);
         }
         
         // Otherwise, pluralize entity class name (simple "add s" rule)
-        return entity.ClassName + "s";
+        return PropertyMappingEmitter.EscapePropertyName(entity.ClassName + "s", includeDynamoDbReservedWords: false);
     }
     
     /// <summary>
@@ -462,7 +712,7 @@ internal static class TableGenerator
         {
             if (HydratorGenerator.RequiresHydrator(entity))
             {
-                sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName}Hydrator();");
+                sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName.TrimStart('@')}Hydrator();");
             }
         }
         
@@ -772,12 +1022,19 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task PutAsync({entity.ClassName} entity, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task PutAsync({entity.ClassName} entity, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Put(entity);");
-            sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-            sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-            sb.AppendLine($"            await builder.PutAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Put(entity);");
+            sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+            sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+            sb.AppendLine($"                return builder.PutAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
             
@@ -789,9 +1046,16 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"item\">The raw DynamoDB attribute dictionary to put.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task PutAsync(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task PutAsync(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            await Put(item).PutAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Put(item).PutAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -861,7 +1125,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -911,23 +1175,37 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Get() and GetItemAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -940,7 +1218,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result&lt;T?&gt; instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -980,8 +1258,8 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -1024,24 +1302,38 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Get() and GetItemAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({pkParamName}, {skParamName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({pkParamName}, {skParamName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({pkParamName}, {skParamName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({pkParamName}, {skParamName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -1054,8 +1346,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result&lt;T?&gt; instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -1123,7 +1415,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed overload method
         sb.AppendLine($"        /// <summary>");
@@ -1146,7 +1438,7 @@ internal static class TableGenerator
             // Emit: var computedPk = Entity.Keys.Pk(param1, param2, ...);
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1162,7 +1454,7 @@ internal static class TableGenerator
                 // Emit: var computedSk = Entity.Keys.Sk(param1, param2, ...);
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1213,7 +1505,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Build the delegation call arguments (just the typed params forwarded to Get(...))
         var delegationArgs = string.Join(", ", typedParams.Select(p => p.Name));
@@ -1229,9 +1521,16 @@ internal static class TableGenerator
         }
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({paramList})");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({paramList})");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            return await Get({delegationArgs}).GetItemAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return Get({delegationArgs}).GetItemAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -1270,7 +1569,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Build the delegation call arguments (just the typed params forwarded to Get(...))
         var delegationArgs = string.Join(", ", typedParams.Select(p => p.Name));
@@ -1326,7 +1625,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed overload method
         sb.AppendLine($"        /// <summary>");
@@ -1348,7 +1647,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1362,7 +1661,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1415,7 +1714,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed async method
         sb.AppendLine($"        /// <summary>");
@@ -1429,12 +1728,19 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({paramList})");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({paramList})");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            var builder = Delete({delegationArgs});");
-        sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-        sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-        sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                var builder = Delete({delegationArgs});");
+        sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+        sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+        sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -1476,7 +1782,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed DeleteAsyncResult method (not expression-body due to conditional WithKeyCondition)
         sb.AppendLine($"        /// <summary>");
@@ -1536,7 +1842,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed overload method
         sb.AppendLine($"        /// <summary>");
@@ -1558,7 +1864,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1572,7 +1878,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1623,7 +1929,7 @@ internal static class TableGenerator
         
         // Build XML doc param elements
         var paramDocs = typedParams.Select(p => 
-            $"        /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"        /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         // Emit the typed overload method
         sb.AppendLine($"        /// <summary>");
@@ -1645,7 +1951,7 @@ internal static class TableGenerator
         {
             var pkSourceParams = OverloadParameterResolver.ResolveParameters(entity, partitionKey);
             var pkArgs = string.Join(", ", pkSourceParams!.Select(p => p.Name));
-            sb.AppendLine($"            var computedPk = {entity.ClassName}.Keys.Pk({pkArgs});");
+            sb.AppendLine($"            var computedPk = {EntityTypeReference(entity)}.Keys.Pk({pkArgs});");
             delegationArgs.Add("computedPk");
         }
         else
@@ -1659,7 +1965,7 @@ internal static class TableGenerator
             {
                 var skSourceParams = OverloadParameterResolver.ResolveParameters(entity, sortKey);
                 var skArgs = string.Join(", ", skSourceParams!.Select(p => p.Name));
-                sb.AppendLine($"            var computedSk = {entity.ClassName}.Keys.Sk({skArgs});");
+                sb.AppendLine($"            var computedSk = {EntityTypeReference(entity)}.Keys.Sk({skArgs});");
                 delegationArgs.Add("computedSk");
             }
             else
@@ -1759,7 +2065,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"        /// Returns an entity-specific update builder with simplified Set() methods.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -1813,15 +2119,22 @@ internal static class TableGenerator
             sb.AppendLine($"        /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
             sb.AppendLine($"        /// This is an express-route method that combines Update() and UpdateAsync().");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update({paramName});");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update({paramName});");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -1848,8 +2161,8 @@ internal static class TableGenerator
             sb.AppendLine($"        /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"        /// Returns an entity-specific update builder with simplified Set() methods.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -1903,16 +2216,23 @@ internal static class TableGenerator
             sb.AppendLine($"        /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
             sb.AppendLine($"        /// This is an express-route method that combines Update() and UpdateAsync().");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update({pkParamName}, {skParamName});");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update({pkParamName}, {skParamName});");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
             } // end non-constant composite key
@@ -1952,7 +2272,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -2003,7 +2323,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
@@ -2024,7 +2344,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -2032,22 +2352,36 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({paramName}, mode);");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({paramName}, mode);");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({paramName});");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({paramName});");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -2061,7 +2395,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A Result indicating success or containing error details.</returns>");
                 if (qualifiesForKeyInputMode)
@@ -2081,7 +2415,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -2132,8 +2466,8 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -2177,8 +2511,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
@@ -2198,8 +2532,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"        /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -2207,22 +2541,36 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({pkParamName}, {skParamName}, mode);");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({pkParamName}, {skParamName}, mode);");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            var builder = Delete({pkParamName}, {skParamName});");
-                    sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                    sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                    sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                var builder = Delete({pkParamName}, {skParamName});");
+                    sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                    sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                    sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -2236,8 +2584,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A Result indicating success or containing error details.</returns>");
                 if (qualifiesForKeyInputMode)
@@ -2257,8 +2605,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"        /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -2330,7 +2678,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// Creates a condition check operation for a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"        /// Condition checks verify conditions without modifying data and are used within transactions.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -2407,8 +2755,8 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// Creates a condition check operation for a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
                 sb.AppendLine($"        /// Condition checks verify conditions without modifying data and are used within transactions.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"        /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -2724,7 +3072,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -2748,7 +3096,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Get() and GetItemAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -2773,7 +3121,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result&lt;T?&gt; instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -2813,8 +3161,8 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -2838,8 +3186,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Get() and GetItemAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -2864,8 +3212,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result&lt;T?&gt; instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -2924,7 +3272,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"    /// Returns an entity-specific update builder with simplified Set() methods.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -2965,8 +3313,8 @@ internal static class TableGenerator
             sb.AppendLine($"    /// Updates a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"    /// Returns an entity-specific update builder with simplified Set() methods.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -3020,7 +3368,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -3045,7 +3393,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"    /// <returns>A task representing the async operation.</returns>");
                 sb.AppendLine($"    public System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken) =>");
@@ -3057,7 +3405,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -3084,7 +3432,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"    /// <returns>A Result indicating success or containing error details.</returns>");
                 sb.AppendLine($"    public System.Threading.Tasks.Task<global::FluentResults.Result> DeleteAsyncResult({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken) =>");
@@ -3096,7 +3444,7 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -3137,8 +3485,8 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-            sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -3163,8 +3511,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"    /// <returns>A task representing the async operation.</returns>");
                 sb.AppendLine($"    public System.Threading.Tasks.Task DeleteAsync({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken) =>");
@@ -3176,8 +3524,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and executes the request.");
                 sb.AppendLine($"    /// This is an express-route method that combines Delete() and DeleteAsync().");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -3204,8 +3552,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"    /// <returns>A Result indicating success or containing error details.</returns>");
                 sb.AppendLine($"    public System.Threading.Tasks.Task<global::FluentResults.Result> DeleteAsyncResult({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}, System.Threading.CancellationToken cancellationToken) =>");
@@ -3217,8 +3565,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key) and returns a Result.");
                 sb.AppendLine($"    /// This method returns a Result instead of throwing exceptions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
@@ -3277,7 +3625,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// Creates a condition check operation for a {entity.ClassName} by its {pkAttributeName} (partition key).");
             sb.AppendLine($"    /// Condition checks verify conditions without modifying data and are used within transactions.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -3317,8 +3665,8 @@ internal static class TableGenerator
                 sb.AppendLine($"    /// Creates a condition check operation for a {entity.ClassName} by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
                 sb.AppendLine($"    /// Condition checks verify conditions without modifying data and are used within transactions.");
                 sb.AppendLine($"    /// </summary>");
-                sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-                sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"    /// <param name=\"mode\">Controls how key value prefixes are applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"    /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
@@ -3361,7 +3709,7 @@ internal static class TableGenerator
         var argList = string.Join(", ", typedParams.Select(p => p.Name));
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets a {entity.ClassName} using typed source property parameters.");
@@ -3397,7 +3745,7 @@ internal static class TableGenerator
         var argList = string.Join(", ", typedParams.Select(p => p.Name));
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes a {entity.ClassName} using typed source property parameters.");
@@ -3442,7 +3790,7 @@ internal static class TableGenerator
         argList += ", cancellationToken";
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets a {entity.ClassName} using typed source property parameters and executes the request.");
@@ -3488,7 +3836,7 @@ internal static class TableGenerator
         argList += ", keyCondition, cancellationToken";
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes a {entity.ClassName} using typed source property parameters and executes the request.");
@@ -3535,7 +3883,7 @@ internal static class TableGenerator
         argList += ", cancellationToken";
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets a {entity.ClassName} using typed source property parameters and returns a Result.");
@@ -3581,7 +3929,7 @@ internal static class TableGenerator
         argList += ", keyCondition, cancellationToken";
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes a {entity.ClassName} using typed source property parameters and returns a Result.");
@@ -3621,7 +3969,7 @@ internal static class TableGenerator
         var argList = string.Join(", ", typedParams.Select(p => p.Name));
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Updates a {entity.ClassName} using typed source property parameters.");
@@ -3657,7 +4005,7 @@ internal static class TableGenerator
         var argList = string.Join(", ", typedParams.Select(p => p.Name));
         
         var paramDocs = typedParams.Select(p =>
-            $"    /// <param name=\"{p.Name}\">The {p.Name} component value.</param>");
+            $"    /// <param name=\"{p.Name.TrimStart('@')}\">The {p.Name} component value.</param>");
         
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Creates a condition check for a {entity.ClassName} using typed source property parameters.");
@@ -3757,7 +4105,7 @@ internal static class TableGenerator
         // Auto-register hydrator for entities that require async serialization (encryption/blob storage)
         if (HydratorGenerator.RequiresHydrator(entity))
         {
-            sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName}Hydrator();");
+            sb.AppendLine($"        DefaultEntityHydratorRegistry.Instance.Register{entity.ClassName.TrimStart('@')}Hydrator();");
         }
         
         sb.AppendLine($"    }}");
@@ -3946,7 +4294,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets an item by its {pkAttributeName} (partition key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
         sb.AppendLine($"    public GetItemRequestBuilder<{entity.ClassName}> Get({pkPropertyType} {paramName}) =>");
         if (NeedsSetKeyApproach(partitionKey))
@@ -3963,7 +4311,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Updates an item by its {pkAttributeName} (partition key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>An UpdateItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
         sb.AppendLine($"    public UpdateItemRequestBuilder<{entity.ClassName}> Update({pkPropertyType} {paramName}) =>");
         if (NeedsSetKeyApproach(partitionKey))
@@ -3980,7 +4328,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes an item by its {pkAttributeName} (partition key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
         sb.AppendLine($"    public DeleteItemRequestBuilder<{entity.ClassName}> Delete({pkPropertyType} {paramName}) =>");
         if (NeedsSetKeyApproach(partitionKey))
@@ -3998,7 +4346,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// Creates a condition check operation for an item by its {pkAttributeName} (partition key).");
         sb.AppendLine($"    /// Condition checks verify conditions without modifying data and are used within transactions.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
         sb.AppendLine($"    /// <example>");
         sb.AppendLine($"    /// <code>");
@@ -4035,8 +4383,8 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets an item by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-        sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
         sb.AppendLine($"    public GetItemRequestBuilder<{entity.ClassName}> Get({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}) =>");
         if (useSetKey)
@@ -4053,8 +4401,8 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Updates an item by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-        sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>An UpdateItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
         sb.AppendLine($"    public UpdateItemRequestBuilder<{entity.ClassName}> Update({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}) =>");
         if (useSetKey)
@@ -4071,8 +4419,8 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes an item by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-        sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
         sb.AppendLine($"    public DeleteItemRequestBuilder<{entity.ClassName}> Delete({pkPropertyType} {pkParamName}, {skPropertyType} {skParamName}) =>");
         if (useSetKey)
@@ -4090,8 +4438,8 @@ internal static class TableGenerator
         sb.AppendLine($"    /// Creates a condition check operation for an item by its {pkAttributeName} (partition key) and {skAttributeName} (sort key).");
         sb.AppendLine($"    /// Condition checks verify conditions without modifying data and are used within transactions.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{pkParamName}\">The {pkAttributeName} value.</param>");
-        sb.AppendLine($"    /// <param name=\"{skParamName}\">The {skAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{pkParamName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{skParamName.TrimStart('@')}\">The {skAttributeName} value.</param>");
         sb.AppendLine($"    /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the composite key.</returns>");
         sb.AppendLine($"    /// <example>");
         sb.AppendLine($"    /// <code>");
@@ -4229,12 +4577,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {indexPropertyName} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {indexPropertyName} => new DynamoDbIndex(this, \"{index.IndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new DynamoDbIndex(this, \"{index.IndexName}\");");
             }
             sb.AppendLine();
         }
@@ -4325,12 +4673,12 @@ internal static class TableGenerator
             if (projectionType != null)
             {
                 // Generate typed index class reference when projection exists
-                sb.AppendLine($"    public {indexPropertyName}Index {indexPropertyName} => new {indexPropertyName}Index(this);");
+                sb.AppendLine($"    public {indexPropertyName}Index {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new {indexPropertyName}Index(this);");
             }
             else
             {
                 // Generate simple DynamoDbIndex property when no projection
-                sb.AppendLine($"    public DynamoDbIndex {indexPropertyName} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
+                sb.AppendLine($"    public DynamoDbIndex {PropertyMappingEmitter.EscapePropertyName(indexPropertyName, includeDynamoDbReservedWords: false)} => new DynamoDbIndex(this, \"{aggregatedIndex.DynamoDbIndexName}\");");
             }
             sb.AppendLine();
         }
@@ -4343,6 +4691,49 @@ internal static class TableGenerator
     /// <param name="entities">The list of entities sharing this table.</param>
     /// <returns>The projection type name if found, otherwise null.</returns>
     private static string? GetProjectionTypeForAggregatedIndex(AggregatedIndexModel aggregatedIndex, List<EntityModel> entities)
+    {
+        // 1. Explicit [UseProjection] (or projected properties) wins
+        var explicitProjection = GetExplicitProjectionTypeForAggregatedIndex(aggregatedIndex);
+        if (explicitProjection != null)
+        {
+            return explicitProjection;
+        }
+
+        // 2. Single-entity table: the entity type is the default projection (mirrors step 3 of
+        //    DetermineIndexProjectionType). KeysOnly indexes keep their generated KeysOnly record
+        //    and the plain DynamoDbIndex, so they are excluded.
+        return GetSingleEntityDefaultProjectionType(aggregatedIndex, entities);
+    }
+
+    /// <summary>
+    /// Gets the fully qualified entity type used as the default projection of an index on a
+    /// single-entity table, or null for multi-entity tables and KeysOnly indexes.
+    /// </summary>
+    private static string? GetSingleEntityDefaultProjectionType(AggregatedIndexModel aggregatedIndex, List<EntityModel> entities)
+    {
+        if (entities.Count != 1)
+        {
+            return null;
+        }
+
+        var entity = entities[0];
+        var index = entity.Indexes.FirstOrDefault(i =>
+            string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
+        if (index == null || index.RequiresKeysOnlyProjection)
+        {
+            return null;
+        }
+
+        return string.IsNullOrEmpty(entity.Namespace)
+            ? $"global::{entity.ClassName}"
+            : $"global::{entity.Namespace}.{entity.ClassName}";
+    }
+
+    /// <summary>
+    /// Gets the projection type declared for an aggregated index by its referencing entities
+    /// (explicit [UseProjection] or projected properties).
+    /// </summary>
+    private static string? GetExplicitProjectionTypeForAggregatedIndex(AggregatedIndexModel aggregatedIndex)
     {
         // Check each referencing entity for a projection type
         foreach (var entity in aggregatedIndex.ReferencingEntities)
@@ -4383,15 +4774,9 @@ internal static class TableGenerator
             ? "Global Secondary Index" 
             : "Local Secondary Index";
         
-        // Find the first entity with this index to get projection expression
+        // Find the first entity with this index (used for the documentation examples)
         var firstEntityWithIndex = aggregatedIndex.ReferencingEntities.FirstOrDefault();
-        var firstIndex = firstEntityWithIndex?.Indexes.FirstOrDefault(i => 
-            string.Equals(i.IndexName, aggregatedIndex.DynamoDbIndexName, StringComparison.OrdinalIgnoreCase));
-        
-        var projectionExpression = firstEntityWithIndex != null && firstIndex != null 
-            ? BuildProjectionExpression(firstEntityWithIndex, firstIndex) 
-            : string.Empty;
-        
+
         // Get the projection type for non-generic Query methods
         var projectionType = GetProjectionTypeForAggregatedIndex(aggregatedIndex, entities);
         
@@ -4427,7 +4812,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// - Automatic index name configuration (no need to specify \"{aggregatedIndex.DynamoDbIndexName}\" manually)");
         sb.AppendLine($"    /// - Type-safe query building with compile-time checking");
         sb.AppendLine($"    /// - LINQ expression support for key conditions and filters");
-        sb.AppendLine($"    /// - Automatic projection expression configuration if defined");
+        sb.AppendLine($"    /// - The result type decides which attributes are requested (a projection type requests its own attributes)");
         sb.AppendLine($"    /// - Support for querying multiple entity types from the same index (GSI overloading)");
         sb.AppendLine($"    /// </remarks>");
         sb.AppendLine($"    /// <example>");
@@ -4469,14 +4854,8 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Initializes a new instance of the {indexClassName}.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"table\">The parent table.</param>");
-        if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\", \"{projectionExpression}\")");
-        }
-        else
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\")");
-        }
+        // No projection is passed: the result type of each query decides which attributes are requested.
+        sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{aggregatedIndex.DynamoDbIndexName}\")");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            _table = table;");
         sb.AppendLine($"        }}");
@@ -4489,7 +4868,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <typeparam name=\"T\">The entity type to query and deserialize results into.</typeparam>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured for this index.</returns>");
-        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>() where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>() where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return base.Query<T>();");
         sb.AppendLine($"        }}");
@@ -4503,7 +4882,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"keyConditionExpression\">The key condition expression with format placeholders.</param>");
         sb.AppendLine($"        /// <param name=\"values\">The values to substitute into the expression.</param>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured with the key condition.</returns>");
-        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(string keyConditionExpression, params object[] values) where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(string keyConditionExpression, params object[] values) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return base.Query<T>(keyConditionExpression, values);");
         sb.AppendLine($"        }}");
@@ -4516,7 +4895,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <typeparam name=\"T\">The entity type to query and deserialize results into.</typeparam>");
         sb.AppendLine($"        /// <param name=\"keyCondition\">The LINQ expression representing the key condition.</param>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured with the key condition.</returns>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition);");
         sb.AppendLine($"        }}");
@@ -4530,9 +4909,9 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <param name=\"keyCondition\">The LINQ expression representing the key condition.</param>");
         sb.AppendLine($"        /// <param name=\"filterCondition\">The LINQ expression representing the filter condition.</param>");
         sb.AppendLine($"        /// <returns>A QueryRequestBuilder&lt;T&gt; configured with both key condition and filter.</returns>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(");
         sb.AppendLine($"            Expression<Func<T, bool>> keyCondition,");
-        sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class");
+        sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition).WithFilter(filterCondition);");
         sb.AppendLine($"        }}");
@@ -4603,13 +4982,6 @@ internal static class TableGenerator
             : index.IndexName.Replace("-", "").Replace("_", "");
         var indexClassName = $"{indexPropertyName}Index";
         
-        // For Keys Only projections, use the generated projection's ProjectionExpression
-        // Otherwise, build the projection expression from entity properties
-        var projectionExpression = index.RequiresKeysOnlyProjection
-            ? string.Empty  // Will use static property reference instead
-            : BuildProjectionExpression(entity, index);
-        var keysOnlyProjectionName = $"{indexPropertyName}KeysProjection";
-        
         var indexType = index.IsGsi ? "Global Secondary Index" : "Local Secondary Index";
         
         sb.AppendLine($"    /// <summary>");
@@ -4632,7 +5004,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// - Automatic index name configuration (no need to specify \"{index.IndexName}\" manually)");
         sb.AppendLine($"    /// - Type-safe query building with compile-time checking");
         sb.AppendLine($"    /// - LINQ expression support for key conditions and filters");
-        sb.AppendLine($"    /// - Automatic projection expression configuration if defined");
+        sb.AppendLine($"    /// - The result type decides which attributes are requested (a projection type requests its own attributes)");
         sb.AppendLine($"    /// - Support for querying multiple entity types from the same index (GSI overloading)");
         sb.AppendLine($"    /// </remarks>");
         sb.AppendLine($"    /// <example>");
@@ -4674,19 +5046,8 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Initializes a new instance of the {indexClassName}.");
         sb.AppendLine($"        /// </summary>");
         sb.AppendLine($"        /// <param name=\"table\">The parent table.</param>");
-        if (index.RequiresKeysOnlyProjection)
-        {
-            // For Keys Only projections, use the static property reference from the generated record
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\", {keysOnlyProjectionName}.ProjectionExpression)");
-        }
-        else if (!string.IsNullOrEmpty(projectionExpression))
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\", \"{projectionExpression}\")");
-        }
-        else
-        {
-            sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\")");
-        }
+        // No projection is passed: the result type of each query decides which attributes are requested.
+        sb.AppendLine($"        public {indexClassName}({tableClassName} table) : base(table, \"{index.IndexName}\")");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            _table = table;");
         sb.AppendLine($"        }}");
@@ -4707,7 +5068,7 @@ internal static class TableGenerator
         sb.AppendLine($"        ///     .ToListAsync();");
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>() where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>() where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return base.Query<T>();");
         sb.AppendLine($"        }}");
@@ -4729,7 +5090,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// var results = await table.{indexPropertyName}.Query&lt;{entity.ClassName}&gt;(\"gsi1pk = {{0}}\", \"VALUE\").ToListAsync();");
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(string keyConditionExpression, params object[] values) where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(string keyConditionExpression, params object[] values) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return base.Query<T>(keyConditionExpression, values);");
         sb.AppendLine($"        }}");
@@ -4756,7 +5117,7 @@ internal static class TableGenerator
         }
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition);");
         sb.AppendLine($"        }}");
@@ -4781,9 +5142,9 @@ internal static class TableGenerator
         sb.AppendLine($"        /// ).ToListAsync();");
         sb.AppendLine($"        /// </code>");
         sb.AppendLine($"        /// </example>");
-        sb.AppendLine($"        public QueryRequestBuilder<T> Query<T>(");
+        sb.AppendLine($"        public new QueryRequestBuilder<T> Query<T>(");
         sb.AppendLine($"            Expression<Func<T, bool>> keyCondition,");
-        sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class");
+        sb.AppendLine($"            Expression<Func<T, bool>> filterCondition) where T : class, IReadOnlyEntity");
         sb.AppendLine($"        {{");
         sb.AppendLine($"            return Query<T>().Where(keyCondition).WithFilter(filterCondition);");
         sb.AppendLine($"        }}");
@@ -4873,53 +5234,6 @@ internal static class TableGenerator
         sb.AppendLine($"        }}");
     }
 
-    private static string BuildProjectionExpression(EntityModel entity, IndexModel index)
-    {
-        // If projected properties are specified, use them
-        if (index.ProjectedProperties.Length > 0)
-        {
-            return string.Join(", ", index.ProjectedProperties);
-        }
-
-        // Otherwise, build from entity properties that are part of this index
-        var projectedProps = new List<string>();
-        
-        // Always include keys
-        var pkProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.PartitionKeyProperty);
-        if (pkProp != null && !string.IsNullOrEmpty(pkProp.AttributeName))
-        {
-            projectedProps.Add(pkProp.AttributeName);
-        }
-        
-        if (index.HasSortKey)
-        {
-            var skProp = entity.Properties.FirstOrDefault(p => p.PropertyName == index.SortKeyProperty);
-            if (skProp != null && !string.IsNullOrEmpty(skProp.AttributeName))
-            {
-                projectedProps.Add(skProp.AttributeName);
-            }
-        }
-        
-        // Add table keys if not already included
-        if (entity.PartitionKeyProperty != null && !string.IsNullOrEmpty(entity.PartitionKeyProperty.AttributeName))
-        {
-            if (!projectedProps.Contains(entity.PartitionKeyProperty.AttributeName))
-            {
-                projectedProps.Add(entity.PartitionKeyProperty.AttributeName);
-            }
-        }
-        
-        if (entity.SortKeyProperty != null && !string.IsNullOrEmpty(entity.SortKeyProperty.AttributeName))
-        {
-            if (!projectedProps.Contains(entity.SortKeyProperty.AttributeName))
-            {
-                projectedProps.Add(entity.SortKeyProperty.AttributeName);
-            }
-        }
-        
-        return string.Join(", ", projectedProps);
-    }
-
     private static string GetCSharpType(string propertyType)
     {
         // Remove nullable annotation for parameter types
@@ -4965,7 +5279,7 @@ internal static class TableGenerator
     /// </summary>
     private static string GenerateSetKeySingle(PropertyModel key, string paramName)
     {
-        var avExpression = MapperGenerator.GetToAttributeValueExpression(key, paramName);
+        var avExpression = ScalarConversionEmitter.AttributeValueWrite(key.PropertyType, key.IsEnum, key.DateTimeKind, key.Format, paramName, DateTimeKindCheck.ForArgument(key, paramName));
         return $".SetKey(k => {{ k[\"{key.AttributeName}\"] = {avExpression}; }})";
     }
 
@@ -4975,8 +5289,8 @@ internal static class TableGenerator
     /// </summary>
     private static string GenerateSetKeyComposite(PropertyModel partitionKey, string pkParamName, PropertyModel sortKey, string skParamName)
     {
-        var pkAvExpression = MapperGenerator.GetToAttributeValueExpression(partitionKey, pkParamName);
-        var skAvExpression = MapperGenerator.GetToAttributeValueExpression(sortKey, skParamName);
+        var pkAvExpression = ScalarConversionEmitter.AttributeValueWrite(partitionKey.PropertyType, partitionKey.IsEnum, partitionKey.DateTimeKind, partitionKey.Format, pkParamName, DateTimeKindCheck.ForArgument(partitionKey, pkParamName));
+        var skAvExpression = ScalarConversionEmitter.AttributeValueWrite(sortKey.PropertyType, sortKey.IsEnum, sortKey.DateTimeKind, sortKey.Format, skParamName, DateTimeKindCheck.ForArgument(sortKey, skParamName));
         return $".SetKey(k => {{ k[\"{partitionKey.AttributeName}\"] = {pkAvExpression}; k[\"{sortKey.AttributeName}\"] = {skAvExpression}; }})";
     }
 
@@ -5034,9 +5348,16 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// </summary>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            return await Get().GetItemAsync(cancellationToken);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return Get().GetItemAsync(cancellationToken);");
+                sb.AppendLine($"            }}");
+                sb.AppendLine($"            catch (System.Exception taskFault)");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
             }
@@ -5061,7 +5382,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key). The sort key is constant.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5095,23 +5416,37 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <summary>");
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and executes the request. The sort key is constant.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({pkPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -5122,7 +5457,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <summary>");
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {pkAttributeName} (partition key) and returns a Result. The sort key is constant.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {pkAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {pkAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -5148,7 +5483,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Gets a {entity.ClassName} by its {skAttributeName} (sort key). The partition key is constant.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {skAttributeName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {skAttributeName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"        /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5182,23 +5517,37 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <summary>");
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {skAttributeName} (sort key) and executes the request. The partition key is constant.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>The {entity.ClassName} entity if found, otherwise null.</returns>");
                 if (qualifiesForKeyInputMode)
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}, mode).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 else
                 {
-                    sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
+                    sb.AppendLine($"        {modifier} System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({skPropertyType} {paramName}, System.Threading.CancellationToken cancellationToken = default)");
                     sb.AppendLine($"        {{");
-                    sb.AppendLine($"            return await Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            try");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Get({paramName}).GetItemAsync(cancellationToken);");
+                    sb.AppendLine($"            }}");
+                    sb.AppendLine($"            catch (System.Exception taskFault)");
+                    sb.AppendLine($"            {{");
+                    sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<{entity.ClassName}?>(taskFault);");
+                    sb.AppendLine($"            }}");
                     sb.AppendLine($"        }}");
                 }
                 sb.AppendLine();
@@ -5209,7 +5558,7 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <summary>");
                 sb.AppendLine($"        /// Gets a {entity.ClassName} by its {skAttributeName} (sort key) and returns a Result. The partition key is constant.");
                 sb.AppendLine($"        /// </summary>");
-                sb.AppendLine($"        /// <param name=\"{paramName}\">The {skAttributeName} value.</param>");
+                sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {skAttributeName} value.</param>");
                 if (qualifiesForKeyInputMode)
                     sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -5259,12 +5608,19 @@ internal static class TableGenerator
                 sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
                 sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
                 sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync(KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync(KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete();");
-                sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-                sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-                sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete();");
+                sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+                sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+                sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+                sb.AppendLine($"            }}");
+                sb.AppendLine($"            catch (System.Exception taskFault)");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+                sb.AppendLine($"            }}");
                 sb.AppendLine($"        }}");
                 sb.AppendLine();
             }
@@ -5313,7 +5669,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <summary>");
         sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}). The {constantKeyDesc} is constant.");
         sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+        sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
         sb.AppendLine($"        /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5356,7 +5712,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}) and executes the request. The {constantKeyDesc} is constant.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5364,19 +5720,28 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
             if (qualifiesForKeyInputMode)
             {
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, KeyInputMode mode = KeyInputMode.Default, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete({paramName}, mode);");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete({paramName}, mode);");
             }
             else
             {
-                sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
+                sb.AppendLine($"        {modifier} System.Threading.Tasks.Task DeleteAsync({variableKeyType} {paramName}, KeyCondition keyCondition = KeyCondition.None, System.Threading.CancellationToken cancellationToken = default)");
                 sb.AppendLine($"        {{");
-                sb.AppendLine($"            var builder = Delete({paramName});");
+                sb.AppendLine($"            try");
+                sb.AppendLine($"            {{");
+                sb.AppendLine($"                var builder = Delete({paramName});");
             }
-            sb.AppendLine($"            if (keyCondition != KeyCondition.None)");
-            sb.AppendLine($"                builder.WithKeyCondition(keyCondition);");
-            sb.AppendLine($"            await builder.DeleteAsync(cancellationToken);");
+            sb.AppendLine($"                if (keyCondition != KeyCondition.None)");
+            sb.AppendLine($"                    builder.WithKeyCondition(keyCondition);");
+            sb.AppendLine($"                return builder.DeleteAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -5386,7 +5751,7 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <summary>");
             sb.AppendLine($"        /// Deletes a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}) and returns a Result. The {constantKeyDesc} is constant.");
             sb.AppendLine($"        /// </summary>");
-            sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+            sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
             sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5449,11 +5814,18 @@ internal static class TableGenerator
             sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
             sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
             sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-            sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync(System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+            sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync(System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
             sb.AppendLine($"        {{");
-            sb.AppendLine($"            var builder = Update();");
-            sb.AppendLine($"            configureUpdate(builder);");
-            sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            try");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                var builder = Update();");
+            sb.AppendLine($"                configureUpdate(builder);");
+            sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+            sb.AppendLine($"            }}");
+            sb.AppendLine($"            catch (System.Exception taskFault)");
+            sb.AppendLine($"            {{");
+            sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+            sb.AppendLine($"            }}");
             sb.AppendLine($"        }}");
             sb.AppendLine();
         }
@@ -5484,7 +5856,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Updates a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}). The {constantKeyDesc} is constant.");
         sb.AppendLine($"        /// Returns an entity-specific update builder with simplified Set() methods.");
         sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+        sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
         sb.AppendLine($"        /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5530,15 +5902,22 @@ internal static class TableGenerator
         sb.AppendLine($"        /// <summary>");
         sb.AppendLine($"        /// Updates a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}) and executes the request. The {constantKeyDesc} is constant.");
         sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+        sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
         sb.AppendLine($"        /// <param name=\"configureUpdate\">Action to configure the update builder.</param>");
         sb.AppendLine($"        /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
         sb.AppendLine($"        /// <returns>A task representing the async operation.</returns>");
-        sb.AppendLine($"        {modifier} async System.Threading.Tasks.Task UpdateAsync({variableKeyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine($"        {modifier} System.Threading.Tasks.Task UpdateAsync({variableKeyType} {paramName}, System.Action<{updateBuilderClassName}> configureUpdate, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            var builder = Update({paramName});");
-        sb.AppendLine($"            configureUpdate(builder);");
-        sb.AppendLine($"            await builder.UpdateAsync(cancellationToken);");
+        sb.AppendLine($"            try");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                var builder = Update({paramName});");
+        sb.AppendLine($"                configureUpdate(builder);");
+        sb.AppendLine($"                return builder.UpdateAsync(cancellationToken);");
+        sb.AppendLine($"            }}");
+        sb.AppendLine($"            catch (System.Exception taskFault)");
+        sb.AppendLine($"            {{");
+        sb.AppendLine($"                return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine($"            }}");
         sb.AppendLine($"        }}");
         sb.AppendLine();
     }
@@ -5604,7 +5983,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Gets a {entity.ClassName} by its {attrName}.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
         sb.AppendLine($"    /// <returns>A GetItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5625,7 +6004,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Gets a {entity.ClassName} by its {attrName} and executes the request.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -5648,7 +6027,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Gets a {entity.ClassName} by its {attrName} and returns a Result.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
             sb.AppendLine($"    /// <param name=\"cancellationToken\">Cancellation token for the async operation.</param>");
@@ -5729,7 +6108,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {attrName}.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
         sb.AppendLine($"    /// <returns>A DeleteItemRequestBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5750,7 +6129,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {attrName} and executes the request.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
             sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5774,7 +6153,7 @@ internal static class TableGenerator
             sb.AppendLine($"    /// <summary>");
             sb.AppendLine($"    /// Deletes a {entity.ClassName} by its {attrName} and returns a Result.");
             sb.AppendLine($"    /// </summary>");
-            sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+            sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
             sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
             if (qualifiesForKeyInputMode)
                 sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5833,7 +6212,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// Updates a {entity.ClassName} by its {attrName}.");
         sb.AppendLine($"    /// Returns an entity-specific update builder with simplified Set() methods.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
         sb.AppendLine($"    /// <param name=\"keyCondition\">Optional key condition to check before the operation. Defaults to None (no condition).</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
@@ -5901,7 +6280,7 @@ internal static class TableGenerator
         sb.AppendLine($"        /// Creates a condition check operation for a {entity.ClassName} by its {variableAttrName} ({variableKeyDesc}). The {constantKeyDesc} is constant.");
         sb.AppendLine($"        /// Condition checks verify conditions without modifying data and are used within transactions.");
         sb.AppendLine($"        /// </summary>");
-        sb.AppendLine($"        /// <param name=\"{paramName}\">The {variableAttrName} value.</param>");
+        sb.AppendLine($"        /// <param name=\"{paramName.TrimStart('@')}\">The {variableAttrName} value.</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"        /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
         sb.AppendLine($"        /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5979,7 +6358,7 @@ internal static class TableGenerator
         sb.AppendLine($"    /// Creates a condition check operation for a {entity.ClassName} by its {attrName}.");
         sb.AppendLine($"    /// Condition checks verify conditions without modifying data and are used within transactions.");
         sb.AppendLine($"    /// </summary>");
-        sb.AppendLine($"    /// <param name=\"{paramName}\">The {attrName} value.</param>");
+        sb.AppendLine($"    /// <param name=\"{paramName.TrimStart('@')}\">The {attrName} value.</param>");
         if (qualifiesForKeyInputMode)
             sb.AppendLine($"    /// <param name=\"mode\">Controls how the key value prefix is applied. Defaults to the configured default mode.</param>");
         sb.AppendLine($"    /// <returns>A ConditionCheckBuilder&lt;{entity.ClassName}&gt; configured with the key.</returns>");
@@ -5998,7 +6377,16 @@ internal static class TableGenerator
     
     #endregion
     
+    /// <summary>
+    /// Converts a name to camelCase for use as a parameter name. A result that is a reserved C# keyword
+    /// (an attribute named <c>namespace</c>) is escaped with @.
+    /// </summary>
     private static string ToCamelCase(string text)
+    {
+        return PropertyMappingEmitter.EscapePropertyName(ToCamelCaseCore(text), includeDynamoDbReservedWords: false);
+    }
+
+    private static string ToCamelCaseCore(string text)
     {
         if (string.IsNullOrEmpty(text))
             return text;
@@ -6086,15 +6474,8 @@ internal static class TableGenerator
             }
         }
         
-        // Check if the index has projected properties (indicates a projection is defined)
-        if (index.ProjectedProperties.Length > 0)
-        {
-            // If projected properties are explicitly defined, we consider this as having a projection
-            // However, we don't have the projection type name here, so we return a marker
-            // This will be used to determine whether to generate a typed index class
-            return "HasProjection";
-        }
-        
+        // ProjectedProperties (the non-key attributes of an Include index) describe the index in DynamoDB. They do
+        // not choose a result type, so they must not change the generated API of the index.
         return null;
     }
 
@@ -6105,7 +6486,8 @@ internal static class TableGenerator
     /// <returns>The projection type name if found, otherwise null.</returns>
     private static string? DetectUseProjectionAttribute(PropertyModel property)
     {
-        if (property.PropertyDeclaration == null)
+        // A projection that has errors gets no generated code (DYNDB161), so the index does not use it
+        if (property.PropertyDeclaration == null || property.UseProjectionIsRejected)
             return null;
 
         // Look for UseProjection attribute in the property's attribute lists
@@ -6286,12 +6668,19 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Express-route method that executes a PutItem operation.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(TEntity entity, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(TEntity entity, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
         sb.AppendLine("    {");
-        sb.AppendLine("        var builder = Put<TEntity>();");
-        sb.AppendLine("        builder = EntityExecuteAsyncExtensions.WithItem(builder, entity);");
-        sb.AppendLine("        await EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var builder = Put<TEntity>();");
+        sb.AppendLine("            builder = EntityExecuteAsyncExtensions.WithItem(builder, entity);");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
         
@@ -6299,11 +6688,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Express-route method that executes a PutItem operation with a raw attribute dictionary.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(Dictionary<string, AttributeValue> item, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
         sb.AppendLine("    {");
-        sb.AppendLine("        var builder = Put<TEntity>().WithItem(item);");
-        sb.AppendLine("        await EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            var builder = Put<TEntity>().WithItem(item);");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(builder, cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
         
@@ -6350,9 +6746,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built GetItemRequest and hydrates the result to an entity.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<TEntity?>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Query<TEntity>(QueryRequest)
@@ -6367,9 +6772,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built QueryRequest and hydrates the results to entities.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Scan<TEntity>(ScanRequest)
@@ -6384,9 +6798,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built ScanRequest and hydrates the results to entities.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Put<TEntity>(PutItemRequest)
@@ -6401,9 +6824,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built PutItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task PutAsync<TEntity>(PutItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task PutAsync<TEntity>(PutItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Update<TEntity>(UpdateItemRequest)
@@ -6418,9 +6850,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built UpdateItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task UpdateAsync<TEntity>(UpdateItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task UpdateAsync<TEntity>(UpdateItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
         
         // Delete<TEntity>(DeleteItemRequest)
@@ -6435,9 +6876,18 @@ internal static class TableGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Executes a pre-built DeleteItemRequest.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public async System.Threading.Tasks.Task DeleteAsync<TEntity>(DeleteItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
+        sb.AppendLine("    public System.Threading.Tasks.Task DeleteAsync<TEntity>(DeleteItemRequest request, System.Threading.CancellationToken cancellationToken = default)");
         sb.AppendLine("        where TEntity : class, IDynamoDbEntity");
-        sb.AppendLine("        => await EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken);");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken);");
+        sb.AppendLine("        }");
+        sb.AppendLine("        catch (System.Exception taskFault)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return Oproto.FluentDynamoDb.Utility.ConvenienceTaskFault.From(taskFault);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine();
     }
 }

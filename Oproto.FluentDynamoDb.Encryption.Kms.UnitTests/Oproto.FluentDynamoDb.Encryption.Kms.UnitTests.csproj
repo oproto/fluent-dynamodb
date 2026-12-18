@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
 
@@ -26,6 +26,10 @@
         </PackageReference>
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- The blind index conformance vectors (spec section 7.7), the same file as the main test project loads -->
+        <EmbeddedResource Include="..\Oproto.FluentDynamoDb.UnitTests\BlindIndex\test-vectors.json" LogicalName="test-vectors.json" Link="BlindIndex\test-vectors.json" />
+    </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="..\Oproto.FluentDynamoDb.Encryption.Kms\Oproto.FluentDynamoDb.Encryption.Kms.csproj" />
     </ItemGroup>

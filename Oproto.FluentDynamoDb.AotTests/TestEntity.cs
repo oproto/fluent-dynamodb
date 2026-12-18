@@ -4,8 +4,9 @@ namespace Oproto.FluentDynamoDb.AotTests;
 
 /// <summary>
 /// Test entity for AOT compatibility tests.
+/// It carries no [DynamoDbEntity] attribute: the source generator runs in this project (for AotIoEntities.cs),
+/// and the hand-written TestEntityUpdateExpressions and TestEntityUpdateModel classes simulate its output.
 /// </summary>
-[DynamoDbEntity]
 public class TestEntity
 {
     [PartitionKey]

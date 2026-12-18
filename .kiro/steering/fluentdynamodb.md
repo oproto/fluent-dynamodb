@@ -1,5 +1,5 @@
 # FluentDynamoDb API Reference
-# Updated 2026-08-17
+# Updated 2026-08-18
 Compact reference for Oproto.FluentDynamoDb API patterns.
 
 ## Setup & DI
@@ -136,37 +136,90 @@ public partial class Event
 }
 ```
 
-## Projection Definition
+`char`, `TimeSpan` (also nullable, and `List<char>`/`List<TimeSpan>`): `char` is stored as a one-character `S`, `TimeSpan` as its tick count in an `N`, so a `TimeSpan` sort key, `Between`, `<` and `>` follow time order. No `Format` (DYNDB128) and no key `Prefix` (DYNDB129, see Key Handling & Prefixes). `HashSet<char>` and `HashSet<TimeSpan>` are not supported (DYNDB106). In a computed key a `TimeSpan` component is its tick count as text, which sorts as text; use a bare `TimeSpan` key when order matters. A key part cannot be nullable: a bare `int?`, `Guid?` or `DateTime?` partition or sort key, a nullable value-type component of a computed key and a `string?` component of a computed pk/sk are error DYNDB132 (`string?` in a computed index key, and a `string?` bare key, still compile).
 
-Projections are read-only entity types representing a subset of attributes. They implement `IReadOnlyEntity` and `IProjectionModel`.
+A `Format` is applied to a number, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` or enum property; on a `string`, `Guid`, `Ulid`, `bool` or `byte[]` property it is error DYNDB145. The `Format` text is the format string itself: a backslash, a quote or a brace in it works in a regular or verbatim literal and in a computed key specifier (`"yyyy-MM-ddTHH:mm:ss\\Z"` and `@"yyyy-MM-ddTHH:mm:ss\Z"` are one format). A number key with a `Format` is stored as text, so its key attribute type is `S` (`CreateTableAsync` and the metadata say so); an `sbyte` key is `N`. On an `[Encrypted]` property the `Format` is applied before encryption for those same types (a Put and an update encrypt the same text, except that for a `DateTime` with a declared `DateTimeKind` a Put converts to the declared kind first and an update formats the value as it is) and ignored for `string`, `Guid`, `bool` and `byte[]`; the reader parses the text of the `Format` exactly and falls back to the invariant text of earlier 1.2 builds (1.1.1 culture text is DataMigration group 1; see the encryption guide, "A `Format` on an Encrypted Property").
+
+`DateTimeEnforcement` (`Lenient` default, `Declared`, `Strict`) is a named argument of `[DynamoDbAttribute]` (one property), `[Extracted]` (one key component), `[DynamoDbTable]` and `[DynamoDbEntity]` (the default of the entity or nested type; a nested type does not inherit its parent's). `Declared` warns about a `DateTime` with no `DateTimeKind` (DYNDB148). `Strict` makes that error DYNDB149, makes a `Format` that writes a false zone error DYNDB153, and when an entity writes a `DateTime` (scalar, `DateTime?`, `[Encrypted]`, list element, map value, `[TimeToLive]` as `Unspecified` only, typed bare-key parameter) requires `Kind` to equal the declared kind, else `DynamoDbMappingException` before any request (`DateTime.Now` fails for `Utc`: convert with `ToUniversalTime()`). The values of lambda conditions, filters, key conditions and updates are checked the same way (`ExpressionTranslationException` when `Where`, `WithFilter` or `Set` is called, before any request). A `DateTime` key component declares its kind on `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]` (an assertion, never a conversion; a missing declaration is DYNDB149 in `Strict`). A key text without a specifier ends in a literal `Z`, so a `Local` or `Unspecified` component without one is error DYNDB151 (warning DYNDB150 in `Declared`); `Keys.Pk/Sk`, the typed `Get`/`Delete`/`Update` and `Put` then require the declared `Kind` (`ArgumentException` with the parameter name, `DynamoDbMappingException` in `Put`), so the same moment can get another key text and old items are not found (re-key them). An update into a nested map and one element of a list in a condition are not checked.
+```csharp
+[DynamoDbTable("Orders", DateTimeEnforcement = DateTimeEnforcement.Strict)]
+public partial class StrictOrder
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("created_at", DateTimeKind = DateTimeKind.Utc)] public DateTime CreatedAt { get; set; }
+}
+```
+
+A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
+
+An entity accessor name (`[GenerateEntityProperty(Name = "...")]`, or the class name plus `s`) and an index property name must not be the name of a table member (`Options`, `Name`, `Query`, `Get`, ...) or of each other: DYNDB146.
 
 ```csharp
-// Define a projection for an entity
+[DynamoDbTable("Races")]
+public partial class Race
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string RaceId { get; set; } = string.Empty;
+    [SortKey]
+    [DynamoDbAttribute("start_offset")]
+    public TimeSpan StartOffset { get; set; }   // N, sorts in time order
+    [DynamoDbAttribute("category")]
+    public char Category { get; set; }          // S, one character
+}
+```
+
+Enums (also nullable, in `List<enum>`, `Dictionary<string, enum>` values, `[DynamoDbMap]` types, keys and `[Encrypted]`): stored as an `S` with the member name; an `[Encrypted]` enum is a `B` with the encrypted name. `Format = "D"` stores the number as text in an `S` (not an `N`), `G` and `F` store the name (`F`: flag names). Any other `Format` on an enum or nullable enum property that is not `[Encrypted]` is DYNDB138, `HashSet<enum>` is DYNDB106. `Format` is not applied to list elements or map values. An `[Encrypted]` enum with `Format = "D"`, `G` or `F` encrypts that text (`D`: the number), with another format or none the name. The reader takes name or number text for any `Format` (names are case-sensitive, an unknown name throws `DynamoDbMappingException`) and does not read an `N` attribute.
+```csharp
+public enum OrderStatus { Pending, Shipped, Delivered }
+[DynamoDbTable("OrderStates")]
+public partial class OrderState
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    [DynamoDbAttribute("status")]
+    public OrderStatus Status { get; set; }                         // { "S": "Shipped" }
+    [DynamoDbAttribute("status_code", Format = "D")]
+    public OrderStatus StatusCode { get; set; }                     // { "S": "1" }
+    [DynamoDbAttribute("previous_status")]
+    public OrderStatus? PreviousStatus { get; set; }                // not written while null
+    [DynamoDbAttribute("history")]
+    public List<OrderStatus> History { get; set; } = new();         // L of S names
+}
+```
+## Projection Definition
+
+A projection is a read-only `partial class` with `[DynamoDbProjection(typeof(Source))]`. Each property has the C# name and type of a source property (nullability may differ). The generator adds `IProjectionModel<T>` and `IReadOnlyEntity`, the mapper and `ProjectedAttributeNames`. A query that returns a projection requests only those names, aliased, so reserved words work.
+
+```csharp
+[DynamoDbTable("Orders")]
+public partial class Order
+{
+    [PartitionKey(Prefix = "CUSTOMER")] [DynamoDbAttribute("pk")] public string CustomerId { get; set; } = string.Empty;
+    [SortKey(Prefix = "ORDER")] [DynamoDbAttribute("sk")] public string OrderId { get; set; } = string.Empty;
+    [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    [DynamoDbAttribute("totalAmount")] public decimal TotalAmount { get; set; }
+}
+
+// Attribute names and conversions come from the Order properties
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("orderId")]
     public string OrderId { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-
-    [DynamoDbAttribute("totalAmount")]
     public decimal TotalAmount { get; set; }
 }
-
-// Generated code implements:
-// - IReadOnlyEntity (for QueryRequestBuilder compatibility)
-// - IProjectionModel<OrderSummary> (for projection expression)
-// - Inherits metadata from source entity (table name, keys)
 ```
+
+A projection property may be `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` on its source. The query terminals map it through `FromDynamoDbAsync` with the table's options (field encryptor, blob providers, JSON serializer), and the sync `FromDynamoDb` of such a projection throws `NotSupportedException`. For a context-bound encryptor, set `DynamoDbOperationContext.EncryptionContextId` before the query. Blob laziness follows the source property.
 
 ## Composite Entity Definition (Multi-Item Entities)
 
 Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships.
 
 ```csharp
-// Parent entity with related child collection
+// Recommended: Bare [RelatedEntity] — pattern inferred from child entity's key structure
 [DynamoDbTable("invoices", IsDefault = true)]
 public partial class Invoice
 {
@@ -181,9 +234,9 @@ public partial class Invoice
     [DynamoDbAttribute("invoiceNumber")]
     public string InvoiceNumber { get; set; } = string.Empty;
 
-    // Related entity collection - automatically populated by ToCompositeEntityAsync
-    // Pattern "INVOICE#*#LINE#*" matches sort keys like "INVOICE#INV-001#LINE#1"
-    [RelatedEntity("INVOICE#*#LINE#*", EntityType = typeof(InvoiceLine))]
+    // Bare form: child entity type inferred from List<T>, sort key pattern
+    // inferred from InvoiceLine's DerivedDiscriminatorPattern at compile time
+    [RelatedEntity]
     public List<InvoiceLine> Lines { get; set; } = new();
 }
 
@@ -198,9 +251,13 @@ public partial class InvoiceLine
     // Sort key extends parent: "INVOICE#INV-001#LINE#1"
     [SortKey]
     [DynamoDbAttribute("sk")]
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
     public string Sk { get; set; } = string.Empty;
 
-    [DynamoDbAttribute("lineNumber")]
+    [Extracted("Sk", 0)]
+    public string InvoiceId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
     public int LineNumber { get; set; }
 
     [DynamoDbAttribute("amount")]
@@ -208,12 +265,21 @@ public partial class InvoiceLine
 }
 ```
 
+```csharp
+// Fallback: Explicit pattern — use when the child entity's key structure
+// doesn't produce a usable DerivedDiscriminatorPattern, or you need a
+// custom pattern (e.g., named placeholders referencing parent properties)
+[RelatedEntity("{InvoiceNumber}#LINE#*", EntityType = typeof(InvoiceLine))]
+public List<InvoiceLine> Lines { get; set; } = new();
+// Also supported: wildcard-only pattern "INVOICE#*#LINE#*"
+```
+
 ### RelatedEntity Attribute
 
 | Property | Description |
 |----------|-------------|
-| Pattern (positional) | Sort key pattern with `*` wildcards (e.g., `"INVOICE#*#LINE#*"`) |
-| `EntityType` | The type to map matching items to (required for collections) |
+| Pattern (positional) | *(Optional, default `null`)* Sort key pattern with `*` wildcards and optional `{PropertyName}` placeholders (e.g., `"{OrderId}#LINE#*"` or `"INVOICE#*#LINE#*"`). When omitted, the pattern is inferred from the child entity's `DerivedDiscriminatorPattern` at compile time. |
+| `EntityType` | The type to map matching items to. When omitted on bare `[RelatedEntity]`, inferred from the property's generic type argument (e.g., `List<T>` → `T`). |
 
 ### Querying Composite Entities
 
@@ -234,6 +300,8 @@ Hierarchical sort keys enable single-query retrieval. Query with `begins_with(sk
 ## Key Handling & Prefixes
 
 ### Understanding Key Prefixes
+
+A `Prefix` is only valid on a `string` key. On `int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` or any other non-string key property it is the build error DYNDB129 (the prefixed text cannot be read back). To prefix a typed value, use a `[Computed("CUSTOMER#{CustomerId}")]` string key with an `[Extracted]` component.
 
 When you define a key with a prefix, the source generator creates helper methods but does NOT automatically apply prefixes in CRUD operations:
 
@@ -336,7 +404,9 @@ Console.WriteLine(evt3.Day);    // 25
 
 #### Computed Keys with Format String
 
-Use `Format` instead of `Separator` when your key needs fixed literal segments between values:
+Use `Format` instead of `Separator` when your key needs fixed literal segments between values.
+
+**Named placeholders (preferred)** — use `{PropertyName}` directly in the format string. Source properties are inferred automatically:
 
 ```csharp
 [DynamoDbTable("invoices")]
@@ -346,10 +416,10 @@ public partial class InvoiceLine
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    // Format string: literal text with {N} placeholders for source property values
+    // Named placeholders: property names inline, source properties inferred
     [SortKey]
     [DynamoDbAttribute("sk")]
-    [Computed("InvoiceId", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
     public string Sk { get; set; } = string.Empty;
 
     [Extracted("Sk", 0)]
@@ -359,9 +429,17 @@ public partial class InvoiceLine
     public int LineNumber { get; set; }
 }
 
-// Generated methods:
+// Generated methods (identical output regardless of named vs positional syntax):
 InvoiceLine.Keys.Sk("INV-001", 1)              // Returns "INVOICE#INV-001#LINE#1"
 InvoiceLine.Keys.ExtractSkComponents("INVOICE#INV-001#LINE#1")  // Returns (InvoiceId: "INV-001", LineNumber: 1)
+```
+
+**Positional placeholders (also supported)** — list source properties explicitly with `{N}` indices:
+
+```csharp
+// Equivalent to the named syntax above — produces identical generated code
+[Computed("InvoiceId", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
+public string Sk { get; set; } = string.Empty;
 ```
 
 #### Separator vs Format
@@ -369,11 +447,12 @@ InvoiceLine.Keys.ExtractSkComponents("INVOICE#INV-001#LINE#1")  // Returns (Invo
 | Approach | Attribute | Output for `("A", "B")` | Use When |
 |----------|-----------|--------------------------|----------|
 | Separator | `[Computed("X", "Y", Separator = "#")]` | `A#B` | Simple concatenation, no literal prefixes |
-| Format | `[Computed("X", "Y", Format = "PFX#{0}#SUF#{1}")]` | `PFX#A#SUF#B` | Need fixed literal segments in the key |
+| Named Format | `[Computed("PFX#{X}#SUF#{Y}")]` | `PFX#A#SUF#B` | Fixed literal segments (preferred) |
+| Positional Format | `[Computed("X", "Y", Format = "PFX#{0}#SUF#{1}")]` | `PFX#A#SUF#B` | Fixed literal segments (also supported) |
 
-#### Format Specifiers (`{N:format}`)
+#### Format Specifiers
 
-Placeholders support .NET format specifiers for type-specific formatting:
+Placeholders support .NET format specifiers for type-specific formatting. Named `{PropertyName:format}` and positional `{N:format}` syntax both work:
 
 ```csharp
 [DynamoDbTable("TimeSeries")]
@@ -381,12 +460,12 @@ public partial class TimeEntry
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    [Computed("Date", Format = "ENTRY#{0:yyyy-MM-dd}")]
+    [Computed("ENTRY#{Date:yyyy-MM-dd}")]                  // Named (preferred)
     public string Pk { get; set; } = string.Empty;
 
     [SortKey]
     [DynamoDbAttribute("sk")]
-    [Computed("Sequence", Format = "SEQ#{0:D4}")]
+    [Computed("Sequence", Format = "SEQ#{0:D4}")]          // Positional (also supported)
     public string Sk { get; set; } = string.Empty;
 
     [Extracted("Pk", 0)]
@@ -405,11 +484,27 @@ Common format specifiers:
 
 | Type | Specifier | Input | Output |
 |------|-----------|-------|--------|
-| DateTime | `{0:yyyy-MM-dd}` | `2024-12-25` | `2024-12-25` |
-| DateTime | `{0:HH:mm:ss}` | `14:30:00` | `14:30:00` |
-| int | `{0:D4}` | `7` | `0007` |
-| int | `{0:D8}` | `42` | `00000042` |
-| decimal | `{0:F2}` | `3.5` | `3.50` |
+| DateTime | `{Date:yyyy-MM-dd}` or `{0:yyyy-MM-dd}` | `2024-12-25` | `2024-12-25` |
+| DateTime | `{Time:HH:mm:ss}` or `{0:HH:mm:ss}` | `14:30:00` | `14:30:00` |
+| int | `{Seq:D4}` or `{0:D4}` | `7` | `0007` |
+| int | `{Seq:D8}` or `{0:D8}` | `42` | `00000042` |
+| decimal | `{Amount:F2}` or `{0:F2}` | `3.5` | `3.50` |
+
+#### Key Text of a Computed Key Component
+
+`Put` (mapper), `Keys.Pk/Sk` (and the typed `Get`/`Delete`/`Update`), `Keys.Extract*Components` and `[Extracted]` use one text per type in every culture, for `Separator`, `Format` and prefixed keys. Lookup finds what `Put` wrote and the read returns the written value.
+
+| Type | Key text | Example |
+|------|----------|---------|
+| `string`, `bool`, `Guid`, enum, `char` | `ToString()`, the name for an enum | `True`, `Green` |
+| `int`, `long`, `decimal`, `double`, `float` | `ToString(InvariantCulture)`, `.` decimal point, `-` minus, no group separator | `1234.5` |
+| `TimeSpan` | tick count | `54001234567` |
+| `DateTime` | `yyyy-MM-ddTHH:mm:ss.fffZ`, clock time as is, no UTC conversion | `2024-12-25T14:30:45.123Z` |
+| `DateTimeOffset` | the UTC instant: `ToUniversalTime()` then `yyyy-MM-ddTHH:mm:ss.fffZ`. Read returns the same instant at offset `+00:00`, three fraction digits (sub-millisecond ticks are cut) | `2025-03-04T15:30:00.000Z` |
+| `DateOnly` | `yyyy-MM-dd` | `2024-12-25` |
+| `TimeOnly` | `HH:mm:ss.fffffff` | `14:30:45.1234567` |
+
+Pass UTC values for key components: a `DateTime` key is its clock time with a literal `Z` and nothing is converted. `Kind` is not checked unless the component is `Strict` (see `DateTimeEnforcement`). Use `DateTime.UtcNow` or `ToUniversalTime()`. A placeholder with a specifier (`{Day:yyyy-MM-dd}`, `{Created:O}`) is written with the specifier and `InvariantCulture`, and a date or time component is read back with `ParseExact` of the same specifier (a day-first `{Day:dd.MM.yyyy}` reads back the same day). A number specifier that writes a group separator or culture symbols (`N`, `C`, `P`, `X`: `{Amount:N2}` writes `1,234.50`) cannot be read by `Extract*Components` or `[Extracted]` (`FormatException`); use `D`, `F` or a custom format for a component that is read back. A `TimeSpan` placeholder with a specifier is a build error (DYNDB130). A key text written by an older version in a culture form (`12/25/2024`, `1234,5`) is not read: `Extract*Components` throws `FormatException`, `Get` throws `DynamoDbMappingException`. Re-key such items (Put under the new text, Delete the old item).
 
 ### Key Handling Summary
 
@@ -450,21 +545,19 @@ var rawOrderId = order.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
 ```csharp
 // Builder pattern
 var user = await table.Get<User>().WithKey("pk", userId).GetItemAsync();
-var user = await table.Get(userId).GetItemAsync();                    // Generated shortcut
-var user = await table.Users.Get(userId).GetItemAsync();              // Entity accessor
-
+var user2 = await table.Get(userId).GetItemAsync();                   // Generated shortcut
+var user3 = await table.Users.Get(userId).GetItemAsync();             // Entity accessor
 // Convenience methods
-var user = await table.GetAsync(userId);
-var user = await table.Users.GetAsync(userId);
-
+var user4 = await table.GetAsync(userId);
+var user5 = await table.Users.GetAsync(userId);
+// Options
+var user6 = await table.Users.Get(userId).UsingConsistentRead().WithProjection("#name, email").WithAttribute("#name", "name").GetItemAsync();  // alias reserved words (name, status, type...)
+```
+```csharp fixture=computed-keys
 // Typed async convenience (computed key entities)
 var evt = await table.Events.GetAsync(2024, 12, 25, "sk");           // Typed params, one-shot
-var evt = await table.GetAsync(2024, 12, 25, "sk");                  // Table-level typed
-
-// Options
-var user = await table.Users.Get(userId).UsingConsistentRead().WithProjection("name, email").GetItemAsync();
+var evt2 = await table.GetAsync(2024, 12, 25, "sk");                 // Table-level typed
 ```
-
 ## Put Operations
 
 ```csharp
@@ -620,21 +713,21 @@ await table.Orders.DeleteAsync(customerId, orderId, KeyCondition.MustExist);
 
 ```csharp
 // Lambda (Preferred) - Query(keyCondition) is shorthand for Query().Where(keyCondition)
-var users = await table.Users.Query(x => x.CustomerId == tenantId && x.OrderId.StartsWith("2024")).ToListAsync();
+var orders = await table.Orders.Query(x => x.CustomerId == tenantId && x.OrderId.StartsWith("2024")).ToListAsync();
 
 // Format String
-var users = await table.Users.Query("pk = {0} AND begins_with(sk, {1})", tenantId, "2024").ToListAsync();
+var orders2 = await table.Orders.Query("pk = {0} AND begins_with(sk, {1})", tenantId, "2024").ToListAsync();
 
 // With filter - Query(keyCondition, filterCondition)
-var users = await table.Users.Query(x => x.CustomerId == tenantId, x => x.Status == "active").ToListAsync();
+var orders3 = await table.Orders.Query(x => x.CustomerId == tenantId, x => x.Status == "active").ToListAsync();
 
 // Pagination
-var query = table.Users.Query(x => x.CustomerId == tenantId).Take(25);
-var users = await query.ToListAsync();
+var query = table.Orders.Query(x => x.CustomerId == tenantId).Take(25);
+var orders4 = await query.ToListAsync();
 var hasMore = query.Response?.HasMorePages ?? false;
-var nextPage = await table.Users.Query(x => x.CustomerId == tenantId).StartAt(query.Response?.LastEvaluatedKey!).ToListAsync();
+var nextPage = await table.Orders.Query(x => x.CustomerId == tenantId).StartAt(query.Response?.LastEvaluatedKey!).ToListAsync();
 
-// Options: UsingConsistentRead(), ScanIndexForward(false), WithProjection("name, email")
+// Options: UsingConsistentRead(), UsingConsistentRead(false) (override options default), ScanIndexForward(false), WithProjection("#name, email") + WithAttribute("#name", "name")
 ```
 
 ## Scan Operations
@@ -662,37 +755,40 @@ var nextPage = await table.Users.Query(x => x.TenantId == tenantId).Paginate(new
 
 ```csharp
 // Query GSI/LSI - Query<T>(keyCondition) is shorthand for Query<T>().Where(keyCondition)
-var products = await table.gsi1.Query<Product>(x => x.CategoryId == categoryId).ToListAsync();
+var products = await table.Gsi1.Query<Product>(x => x.CategoryId == "electronics").ToListAsync();
 var orders = await table.StatusIndex.Query<Order>(x => x.Status == "pending").ToListAsync();
-var recentOrders = await table.lsi1.Query<Order>(x => x.CustomerId == customerId && x.CreatedAt > startDate).ToListAsync();
-
-// Index with projection type - non-generic Query() defaults to projection
-var projectedOrders = await table.StatusIndex.Query(x => x.Status == "active").ToListAsync();
+var recentOrders = await table.Lsi1.Query<Order>(x => x.CustomerId == customerId && x.CreatedAt > DateTime.UtcNow.AddDays(-7)).ToListAsync();
 ```
 
 ## Automatic Index Projections
 
-Single-entity tables automatically use the entity type as the default projection:
+A typed index class never adds a projection of its own: the result type decides what is requested. `Query<TProjection>()` requests `TProjection.ProjectedAttributeNames`, aliased. `Query<TEntity>()` requests nothing and returns whole items. A manual `WithProjection(string)` is sent as written and wins. In a multi-entity table an index without `[UseProjection]` is a plain `DynamoDbIndex`: use `Query<T>()`.
 
 ```csharp
-// Single-entity: DynamoDbIndex<Order> StatusIndex generated automatically
 [DynamoDbTable("orders")]
 public partial class Order
 {
     [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
-    [GsiPartitionKey("status-index")]
-    [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    // ProjectionType.All (default), single-entity table: Query() returns Order
+    [GsiPartitionKey("status-index")] [DynamoDbAttribute("status")] public string Status { get; set; } = string.Empty;
+    // [UseProjection]: Query() returns OrderSummary, in single and multi-entity tables
+    [GsiPartitionKey("customer-index")] [UseProjection(typeof(OrderSummary))] [DynamoDbAttribute("customerId")] public string CustomerId { get; set; } = string.Empty;
+    // KeysOnly: generated record OrdersTable.StateIndexKeysProjection, queried with Query<T>()
+    [GsiPartitionKey("state-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)] [DynamoDbAttribute("state")] public string State { get; set; } = string.Empty;
+    // Include: ProjectedProperties lists the non-key properties (nameof); CreateTableAsync sends their attribute names as NonKeyAttributes
+    [GsiPartitionKey("kind-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include, ProjectedProperties = new[] { nameof(Total) })] [DynamoDbAttribute("kind")] public string Kind { get; set; } = string.Empty;
+    [DynamoDbAttribute("total")] public decimal Total { get; set; }
 }
-var orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
-
-// Keys Only: auto-generates {IndexName}KeysProjection record
-[GsiPartitionKey("gsi1", ProjectionType = ProjectionType.KeysOnly)]
+[DynamoDbProjection(typeof(Order))]
+public partial class OrderSummary { public string Pk { get; set; } = string.Empty; public string CustomerId { get; set; } = string.Empty; }
+var table = new OrdersTable(client, "orders");
+List<Order> orders = await table.StatusIndex.Query(x => x.Status == "pending").ToListAsync();
+List<OrderSummary> summaries = await table.CustomerIndex.Query(x => x.CustomerId == "c1").ToListAsync();
+var keys = await table.StateIndex.Query<OrdersTable.StateIndexKeysProjection>(x => x.State == "open").ToListAsync();
 ```
+`ProjectedProperties` (on `[GsiPartitionKey]`, `[GsiSortKey]` or `[LsiSortKey]`) is used only with `ProjectionType.Include`. The `[GsiPartitionKey]` list wins over a `[GsiSortKey]` list (DYNDB143 if they differ). An unknown name is DYNDB142, a list on a non-Include index is DYNDB144, and an Include index with no non-key property is FDDB070. Key properties and repeated names are dropped.
 
-| ProjectionType | Behavior |
-|----------------|----------|
-| `All` (default) | Single-entity: entity type; Multi-entity: `DynamoDbIndex` |
-| `KeysOnly` | Auto-generates `{IndexName}KeysProjection` record |
+A keys-only record holds the keys of the index and the table with the type of each key property. Its instance `GetPartitionKey()` and `GetSortKey()` return the key text of the table keys (a `string` key as it is, another type as the invariant text that `Keys.Pk` builds); pass the typed property, such as `record.Day`, to a typed `Get`.
 
 ## Multi-Entity Index Consolidation
 
@@ -790,23 +886,20 @@ public partial class TenantCapability
 
 ## Projection Queries
 
-Projections work seamlessly with QueryRequestBuilder through the `IReadOnlyEntity` interface - just use `ToListAsync()` like any other entity.
+A query returns a projection when the projection is its result type. The builder requests `ProjectedAttributeNames`, aliased, and maps each item through the projection's mapper. Lambda key conditions and filters work on a projection type as on its source entity. A projection is read with `Query`: `GetItemAsync()` and the write builders take entities.
 
-```csharp
-// Define an index with a default projection type
-public DynamoDbIndex<OrderSummary> StatusIndex => 
-    new DynamoDbIndex<OrderSummary>(this, "status-index", OrderSummary.ProjectionExpression);
-
-// Query the index - non-generic Query() uses OrderSummary automatically
-var results = await table.StatusIndex.Query().Where(x => x.Status == "pending").ToListAsync();
-var results = await table.StatusIndex.Query("status = {0}", "pending").ToListAsync();
-
-// Query entity and project to different type
-var summaries = await table.Orders.Query(x => x.CustomerId == customerId).ToListAsync<Order, OrderSummary>();
-
-// Discriminated projections (filter by entity type in multi-entity tables)
-var orderSummaries = await table.gsi1.Query<Order>(x => x.Status == "active").ToDiscriminatedListAsync<Order, OrderSummary>();
+```csharp fixture=projection-models
+// Lambda (preferred): builder typed on the entity, the terminal names the projection
+var summaries = await table.Transactions.Query(x => x.Id == transactionId).ToListAsync<Transaction, TransactionSummary>();
+// Builder typed on the projection (index or table): lambda key condition and filter
+var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE").WithFilter(x => x.Amount > 100m).ToListAsync();
+// Format string: "status" is a reserved word, so alias it
+var byFormat = await table.StatusIndex.Query<TransactionSummary>("#s = {0}", "ACTIVE").WithAttribute("#s", "status").ToListAsync();
+// Manual
+var manual = await table.Transactions.Query().Where("#id = :id").WithAttribute("#id", "id").WithValue(":id", transactionId).ToListAsync<Transaction, TransactionSummary>();
 ```
+
+In a multi-entity table, `ToDiscriminatedListAsync<TEntity, TProjection>()` skips items of other entity types (exact-value discriminators only). `ToListAsync` throws `DynamoDbMappingException` on the first item of another type.
 
 ### Projection Interface Hierarchy
 
@@ -814,15 +907,16 @@ var orderSummaries = await table.gsi1.Query<Order>(x => x.Status == "active").To
 IEntityMetadataProvider
         │
         ▼
-  IReadOnlyEntity ◄── Projections implement this
-        │
-        ▼
-  IDynamoDbEntity ◄── Full entities implement this
+  IReadOnlyEntity ◄── Query builders accept this
+     │         │
+     ▼         ▼
+IProjectionModel<T>   IDynamoDbEntity ◄── full entities, all write builders
 ```
 
-- `IReadOnlyEntity`: Read operations (FromDynamoDb, GetPartitionKey, GetEntityMetadata)
-- `IDynamoDbEntity`: Adds write operations (ToDynamoDb, MatchesEntity, RequiresWriteTransaction)
-- Projections inherit metadata from source entity (table name, keys)
+- `IReadOnlyEntity`: `FromDynamoDb`, `FromDynamoDbAsync` (default calls `FromDynamoDb`), `GetPartitionKey`, `GetEntityMetadata`
+- `IProjectionModel<T>`: adds `ProjectedAttributeNames`. Generated projections and KeysOnly records implement it. `IDiscriminatedProjection<T>` extends it with `DiscriminatorProperty` and `DiscriminatorValue`
+- `IDynamoDbEntity`: adds `ToDynamoDb`, `MatchesEntity`, `RequiresWriteTransaction`
+- Projections inherit metadata from the source entity (table name, keys)
 
 ## Batch Operations
 
@@ -832,10 +926,21 @@ var response = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.U
 var (user, order) = await DynamoDbBatch.Get.Add(table.Users.Get(userId)).Add(table.Orders.Get(customerId, orderId)).ExecuteAndMapAsync<User, Order>();
 
 // Batch Write
-await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(oldUserId)).ExecuteAsync();
+await DynamoDbBatch.Write.Add(table.Users.Put(user1)).Add(table.Users.Delete(userId2)).ExecuteAsync();
 
 // Batch PartiQL
-var response = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId)).ExecuteAsync();
+var partiQlBatch = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId)).ExecuteAsync();
+```
+
+A response read by index. An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async twins, which use the encryptor and blob provider of the table that each item was requested from. The sync `GetItem<T>()` names the twin in its exception. The analyzer `DYNDB147` (warning) reports such a sync call at build time and names the twin; it covers the sync accessors of the batch, transaction, PartiQL, compound and operation context readers, and not a call through a generic `T`.
+
+```csharp
+var batchResponse = await DynamoDbBatch.Get.Add(table.Users.Get(userId1)).Add(table.Users.Get(userId2)).ExecuteAsync();
+var first = await batchResponse.GetItemAsync<User>(0);
+var some = await batchResponse.GetItemsAsync<User>(new[] { 0, 1 });
+var range = await batchResponse.GetItemsRangeAsync<User>(0, 1);
+var partiQlResponse = await DynamoDbBatch.PartiQL.Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId)).ExecuteAsync();
+var fromPartiQl = await partiQlResponse.GetItemAsync<User>(0);
 ```
 
 ## Transactions
@@ -855,13 +960,38 @@ var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(t
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
 ```
 
+The transaction response has the same async twins: `GetItemAsync<T>(i)`, `GetItemsAsync<T>(indices)` and `GetItemsRangeAsync<T>(start, end)`.
+
+```csharp
+var transactionResponse = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).ExecuteAsync();
+var decrypted = await transactionResponse.GetItemAsync<User>(0);
+```
+
 ## PartiQL
 
 ```csharp
-var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId).ToListAsync();
-await table.ExecutePartiQL("INSERT INTO Users VALUE {'pk': ?, 'name': ?}", userId, name).ExecuteAsync();
-await table.ExecutePartiQL("UPDATE Users SET name = ? WHERE pk = ?", newName, userId).ExecuteAsync();
-await table.ExecutePartiQL("DELETE FROM Users WHERE pk = ?", userId).ExecuteAsync();
+var users = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId).ToListAsync();
+await table.ExecutePartiQL("INSERT INTO Users VALUE {'pk': {0}, 'name': {1}}", userId, newName).ExecuteAsync();
+await table.ExecutePartiQL("UPDATE Users SET name = {0} WHERE pk = {1}", newName, userId).ExecuteAsync();
+await table.ExecutePartiQL("DELETE FROM Users WHERE pk = {0}", userId).ExecuteAsync();
+```
+
+`ToListAsync()` decrypts `[Encrypted]` properties and loads `[BlobStorage]` properties. A compound result and the operation context have async twins for the same entities; the sync `GetEntities<T>()` is for plain entities. The operation context twins take the options that carry the encryptor and blob provider: `DeserializeRawItemAsync`, `DeserializeRawItemsAsync`, `DeserializePreOperationValueAsync` and `DeserializePostOperationValueAsync`.
+
+```csharp
+var compound = await table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId).ToCompoundEntityAsync();
+var compoundUsers = await compound.GetEntitiesAsync<User>();
+var firstUser = await compound.GetFirstEntityAsync<User>();
+var raw = await DynamoDbOperationContext.Current!.DeserializeRawItemAsync<User>(table.GetOptions()!);
+```
+
+## Operation Context
+
+A builder terminal or generated convenience method (`GetAsync`, `PutAsync`, `UpdateAsync`, `DeleteAsync` of a table or entity accessor, with their typed, constant-key, `KeyCondition` and `...AsyncResult` variants; `GetItemAsync`, `ToListAsync`, `ToCompositeEntity*Async`, `PutAsync`, `UpdateAsync`, `DeleteAsync`, the PartiQL and batch PartiQL terminals, the `ExecuteAsync()` of the batch get, batch write, transaction get and transaction write builders and the `ExecuteAndMapAsync()` of the batch get and transaction get builders, `DynamoDbBatch.WriteAsync/GetAsync(client, request)`, `DynamoDbTransactions.WriteAsync/GetAsync(client, request)` and the FluentResults `...AsyncResult()` terminals) installs a new `OperationContextData` in the calling flow and fills it when the call completes, so the method that awaits the terminal reads `DynamoDbOperationContext.Current` (`RawItem`, `RawItems`, `ConsumedCapacity`, `ItemCount`, `ScannedCount`, `LastEvaluatedKey`, `PreOperationValues`, `PostOperationValues`, `ResponseMetadata`) after the `await`. `Current` is the last completed operation; a call that is running or failed leaves it unchanged, and `EncryptionContextId` is kept. It is not set for the caller when an async method of your own sits between the caller and the terminal (a helper `async Task`), and after parallel calls started from one flow (`Task.WhenAll`) it points at the call that started last: do not rely on it there, read `builder.Response` or use `Task.Run` per call. The batch and transaction calls set `OperationType`, `EncryptionContextId`, the first `ConsumedCapacity` and `ResponseMetadata` only (no `RawItem`, `RawItems`, `ItemCount` or `TableName`: read the response). `ToDynamoDbResponseAsync()` does not set it.
+
+```csharp
+await table.Users.Put(user).ReturnAllOldValues().PutAsync();
+var previous = DynamoDbOperationContext.Current?.PreOperationValues;
 ```
 
 ## Raw SDK Access
@@ -885,7 +1015,7 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 | Get (FluentResults) | `.GetItemAsyncResult()` | `GetAsyncResult()` |
 | Delete (FluentResults) | `.DeleteAsyncResult()` | `DeleteAsyncResult()` |
 | Query/Scan | `.ToListAsync()` | - |
-| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()` |
+| Batch/Transaction | `.ExecuteAsync()` | `.ExecuteAndMapAsync<T1,T2>()`, `response.GetItemAsync<T>(i)` |
 | PartiQL | `.ToListAsync()`, `.ExecuteAsync()` | - |
 | Composite Entity | `.ToCompositeEntityAsync()` | `.ToCompositeEntityListAsync()` |
 
@@ -901,7 +1031,7 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 |-----------|------------------|---------|
 | `StartsWith()` | `begins_with()` | `x => x.Name.StartsWith("John")` |
 | `Contains()` | `contains()` | `x => x.Email.Contains("@example")` |
-| `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)` |
+| `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)`; also on `int?`, `decimal?`, `DateTime?` (bounds not nullable) |
 | `.AttributeExists()` | `attribute_exists()` | `x => x.Field.AttributeExists()` |
 | `.AttributeNotExists()` | `attribute_not_exists()` | `x => x.Id.AttributeNotExists()` |
 | `.Size()` | `size()` | `x => x.Items.Size() > 5` |
@@ -933,6 +1063,15 @@ C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `Comp
 | `.CompareTo(val) <= 0` | `attr <= val` | Less than or equal |
 | `.CompareTo(val) == 0` | `attr = val` | Equal (prefer `==` directly) |
 | `.CompareTo(val) != 0` | `attr <> val` | Not equal (prefer `!=` directly) |
+
+## Values Compared With a Property
+
+A lambda condition, filter or update value is written like a Put writes the property. A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property compared with a value of its type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`). An enum with `Format = "D"` (`1`) is formatted when compared with an `enum?` value, and an `enum?` property also against an enum local or constant; an `enum` property compared with an enum local or constant is not. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is formatted in every shape, although C# promotes it to `int` in a comparison: the value is converted to the property type first (`T`, `T?`, an `int` constant or variable, a wider value), and a value that does not fit it (`x.Short == 70000`) throws `ExpressionTranslationException` when the condition is built. A narrowing cast on the property, `CompareTo` on it and `x.ShortN.Value`, `x.ShortN.HasValue` and `x.ShortN.GetValueOrDefault()` throw `UnsupportedExpressionException`. A value that C# widens another number property to (an `int` property compared with a `long`) is sent as the number. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970, for `DateTime` and `DateTimeOffset`, and has no upper bound).
+
+```csharp fixture=advanced-types
+await table.Sessions.Query(x => x.SessionId == "sess-123").WithFilter(x => x.ExpiresAt < DateTime.UtcNow).ToListAsync();
+await table.Sessions.Update("sess-123").Set(x => new SessionUpdateModel { ExpiresAt = DateTime.UtcNow.AddDays(7) }).UpdateAsync();
+```
 
 ## Nested Map (Object) Expressions
 
@@ -966,30 +1105,28 @@ await table.Customers.Update(customerId)
 
 ## List Expressions
 
-```csharp
+```csharp fixture=maps-lists
+using Oproto.FluentDynamoDb.Expressions;
+
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
     .WithFilter(x => x.Tags[0] == "featured").ToListAsync();
 // Dynamic index: int idx = 0; .WithFilter(x => x.Tags[idx] == "featured")
 
-using Oproto.FluentDynamoDb.Expressions;
-
 // Append/Prepend - SET #tags = list_append(#tags, :v0) or list_append(:v0, #tags)
-await table.Items.Update(itemId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
-
+await table.Products.Update(productId).Set(x => x.Tags.Append("new-tag")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.Prepend("priority")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.AppendRange(new[] { "tag1", "tag2" })).UpdateAsync();
 // SetAt/RemoveAt - SET #tags[0] = :v0 or REMOVE #tags[2]
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
-await table.Items.Update(itemId).Set(x => x.Metadata.Keywords.SetAt(0, "val")).UpdateAsync();  // Nested
-
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "updated")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.RemoveAt(2)).UpdateAsync();
+// Object initializer form: same operations, and several properties in one call
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Tags = x.Tags.Append("new-tag"), Name = "renamed" }).UpdateAsync();
 // Dynamic index - variable, method call, or property (NOT entity parameter)
-int index = GetIndex();
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
-
+int index = 1;
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(index, "updated")).UpdateAsync();
 // Chained SetAt - SET #tags[0] = :v0, #tags[1] = :v1
-await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).UpdateAsync();
 ```
 
 | Method | DynamoDB | Notes |
@@ -999,17 +1136,38 @@ await table.Items.Update(itemId).Set(x => x.Tags.SetAt(0, "a").SetAt(1, "b")).Up
 | `.SetAt(idx, val)` | `SET #attr[idx] = :v` | Update at index |
 | `.RemoveAt(idx)` | `REMOVE #attr[idx]` | Remove at index |
 
+A bare call (`Set(x => x.Tags.Append("a"))`) applies one operation to one property. Use the object initializer to update several properties in one call.
+
 **DynamoDB Limitation:** Cannot chain SetAt with Append/Prepend/RemoveAt on same list (overlapping paths). Multiple SetAt with different indices is allowed.
 
+**Members of a nested map can be read in update lambdas** (a `[DynamoDbMap]` property of a `[DynamoDbEntity]` class; `x.Meta` is the generated `MetaUpdateExpressions`). The single-operation form takes a list or set operation on a nested member (`Set(x => x.Meta.Keywords.Append("a"))`, `SetAt`, `RemoveAt`, set `Add` and `Delete`) and a numeric `Add` (`Set(x => x.Meta.Counter.Add(1))`). Arithmetic, `Remove` and `IfNotExists` + arithmetic go inside the nested update model and must read the member they assign. Arithmetic, `Add`, `Delete`, list operations and the assignment of a non-null value (`Meta = new MetaUpdateModel { SecretNote = "x" }`) on a nested member that is `[Encrypted]` throw `UnsupportedExpressionException` (a nested type with an `[Encrypted]` member is not supported by Put and reads either; `null`, `Remove()` and `NoUpdate()` work). A nested entity as a list element (`Lines = new List<Line> {...}`, `Append`, `Prepend`, `AppendRange`, `PrependRange`, `SetAt`) throws `UnsupportedExpressionException` in an update: write such items with `Put`. Nested paths use the `[DynamoDbAttribute]` name of the nested property, and an assigned `DateTime` gets its declared `DateTimeKind` and `Format`, as in a Put.
+```csharp fixture=maps-lists
+// SET #stats.#viewCount = #stats.#viewCount + :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount + 1 } }).UpdateAsync();
+// ADD #stats.#viewCount :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = x.Stats.ViewCount.Add(1) } }).UpdateAsync();
+// SET #metadata.#keywords = list_append(#metadata.#keywords, :v0)
+await table.Products.Update(productId).Set(x => x.Metadata.Keywords.Append("sale")).UpdateAsync();
+// Assigning a literal still works: SET #stats.#viewCount = :v0
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = 5 } }).UpdateAsync();
+```
 ## Set Operations
 
-```csharp
+```csharp fixture=maps-lists
 // Add to set - generates: ADD #categories :v0
-await table.Items.Update(itemId).Add(x => x.Categories, "electronics").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Categories, new[] { "a", "b" }).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("electronics")).UpdateAsync();
+await table.Products.Update(productId).Set(x => x.Categories.Add("a", "b")).UpdateAsync();
 // Delete from set - generates: DELETE #categories :v0
-await table.Items.Update(itemId).Delete(x => x.Categories, "clearance").UpdateAsync();
-await table.Items.Update(itemId).Add(x => x.Scores, 100).UpdateAsync();  // Numeric sets
+await table.Products.Update(productId).Set(x => x.Categories.Delete("clearance")).UpdateAsync();
+// Object initializer form, with other properties
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categories = x.Categories.Add("sale"), Name = "renamed" }).UpdateAsync();
+```
+
+## Whole Dictionary Assignment
+A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
+```csharp fixture=maps-lists
+var specs = new Dictionary<string, string> { ["color"] = "red" };
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Specs = specs }).UpdateAsync();
 ```
 
 ## Conditional Filter Patterns
@@ -1056,6 +1214,123 @@ var items = await table.Items.Query(x => x.Key == key)
     .ToListAsync();
 // When skipAllFilters is true, entire filter is skipped correctly
 ```
+
+## Encrypted Properties in Expressions
+
+A lambda that uses an `[Encrypted]` property for anything except `AttributeExists()`, `AttributeNotExists()` and `== null` / `!= null` on the property itself throws `UnsupportedExpressionException` when it is built (the one exception is `==` on the source of a `[BlindIndex]`, see "Blind Index" below), in key conditions, `WithFilter()` and `Where()` conditions, on entities, projections, KeysOnly records and nested map members. The attribute is ciphertext that differs on every write, so it never matches, and the value would be sent as plaintext. This covers `==`, `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo`, `Size()` (also with a `null` argument), another property on the other side (`x.Ssn == x.Name`), a member or element of the property (also inside an existence check or a null comparison: `x.Ssn.Length.AttributeNotExists()`, `x.Tags[0] == null`), and a bare `bool`. In update expressions, a collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`) and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt` throw too: only a single value is encrypted. A `byte[]` assigned to an `[Encrypted]` `byte[]` is encrypted as its raw bytes and stored as `B`, like `Put`. A rejected lambda leaves nothing in the builder. Format-string and `WithValue()` expressions are not checked: they do not know their attribute. To find items by an encrypted value, compare after the read, or query a separate non-encrypted attribute such as an HMAC of the value. `table.Encrypt()` and `table.EncryptValue()` do not exist.
+
+```csharp skip
+.WithFilter(x => x.Ssn == ssn)              // ❌ throws: 'Ssn' is [Encrypted]
+.WithFilter(x => x.Ssn.AttributeExists())   // ✅ sends no value
+```
+
+## Blind Index (`[BlindIndex]`: written on a put and an update, searched by equality)
+
+`[BlindIndex(Source = nameof(Ssn))]` declares a string property as the blind index (a keyed hash, stored as lowercase hex) of an `[Encrypted]` string property of the same entity. The generator checks it (BIDX001 to BIDX012; BIDX012 warns for `Bits < 256`). For a valid declaration the generated mapper writes the index after the source is encrypted: `Put`, a put in a batch and a put in a transaction, with the hasher registered by `WithBlindIndex` and the ambient `DynamoDbOperationContext.EncryptionContextId`. No attribute is written for a `null` source or one that is empty after normalization. The property is never assigned by the caller and reads back `null`. `Update(...).Set(x => new M { Ssn = ... })` (also in a transaction) keeps it: a value sets the source and the index, `null` stores NULL in the source and removes only the index attribute, `Remove()` removes both, `NoUpdate()` touches neither, and a value that is empty after normalization removes the index attribute. `IfNotExists`, arithmetic and collection helpers on the source, an assignment of the index property, a dynamic field named like the index or the source attribute, and a `Where(lambda)` condition on a blind-indexed property throw `UnsupportedExpressionException`. A raw item, a prebuilt request, a manual `Set("SET ...")` expression and PartiQL do not maintain it. The algorithm is `BlindIndexAlgorithm` and the write path is described in `docs/reference/BlindIndexSpecification.md` ("Writing a blind index in .NET").
+
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("ssn")] public string? Ssn { get; set; }
+    // Source is required and [Encrypted]; KeyVersion 1, Normalization None and Bits 256 are the defaults
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")] [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+    // Rotation: a second index of the same source needs another KeyVersion (the same version is BIDX007)
+    [BlindIndex(Source = nameof(Ssn), KeyVersion = 2, Provider = "local", Normalization = BlindIndexNormalization.DigitsOnly, Bits = 64)]
+    [GsiPartitionKey("ssn-index-v2")] [DynamoDbAttribute("ssn_idx_v2")]
+    public string? SsnIndexV2 { get; set; }
+}
+```
+
+Search by equality with the source or the index property (the plain value on the right): `table.SsnIndex.Query<Employee>(x => x.Ssn == ssn)` (a key condition of the GSI), `Query(...).WithFilter(x => x.Ssn == ssn)` and `Scan().WithFilter(x => x.SsnIndex == ssn)`, then `ToListAsync()` of the entity. It hashes once per call with the ambient `EncryptionContextId` of that moment, sends one request, decrypts the items and drops each item whose decrypted source is not the value (the page can be shorter than DynamoDB's count; `LastEvaluatedKey` is DynamoDB's, no second request). With `Bits < 256` (build warning BIDX012) on a table that tenants share, scope the search to the tenant (a key condition, or a filter on a plain tenant attribute): the check compares values only, so an item of another tenant that collides makes a tenant-bound encryptor throw or is returned when its value is equal. A source with two bound indexes throws for `x.Ssn == v`: search by an index property. `!=`, ranges, `StartsWith`, `Contains`, `Between`, `Size()` and an equality under `||` or `!` throw `UnsupportedExpressionException`; a value that is empty after normalization throws `BlindIndexException`. A projection that lists the source property answers it too (`ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync<,>()`, `Query<Projection>(x => x.Ssn == v)`); `Count()`, a manual `WithProjection`, the composite terminals, the raw `ToDynamoDbResponseAsync()`, `ToQueryRequest()`, and a projection without the source throw `InvalidOperationException` for a search, before any request. See "Searching a blind index in .NET" in `docs/reference/BlindIndexSpecification.md`.
+The index property must be a mapped `string`, cannot be `[Encrypted]`, the base table's `[PartitionKey]` or `[SortKey]`, `[Computed]`, `[Extracted]`, a blob, a map, a TTL field or a related entity, and is not part of a projection (BIDX011). It may be, and for a table-wide search normally is, a `[GsiPartitionKey]`; without that GSI a search is a scan with a filter. A GSI on it must project the source (`ProjectionType.All`, or `Include` with the source in `ProjectedProperties`; not `KeysOnly`: BIDX010). Use it on a `[DynamoDbTable]` entity only (BIDX008).
+Hashers, tenant and rotation (guide: `docs/core-features/searchable-encryption.md`): `WithBlindIndex(hasher)` registers the default provider and `WithBlindIndex(name, hasher)` a named one that `[BlindIndex(Provider = name)]` selects; the two shipped hashers (`LocalBlindIndexHasher`, `KmsBlindIndexHasher`) are alternatives, one per index, and switching is a new index. Each hasher offers a set of key versions, and an index whose provider or key version is missing fails at its first write or search with `InvalidOperationException`. The tenant is the ambient `DynamoDbOperationContext.EncryptionContextId` read when the write or search runs. `KeyVersion` (default 1), `Provider`, `Normalization`, `Bits` and the attribute name are not stored in the item and never change in place. **Rotation** declares a second index on the same source with another `KeyVersion` and its own GSI (the same version is BIDX007): every write computes both hashes, a search names one index property (one hash, one request), and `x.Ssn == v` is ambiguous while two exist. The stored text is the lowercase hex of the (truncated) tag with no version prefix. A writer that does not use the mapper (`WithItem`, `WithRequest`, a manual `Set("SET ...")`, PartiQL, non-.NET) writes the index itself in the same request, with `BlindIndexAlgorithm.ComputeStoredValueAsync`. A backfill finds items with `attribute_type(#src, {0}) AND attribute_not_exists(#idx)` (`"B"`), one tenant at a time with the ambient tenant set per tenant, and puts them back or writes the index alone under the condition `#src = :src AND attribute_not_exists(#idx)`. Raw items for the conditioned write come from `ToDynamoDbResponseAsync()` of a query or scan without a search.
+```csharp
+using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb.Encryption.Kms;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+IFieldEncryptor fieldEncryptor = null!;
+var ssnKeyArn = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";   // a key id or ARN of an HMAC_256 key, never an alias
+var masterKeyV2 = new byte[32];
+var options = new FluentDynamoDbOptions()
+    .WithEncryption(fieldEncryptor)
+    .WithBlindIndex(new KmsBlindIndexHasher(new AmazonKeyManagementServiceClient(),
+        new KmsKeyPerVersionResolver(new Dictionary<int, string> { [1] = ssnKeyArn }), new[] { 1 }))          // default provider, key version 1
+    .WithBlindIndex("local", new LocalBlindIndexHasher(new Dictionary<int, byte[]> { [2] = masterKeyV2 }));   // [BlindIndex(KeyVersion = 2, Provider = "local")]
+DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of the hash
+```
+
+## Stream Conversion (Lambda DynamoDB Streams)
+
+`[GenerateStreamConversion]` generates a mapper from the Lambda `DynamoDBEvent.AttributeValue` image of a stream record to the entity. It needs the `Amazon.Lambda.DynamoDBEvents` package (SEC002 otherwise). Scalars, nullable forms, enums, `List<T>`, `HashSet<T>` and `Dictionary<string, string>` are read with the same invariant text as the entity mapper. A nested `[DynamoDbMap]` entity, a list of nested entities, a `Dictionary<string, T>` of another `T`, a `[JsonBlob]`, a `GeoLocation` and the dynamic fields are read with the code of the entity mapper (the generated code converts those attributes to the SDK `AttributeValue`). A property the stream mapper cannot read gets the warning DYNDB131, a comment in the generated code, and keeps its default value. `[RelatedEntity]` properties are left out without a diagnostic (a stream record is one item). The key properties keep the stored text (`USER#123`), as after a `Get`.
+
+```csharp
+using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Providers.Encryption;
+
+[DynamoDbTable("StreamOrders", DiscriminatorProperty = "entity_type", DiscriminatorValue = "ORDER")]
+[GenerateStreamConversion]
+public partial class StreamOrder
+{
+    [PartitionKey(Prefix = "ORDER")] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("tags")] public List<string> Tags { get; set; } = new();
+}
+
+[DynamoDbTable("StreamSecrets")]
+[GenerateStreamConversion]
+public partial class StreamSecret
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [Encrypted] [DynamoDbAttribute("secret")] public string Secret { get; set; } = string.Empty;
+}
+
+[DynamoDbEntity]
+public partial class StreamAddress
+{
+    [DynamoDbAttribute("street")] public string Street { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("StreamShops")]
+[GenerateStreamConversion]
+public partial class StreamShop
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbMap] [DynamoDbAttribute("address")] public StreamAddress Address { get; set; } = new();
+    [DynamoDbAttribute("visits")] public Dictionary<string, int> Visits { get; set; } = new();
+}
+
+DynamoDBEvent.StreamRecord streamRecord = new();
+IFieldEncryptor fieldEncryptor = null!;
+
+// No [Encrypted] property: synchronous methods
+StreamOrder? order = StreamOrder.FromStreamImage(streamRecord, useNewImage: true);       // NewImage, or OldImage with false
+StreamOrder? fromImage = StreamOrder.FromDynamoDbStream(streamRecord.NewImage);          // null image returns null
+
+// An [Encrypted] property: asynchronous methods (the counterpart of FromDynamoDbAsync), decrypt with IFieldEncryptor
+StreamSecret? secret = await StreamSecret.FromStreamImageAsync(streamRecord, useNewImage: true, fieldEncryptor);
+StreamSecret? secretFromImage = await StreamSecret.FromDynamoDbStreamAsync(streamRecord.NewImage, fieldEncryptor);
+// StreamSecret.FromDynamoDbStream(...) and FromStreamImage(...) throw NotSupportedException; Process<T>() prefers the async methods
+
+// The Process<T>() pipeline decrypts with WithFieldEncryptor (processor, DiscriminatorStreamProcessorBuilder or one For<T>() registration)
+DynamoDBEvent.DynamodbStreamRecord dynamoRecord = new() { EventName = "INSERT", Dynamodb = streamRecord };
+await dynamoRecord.Process<StreamSecret>().WithFieldEncryptor(fieldEncryptor).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
+
+// A nested entity, a list of nested entities, a Dictionary<string, T>, a [JsonBlob] or a GeoLocation: a second form of each method takes the options of the table
+FluentDynamoDbOptions options = new();
+StreamShop? shop = StreamShop.FromStreamImage(streamRecord, useNewImage: true, options);
+StreamShop? shopFromImage = StreamShop.FromDynamoDbStream(streamRecord.NewImage, options);
+await dynamoRecord.Process<StreamShop>().WithOptions(options).OnInsert((_, s) => Task.CompletedTask).ProcessAsync();
+```
+
+- The async methods take `IFieldEncryptor? fieldEncryptor = null, CancellationToken cancellationToken = default`. An image that holds an encrypted attribute needs an encryptor (`InvalidOperationException` otherwise). The context id is the ambient `DynamoDbOperationContext.EncryptionContextId`.
+- `Process<T>()`, `Process().WithDiscriminator(...).For<T>()` and `table.OnStream(record)` read an entity with `[Encrypted]` properties through the async methods when `WithFieldEncryptor(IFieldEncryptor)` is called on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder). Without it, the first record fails with a `StreamDeserializationException` that says to call `WithFieldEncryptor`.
+- A failed or cancelled decrypt, a text that does not parse and a property setter that throws give a `FormatException` or `OperationCanceledException` that names the property and the type only, with no inner exception and no `Data`; the same holds for a `[Sensitive]` property.
+- An item whose discriminator does not match throws `DiscriminatorMismatchException`. The generated `table.OnStream(record).For<T>()` routes a record by the same patterns (`ORDER`, `ORDER#*`, `*#ORDER`, `*#ORDER#*`, `INVOICE#*#LINE#*`, the last as `DiscriminatorStrategy.Complex`). The entity's `MatchesEntity`, the stream mapper, the projection mapper and the router follow the same rules (`docs/reference/DiscriminatorPatternMatching.md`): the literal parts of an inner-wildcard pattern appear in order without overlap, a wildcard may match no text except next to a repeated part (`EMPLOYEE#*#` matches `EMPLOYEE#abc#`, not `EMPLOYEE##`), and a pattern that ends with a literal needs a key that ends with it.
+- An entity with a nested entity, a list of nested entities, a `Dictionary<string, T>`, a `[JsonBlob]` or a `GeoLocation` has a second form of each mapper method that takes `FluentDynamoDbOptions` (`FromDynamoDbStream(image, options)`, `FromStreamImage(record, useNewImage, options)`, `FromDynamoDbStreamAsync(image, fieldEncryptor, options, ct)`, `FromStreamImageAsync(record, useNewImage, fieldEncryptor, options, ct)`). A `[JsonBlob]` needs the JSON serializer of the options: without options, an image that holds it throws `InvalidOperationException`. `WithOptions(FluentDynamoDbOptions)` on the processor, the builder (default for every `For<T>()`) or the `For<T>()` registration (wins over the builder) passes the options in the pipeline. A nested value that does not convert throws `DynamoDbMappingException`; a `[Sensitive]` value is not part of it.
+- Not read, with DYNDB131: `[BlobStorage]`, a `GeoLocation` without the geospatial package, enum and nested-type lists, a `Format` on an enum, `bool` or `byte[]`, an `[Encrypted]` collection. See `docs/advanced-topics/StreamConversion.md`.
 
 ## Common Patterns
 
@@ -1107,16 +1382,24 @@ await table.Users.Update(pk, sk)
 
 ## Projection Error Handling
 
-| Diagnostic | Code | Description |
-|------------|------|-------------|
-| Source Entity Not Found | FDDB060 | Projection references non-existent source entity |
-| Metadata Inheritance Failure | FDDB061 | Cannot inherit metadata from source entity |
-| Projection Interface Violation | FDDB062 | Projection used in write operation context |
+The generator checks each projection against its source entity at build time:
 
-```csharp
-// Projections are read-only - write operations fail at compile time
-await table.Put(orderSummary).PutAsync();  // ❌ Compile error - use source entity
-await table.Put(order).PutAsync();          // ✅ Correct
+| Code | Severity | Cause |
+|------|----------|-------|
+| PROJ001 | Error | Property has no counterpart on the source (names are case-sensitive) |
+| PROJ002 | Error | Type differs from the source property (nullability may differ) |
+| PROJ004 | Error | Class is not `partial` |
+| PROJ005 | Error | `[UseProjection(typeof(T))]` on an index key property where `T` is missing, is not a class, or is not a projection model (`[DynamoDbProjection]`, `[DynamoDbTable]`, `[DynamoDbEntity]` or `IReadOnlyEntity`) |
+| PROJ007 | Error | Property cannot be mapped: record projection, `init` or get-only setter, a related-entity or non-stored (no `[DynamoDbAttribute]`) source property, or an `[Extracted]` property projected without its source key property (an `[Extracted]` property is valid when that key property is also projected) |
+| PROJ008 | Warning | On a projection property, `[DynamoDbAttribute]` with another name, `[Encrypted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[Sensitive]`, `[Computed]` and `[Extracted]` are ignored: the source property decides |
+| PROJ003, FDDB060, FDDB061 | Error | Source unreadable, not an entity of the project, or without table name or partition key |
+| DYNDB160 | Error | The source entity has an error of its own and is not generated |
+| DYNDB161 | Error | `[UseProjection]` of a projection that has an error: the index is generated with its default result type |
+
+Passing a projection to `Put`, `Update` or `Delete` is a compiler error (CS1503 or CS0311).
+
+```csharp skip
+await table.Put(orderSummary).PutAsync();  // ❌ CS1503: cannot convert OrderSummary to Order
 ```
 
 ## FluentResults API (Result Pattern)

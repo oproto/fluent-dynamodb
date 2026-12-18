@@ -387,10 +387,10 @@ internal static class PatternOverlapAnalyzer
     /// </summary>
     private static bool HasSameWildcardStructure(string patternA, string patternB)
     {
-        bool aStartsWithWildcard = patternA.StartsWith("*");
-        bool bStartsWithWildcard = patternB.StartsWith("*");
-        bool aEndsWithWildcard = patternA.EndsWith("*");
-        bool bEndsWithWildcard = patternB.EndsWith("*");
+        bool aStartsWithWildcard = patternA.StartsWith("*", StringComparison.Ordinal);
+        bool bStartsWithWildcard = patternB.StartsWith("*", StringComparison.Ordinal);
+        bool aEndsWithWildcard = patternA.EndsWith("*", StringComparison.Ordinal);
+        bool bEndsWithWildcard = patternB.EndsWith("*", StringComparison.Ordinal);
 
         return aStartsWithWildcard == bStartsWithWildcard &&
                aEndsWithWildcard == bEndsWithWildcard;

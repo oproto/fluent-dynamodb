@@ -52,9 +52,9 @@ public class WildcardOnePlusSemanticsPreservationTests
 
                 // After fix: IndexOf("#", 7) >= 0 && IndexOf("#", 7) < Length - 1
                 // For "ORDER#123#LINE1": IndexOf("#", 7) = 9, 9 >= 0 = true, 9 < 14 = true → matches ✓
-                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\")");
-                var hasIndexOf = output.Contains("IndexOf(\"#\", 7) >= 0");
-                var hasLengthBound = output.Contains("IndexOf(\"#\", 7) < discriminatorValue.S.Length - 1");
+                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)");
+                var hasIndexOf = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0");
+                var hasLengthBound = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
 
                 return (hasStartsWith && hasIndexOf && hasLengthBound)
                     .Label($"Generated code includes StartsWith, IndexOf with offset+1, and Length bound. Output:\n{output}");
@@ -87,12 +87,12 @@ public class WildcardOnePlusSemanticsPreservationTests
 
                 // After fix: IndexOf("#", 7) >= 0 && IndexOf("#", 7) < Length - 1
                 // For "ORDER#123#LINE1#DETAIL": IndexOf("#", 7) = 9, 9 >= 0 = true, 9 < 21 = true → matches ✓
-                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\")");
-                var hasIndexOf = output.Contains("IndexOf(\"#\", 7) >= 0");
-                var hasLengthBound = output.Contains("IndexOf(\"#\", 7) < discriminatorValue.S.Length - 1");
+                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)");
+                var hasIndexOf = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0");
+                var hasLengthBound = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
 
                 return (hasStartsWith && hasIndexOf && hasLengthBound)
-                    .Label($"Generated code for ORDER#*#* uses IndexOf(\"#\", 7) >= 0 with length bound, " +
+                    .Label($"Generated code for ORDER#*#* uses IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0 with length bound, " +
                            $"correctly matches multi-segment values. Output:\n{output}");
             });
     }
@@ -121,7 +121,7 @@ public class WildcardOnePlusSemanticsPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith(\"INVOICE#\")")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains(\"#LINE#\")"))
                     .And((!output.Contains("IndexOf")).Label("does not use IndexOf (meaningful segment)"));
             });
@@ -175,7 +175,7 @@ public class WildcardOnePlusSemanticsPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "ORDER#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"ORDER#\")").Label("uses StartsWith(\"ORDER#\")")
+                return output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)").Label("uses StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)")
                     .And((!output.Contains("Contains")).Label("does not use Contains"))
                     .And((!output.Contains("IndexOf")).Label("does not use IndexOf"));
             });
@@ -208,9 +208,9 @@ public class WildcardOnePlusSemanticsPreservationTests
 
                 // After fix: !StartsWith("CAP#") || IndexOf("#", 5) < 0 || IndexOf("#", 5) >= Length - 1
                 // For "CAP#foo#bar": !true || (7 < 0) || (7 >= 9) = false || false || false = false → NOT rejected ✓
-                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"CAP#\")");
-                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 5) < 0");
-                var hasLengthBound = output.Contains("IndexOf(\"#\", 5) >= discriminatorValue.S.Length - 1");
+                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)");
+                var hasNegatedIndexOf = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal) < 0");
+                var hasLengthBound = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal) >= discriminatorValue.S.Length - 1");
 
                 return (hasNegatedStartsWith && hasNegatedIndexOf && hasLengthBound)
                     .Label($"Negated mode uses !StartsWith, IndexOf < 0, and >= Length-1 bound, " +
@@ -276,9 +276,9 @@ public class WildcardOnePlusSemanticsPreservationTests
 
             // After fix: IndexOf(sep, prefixLength + 1) >= 0 && IndexOf(sep, prefixLength + 1) < Length - 1
             var expectedOffset = prefixSegment.Length + 1;
-            var hasStartsWith = output.Contains($"StartsWith(\"{prefixSegment}\")");
-            var hasIndexOf = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}) >= 0");
-            var hasLengthBound = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}) < discriminatorValue.S.Length - 1");
+            var hasStartsWith = output.Contains($"StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+            var hasIndexOf = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}, global::System.StringComparison.Ordinal) >= 0");
+            var hasLengthBound = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}, global::System.StringComparison.Ordinal) < discriminatorValue.S.Length - 1");
 
             // Simulate the fixed behavior: IndexOf(sep, prefixLength+1) >= 0 AND < Length - 1
             var separatorIndex = value.IndexOf(sep.ToString(), expectedOffset, StringComparison.Ordinal);
@@ -338,9 +338,9 @@ public class WildcardOnePlusSemanticsPreservationTests
 
             // After fix: !StartsWith(prefix) || IndexOf(sep, prefixLength+1) < 0 || IndexOf(sep, prefixLength+1) >= Length - 1
             var expectedOffset = prefixSegment.Length + 1;
-            var hasNegatedStartsWith = output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\")");
-            var hasNegatedIndexOf = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}) < 0");
-            var hasLengthBound = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}) >= discriminatorValue.S.Length - 1");
+            var hasNegatedStartsWith = output.Contains($"!discriminatorValue.S.StartsWith(\"{prefixSegment}\", global::System.StringComparison.Ordinal)");
+            var hasNegatedIndexOf = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}, global::System.StringComparison.Ordinal) < 0");
+            var hasLengthBound = output.Contains($"IndexOf(\"{sep}\", {expectedOffset}, global::System.StringComparison.Ordinal) >= discriminatorValue.S.Length - 1");
 
             // Simulate the fixed behavior:
             // !StartsWith(prefix) || IndexOf(sep, offset) < 0 || IndexOf(sep, offset) >= Length - 1
@@ -524,10 +524,10 @@ public class WildcardOnePlusSemanticsPreservationTests
             InvokeGenerateComplexPatternCheck(sbNegated, pattern, "negated");
             var negatedOutput = sbNegated.ToString();
 
-            return returnOutput.Contains($"StartsWith(\"{expectedPrefix}\")").Label("return mode uses StartsWith")
+            return returnOutput.Contains($"StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)").Label("return mode uses StartsWith")
                 .And((!returnOutput.Contains("Contains")).Label("return mode has no Contains"))
                 .And((!returnOutput.Contains("IndexOf")).Label("return mode has no IndexOf"))
-                .And(negatedOutput.Contains($"!discriminatorValue.S.StartsWith(\"{expectedPrefix}\")").Label("negated mode uses !StartsWith"))
+                .And(negatedOutput.Contains($"!discriminatorValue.S.StartsWith(\"{expectedPrefix}\", global::System.StringComparison.Ordinal)").Label("negated mode uses !StartsWith"))
                 .And((!negatedOutput.Contains("Contains")).Label("negated mode has no Contains"))
                 .And((!negatedOutput.Contains("IndexOf")).Label("negated mode has no IndexOf"));
         });

@@ -14,6 +14,7 @@ using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Collection("OperationContext")]
@@ -669,24 +670,15 @@ public class UpdateItemRequestBuilderTests
 
     /// <summary>
     /// Helper method to execute UpdateAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static async Task<OperationContextData?> ExecuteUpdateAndGetContextAsync(UpdateItemRequestBuilder<TestEntity> builder)
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.UpdateAsync<TestEntity>();
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.UpdateAsync<TestEntity>());
     }
 
     #endregion Helper Methods
@@ -926,7 +918,10 @@ public class UpdateItemRequestBuilderTests
             () => builder.ToDynamoDbResponseAsync());
 
         exception.Message.Should().Contain("SensitiveField");
-        exception.InnerException?.Message.Should().Contain("KMS error");
+        // Issue #349: the exception of an encryptor can hold the plaintext, so neither its message nor the exception itself is kept
+        exception.InnerException.Should().BeNull();
+        exception.Message.Should().NotContain("KMS error");
+        exception.Message.Should().Contain("(Exception)");
     }
 
     [Fact]
@@ -977,6 +972,78 @@ public class UpdateItemRequestBuilderTests
             Arg.Any<CancellationToken>());
     }
 
+    // #365: an [Encrypted] byte[] is encrypted as its raw bytes and sent as B, like Put
+    private static async Task<(IFieldEncryptor Encryptor, UpdateItemRequest Sent)> RunEncryptedByteArrayUpdateAsync(
+        AttributeValue value, byte[] ciphertext)
+    {
+        var mockClient = Substitute.For<IAmazonDynamoDB>();
+        var mockEncryptor = Substitute.For<IFieldEncryptor>();
+        var builder = new UpdateItemRequestBuilder<TestEntity>(mockClient)
+            .ForTable("TestTable")
+            .WithKey("pk", "test-id")
+            .SetFieldEncryptor(mockEncryptor);
+        var context = new Oproto.FluentDynamoDb.Expressions.ExpressionContext(
+            builder.GetAttributeValueHelper(),
+            builder.GetAttributeNameHelper(),
+            null,
+            Oproto.FluentDynamoDb.Expressions.ExpressionValidationMode.None);
+        context.ParameterMetadata.Add(new Oproto.FluentDynamoDb.Expressions.ParameterMetadata
+        {
+            ParameterName = ":p0",
+            Value = value,
+            RequiresEncryption = true,
+            PropertyName = "SecretBytes",
+            AttributeName = "secret_bytes"
+        });
+        builder.SetExpressionContext(context);
+        builder.Set("SET #field = :p0").WithAttribute("#field", "secret_bytes");
+        builder.WithValues(new Dictionary<string, AttributeValue> { [":p0"] = value });
+        mockEncryptor.EncryptAsync(
+            Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<FieldEncryptionContext>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ciphertext));
+        UpdateItemRequest? sent = null;
+        mockClient.UpdateItemAsync(Arg.Do<UpdateItemRequest>(r => sent = r), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new UpdateItemResponse()));
+        await builder.ToDynamoDbResponseAsync();
+        return (mockEncryptor, sent!);
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithByteArrayParameter_EncryptsTheRawBytes()
+    {
+        var plaintext = new byte[] { 0xFF, 0xFE, 0x00, 0x80 }; // not valid UTF-8
+        var ciphertext = new byte[] { 9, 8, 7 };
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { B = new MemoryStream(plaintext) }, ciphertext);
+        await encryptor.Received(1).EncryptAsync(
+            Arg.Is<byte[]>(b => b.SequenceEqual(plaintext)),
+            "SecretBytes",
+            Arg.Any<FieldEncryptionContext>(),
+            Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].B.ToArray().Should().Equal(ciphertext);
+        sent.ExpressionAttributeValues[":p0"].S.Should().BeNull();
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithAnEmptyByteArray_EncryptsZeroBytes()
+    {
+        var ciphertext = new byte[] { 1, 2, 3 };
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { B = new MemoryStream(Array.Empty<byte>()) }, ciphertext);
+        await encryptor.Received(1).EncryptAsync(
+            Arg.Is<byte[]>(b => b.Length == 0),
+            "SecretBytes",
+            Arg.Any<FieldEncryptionContext>(),
+            Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].B.ToArray().Should().Equal(ciphertext);
+    }
+    [Fact]
+    public async Task EncryptParametersAsync_WithANullByteArray_DoesNotCallTheEncryptor()
+    {
+        var (encryptor, sent) = await RunEncryptedByteArrayUpdateAsync(
+            new AttributeValue { NULL = true }, new byte[] { 1 });
+        await encryptor.DidNotReceive().EncryptAsync(
+            Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<FieldEncryptionContext>(), Arg.Any<CancellationToken>());
+        sent.ExpressionAttributeValues[":p0"].NULL.Should().BeTrue();
+    }
     #endregion Encryption Tests
 
     #region Empty Condition Expression Handling

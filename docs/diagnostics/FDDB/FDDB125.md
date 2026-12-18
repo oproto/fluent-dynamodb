@@ -9,7 +9,7 @@
 
 ## Message
 
-`Property '{0}' is a computed key with Prefix = "{1}" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if the prefix should appear in the stored value`
+`Property '{0}' is a computed key with Prefix = "{1}" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if the prefix should appear in the stored value.`
 
 ## Description
 

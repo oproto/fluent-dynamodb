@@ -23,4 +23,17 @@ public sealed class BlobDeleteContext
     /// these blobs should be cleaned up.
     /// </remarks>
     public required IReadOnlyList<string> ReferenceKeys { get; init; }
+
+    /// <summary>
+    /// Gets the reference keys, among <see cref="ReferenceKeys"/>, that belong to a property marked <c>[Sensitive]</c> or
+    /// <c>[Encrypted]</c>.
+    /// </summary>
+    /// <value>
+    /// The sensitive reference keys, or <c>null</c> when no key is sensitive.
+    /// </value>
+    /// <remarks>
+    /// The built-in strategies log <c>[redacted]</c> in place of a key in this set and never write the message of the
+    /// provider exception for it. A custom <see cref="IBlobStorageStrategy"/> should do the same.
+    /// </remarks>
+    public IReadOnlySet<string>? SensitiveReferenceKeys { get; init; }
 }

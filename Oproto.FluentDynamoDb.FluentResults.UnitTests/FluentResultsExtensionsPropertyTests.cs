@@ -1732,12 +1732,21 @@ public class FluentResultsExtensionsPropertyTests
 
     /// <summary>
     /// Generates arbitrary lists of test entities for property testing.
+    /// Every entity in a list has a distinct Id (the partition key), because
+    /// ToCompositeEntityListAsync groups items by partition key and would merge
+    /// entities that share an Id into one composite entity.
     /// </summary>
     private static Arbitrary<List<PropertyTestEntity>> TestEntityListArbitrary()
     {
         var generator = from count in Gen.Choose(1, 10)
                         from entities in Gen.ListOf(count, TestEntityArbitrary().Generator)
-                        select entities.ToList();
+                        select entities
+                            .Select((entity, index) =>
+                            {
+                                entity.Id = $"{index}-{entity.Id}";
+                                return entity;
+                            })
+                            .ToList();
 
         return Arb.From(generator);
     }

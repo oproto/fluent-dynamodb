@@ -260,8 +260,11 @@ public class ConstantKeyDetectionPropertyTests
             var analyzer = new EntityAnalyzer();
             var result = analyzer.AnalyzeEntity(classDecl, semanticModel);
 
+            // An init-only key cannot be assigned by the generated mapper: the entity is rejected with DYNDB136
+            // (issue #248), so the key is not a constant key (it is not detected at all)
             if (result == null)
-                return false.Label($"AnalyzeEntity returned null for value '{value}'");
+                return analyzer.Diagnostics.Any(d => d.Id == "DYNDB136")
+                    .Label($"AnalyzeEntity returned null without DYNDB136 for value '{value}'");
 
             var keyProperty = result.Properties.FirstOrDefault(p => p.IsPartitionKey);
             if (keyProperty == null)
@@ -291,8 +294,11 @@ public class ConstantKeyDetectionPropertyTests
             var analyzer = new EntityAnalyzer();
             var result = analyzer.AnalyzeEntity(classDecl, semanticModel);
 
+            // An init-only key cannot be assigned by the generated mapper: the entity is rejected with DYNDB136
+            // (issue #248), so the key is not a constant key (it is not detected at all)
             if (result == null)
-                return false.Label($"AnalyzeEntity returned null for value '{value}'");
+                return analyzer.Diagnostics.Any(d => d.Id == "DYNDB136")
+                    .Label($"AnalyzeEntity returned null without DYNDB136 for value '{value}'");
 
             var keyProperty = result.Properties.FirstOrDefault(p => p.IsSortKey);
             if (keyProperty == null)

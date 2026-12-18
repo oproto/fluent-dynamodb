@@ -102,16 +102,3 @@ This feature adds field-level security capabilities to Oproto.FluentDynamoDb, en
 3. THE Encryption Assembly SHALL use algorithm suites with key commitment by default to prevent key substitution attacks
 4. THE Encryption Assembly SHALL store field name and context identifier in the encryption context
 5. WHERE encryption context is used, THE Encryption Assembly SHALL validate it matches expected values during decryption
-
-### Requirement 8
-
-**User Story:** As a developer, I want to combine encryption with external blob storage so that large encrypted fields don't exceed DynamoDB item size limits.
-
-#### Acceptance Criteria
-
-1. WHERE a property is marked with both EncryptedAttribute and BlobReferenceAttribute, THE Encryption Assembly SHALL encrypt data before storing it externally
-2. WHEN storing encrypted external blobs, THE Encryption Assembly SHALL encrypt first, then delegate to the existing blob storage provider
-3. THE Encryption Assembly SHALL integrate with the existing IBlobStorageProvider interface from the advanced-type-system feature
-4. WHEN reading encrypted external blobs, THE Encryption Assembly SHALL retrieve the blob then decrypt it transparently
-5. THE Encryption Assembly SHALL support automatic external storage when encrypted data exceeds a configurable threshold (even without BlobReferenceAttribute)
-6. WHERE automatic external storage is triggered, THE Encryption Assembly SHALL use the configured default blob provider

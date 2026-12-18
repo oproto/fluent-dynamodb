@@ -125,6 +125,38 @@ public static class DynamoDbExpressionExtensions
     [ExpressionOnly]
     public static bool Between<T>(this T value, T low, T high) where T : IComparable<T>
         => throw new InvalidOperationException("This method is only for use in expressions and should not be called directly.");
+
+    /// <summary>
+    /// Generates a BETWEEN condition in DynamoDB expressions for a nullable value type property such as
+    /// <c>DateTime?</c>, <c>int?</c> or <c>decimal?</c>.
+    /// This method is only for use in lambda expressions and will be translated to DynamoDB syntax.
+    /// The BETWEEN operator is inclusive on both bounds. An item that does not have the attribute does not match.
+    /// </summary>
+    /// <typeparam name="T">The underlying value type of the nullable property. Must implement IComparable&lt;T&gt;.</typeparam>
+    /// <param name="value">The nullable value to check (typically an entity property).</param>
+    /// <param name="low">The lower bound (inclusive), not nullable.</param>
+    /// <param name="high">The upper bound (inclusive), not nullable.</param>
+    /// <returns>Always throws an exception if called directly.</returns>
+    /// <exception cref="InvalidOperationException">Always thrown - this method is only for use in expressions.</exception>
+    /// <remarks>
+    /// <para>
+    /// It translates to the same <c>BETWEEN</c> as <see cref="Between{T}(T, T, T)"/> and applies the <c>Format</c>, the declared
+    /// <c>DateTimeKind</c> and the <c>[TimeToLive]</c> conversion of the property to both bounds. A call on a non-nullable
+    /// property keeps binding to <see cref="Between{T}(T, T, T)"/>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// // DateTime? property with DateTime bounds
+    /// table.Orders.Query(x => x.CustomerId == customerId)
+    ///     .WithFilter(x => x.ShippedAt.Between(startDate, endDate))
+    ///     .ToListAsync();
+    /// // Translates to: #attr1 BETWEEN :p1 AND :p2
+    /// </code>
+    /// </example>
+    [ExpressionOnly]
+    public static bool Between<T>(this T? value, T low, T high) where T : struct, IComparable<T>
+        => throw new InvalidOperationException("This method is only for use in expressions and should not be called directly.");
     
     /// <summary>
     /// Generates an attribute_exists() function in DynamoDB expressions.

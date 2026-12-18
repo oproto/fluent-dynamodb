@@ -72,8 +72,8 @@ internal static class CompoundPromotionPass
                     {
                         // Both non-null and different: assign positive CompoundConstraint to both
                         // Positive constraints are idempotent (entity's own cross-key pattern is always the same)
-                        AssignPositiveConstraint(entityA, crossKeyAttrName, crossKeyPatternA);
-                        AssignPositiveConstraint(entityB, crossKeyAttrName, crossKeyPatternB);
+                        AssignPositiveConstraint(entityA, crossKeyAttrName, crossKeyPatternA, GetCrossKeyOriginalPattern(entityA, configA.PropertyName));
+                        AssignPositiveConstraint(entityB, crossKeyAttrName, crossKeyPatternB, GetCrossKeyOriginalPattern(entityB, configB.PropertyName));
 
                         // Post-assignment prefix subsumption detection (Bug 1 fix):
                         // When both entities receive positive StartsWith constraints, check if one
@@ -107,14 +107,14 @@ internal static class CompoundPromotionPass
                     else if (crossKeyPatternA != null)
                     {
                         // A non-null, B null: positive to A, exclusion to B
-                        AssignPositiveConstraint(entityA, crossKeyAttrName, crossKeyPatternA);
-                        AssignExclusionConstraint(entityB, crossKeyAttrName, crossKeyPatternA, entityA.ClassName);
+                        AssignPositiveConstraint(entityA, crossKeyAttrName, crossKeyPatternA, GetCrossKeyOriginalPattern(entityA, configA.PropertyName));
+                        AssignExclusionConstraint(entityB, crossKeyAttrName, crossKeyPatternA, entityA.ClassName, GetCrossKeyOriginalPattern(entityA, configA.PropertyName));
                     }
                     else
                     {
                         // B non-null, A null: positive to B, exclusion to A
-                        AssignPositiveConstraint(entityB, crossKeyAttrName, crossKeyPatternB!);
-                        AssignExclusionConstraint(entityA, crossKeyAttrName, crossKeyPatternB!, entityB.ClassName);
+                        AssignPositiveConstraint(entityB, crossKeyAttrName, crossKeyPatternB!, GetCrossKeyOriginalPattern(entityB, configB.PropertyName));
+                        AssignExclusionConstraint(entityA, crossKeyAttrName, crossKeyPatternB!, entityB.ClassName, GetCrossKeyOriginalPattern(entityB, configB.PropertyName));
                     }
 
                     // Mark pair as resolved
@@ -276,7 +276,7 @@ internal static class CompoundPromotionPass
     /// For positive constraints, the entity's own cross-key pattern is always the same
     /// regardless of which pair triggered it, so assignment is idempotent.
     /// </summary>
-    private static void AssignPositiveConstraint(EntityModel entity, string crossKeyAttrName, string pattern)
+    private static void AssignPositiveConstraint(EntityModel entity, string crossKeyAttrName, string pattern, string? fullPattern = null)
     {
         // Positive constraints are idempotent — if already set, it's the same pattern
         if (entity.Discriminator!.CompoundConstraint != null && !entity.Discriminator.CompoundConstraint.IsExclusion)
@@ -296,7 +296,12 @@ internal static class CompoundPromotionPass
             Strategy = strategy,
             LiteralText = literalText,
             IsExclusion = false,
-            ExclusionSourceEntity = string.Empty
+            ExclusionSourceEntity = string.Empty,
+            // The reduced pattern is a prefix; the constraint is exact when it also tests the complete pattern
+            ExactPattern = !string.IsNullOrEmpty(fullPattern) && !string.Equals(fullPattern, pattern, StringComparison.Ordinal)
+                && DiscriminatorAnalyzer.DeterminePatternStrategy(fullPattern!) == DiscriminatorStrategy.Complex
+                ? fullPattern
+                : null
         };
     }
 
@@ -304,7 +309,7 @@ internal static class CompoundPromotionPass
     /// Assigns an exclusion guard CompoundConstraint to an entity.
     /// For multi-overlap: if entity already has an exclusion guard, accumulates additional exclusions.
     /// </summary>
-    private static void AssignExclusionConstraint(EntityModel entity, string crossKeyAttrName, string pattern, string sourceEntityName)
+    private static void AssignExclusionConstraint(EntityModel entity, string crossKeyAttrName, string pattern, string sourceEntityName, string? fullPattern = null)
     {
         var strategy = DiscriminatorAnalyzer.DeterminePatternStrategy(pattern);
         var literalText = DiscriminatorAnalyzer.GetPatternText(pattern, strategy);
@@ -316,7 +321,12 @@ internal static class CompoundPromotionPass
             Strategy = strategy,
             LiteralText = literalText,
             IsExclusion = true,
-            ExclusionSourceEntity = sourceEntityName
+            ExclusionSourceEntity = sourceEntityName,
+            // The reduced pattern is a prefix; the guard is exact when it also tests the complete pattern
+            ExactPattern = !string.IsNullOrEmpty(fullPattern) && !string.Equals(fullPattern, pattern, StringComparison.Ordinal)
+                && DiscriminatorAnalyzer.DeterminePatternStrategy(fullPattern!) == DiscriminatorStrategy.Complex
+                ? fullPattern
+                : null
         };
 
         var existing = entity.Discriminator!.CompoundConstraint;
@@ -560,6 +570,26 @@ internal static class CompoundPromotionPass
         var scoreB = PatternOverlapAnalyzer.ComputeSpecificityScore(configB);
 
         return scoreA == scoreB;
+    }
+
+    /// <summary>
+    /// The complete derived pattern of the cross key (the other key attribute) of an entity, or null when it has none.
+    /// </summary>
+    private static string? GetCrossKeyOriginalPattern(EntityModel entity, string discriminatorPropertyName)
+    {
+        var pk = entity.PartitionKeyProperty;
+        var sk = entity.SortKeyProperty;
+        if (pk != null && string.Equals(discriminatorPropertyName, pk.AttributeName, StringComparison.Ordinal))
+        {
+            return sk?.DerivedDiscriminatorPattern;
+        }
+
+        if (sk != null && string.Equals(discriminatorPropertyName, sk.AttributeName, StringComparison.Ordinal))
+        {
+            return pk?.DerivedDiscriminatorPattern;
+        }
+
+        return null;
     }
 
     /// <summary>

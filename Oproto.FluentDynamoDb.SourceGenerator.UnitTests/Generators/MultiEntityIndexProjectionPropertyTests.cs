@@ -102,47 +102,34 @@ public class MultiEntityIndexProjectionPropertyTests
     }
 
     /// <summary>
-    /// **Feature: automatic-index-projections, Property 3: Explicit projection configuration triggers typed index**
-    /// 
-    /// For any multi-entity table with an index that has ProjectedProperties configured,
-    /// the generated index property SHALL be a typed index class (not simple DynamoDbIndex).
-    /// 
-    /// Note: This test verifies backward compatibility - existing behavior should be preserved.
-    /// The actual projection type name comes from [UseProjection] attribute which requires
-    /// syntax tree analysis. This test verifies the structural behavior.
-    /// 
-    /// **Validates: Requirements 1.4, 6.3**
+    /// **Feature: automatic-index-projections, Property 3: Projected properties do not change the shape of the index**
+    ///
+    /// For any multi-entity table with an index that has ProjectedProperties configured (the non-key attributes
+    /// of an Include index, GitHub issue #300), the generated index property SHALL be the same simple
+    /// DynamoDbIndex as for an index without them: listing the attributes that DynamoDB projects does not choose
+    /// a result type. A typed index class comes from [UseProjection] only.
     /// </summary>
     [Property(MaxTest = 50)]
-    public Property MultiEntityTable_ProjectedPropertiesTriggersTypedIndex()
+    public Property MultiEntityTable_ProjectedPropertiesDoNotChangeTheIndexShape()
     {
         return Prop.ForAll(
             GenerateMultiEntityTestInput(),
             input =>
             {
                 var (entity1Name, entity2Name, tableName, indexName) = input;
-                
                 // Arrange - Create a multi-entity table with a GSI that has ProjectedProperties
                 var entities = CreateMultiEntityTableWithGsiAndProjection(entity1Name, entity2Name, tableName, indexName, "TestProjection");
-                
                 // Act - Generate the table class
                 var generatedCode = TableGenerator.GenerateTableClass(tableName, entities);
-                
                 // Get the expected index property name
                 var indexPropertyName = ToPascalCase(indexName);
-                
-                // Assert - Should generate a typed index class (because ProjectedProperties is set)
+                // Assert - Should generate the simple index, not a typed index class
                 var hasTypedIndexClass = generatedCode.Contains($"public partial class {indexPropertyName}Index : DynamoDbIndex");
-                var hasTypedIndexProperty = generatedCode.Contains($"public {indexPropertyName}Index {indexPropertyName} => new {indexPropertyName}Index(this);");
-                
-                // Should NOT have simple DynamoDbIndex property
                 var hasSimpleIndexProperty = generatedCode.Contains($"public DynamoDbIndex {indexPropertyName} => new DynamoDbIndex(this, \"{indexName}\");");
-                
-                return (hasTypedIndexClass && hasTypedIndexProperty && !hasSimpleIndexProperty)
+                return (hasSimpleIndexProperty && !hasTypedIndexClass)
                     .ToProperty()
-                    .Label($"Multi-entity table with ProjectedProperties should generate typed index. " +
-                           $"HasTypedIndexClass: {hasTypedIndexClass}, HasTypedIndexProperty: {hasTypedIndexProperty}, " +
-                           $"HasSimpleIndexProperty: {hasSimpleIndexProperty}");
+                    .Label($"Multi-entity table with ProjectedProperties should generate the simple index. " +
+                           $"HasSimpleIndexProperty: {hasSimpleIndexProperty}, HasTypedIndexClass: {hasTypedIndexClass}");
             });
     }
 

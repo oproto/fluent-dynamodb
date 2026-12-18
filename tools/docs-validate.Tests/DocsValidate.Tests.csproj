@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Tests for the docs validator. Deliberately NOT part of Oproto.FluentDynamoDb.sln. -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <LangVersion>12.0</LangVersion>
+        <RollForward>Major</RollForward>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <IsAotCompatible>false</IsAotCompatible>
+        <IsTrimmable>false</IsTrimmable>
+        <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+        <!-- The library projects set GeneratePackageOnBuild: building them in parallel races on the shared .nupkg and deps.json files
+             (the CI workflows build the solution with /maxcpucount:1 for the same reason) -->
+        <BuildInParallel>false</BuildInParallel>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit" />
+        <PackageReference Include="xunit.runner.visualstudio">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\docs-validate\DocsValidate.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="Samples/**/*.md" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

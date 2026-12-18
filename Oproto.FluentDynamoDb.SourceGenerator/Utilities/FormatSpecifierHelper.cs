@@ -65,4 +65,22 @@ internal static class FormatSpecifierHelper
         }
         return result;
     }
+
+    /// <summary>
+    /// Returns the format specifier of the placeholder at the given index, or <c>null</c> when it has none.
+    /// </summary>
+    /// <param name="format">The composite format string.</param>
+    /// <param name="index">The placeholder index.</param>
+    /// <returns>The text after the colon of the placeholder (for example <c>dd.MM.yyyy</c>), or <c>null</c>.</returns>
+    public static string? GetSpecifierForIndex(string? format, int index)
+    {
+        if (string.IsNullOrEmpty(format))
+            return null;
+        foreach (Match match in FormatSpecifierPattern.Matches(format))
+        {
+            if (int.TryParse(match.Groups[1].Value, out var matchIndex) && matchIndex == index)
+                return match.Groups[2].Value;
+        }
+        return null;
+    }
 }

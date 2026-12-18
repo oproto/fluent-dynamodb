@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 
@@ -14,6 +15,8 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 internal class EntityAnalyzer
 {
     private readonly List<Diagnostic> _diagnostics = new();
+    // Diagnostics that stop generation for the entity although their id is not critical for every property (DYNDB009 of a mapped property)
+    private readonly HashSet<Diagnostic> _blockingDiagnostics = new();
 
     /// <summary>
     /// Gets the diagnostics collected during analysis.
@@ -48,7 +51,7 @@ internal class EntityAnalyzer
         var entityModel = new EntityModel
         {
             ClassName = typeSymbol.Name,
-            Namespace = typeSymbol.ContainingNamespace.ToDisplayString(),
+            Namespace = NamespaceBlock.GetName(typeSymbol.ContainingNamespace),
             ClassDeclaration = classDecl,
             TypeDeclaration = typeDecl,
             SemanticModel = semanticModel,
@@ -66,18 +69,26 @@ internal class EntityAnalyzer
         if (!ExtractTableInfo(typeDecl, semanticModel, entityModel))
             return null;
 
+        // The mapper creates the entity with new T(): report a type it cannot create before the key checks, so a
+        // positional record gets this error ahead of the missing partition key (GitHub issue #248)
+        if (typeSymbol is INamedTypeSymbol namedEntityType)
+            PropertyShapeValidator.ValidateEntity(namedEntityType, typeDecl, ReportDiagnostic);
+
         // Extract property information
         ExtractProperties(typeDecl, semanticModel, entityModel);
 
         // Validate individual properties
         foreach (var property in entityModel.Properties)
         {
-            ValidatePropertyModel(property, semanticModel);
+            ValidatePropertyModel(property, semanticModel, entityModel);
             // ValidatePropertyPerformance is called internally by ValidatePropertyModel
         }
 
         // Validate entity configuration
         ValidateEntityModel(entityModel);
+
+        // The DateTime rules of the Declared mode (DYNDB148, 150, 152, 154, 155). Nothing is reported for Lenient
+        DateTimeDeclaredRules.Analyze(entityModel, semanticModel, ReportDiagnostic);
 
         // Extract index information
         ExtractIndexes(entityModel);
@@ -85,8 +96,25 @@ internal class EntityAnalyzer
         // Validate new index attribute configurations (DYNDB120-127)
         ValidateIndexAttributes(entityModel);
 
+        // Validate and normalize ProjectedProperties of the index attributes (DYNDB142-144)
+        ResolveIndexProjectedProperties(entityModel);
         // Validate index projection configurations
         ValidateIndexProjectionConfiguration(entityModel);
+        // Validate [UseProjection] types (PROJ005)
+        ValidateUseProjectionTypes(entityModel, semanticModel);
+        // Validate [BlindIndex] declarations (BIDX001-BIDX007, BIDX009, BIDX010, BIDX012). Only a valid declaration is emitted.
+        // A nested [DynamoDbEntity] type is not a table entity: BlindIndexTypeAnalyzer reports BIDX008 for it.
+        if (entityModel.TableName?.StartsWith("_entity_") != true)
+        {
+            BlindIndexAnalyzer.Validate(entityModel, ReportDiagnostic);
+            // The stored text of a valid blind index is a stable identifier of the plaintext: it is sensitive like the source.
+            // A declaration with an error stays a plain string property.
+            foreach (var indexProperty in entityModel.Properties.Where(p => p.IsEmittedBlindIndex))
+            {
+                indexProperty.Security ??= new SecurityInfo();
+                indexProperty.Security.IsSensitive = true;
+            }
+        }
 
         // Extract relationship information
         ExtractRelationships(typeDecl, semanticModel, entityModel);
@@ -111,7 +139,7 @@ internal class EntityAnalyzer
         // === END Unified Key Format & Discriminator Analysis ===
 
         // Only return null if there are critical errors that prevent code generation
-        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && IsCriticalError(d.Id)).ToArray();
+        var criticalErrors = _diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && (IsCriticalError(d.Id) || _blockingDiagnostics.Contains(d))).ToArray();
         return criticalErrors.Length > 0 ? null : entityModel;
     }
 
@@ -123,6 +151,8 @@ internal class EntityAnalyzer
     {
         return AnalyzeEntity((TypeDeclarationSyntax)classDecl, semanticModel);
     }
+
+    private AttributeArgumentReader ArgumentReader(SemanticModel semanticModel) => new(semanticModel, _diagnostics);
 
     private bool IsPartialType(TypeDeclarationSyntax typeDecl)
     {
@@ -142,17 +172,25 @@ internal class EntityAnalyzer
                 // This is a nested entity type - no table name required
                 // Set a placeholder table name to indicate it's an entity
                 entityModel.TableName = $"_entity_{entityModel.ClassName}";
+                // The default mode of the nested type: its own argument, never the one of a parent (nothing reads it yet)
+                entityModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+                    entityAttribute, "DynamoDbEntity", semanticModel, $"entity '{entityModel.ClassName}'", _diagnostics);
                 return true;
             }
             return false;
         }
 
         // Extract table name or type from constructor argument
+        var reader = ArgumentReader(semanticModel);
         var firstArg = tableAttribute.ArgumentList?.Arguments.FirstOrDefault();
-        if (firstArg?.Expression is LiteralExpressionSyntax tableNameLiteral)
+        if (firstArg is { NameEquals: null, Expression: not TypeOfExpressionSyntax })
         {
-            // String-based table reference: [DynamoDbTable("TableName")]
-            entityModel.TableName = tableNameLiteral.Token.ValueText;
+            // String-based table reference: [DynamoDbTable("TableName")], a constant or nameof
+            var tableName = reader.ReadString(firstArg, "DynamoDbTable", "tableName");
+            if (tableName != null)
+            {
+                entityModel.TableName = tableName;
+            }
         }
         else if (firstArg?.Expression is TypeOfExpressionSyntax typeOfExpr)
         {
@@ -162,7 +200,7 @@ internal class EntityAnalyzer
             {
                 entityModel.IsTableTypeReference = true;
                 entityModel.TableTypeName = namedType.Name;
-                entityModel.TableNamespace = namedType.ContainingNamespace.ToDisplayString();
+                entityModel.TableNamespace = NamespaceBlock.GetName(namedType.ContainingNamespace);
                 
                 // Use the type name as the table name for grouping entities
                 entityModel.TableName = namedType.Name;
@@ -177,24 +215,26 @@ internal class EntityAnalyzer
         {
             foreach (var arg in tableAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "IsDefault" &&
-                    arg.Expression is LiteralExpressionSyntax isDefaultLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "IsDefault")
                 {
-                    entityModel.IsDefault = bool.Parse(isDefaultLiteral.Token.ValueText);
+                    entityModel.IsDefault = reader.ReadBool(arg, "DynamoDbTable") ?? entityModel.IsDefault;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Namespace" &&
-                    arg.Expression is LiteralExpressionSyntax namespaceLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Namespace")
                 {
+                    var tableNamespace = reader.ReadString(arg, "DynamoDbTable");
                     // Only override namespace for string-based table references
                     // Type-based references use the type's namespace
-                    if (!entityModel.IsTableTypeReference)
+                    if (tableNamespace != null && !entityModel.IsTableTypeReference)
                     {
-                        entityModel.TableNamespace = namespaceLiteral.Token.ValueText;
+                        entityModel.TableNamespace = tableNamespace;
                     }
                 }
             }
         }
 
+        // The default mode of the entity's DateTime properties (nothing reads it yet)
+        entityModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+            tableAttribute, "DynamoDbTable", semanticModel, $"entity '{entityModel.ClassName}'", _diagnostics);
         // Extract discriminator configuration
         entityModel.Discriminator = DiscriminatorAnalyzer.AnalyzeTableDiscriminator(
             tableAttribute, 
@@ -273,10 +313,10 @@ internal class EntityAnalyzer
         {
             foreach (var arg in enableDynamicFieldsAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "SensitiveLogging" &&
-                    arg.Expression is LiteralExpressionSyntax sensitiveLoggingLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "SensitiveLogging")
                 {
-                    entityModel.DynamicFieldsSensitiveLogging = bool.Parse(sensitiveLoggingLiteral.Token.ValueText);
+                    entityModel.DynamicFieldsSensitiveLogging =
+                        ArgumentReader(semanticModel).ReadBool(arg, "EnableDynamicFields") ?? entityModel.DynamicFieldsSensitiveLogging;
                 }
             }
         }
@@ -313,10 +353,10 @@ internal class EntityAnalyzer
         {
             foreach (var arg in useFluentResultsAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "HideGeneratedAsyncMethods" &&
-                    arg.Expression is LiteralExpressionSyntax hideAsyncMethodsLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "HideGeneratedAsyncMethods")
                 {
-                    entityModel.HideGeneratedAsyncMethods = bool.Parse(hideAsyncMethodsLiteral.Token.ValueText);
+                    entityModel.HideGeneratedAsyncMethods =
+                        ArgumentReader(semanticModel).ReadBool(arg, "UseFluentResults") ?? entityModel.HideGeneratedAsyncMethods;
                 }
             }
         }
@@ -341,9 +381,13 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                        var name = nameLiteral.Token.ValueText;
-                        if (string.IsNullOrWhiteSpace(name))
+                    case "Name":
+                        var name = ArgumentReader(semanticModel).ReadString(arg, "GenerateEntityProperty");
+                        if (name == null)
+                        {
+                            // Name = null is the default (no custom name); an unreadable value was reported
+                        }
+                        else if (string.IsNullOrWhiteSpace(name))
                         {
                             // Emit FDDB004 diagnostic for empty entity property name
                             ReportDiagnostic(DiagnosticDescriptors.EmptyEntityPropertyName,
@@ -356,16 +400,21 @@ internal class EntityAnalyzer
                         }
                         break;
 
-                    case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
-                        config.Generate = bool.Parse(generateLiteral.Token.ValueText);
+                    case "Generate":
+                        config.Generate = ArgumentReader(semanticModel).ReadBool(arg, "GenerateEntityProperty") ?? config.Generate;
                         break;
 
-                    case "Modifier" when arg.Expression is MemberAccessExpressionSyntax modifierExpr:
-                        // Extract the enum value (e.g., AccessModifier.Internal -> "Internal")
-                        var modifierName = modifierExpr.Name.Identifier.ValueText;
-                        if (Enum.TryParse<AccessModifier>(modifierName, out var modifier))
+                    case "Modifier":
+                        // Resolve the constant value semantically so that static imports
+                        // (Modifier = Private), named constants and casts are handled like
+                        // AccessModifier.Private.
+                        if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                         {
                             config.Modifier = modifier;
+                        }
+                        else
+                        {
+                            ArgumentReader(semanticModel).Report(arg, "GenerateEntityProperty", null, nameof(AccessModifier));
                         }
                         break;
                 }
@@ -384,6 +433,7 @@ internal class EntityAnalyzer
         foreach (var accessorAttr in accessorAttributes)
         {
             var config = new AccessorConfig();
+            AccessModifier? rejectedModifier = null;
 
             // Extract named arguments
             if (accessorAttr.ArgumentList != null)
@@ -393,22 +443,48 @@ internal class EntityAnalyzer
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
                         case "Operations":
-                            config.Operations = ExtractOperationsFlags(arg.Expression);
+                            config.Operations = ExtractOperationsFlags(arg, semanticModel);
                             break;
 
-                        case "Generate" when arg.Expression is LiteralExpressionSyntax generateLiteral:
-                            config.Generate = bool.Parse(generateLiteral.Token.ValueText);
+                        case "Generate":
+                            config.Generate = ArgumentReader(semanticModel).ReadBool(arg, "GenerateAccessors") ?? config.Generate;
                             break;
 
-                        case "Modifier" when arg.Expression is MemberAccessExpressionSyntax modifierExpr:
-                            var modifierName = modifierExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<AccessModifier>(modifierName, out var modifier))
+                        case "Modifier":
+                            // Resolve the constant value semantically so that static imports
+                            // (Modifier = Private), named constants and casts are handled like
+                            // AccessModifier.Private.
+                            if (TryResolveAccessModifier(arg.Expression, semanticModel, out var modifier))
                             {
-                                config.Modifier = modifier;
+                                if (modifier is AccessModifier.Private or AccessModifier.Protected)
+                                {
+                                    rejectedModifier = modifier;
+                                }
+                                else
+                                {
+                                    config.Modifier = modifier;
+                                }
+                            }
+                            else
+                            {
+                                ArgumentReader(semanticModel).Report(arg, "GenerateAccessors", null, nameof(AccessModifier));
                             }
                             break;
                     }
                 }
+            }
+
+            // Emit FDDB007: the accessor class is nested in the table class, which cannot call
+            // private or protected members of a nested class. Operations that are not generated
+            // (Generate = false) never use the modifier, so they are not reported. The rejected
+            // modifier is not stored (the operations stay public), so the generated code does not
+            // add CS0122 errors on top of FDDB007.
+            if (rejectedModifier.HasValue && config.Generate)
+            {
+                ReportDiagnostic(DiagnosticDescriptors.UnsupportedAccessorModifier,
+                    accessorAttr.GetLocation(),
+                    entityModel.ClassName,
+                    rejectedModifier.Value.ToString());
             }
 
             // Validate that operations don't conflict with previously seen configurations
@@ -433,6 +509,20 @@ internal class EntityAnalyzer
         }
 
         entityModel.AccessorConfigs = configs;
+    }
+
+    private static bool TryResolveAccessModifier(ExpressionSyntax expression, SemanticModel semanticModel, out AccessModifier modifier)
+    {
+        var constant = semanticModel.GetConstantValue(expression);
+        if (constant.HasValue && constant.Value is int value && Enum.IsDefined(typeof(AccessModifier), value))
+        {
+            modifier = (AccessModifier)value;
+            return true;
+        }
+
+        // A name that does not bind is not guessed from the syntax: the caller reports DYNDB159
+        modifier = default;
+        return false;
     }
 
     private void ExtractStreamConversionAttribute(TypeDeclarationSyntax typeDecl, SemanticModel semanticModel, EntityModel entityModel)
@@ -462,27 +552,19 @@ internal class EntityAnalyzer
         }
     }
 
-    private TableOperation ExtractOperationsFlags(ExpressionSyntax expression)
+    private TableOperation ExtractOperationsFlags(AttributeArgumentSyntax argument, SemanticModel semanticModel)
     {
-        // Handle single enum value: DynamoDbOperation.Get
-        if (expression is MemberAccessExpressionSyntax memberAccess)
+        // Resolve the constant value semantically so that static imports (Operations = Scan | Query),
+        // named constants, casts and parentheses are handled like TableOperation.Scan | TableOperation.Query.
+        // A value of 0 is a valid constant and means no operation.
+        var constant = semanticModel.GetConstantValue(argument.Expression);
+        if (constant.HasValue && constant.Value is int value)
         {
-            var operationName = memberAccess.Name.Identifier.ValueText;
-            if (Enum.TryParse<TableOperation>(operationName, out var operation))
-            {
-                return operation;
-            }
+            return (TableOperation)value & TableOperation.All;
         }
 
-        // Handle bitwise OR: DynamoDbOperation.Get | DynamoDbOperation.Query
-        if (expression is BinaryExpressionSyntax binaryExpr && binaryExpr.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.BitwiseOrExpression))
-        {
-            var left = ExtractOperationsFlags(binaryExpr.Left);
-            var right = ExtractOperationsFlags(binaryExpr.Right);
-            return left | right;
-        }
-
-        // Default to All if we can't parse
+        // A name that does not bind is not guessed from the syntax. Default to All and say so: the argument was not read
+        ArgumentReader(semanticModel).Report(argument, "GenerateAccessors", null, nameof(TableOperation));
         return TableOperation.All;
     }
 
@@ -533,6 +615,18 @@ internal class EntityAnalyzer
         }
 
         entityModel.Properties = properties.ToArray();
+        // Resolve the mode of each property: its argument, else the default of the entity, else Lenient (nothing reads it yet)
+        foreach (var property in entityModel.Properties)
+        {
+            property.EffectiveDateTimeEnforcement = DateTimeEnforcementAnalysis.Resolve(
+                property.DateTimeEnforcement ?? property.ExtractedKey?.DateTimeEnforcement, entityModel.DateTimeEnforcement);
+            if (property.PropertyDeclaration != null
+                && semanticModel.GetDeclaredSymbol(property.PropertyDeclaration) is IPropertySymbol mapSymbol
+                && PropertyTypeShapes.HasAttribute(mapSymbol, "DynamoDbMapAttribute"))
+            {
+                property.NestedHasStrictDateTime = DateTimeEnforcementAnalysis.SummarizeNested(mapSymbol.Type).HasStrict;
+            }
+        }
     }
 
     private PropertyModel? AnalyzeProperty(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel)
@@ -547,22 +641,21 @@ internal class EntityAnalyzer
             PropertyType = propertySymbol.Type.ToDisplayString(),
             PropertyDeclaration = propertyDecl,
             IsNullable = propertySymbol.Type.CanBeReferencedByName && propertySymbol.NullableAnnotation == NullableAnnotation.Annotated,
+            IsNullableValueType = propertySymbol.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T },
             IsCollection = IsCollectionType(propertySymbol.Type)
         };
 
         // Extract DynamoDbAttribute
-        var dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttributeAttribute");
-        if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax attributeNameLiteral)
+        // Fallback: try without "Attribute" suffix
+        var dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttributeAttribute")
+            ?? GetAttribute(propertyDecl, semanticModel, "DynamoDbAttribute");
+        var reader = ArgumentReader(semanticModel);
+        if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } attributeNameArg)
         {
-            propertyModel.AttributeName = attributeNameLiteral.Token.ValueText;
-        }
-        else
-        {
-            // Fallback: try without "Attribute" suffix
-            dynamoDbAttribute = GetAttribute(propertyDecl, semanticModel, "DynamoDbAttribute");
-            if (dynamoDbAttribute?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax fallbackLiteral)
+            var attributeName = reader.ReadString(attributeNameArg, "DynamoDbAttribute", "attributeName");
+            if (attributeName != null)
             {
-                propertyModel.AttributeName = fallbackLiteral.Token.ValueText;
+                propertyModel.AttributeName = attributeName;
             }
         }
 
@@ -571,53 +664,47 @@ internal class EntityAnalyzer
         {
             foreach (var arg in dynamoDbAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "Format" &&
-                    arg.Expression is LiteralExpressionSyntax formatLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "Format")
                 {
-                    propertyModel.Format = formatLiteral.Token.ValueText;
+                    // A constant string: a literal, a const field, a concatenation or an interpolation of constants (issue #379)
+                    propertyModel.Format = reader.ReadString(arg, "DynamoDbAttribute") ?? propertyModel.Format;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "DateTimeKind" &&
-                         arg.Expression is MemberAccessExpressionSyntax dateTimeKindExpr)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "DateTimeKind")
                 {
-                    // Extract the enum value (e.g., DateTimeKind.Utc -> "Utc")
-                    var kindName = dateTimeKindExpr.Name.Identifier.ValueText;
-                    if (Enum.TryParse<DateTimeKind>(kindName, out var kind))
-                    {
-                        propertyModel.DateTimeKind = kind;
-                    }
+                    // A constant of the enum: DateTimeKind.Utc, a static import, a const field, a cast (issue #379)
+                    propertyModel.DateTimeKind = reader.ReadEnum<DateTimeKind>(arg, "DynamoDbAttribute") ?? propertyModel.DateTimeKind;
+                    propertyModel.DateTimeKindArgument = arg;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision" &&
-                         arg.Expression is LiteralExpressionSyntax geoHashPrecisionLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "GeoHashPrecision")
                 {
-                    if (int.TryParse(geoHashPrecisionLiteral.Token.ValueText, out var precision))
-                    {
-                        propertyModel.GeoHashPrecision = precision;
-                    }
+                    propertyModel.GeoHashPrecision = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.GeoHashPrecision;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "SpatialIndexType" &&
-                         arg.Expression is MemberAccessExpressionSyntax spatialIndexTypeExpr)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "SpatialIndexType")
                 {
                     // Extract the enum value (e.g., SpatialIndexType.S2 -> "S2")
-                    var indexTypeName = spatialIndexTypeExpr.Name.Identifier.ValueText;
-                    propertyModel.SpatialIndexType = indexTypeName;
+                    propertyModel.SpatialIndexType = reader.ReadEnumName(arg, "DynamoDbAttribute", "SpatialIndexType") ?? propertyModel.SpatialIndexType;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "S2Level" &&
-                         arg.Expression is LiteralExpressionSyntax s2LevelLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "S2Level")
                 {
-                    if (int.TryParse(s2LevelLiteral.Token.ValueText, out var level))
-                    {
-                        propertyModel.S2Level = level;
-                    }
+                    propertyModel.S2Level = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.S2Level;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "H3Resolution" &&
-                         arg.Expression is LiteralExpressionSyntax h3ResolutionLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "H3Resolution")
                 {
-                    if (int.TryParse(h3ResolutionLiteral.Token.ValueText, out var resolution))
-                    {
-                        propertyModel.H3Resolution = resolution;
-                    }
+                    propertyModel.H3Resolution = reader.ReadInt(arg, "DynamoDbAttribute") ?? propertyModel.H3Resolution;
                 }
             }
+        }
+
+        // The DateTimeEnforcement argument (nothing reads it yet): DYNDB156 for a value that is not a mode, DYNDB157 for a type
+        // where it has no effect. A value that is not a mode is treated as not written
+        var containingTypeName = propertySymbol.ContainingType?.Name ?? string.Empty;
+        propertyModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+            dynamoDbAttribute, "DynamoDbAttribute", semanticModel, $"property '{propertySymbol.Name}' of '{containingTypeName}'", _diagnostics);
+        if (propertyModel.DateTimeEnforcement.HasValue)
+        {
+            var argumentLocation = dynamoDbAttribute!.ArgumentList!.Arguments
+                .First(a => a.NameEquals?.Name.Identifier.ValueText == DateTimeEnforcementAnalysis.ArgumentName).GetLocation();
+            DateTimeEnforcementAnalysis.ValidateMappedPlacement(propertySymbol, containingTypeName, argumentLocation, _diagnostics);
         }
 
         // Extract key attributes
@@ -649,12 +736,15 @@ internal class EntityAnalyzer
         propertyModel.IsRelatedEntity = relatedEntityAttr != null;
 
         // Analyze complex type information
-        var complexTypeAnalyzer = new ComplexTypeAnalyzer();
+        var complexTypeAnalyzer = new ComplexTypeAnalyzer(_diagnostics);
         propertyModel.ComplexType = complexTypeAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
 
         // Analyze security attributes
-        var securityAnalyzer = new SecurityAttributeAnalyzer();
+        var securityAnalyzer = new SecurityAttributeAnalyzer(_diagnostics);
         propertyModel.Security = securityAnalyzer.AnalyzeProperty(propertyModel, semanticModel);
+
+        // Read [BlindIndex] (validated once the whole entity is known, in ValidateBlindIndexes)
+        propertyModel.BlindIndex = BlindIndexAnalyzer.Read(propertyDecl, propertyModel, semanticModel);
 
         return propertyModel;
     }
@@ -666,7 +756,7 @@ internal class EntityAnalyzer
         if (partitionKeyAttr != null)
         {
             propertyModel.IsPartitionKey = true;
-            propertyModel.KeyFormat = ExtractKeyFormat(partitionKeyAttr);
+            propertyModel.KeyFormat = ExtractKeyFormat(partitionKeyAttr, "PartitionKey", semanticModel);
         }
 
         // Check for SortKey attribute
@@ -674,27 +764,26 @@ internal class EntityAnalyzer
         if (sortKeyAttr != null)
         {
             propertyModel.IsSortKey = true;
-            propertyModel.KeyFormat ??= ExtractKeyFormat(sortKeyAttr);
+            propertyModel.KeyFormat ??= ExtractKeyFormat(sortKeyAttr, "SortKey", semanticModel);
         }
     }
 
-    private KeyFormatModel ExtractKeyFormat(AttributeSyntax keyAttribute)
+    private KeyFormatModel ExtractKeyFormat(AttributeSyntax keyAttribute, string attributeName, SemanticModel semanticModel)
     {
         var keyFormat = new KeyFormatModel();
+        var reader = ArgumentReader(semanticModel);
 
         if (keyAttribute.ArgumentList != null)
         {
             foreach (var arg in keyAttribute.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "Prefix" &&
-                    arg.Expression is LiteralExpressionSyntax prefixLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "Prefix")
                 {
-                    keyFormat.Prefix = prefixLiteral.Token.ValueText;
+                    keyFormat.Prefix = reader.ReadString(arg, attributeName);
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Separator" &&
-                         arg.Expression is LiteralExpressionSyntax separatorLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Separator")
                 {
-                    keyFormat.Separator = separatorLiteral.Token.ValueText;
+                    keyFormat.Separator = reader.ReadString(arg, attributeName) ?? keyFormat.Separator;
                 }
             }
         }
@@ -768,6 +857,7 @@ internal class EntityAnalyzer
 
     private void ExtractGsiPartitionKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var gsiPkAttributes = GetAttributes(propertyDecl, semanticModel, "GsiPartitionKeyAttribute");
         var gsiPkModels = new List<GsiPartitionKeyModel>();
 
@@ -776,9 +866,9 @@ internal class EntityAnalyzer
             var gsiPkModel = new GsiPartitionKeyModel();
 
             // Extract index name from constructor argument
-            if (gsiPkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (gsiPkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                gsiPkModel.IndexName = indexNameLiteral.Token.ValueText;
+                gsiPkModel.IndexName = reader.ReadString(indexNameArg, "GsiPartitionKey", "indexName") ?? gsiPkModel.IndexName;
             }
 
             // Extract named arguments
@@ -788,15 +878,14 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            gsiPkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            gsiPkModel.CustomName = reader.ReadString(arg, "GsiPartitionKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                gsiPkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            gsiPkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiPartitionKey") ?? gsiPkModel.ProjectionType;
+                            break;
+                        case "ProjectedProperties":
+                            gsiPkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "GsiPartitionKey", semanticModel);
                             break;
                     }
                 }
@@ -815,8 +904,61 @@ internal class EntityAnalyzer
         propertyModel.GsiPartitionKeys = gsiPkModels.ToArray();
     }
 
+    /// <summary>
+    /// Reads the property names of a <c>ProjectedProperties = ...</c> attribute argument: an array creation
+    /// (<c>new[] { nameof(Total) }</c>, <c>new string[] { "Total" }</c>) or a collection expression.
+    /// Each element is a compile-time constant string. Repeated names are kept once, in source order.
+    /// An element that is not a constant string, or a value that is not an array or collection expression
+    /// (other than <c>null</c>), is reported with DYNDB159 and skipped.
+    /// </summary>
+    private string[] ReadProjectedPropertyNames(AttributeArgumentSyntax argument, string attribute, SemanticModel semanticModel)
+    {
+        IEnumerable<ExpressionSyntax>? elements = argument.Expression switch
+        {
+            ArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
+            ImplicitArrayCreationExpressionSyntax { Initializer: { } initializer } => initializer.Expressions,
+            CollectionExpressionSyntax collection => collection.Elements
+                .OfType<ExpressionElementSyntax>()
+                .Select(e => e.Expression),
+            _ => null
+        };
+        var reader = ArgumentReader(semanticModel);
+        if (elements == null)
+        {
+            var value = semanticModel.GetConstantValue(argument.Expression);
+            if (!(value.HasValue && value.Value is null))
+            {
+                reader.Report(argument, attribute, null, "string[]");
+            }
+            return Array.Empty<string>();
+        }
+
+        var names = new List<string>();
+        var reported = false;
+        foreach (var element in elements)
+        {
+            var constant = semanticModel.GetConstantValue(element);
+            if (constant.HasValue && constant.Value is string name)
+            {
+                if (!names.Contains(name))
+                {
+                    names.Add(name);
+                }
+            }
+            else if (!reported)
+            {
+                // One warning per argument, however many elements are unreadable
+                reader.Report(argument, attribute, null, "string");
+                reported = true;
+            }
+        }
+
+        return names.ToArray();
+    }
+
     private void ExtractGsiSortKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var gsiSkAttributes = GetAttributes(propertyDecl, semanticModel, "GsiSortKeyAttribute");
         var gsiSkModels = new List<GsiSortKeyModel>();
 
@@ -825,9 +967,9 @@ internal class EntityAnalyzer
             var gsiSkModel = new GsiSortKeyModel();
 
             // Extract index name from constructor argument
-            if (gsiSkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (gsiSkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                gsiSkModel.IndexName = indexNameLiteral.Token.ValueText;
+                gsiSkModel.IndexName = reader.ReadString(indexNameArg, "GsiSortKey", "indexName") ?? gsiSkModel.IndexName;
             }
 
             // Extract named arguments
@@ -837,15 +979,14 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            gsiSkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            gsiSkModel.CustomName = reader.ReadString(arg, "GsiSortKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                gsiSkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            gsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "GsiSortKey") ?? gsiSkModel.ProjectionType;
+                            break;
+                        case "ProjectedProperties":
+                            gsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "GsiSortKey", semanticModel);
                             break;
                     }
                 }
@@ -859,6 +1000,7 @@ internal class EntityAnalyzer
 
     private void ExtractLsiSortKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
+        var reader = ArgumentReader(semanticModel);
         var lsiSkAttributes = GetAttributes(propertyDecl, semanticModel, "LsiSortKeyAttribute");
         var lsiSkModels = new List<LsiSortKeyModel>();
 
@@ -867,9 +1009,9 @@ internal class EntityAnalyzer
             var lsiSkModel = new LsiSortKeyModel();
 
             // Extract index name from constructor argument
-            if (lsiSkAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax indexNameLiteral)
+            if (lsiSkAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } indexNameArg)
             {
-                lsiSkModel.IndexName = indexNameLiteral.Token.ValueText;
+                lsiSkModel.IndexName = reader.ReadString(indexNameArg, "LsiSortKey", "indexName") ?? lsiSkModel.IndexName;
             }
 
             // Extract named arguments
@@ -879,15 +1021,14 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "Name" when arg.Expression is LiteralExpressionSyntax nameLiteral:
-                            lsiSkModel.CustomName = nameLiteral.Token.ValueText;
+                        case "Name":
+                            lsiSkModel.CustomName = reader.ReadString(arg, "LsiSortKey");
                             break;
-                        case "ProjectionType" when arg.Expression is MemberAccessExpressionSyntax projectionTypeExpr:
-                            var projectionTypeName = projectionTypeExpr.Name.Identifier.ValueText;
-                            if (Enum.TryParse<ProjectionType>(projectionTypeName, out var projectionType))
-                            {
-                                lsiSkModel.ProjectionType = projectionType;
-                            }
+                        case "ProjectionType":
+                            lsiSkModel.ProjectionType = reader.ReadEnum<ProjectionType>(arg, "LsiSortKey") ?? lsiSkModel.ProjectionType;
+                            break;
+                        case "ProjectedProperties":
+                            lsiSkModel.ProjectedProperties = ReadProjectedPropertyNames(arg, "LsiSortKey", semanticModel);
                             break;
                     }
                 }
@@ -905,31 +1046,23 @@ internal class EntityAnalyzer
         if (computedAttr == null)
             return;
 
-        var computedModel = new ComputedKeyModel();
+        var computedModel = new ComputedKeyModel { Attribute = computedAttr };
 
         // Extract source properties from constructor arguments
+        var sourceProperties = new List<string>();
         if (computedAttr.ArgumentList?.Arguments != null)
         {
-            var sourceProperties = new List<string>();
-
             foreach (var arg in computedAttr.ArgumentList.Arguments)
             {
                 // Skip named arguments, handle positional arguments (source properties)
                 if (arg.NameEquals != null)
                     continue;
 
-                if (arg.Expression is LiteralExpressionSyntax literal)
+                // Literals and compile-time constants (nameof, const, etc.)
+                var sourceProperty = ArgumentReader(semanticModel).ReadString(arg, "Computed", "sourceProperties");
+                if (sourceProperty != null)
                 {
-                    sourceProperties.Add(literal.Token.ValueText);
-                }
-                else
-                {
-                    // Fallback: resolve compile-time constants (nameof, const, etc.)
-                    var constantValue = semanticModel.GetConstantValue(arg.Expression);
-                    if (constantValue.HasValue && constantValue.Value is string strValue)
-                    {
-                        sourceProperties.Add(strValue);
-                    }
+                    sourceProperties.Add(sourceProperty);
                 }
             }
 
@@ -943,74 +1076,238 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Format" when arg.Expression is LiteralExpressionSyntax formatLiteral:
-                        computedModel.Format = formatLiteral.Token.ValueText;
+                    case "Format":
+                        computedModel.Format = ArgumentReader(semanticModel).ReadString(arg, "Computed");
                         break;
-                    case "Separator" when arg.Expression is LiteralExpressionSyntax separatorLiteral:
-                        computedModel.Separator = separatorLiteral.Token.ValueText;
+                    case "Separator":
+                        computedModel.Separator = ArgumentReader(semanticModel).ReadString(arg, "Computed") ?? computedModel.Separator;
                         break;
                 }
             }
         }
 
-        propertyModel.ComputedKey = computedModel;
+        // Named placeholder normalization: detect {PropertyName} tokens and rewrite to positional {N} form
+        // before the downstream pipeline runs. See design doc "Pipeline Integration Point".
+        bool hasNormalizationErrors = false;
+
+        if (sourceProperties.Count == 1 && sourceProperties[0].Contains('{'))
+        {
+            // Case (a): Single positional argument containing '{' — treat as named-placeholder format string
+            var knownPropertyNames = CollectEntityPropertyNames(propertyDecl, semanticModel);
+            var result = NamedPlaceholderNormalizer.Normalize(sourceProperties[0], knownPropertyNames);
+
+            hasNormalizationErrors = EmitNormalizationDiagnostics(result, computedAttr, propertyModel.PropertyName, propertyDecl);
+
+            if (!hasNormalizationErrors)
+            {
+                computedModel.Format = result.NormalizedFormat;
+                computedModel.SourceProperties = result.SourceProperties;
+            }
+        }
+        else if (sourceProperties.Count > 1 && sourceProperties.Any(sp => sp.Contains('{')))
+        {
+            // Case (b): Multiple positional arguments, at least one containing '{' — ambiguous, emit FDDB091
+            ReportDiagnostic(DiagnosticDescriptors.AmbiguousNamedPlaceholderUsage,
+                computedAttr.GetLocation(),
+                propertyModel.PropertyName);
+            hasNormalizationErrors = true;
+        }
+        else if (computedModel.Format != null && NamedPlaceholderNormalizer.ContainsNamedPlaceholders(computedModel.Format))
+        {
+            // Case (c): Format named parameter contains named placeholders
+            if (sourceProperties.Count > 0)
+            {
+                // Can't combine named-placeholder Format with explicit source properties — emit FDDB091
+                ReportDiagnostic(DiagnosticDescriptors.AmbiguousNamedPlaceholderUsage,
+                    computedAttr.GetLocation(),
+                    propertyModel.PropertyName);
+                hasNormalizationErrors = true;
+            }
+            else
+            {
+                // Normalize the Format value and infer SourceProperties from it
+                var knownPropertyNames = CollectEntityPropertyNames(propertyDecl, semanticModel);
+                var result = NamedPlaceholderNormalizer.Normalize(computedModel.Format, knownPropertyNames);
+
+                hasNormalizationErrors = EmitNormalizationDiagnostics(result, computedAttr, propertyModel.PropertyName, propertyDecl);
+
+                if (!hasNormalizationErrors)
+                {
+                    computedModel.Format = result.NormalizedFormat;
+                    computedModel.SourceProperties = result.SourceProperties;
+                }
+            }
+        }
+        // Case (d): No '{' in property names and no named placeholders in Format — existing behavior, no change
+
+        if (!hasNormalizationErrors)
+        {
+            propertyModel.ComputedKey = computedModel;
+        }
     }
 
+    /// <summary>
+    /// Collects the set of property names declared on the containing entity class that have a [DynamoDbAttribute].
+    /// Used to resolve named placeholders in [Computed] and [RelatedEntity] format strings.
+    /// </summary>
+    private HashSet<string> CollectEntityPropertyNames(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel)
+    {
+        var propertyNames = new HashSet<string>();
+        var containingType = propertyDecl.Parent as TypeDeclarationSyntax;
+        if (containingType == null)
+            return propertyNames;
+
+        foreach (var member in containingType.Members.OfType<PropertyDeclarationSyntax>())
+        {
+            var hasDynamoDbAttribute = GetAttribute(member, semanticModel, "DynamoDbAttributeAttribute") != null
+                                    || GetAttribute(member, semanticModel, "DynamoDbAttribute") != null;
+            var hasExtractedAttribute = GetAttribute(member, semanticModel, "ExtractedAttribute") != null
+                                     || GetAttribute(member, semanticModel, "Extracted") != null;
+            if (hasDynamoDbAttribute || hasExtractedAttribute)
+            {
+                var propSymbol = semanticModel.GetDeclaredSymbol(member) as IPropertySymbol;
+                if (propSymbol != null)
+                {
+                    propertyNames.Add(propSymbol.Name);
+                }
+            }
+        }
+
+        return propertyNames;
+    }
+
+    /// <summary>
+    /// Emits Roslyn diagnostics from a <see cref="NormalizationResult"/>, located on the attribute syntax node.
+    /// Returns true if any error-severity diagnostics were emitted.
+    /// </summary>
+    private bool EmitNormalizationDiagnostics(NormalizationResult result, AttributeSyntax attributeNode, string propertyName, PropertyDeclarationSyntax propertyDecl)
+    {
+        bool hasErrors = false;
+        var entityName = (propertyDecl.Parent as TypeDeclarationSyntax)?.Identifier.ValueText ?? "Unknown";
+        var location = attributeNode.GetLocation();
+
+        foreach (var diag in result.Diagnostics)
+        {
+            switch (diag.Kind)
+            {
+                case NormalizationDiagnosticKind.AmbiguousUsage:
+                    ReportDiagnostic(DiagnosticDescriptors.AmbiguousNamedPlaceholderUsage, location, propertyName);
+                    hasErrors = true;
+                    break;
+
+                case NormalizationDiagnosticKind.UnresolvedProperty:
+                    // FDDB092: message args are propertyName, unresolvedToken, entityName, availableProperties
+                    // The normalizer's message already contains "Available properties: ..." — extract that list.
+                    ReportDiagnostic(DiagnosticDescriptors.UnresolvedNamedPlaceholder, location,
+                        propertyName, diag.Token ?? "", entityName, ExtractAvailablePropertiesFromMessage(diag.Message));
+                    hasErrors = true;
+                    break;
+
+                case NormalizationDiagnosticKind.MixedNamedAndPositional:
+                    // FDDB093: message args are propertyName, namedToken, positionalToken
+                    var tokens = ExtractMixedTokensFromMessage(diag.Message);
+                    ReportDiagnostic(DiagnosticDescriptors.MixedNamedAndPositionalPlaceholders, location,
+                        propertyName, tokens.named, tokens.positional);
+                    hasErrors = true;
+                    break;
+
+                case NormalizationDiagnosticKind.MalformedPlaceholder:
+                    // FDDB094: message args are propertyName, charOffset, malformedText
+                    ReportDiagnostic(DiagnosticDescriptors.MalformedPlaceholder, location,
+                        propertyName, diag.CharOffset?.ToString() ?? "0", diag.Token ?? "");
+                    hasErrors = true;
+                    break;
+
+                case NormalizationDiagnosticKind.EmptyPlaceholder:
+                    // FDDB095: message args are propertyName, charOffset
+                    ReportDiagnostic(DiagnosticDescriptors.EmptyPlaceholder, location,
+                        propertyName, diag.CharOffset?.ToString() ?? "0");
+                    hasErrors = true;
+                    break;
+
+                case NormalizationDiagnosticKind.AmbiguousNameIndex:
+                    // FDDB096: warning — message args are propertyName, token
+                    ReportDiagnostic(DiagnosticDescriptors.AmbiguousPlaceholderNameIndex, location,
+                        propertyName, diag.Token ?? "");
+                    // Warning-level: does NOT set hasErrors
+                    break;
+            }
+        }
+
+        return hasErrors;
+    }
+
+    /// <summary>
+    /// Extracts the "Available properties: ..." portion from a normalization diagnostic message.
+    /// </summary>
+    private static string ExtractAvailablePropertiesFromMessage(string message)
+    {
+        const string prefix = "Available properties: ";
+        int idx = message.IndexOf(prefix, StringComparison.Ordinal);
+        if (idx >= 0)
+            return message.Substring(idx + prefix.Length);
+        return "";
+    }
+
+    /// <summary>
+    /// Extracts the named and positional token examples from a MixedNamedAndPositional diagnostic message.
+    /// </summary>
+    private static (string named, string positional) ExtractMixedTokensFromMessage(string message)
+    {
+        // Message format: "Format string mixes named placeholders (e.g., {Token}) with positional placeholders (e.g., {N}). ..."
+        // We extract from the NormalizationDiagnostic which stores the named token directly.
+        // For the positional token, parse from the message.
+        string named = "";
+        string positional = "";
+
+        // Extract named: between "named placeholders (e.g., {" and "})"
+        int namedStart = message.IndexOf("named placeholders (e.g., {", StringComparison.Ordinal);
+        if (namedStart >= 0)
+        {
+            namedStart += "named placeholders (e.g., {".Length;
+            int namedEnd = message.IndexOf("})", namedStart, StringComparison.Ordinal);
+            if (namedEnd >= 0)
+                named = message.Substring(namedStart, namedEnd - namedStart);
+        }
+
+        // Extract positional: between "positional placeholders (e.g., {" and "})"
+        int posStart = message.IndexOf("positional placeholders (e.g., {", StringComparison.Ordinal);
+        if (posStart >= 0)
+        {
+            posStart += "positional placeholders (e.g., {".Length;
+            int posEnd = message.IndexOf("})", posStart, StringComparison.Ordinal);
+            if (posEnd >= 0)
+                positional = message.Substring(posStart, posEnd - posStart);
+        }
+
+        return (named, positional);
+    }
+
+    // IMPORTANT: [Extracted] attributes are intentionally excluded from named-placeholder normalization.
+    // The sourceProperty argument is stored verbatim — no scanning for {PropertyName} tokens is performed.
+    // Values like "{Pk}" are stored as literal strings, not treated as named placeholders.
+    // This is by design per Requirement 8 (Extracted Attribute Exclusion). Do not add normalization here.
     private void ExtractExtractedKeyAttributes(PropertyDeclarationSyntax propertyDecl, SemanticModel semanticModel, PropertyModel propertyModel)
     {
         var extractedAttr = GetAttribute(propertyDecl, semanticModel, "ExtractedAttribute");
         if (extractedAttr == null)
             return;
 
-        var extractedModel = new ExtractedKeyModel();
+        var extractedModel = new ExtractedKeyModel { Attribute = extractedAttr };
 
-        // Extract constructor arguments (source property and index)
+        // Extract constructor arguments (source property and index) — stored verbatim, no placeholder normalization
         if (extractedAttr.ArgumentList?.Arguments != null && extractedAttr.ArgumentList.Arguments.Count >= 2)
         {
             var args = extractedAttr.ArgumentList.Arguments;
 
-            // First argument: source property
-            if (args[0].Expression is LiteralExpressionSyntax sourcePropertyLiteral)
-            {
-                extractedModel.SourceProperty = sourcePropertyLiteral.Token.ValueText;
-            }
-            else
-            {
-                // Fallback: resolve compile-time constants (nameof, const, etc.)
-                var constantValue = semanticModel.GetConstantValue(args[0].Expression);
-                if (constantValue.HasValue && constantValue.Value is string strValue)
-                {
-                    extractedModel.SourceProperty = strValue;
-                }
-            }
+            // First argument: source property (a literal, nameof or a constant)
+            var extractedReader = ArgumentReader(semanticModel);
+            var sourcePropertyArg = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "sourceProperty") ?? args[0];
+            extractedModel.SourceProperty = extractedReader.ReadString(sourcePropertyArg, "Extracted", "sourceProperty") ?? extractedModel.SourceProperty;
 
-            // Second argument: index
-            if (args[1].Expression is LiteralExpressionSyntax indexLiteral &&
-                int.TryParse(indexLiteral.Token.ValueText, out var index))
-            {
-                extractedModel.Index = index;
-            }
-            else
-            {
-                // Fallback: resolve compile-time constants (const int, etc.)
-                var indexConstant = semanticModel.GetConstantValue(args[1].Expression);
-                if (indexConstant.HasValue && indexConstant.Value is int intValue)
-                {
-                    extractedModel.Index = intValue;
-                }
-                else if (indexConstant.HasValue)
-                {
-                    // Handle other integer types (short, byte, etc.)
-                    try
-                    {
-                        extractedModel.Index = Convert.ToInt32(indexConstant.Value);
-                    }
-                    catch
-                    {
-                        // If conversion fails, leave Index at default (0)
-                    }
-                }
-            }
+            // Second argument: index (a literal or a constant of any integral type)
+            var indexArg = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "index") ?? args[1];
+            extractedModel.Index = extractedReader.ReadInt(indexArg, "Extracted", "index") ?? extractedModel.Index;
         }
 
         // Extract named arguments
@@ -1020,10 +1317,31 @@ internal class EntityAnalyzer
             {
                 switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    case "Separator" when arg.Expression is LiteralExpressionSyntax separatorLiteral:
-                        extractedModel.Separator = separatorLiteral.Token.ValueText;
+                    case "Separator":
+                        extractedModel.Separator = ArgumentReader(semanticModel).ReadString(arg, "Extracted") ?? extractedModel.Separator;
+                        break;
+                    case "DateTimeKind":
+                        // The declared kind of a key component: an assertion, nothing reads it yet
+                        extractedModel.DateTimeKind = ArgumentReader(semanticModel).ReadEnum<DateTimeKind>(arg, "Extracted");
+                        extractedModel.DateTimeKindArgument = arg;
                         break;
                 }
+            }
+        }
+
+        // DateTimeEnforcement of a key component. A nullable component is the error DYNDB132 and gets no other diagnostic of this
+        // feature, so its argument is neither read nor validated
+        if (semanticModel.GetDeclaredSymbol(propertyDecl) is IPropertySymbol extractedSymbol
+            && !DateTimeEnforcementAnalysis.IsNullableValueType(extractedSymbol.Type))
+        {
+            var containingTypeName = extractedSymbol.ContainingType?.Name ?? string.Empty;
+            extractedModel.DateTimeEnforcement = DateTimeEnforcementAnalysis.Read(
+                extractedAttr, "Extracted", semanticModel, $"key component '{extractedSymbol.Name}' of '{containingTypeName}'", _diagnostics);
+            if (extractedModel.DateTimeEnforcement.HasValue)
+            {
+                var argumentLocation = extractedAttr.ArgumentList!.Arguments
+                    .First(a => a.NameEquals?.Name.Identifier.ValueText == DateTimeEnforcementAnalysis.ArgumentName).GetLocation();
+                DateTimeEnforcementAnalysis.ValidateExtractedPlacement(extractedSymbol, containingTypeName, argumentLocation, _diagnostics);
             }
         }
 
@@ -1047,11 +1365,11 @@ internal class EntityAnalyzer
                 {
                     switch (arg.NameEquals?.Name.Identifier.ValueText)
                     {
-                        case "LatitudeAttributeName" when arg.Expression is LiteralExpressionSyntax latLiteral:
-                            propertyModel.LatitudeAttributeName = latLiteral.Token.ValueText;
+                        case "LatitudeAttributeName":
+                            propertyModel.LatitudeAttributeName = ArgumentReader(semanticModel).ReadString(arg, "StoreCoordinates") ?? propertyModel.LatitudeAttributeName;
                             break;
-                        case "LongitudeAttributeName" when arg.Expression is LiteralExpressionSyntax lonLiteral:
-                            propertyModel.LongitudeAttributeName = lonLiteral.Token.ValueText;
+                        case "LongitudeAttributeName":
+                            propertyModel.LongitudeAttributeName = ArgumentReader(semanticModel).ReadString(arg, "StoreCoordinates") ?? propertyModel.LongitudeAttributeName;
                             break;
                     }
                 }
@@ -1120,9 +1438,9 @@ internal class EntityAnalyzer
                 var dynamoDbAttr = GetAttribute(member, semanticModel, "DynamoDbAttributeAttribute") ??
                                  GetAttribute(member, semanticModel, "DynamoDbAttribute");
                 
-                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax latAttrName)
+                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } latAttrName)
                 {
-                    latitudeAttributeName = latAttrName.Token.ValueText;
+                    latitudeAttributeName = ArgumentReader(semanticModel).ReadString(latAttrName, "DynamoDbAttribute", "attributeName") ?? latitudeAttributeName;
                 }
             }
             else if (expressionText.Contains($"{propertyModel.PropertyName}.Longitude"))
@@ -1131,9 +1449,9 @@ internal class EntityAnalyzer
                 var dynamoDbAttr = GetAttribute(member, semanticModel, "DynamoDbAttributeAttribute") ??
                                  GetAttribute(member, semanticModel, "DynamoDbAttribute");
                 
-                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax lonAttrName)
+                if (dynamoDbAttr?.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } lonAttrName)
                 {
-                    longitudeAttributeName = lonAttrName.Token.ValueText;
+                    longitudeAttributeName = ArgumentReader(semanticModel).ReadString(lonAttrName, "DynamoDbAttribute", "attributeName") ?? longitudeAttributeName;
                 }
             }
         }
@@ -1176,6 +1494,8 @@ internal class EntityAnalyzer
                     indexModel.GsiDiscriminator = gsiPk.Discriminator;
                 if (!string.IsNullOrEmpty(gsiPk.CustomName) && string.IsNullOrEmpty(indexModel.CustomName))
                     indexModel.CustomName = gsiPk.CustomName;
+                if (gsiPk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = gsiPk.ProjectedProperties;
             }
         }
 
@@ -1203,6 +1523,8 @@ internal class EntityAnalyzer
                     indexModel.CustomName = gsiSk.CustomName;
                 if (gsiSk.ProjectionType != ProjectionType.All && indexModel.ProjectionType == ProjectionType.All)
                     indexModel.ProjectionType = gsiSk.ProjectionType;
+                if (gsiSk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = gsiSk.ProjectedProperties;
             }
         }
 
@@ -1230,6 +1552,8 @@ internal class EntityAnalyzer
 
                 if (!string.IsNullOrEmpty(lsiSk.CustomName) && string.IsNullOrEmpty(indexModel.CustomName))
                     indexModel.CustomName = lsiSk.CustomName;
+                if (lsiSk.ProjectedProperties.Length > 0 && indexModel.ProjectedProperties.Length == 0)
+                    indexModel.ProjectedProperties = lsiSk.ProjectedProperties;
             }
         }
 
@@ -1247,6 +1571,12 @@ internal class EntityAnalyzer
     private void ExtractRelationships(TypeDeclarationSyntax typeDecl, SemanticModel semanticModel, EntityModel entityModel)
     {
         var relationships = new List<RelationshipModel>();
+
+        // Collect entity property names with [DynamoDbAttribute] for named placeholder resolution
+        var entityPropertyNames = new HashSet<string>(
+            entityModel.Properties
+                .Where(p => p.HasAttributeMapping)
+                .Select(p => p.PropertyName));
 
         foreach (var member in typeDecl.Members.OfType<PropertyDeclarationSyntax>())
         {
@@ -1266,9 +1596,78 @@ internal class EntityAnalyzer
             };
 
             // Extract sort key pattern from constructor argument
-            if (relatedEntityAttr.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax patternLiteral)
+            if (relatedEntityAttr.ArgumentList?.Arguments.FirstOrDefault() is { NameEquals: null } patternArg
+                && ArgumentReader(semanticModel).ReadString(patternArg, "RelatedEntity", "sortKeyPattern") is { } sortKeyPattern)
             {
-                relationshipModel.SortKeyPattern = patternLiteral.Token.ValueText;
+                // Normalize named placeholders ({PropertyName}) in sort key patterns to positional ({N}) form
+                if (NamedPlaceholderNormalizer.ContainsNamedPlaceholders(sortKeyPattern))
+                {
+                    var normalizationResult = NamedPlaceholderNormalizer.Normalize(sortKeyPattern, entityPropertyNames);
+                    var attrLocation = relatedEntityAttr.GetLocation();
+
+                    // Emit diagnostics located on the [RelatedEntity] attribute syntax node
+                    foreach (var diag in normalizationResult.Diagnostics)
+                    {
+                        var descriptor = diag.Kind switch
+                        {
+                            NormalizationDiagnosticKind.AmbiguousUsage => DiagnosticDescriptors.AmbiguousNamedPlaceholderUsage,
+                            NormalizationDiagnosticKind.UnresolvedProperty => DiagnosticDescriptors.UnresolvedNamedPlaceholder,
+                            NormalizationDiagnosticKind.MixedNamedAndPositional => DiagnosticDescriptors.MixedNamedAndPositionalPlaceholders,
+                            NormalizationDiagnosticKind.MalformedPlaceholder => DiagnosticDescriptors.MalformedPlaceholder,
+                            NormalizationDiagnosticKind.EmptyPlaceholder => DiagnosticDescriptors.EmptyPlaceholder,
+                            NormalizationDiagnosticKind.AmbiguousNameIndex => DiagnosticDescriptors.AmbiguousPlaceholderNameIndex,
+                            _ => DiagnosticDescriptors.UnresolvedNamedPlaceholder
+                        };
+
+                        // Map diagnostic kind to appropriate message args for the descriptor templates
+                        object[] messageArgs = diag.Kind switch
+                        {
+                            NormalizationDiagnosticKind.UnresolvedProperty => new object[]
+                            {
+                                relationshipModel.PropertyName,
+                                diag.Token ?? string.Empty,
+                                entityModel.ClassName,
+                                string.Join(", ", entityPropertyNames)
+                            },
+                            NormalizationDiagnosticKind.MixedNamedAndPositional => new object[]
+                            {
+                                relationshipModel.PropertyName,
+                                diag.Token ?? string.Empty,
+                                diag.Message // contains the positional token reference
+                            },
+                            NormalizationDiagnosticKind.MalformedPlaceholder => new object[]
+                            {
+                                relationshipModel.PropertyName,
+                                diag.CharOffset ?? 0,
+                                diag.Token ?? string.Empty
+                            },
+                            NormalizationDiagnosticKind.EmptyPlaceholder => new object[]
+                            {
+                                relationshipModel.PropertyName,
+                                diag.CharOffset ?? 0
+                            },
+                            NormalizationDiagnosticKind.AmbiguousNameIndex => new object[]
+                            {
+                                relationshipModel.PropertyName,
+                                diag.Token ?? string.Empty
+                            },
+                            _ => new object[] { relationshipModel.PropertyName, diag.Message }
+                        };
+
+                        ReportDiagnostic(descriptor, attrLocation, messageArgs);
+                    }
+
+                    if (normalizationResult.HasErrors)
+                    {
+                        // Skip this relationship on error — do not add to list
+                        continue;
+                    }
+
+                    // Replace sort key pattern with normalized positional form
+                    sortKeyPattern = normalizationResult.NormalizedFormat;
+                }
+
+                relationshipModel.SortKeyPattern = sortKeyPattern;
             }
 
             // Extract entity type from named argument
@@ -1279,20 +1678,108 @@ internal class EntityAnalyzer
             {
                 relationshipModel.EntityType = typeOfExpr.Type.ToString();
                 
+                // Set ResolvedEntityType from explicit EntityType regardless of bare vs explicit form
+                var entityTypeInfo = semanticModel.GetTypeInfo(typeOfExpr.Type);
+                // Validate the resolved symbol, not the spelling of the syntax: @do and invoiceLine are valid types
+                relationshipModel.EntityTypeUnresolved =
+                    entityTypeInfo.Type is not INamedTypeSymbol { TypeKind: not TypeKind.Error };
+                if (entityTypeInfo.Type != null)
+                {
+                    relationshipModel.ResolvedEntityType = entityTypeInfo.Type.ToDisplayString();
+                }
+                else
+                {
+                    relationshipModel.ResolvedEntityType = typeOfExpr.Type.ToString();
+                }
+                
                 // Check if the child entity type has its own [RelatedEntity] relationships
-                var childEntityTypeInfo = semanticModel.GetTypeInfo(typeOfExpr.Type);
-                if (childEntityTypeInfo.Type is INamedTypeSymbol childTypeSymbol)
+                if (entityTypeInfo.Type is INamedTypeSymbol childTypeSymbol)
                 {
                     var childRelationships = ExtractChildEntityRelationships(childTypeSymbol, semanticModel);
                     relationshipModel.ChildEntityHasRelationships = childRelationships.Length > 0;
                     relationshipModel.ChildEntityRelationships = childRelationships;
                 }
             }
+            else
+            {
+                // No explicit EntityType — determine if this is a bare [RelatedEntity]
+                // Bare form: no positional constructor arguments (all arguments are named, or no arguments at all)
+                var hasPositionalArg = relatedEntityAttr.ArgumentList?.Arguments
+                    .Any(arg => arg.NameEquals == null) ?? false;
+                var isBareForm = !hasPositionalArg;
+
+                if (isBareForm)
+                {
+                    // Infer entity type from property type for bare [RelatedEntity]
+                    var inferredType = InferEntityTypeFromProperty(propertySymbol, entityModel.ClassName);
+                    relationshipModel.ResolvedEntityType = inferredType;
+
+                    // If inference failed (e.g., non-generic collection), the diagnostic has been reported.
+                    // The relationship will still be added, but with null ResolvedEntityType.
+                    // The PatternResolutionPass will handle it during deferred resolution.
+                }
+                // For explicit [RelatedEntity("pattern")] without EntityType, don't infer from property type
+                // (Requirement 2.5: existing entity type extraction logic unchanged)
+            }
+
+            // A bare [RelatedEntity] is checked by the pattern resolution pass: a related type that is not an entity of the
+            // table is FDDB130, and the relationship is left out of the generated code
+            var hasSortKeyPatternArgument = relatedEntityAttr.ArgumentList?.Arguments.Any(arg => arg.NameEquals == null) ?? false;
+            if (hasSortKeyPatternArgument)
+            {
+                ValidateRelatedEntityTypeIsEntity(propertySymbol, member, entityTypeArg, semanticModel);
+            }
 
             relationships.Add(relationshipModel);
         }
 
         entityModel.Relationships = relationships.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>[RelatedEntity]</c> property is filled by the <c>FromDynamoDb</c> of the related type, which only a generated
+    /// entity has. The related type is the explicit <c>EntityType</c>, else the property type (the element type of a
+    /// collection). A type that is not an entity is error DYNDB141 (GitHub issue #282, review finding B1), because the
+    /// generated mapper would not compile (CS0117).
+    /// </summary>
+    private void ValidateRelatedEntityTypeIsEntity(
+        IPropertySymbol propertySymbol,
+        PropertyDeclarationSyntax propertyDecl,
+        AttributeArgumentSyntax? entityTypeArg,
+        SemanticModel semanticModel)
+    {
+        ITypeSymbol? relatedType;
+        if (entityTypeArg?.Expression is TypeOfExpressionSyntax typeOfExpr)
+        {
+            relatedType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
+        }
+        else
+        {
+            relatedType = PropertyTypeShapes.UnwrapNullable(propertySymbol.Type);
+            if (relatedType is IArrayTypeSymbol arrayType)
+            {
+                relatedType = arrayType.ElementType;
+            }
+            else if (IsCollectionType(propertySymbol.Type)
+                && relatedType is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: > 0 } collectionType)
+            {
+                relatedType = collectionType.TypeArguments[0];
+            }
+            relatedType = relatedType == null
+                ? null
+                : PropertyTypeShapes.UnwrapNullable(relatedType).WithNullableAnnotation(NullableAnnotation.None);
+        }
+
+        // An unresolved type has its own error (DYNDB015, CS0246) and a type parameter is checked where it is bound
+        if (relatedType == null || relatedType.TypeKind is TypeKind.Error or TypeKind.TypeParameter)
+            return;
+        if (PropertyTypeShapes.IsNestedEntity(relatedType))
+            return;
+
+        ReportDiagnostic(DiagnosticDescriptors.RelatedEntityTypeNotAnEntity,
+            propertyDecl.Identifier.GetLocation(),
+            propertySymbol.Name,
+            relatedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
     }
 
     /// <summary>
@@ -1408,7 +1895,7 @@ internal class EntityAnalyzer
         ValidateCircularReferences(entityModel);
     }
 
-    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel)
+    private void ValidatePropertyModel(PropertyModel propertyModel, SemanticModel semanticModel, EntityModel entityModel)
     {
         // Check if property has key attributes but missing DynamoDbAttribute
         if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey || propertyModel.IsPartOfGsi) &&
@@ -1457,9 +1944,51 @@ internal class EntityAnalyzer
 
         propertyModel.IsEnum = isEnum;
 
-        if (!isComplexType && !isEnum && !IsSupportedPropertyType(propertyModel.PropertyType))
+        // A property shape that the generated mapper cannot read or write is one clear error, not CS errors in a
+        // generated file (GitHub issue #314). The shape errors replace the unsupported-type error for the property.
+        var shapeReported = false;
+        if (propertyModel.PropertyDeclaration != null
+            && semanticModel.GetDeclaredSymbol(propertyModel.PropertyDeclaration) is IPropertySymbol shapeSymbol)
         {
-            ReportDiagnostic(DiagnosticDescriptors.UnsupportedPropertyType,
+            shapeReported = PropertyShapeValidator.Validate(propertyModel, shapeSymbol, entityModel.ClassName, ReportDiagnostic);
+        }
+        // A [RelatedEntity] property holds one related entity or a collection of them. The mapper fills it from the
+        // items that match its sort key pattern, not from an attribute, so its type needs no scalar conversion (#282).
+        // A property without [DynamoDbAttribute] is never read or written by the mapper, so its type is not validated
+        // (issue #361). An [Extracted] property has no attribute name but the mapper fills it from the key text.
+        var mapperTouchesProperty = propertyModel.HasAttributeMapping || propertyModel.IsExtracted;
+        if (!shapeReported && mapperTouchesProperty && !propertyModel.IsRelatedEntity && !isComplexType && !isEnum
+            && !IsSupportedPropertyType(propertyModel.PropertyType))
+        {
+            // A mapped property of an unknown type has no conversion: the generated mapper did not compile. An [Extracted]
+            // property is reported but does not stop generation (as before).
+            var unsupported = Diagnostic.Create(DiagnosticDescriptors.UnsupportedPropertyType,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation() ?? Location.None,
+                propertyModel.PropertyName, propertyModel.PropertyType);
+            _diagnostics.Add(unsupported);
+            if (propertyModel.HasAttributeMapping)
+            {
+                _blockingDiagnostics.Add(unsupported);
+            }
+        }
+
+        // char and TimeSpan have a fixed stored form (a one-character string and a tick count),
+        // so a Format string would generate code that does not compile
+        if (!string.IsNullOrEmpty(propertyModel.Format) && IsCharOrTimeSpanType(propertyModel.PropertyType))
+        {
+            ReportDiagnostic(DiagnosticDescriptors.FormatNotSupportedForCharOrTimeSpan,
+                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
+                propertyModel.PropertyName, propertyModel.PropertyType);
+        }
+
+        // A prefixed key is written as the string "prefix#value", which the mapper cannot read back into a
+        // typed property (int.Parse(pk.N), bool reads BOOL, a char is one character, a TimeSpan is a tick count),
+        // and CreateTableAsync declares the key as N for a numeric type. Only a string key can have a Prefix.
+        if ((propertyModel.IsPartitionKey || propertyModel.IsSortKey)
+            && !string.IsNullOrEmpty(propertyModel.KeyFormat?.Prefix)
+            && !IsStringType(propertyModel.PropertyType))
+        {
+            ReportDiagnostic(DiagnosticDescriptors.PrefixNotSupportedForNonStringKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
                 propertyModel.PropertyName, propertyModel.PropertyType);
         }
@@ -1486,7 +2015,7 @@ internal class EntityAnalyzer
         }
 
         // Check for collection properties used as keys
-        if (propertyModel.IsCollection && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
+        if ((propertyModel.IsCollection || propertyModel.IsByteArray) && (propertyModel.IsPartitionKey || propertyModel.IsSortKey))
         {
             ReportDiagnostic(DiagnosticDescriptors.CollectionPropertyCannotBeKey,
                 propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -1654,7 +2183,7 @@ internal class EntityAnalyzer
             }
 
             // Check for potential key collision patterns
-            if (keyFormat.Prefix.EndsWith(keyFormat.Separator ?? "#"))
+            if (keyFormat.Prefix.EndsWith(keyFormat.Separator ?? "#", StringComparison.Ordinal))
             {
                 ReportDiagnostic(DiagnosticDescriptors.PotentialKeyCollision,
                     propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
@@ -1748,15 +2277,6 @@ internal class EntityAnalyzer
         // Note: String properties are not flagged - naming heuristics (e.g., "Description", "Content")
         // produce too many false positives. DynamoDB handles strings of any size natively, and item
         // size limits (400KB) are the real constraint, which is better validated at runtime.
-
-        // Warn about binary data properties
-        if (propertyModel.PropertyType == "byte[]" || propertyModel.PropertyType == "System.Byte[]")
-        {
-            ReportDiagnostic(DiagnosticDescriptors.PerformanceWarning,
-                propertyModel.PropertyDeclaration?.Identifier.GetLocation(),
-                propertyModel.PropertyName, propertyModel.PropertyType,
-                "Binary data properties may cause performance issues. Consider using native DynamoDB List (L) or Map (M) types");
-        }
 
         // Warn about complex collection types
         if (propertyModel.IsCollection && IsComplexCollectionType(propertyModel.PropertyType))
@@ -1856,7 +2376,8 @@ internal class EntityAnalyzer
             "System.String", "System.Int32", "System.Int64", "System.Double", "System.Single",
             "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
             "System.Guid", "System.Byte", "System.Int16", "System.UInt32", "System.UInt64",
-            "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid"
+            "System.UInt16", "System.SByte", "System.Char", "Ulid", "System.Ulid",
+            "TimeSpan", "System.TimeSpan", "byte[]", "System.Byte[]"
         };
 
         var baseType = typeName.TrimEnd('?');
@@ -1871,9 +2392,111 @@ internal class EntityAnalyzer
         if (type.SpecialType == SpecialType.System_String)
             return false;
 
+        // A byte array is a single Binary (B) value, not a list (issue #247)
+        if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte, Rank: 1 })
+            return false;
+
+        // IEnumerable<T> itself does not list itself among its interfaces
+        if (type is INamedTypeSymbol { IsGenericType: true } named
+            && named.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
+        {
+            return true;
+        }
+
         return type.AllInterfaces.Any(i =>
             i.IsGenericType &&
             i.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+    }
+
+    /// <summary>
+    /// Infers the child entity type from the property's declared type for bare [RelatedEntity] attributes.
+    /// Extracts T from List&lt;T&gt;, IList&lt;T&gt;, ICollection&lt;T&gt;, IEnumerable&lt;T&gt;,
+    /// unwraps nullable T?, and falls back to direct type T for non-collection, non-nullable types.
+    /// </summary>
+    /// <param name="propertySymbol">The property symbol to extract the entity type from.</param>
+    /// <param name="entityClassName">The parent entity class name, used for diagnostic reporting.</param>
+    /// <returns>The fully qualified display string of the inferred child entity type, or null if inference fails.</returns>
+    private string? InferEntityTypeFromProperty(IPropertySymbol propertySymbol, string entityClassName)
+    {
+        var type = propertySymbol.Type;
+
+        // Skip string — it implements IEnumerable<char> but is not a collection
+        if (type.SpecialType == SpecialType.System_String)
+            return type.ToDisplayString();
+
+        // Check for generic collection types implementing IEnumerable<T>
+        if (type is INamedTypeSymbol namedType && namedType.IsGenericType && namedType.TypeArguments.Length > 0)
+        {
+            // Direct generic type (List<T>, IList<T>, ICollection<T>, IEnumerable<T>)
+            var hasGenericEnumerable = namedType.AllInterfaces.Any(i =>
+                i.IsGenericType &&
+                i.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+
+            if (hasGenericEnumerable)
+            {
+                return namedType.TypeArguments[0].ToDisplayString();
+            }
+        }
+        else if (type is INamedTypeSymbol nonGenericNamed && !nonGenericNamed.IsGenericType)
+        {
+            // Check if it's a non-generic type that implements non-generic IEnumerable
+            // (e.g., ArrayList, raw IEnumerable) — cannot infer element type
+            var implementsNonGenericEnumerable = nonGenericNamed.AllInterfaces.Any(i =>
+                !i.IsGenericType &&
+                i.ToDisplayString() == "System.Collections.IEnumerable");
+
+            // Also check if the type itself IS IEnumerable (non-generic)
+            if (implementsNonGenericEnumerable || nonGenericNamed.ToDisplayString() == "System.Collections.IEnumerable")
+            {
+                ReportDiagnostic(
+                    DiagnosticDescriptors.BareRelatedEntityNonGenericCollection,
+                    propertySymbol.Locations.FirstOrDefault(),
+                    propertySymbol.Name,
+                    entityClassName,
+                    type.ToDisplayString());
+                return null;
+            }
+        }
+
+        // Check for nullable reference type T? — unwrap the nullable annotation
+        if (type.NullableAnnotation == NullableAnnotation.Annotated)
+        {
+            // For nullable reference types, the underlying type is the OriginalDefinition
+            // but we need to get the type without the nullable annotation
+            if (type is INamedTypeSymbol nullableNamed)
+            {
+                return nullableNamed.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+            }
+        }
+
+        // Non-nullable, non-collection type — use directly
+        return type.ToDisplayString();
+    }
+
+    /// <summary>
+    /// Determines whether a property type is <c>string</c> (a nullable annotation is ignored).
+    /// </summary>
+    private static bool IsStringType(string typeName)
+    {
+        return typeName.TrimEnd('?') is "string" or "System.String" or "String";
+    }
+
+    /// <summary>
+    /// Determines whether a property type is <c>char</c> or <c>TimeSpan</c>, or the nullable form of either.
+    /// </summary>
+    private static bool IsCharOrTimeSpanType(string typeName)
+    {
+        var baseType = typeName.TrimEnd('?');
+        if (baseType.StartsWith("System.Nullable<") && baseType.EndsWith(">"))
+        {
+            baseType = baseType.Substring("System.Nullable<".Length, baseType.Length - "System.Nullable<".Length - 1);
+        }
+        else if (baseType.StartsWith("Nullable<") && baseType.EndsWith(">"))
+        {
+            baseType = baseType.Substring("Nullable<".Length, baseType.Length - "Nullable<".Length - 1);
+        }
+
+        return baseType is "char" or "System.Char" or "TimeSpan" or "System.TimeSpan";
     }
 
     private bool IsSupportedPropertyType(string typeName)
@@ -1887,6 +2510,8 @@ internal class EntityAnalyzer
             "System.Guid", "System.Byte[]", "Ulid", "System.Ulid",
             // .NET 6+ date/time types
             "DateOnly", "TimeOnly", "System.DateOnly", "System.TimeOnly",
+            // Duration and single-character types
+            "TimeSpan", "System.TimeSpan", "char", "System.Char",
             // Common enum types
             "DayOfWeek", "System.DayOfWeek",
             // Unsigned integer types and short
@@ -1917,21 +2542,11 @@ internal class EntityAnalyzer
             return true; // Dictionary types are supported for Map conversion
         }
 
-        // Check for HashSet types (Set support)
-        if (baseType.StartsWith("System.Collections.Generic.HashSet<") ||
-            baseType.StartsWith("HashSet<"))
+        // Check for Set (HashSet, ISet, IReadOnlySet) and List (List, IList, ICollection, IEnumerable,
+        // IReadOnlyList, IReadOnlyCollection) types, with or without the System.Collections.Generic. prefix
+        if (CollectionTypeText.GetKind(baseType) != CollectionTypeKind.None)
         {
-            return true; // HashSet types are supported for Set conversion
-        }
-
-        // Check for List types (List support)
-        if (baseType.StartsWith("System.Collections.Generic.List<") ||
-            baseType.StartsWith("List<") ||
-            baseType.StartsWith("IList<") ||
-            baseType.StartsWith("ICollection<") ||
-            baseType.StartsWith("IEnumerable<"))
-        {
-            return true; // List types are supported
+            return true;
         }
 
         return supportedTypes.Contains(baseType);
@@ -1989,7 +2604,7 @@ internal class EntityAnalyzer
         }
 
         // Validate that collection properties have appropriate attribute mappings
-        var collectionProperties = entityModel.Properties.Where(p => p.IsCollection && p.HasAttributeMapping).ToArray();
+        var collectionProperties = entityModel.Properties.Where(p => (p.IsCollection || p.IsByteArray) && p.HasAttributeMapping).ToArray();
 
         foreach (var collectionProperty in collectionProperties)
         {
@@ -2037,13 +2652,15 @@ internal class EntityAnalyzer
         // Check for complex relationship patterns that may impact scalability
         ValidateRelationshipComplexity(entityModel);
 
-        // Check for conflicting patterns
+        // Check for conflicting patterns (skip null patterns from bare [RelatedEntity] not yet resolved)
         var patterns = entityModel.Relationships.Select(r => r.SortKeyPattern).ToArray();
         for (int i = 0; i < patterns.Length; i++)
         {
+            if (patterns[i] == null) continue;
             for (int j = i + 1; j < patterns.Length; j++)
             {
-                if (PatternsConflict(patterns[i], patterns[j]))
+                if (patterns[j] == null) continue;
+                if (PatternsConflict(patterns[i]!, patterns[j]!))
                 {
                     ReportDiagnostic(DiagnosticDescriptors.ConflictingRelatedEntityPatterns,
                         entityModel.ClassDeclaration?.Identifier.GetLocation(),
@@ -2061,6 +2678,11 @@ internal class EntityAnalyzer
 
     private void ValidateRelationshipModel(RelationshipModel relationship, EntityModel entityModel)
     {
+        // Skip validation for bare [RelatedEntity] with null SortKeyPattern — pattern will be resolved later
+        // by PatternResolutionPass, and re-validation will run after resolution
+        if (relationship.SortKeyPattern == null)
+            return;
+
         // Check for ambiguous patterns
         if (relationship.SortKeyPattern == "*" || string.IsNullOrWhiteSpace(relationship.SortKeyPattern))
         {
@@ -2070,15 +2692,11 @@ internal class EntityAnalyzer
         }
 
         // Validate entity type if specified
-        if (!string.IsNullOrWhiteSpace(relationship.EntityType))
+        if (!string.IsNullOrWhiteSpace(relationship.EntityType) && relationship.EntityTypeUnresolved)
         {
-            // Basic validation - in a real implementation, we'd check if the type exists
-            if (!IsValidEntityType(relationship.EntityType))
-            {
-                ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
-                    entityModel.ClassDeclaration?.Identifier.GetLocation(),
-                    relationship.PropertyName, relationship.EntityType);
-            }
+            ReportDiagnostic(DiagnosticDescriptors.InvalidRelatedEntityType,
+                entityModel.ClassDeclaration?.Identifier.GetLocation(),
+                relationship.PropertyName, relationship.EntityType);
         }
     }
 
@@ -2107,7 +2725,7 @@ internal class EntityAnalyzer
         }
 
         // Check for wildcard patterns that may be inefficient
-        var wildcardPatterns = relationships.Where(r => r.SortKeyPattern.Contains("*")).ToArray();
+        var wildcardPatterns = relationships.Where(r => r.SortKeyPattern?.Contains("*") == true).ToArray();
         if (wildcardPatterns.Length >= 2)
         {
             ReportDiagnostic(DiagnosticDescriptors.ScalabilityWarning,
@@ -2127,15 +2745,7 @@ internal class EntityAnalyzer
         var prefix1 = pattern1.Replace("*", "");
         var prefix2 = pattern2.Replace("*", "");
 
-        return prefix1.StartsWith(prefix2) || prefix2.StartsWith(prefix1);
-    }
-
-    private bool IsValidEntityType(string entityType)
-    {
-        // Basic validation - check if it looks like a valid type name
-        return !string.IsNullOrWhiteSpace(entityType) &&
-               !entityType.Contains(" ") &&
-               char.IsUpper(entityType[0]);
+        return prefix1.StartsWith(prefix2, StringComparison.Ordinal) || prefix2.StartsWith(prefix1, StringComparison.Ordinal);
     }
 
     private void ValidateComputedAndExtractedKeys(EntityModel entityModel)
@@ -2158,6 +2768,45 @@ internal class EntityAnalyzer
 
         // Check for circular dependencies between computed properties
         ValidateComputedKeyCircularDependencies(computedProperties, entityModel);
+        ValidateKeyPartsAreNotNullable(entityModel);
+    }
+    /// <summary>
+    /// DYNDB132: a key part cannot be null. The generated key builders and the typed <c>Get</c>, <c>Update</c> and
+    /// <c>Delete</c> overloads take each part as a parameter, and these shapes generate code that does not compile:
+    /// a nullable value type component of a computed key (partition, sort or index key), a <c>string?</c> component
+    /// of a computed partition or sort key, and a nullable value type partition or sort key. A <c>string?</c>
+    /// component of a computed index key, a <c>string?</c> partition or sort key and a nullable value type index key
+    /// compile and are not reported. A nullable value type key with a Prefix is DYNDB129 and is not reported twice.
+    /// </summary>
+    private void ValidateKeyPartsAreNotNullable(EntityModel entityModel)
+    {
+        foreach (var key in entityModel.Properties)
+        {
+            var isPartitionOrSortKey = key.IsPartitionKey || key.IsSortKey;
+            if (key.IsComputed)
+            {
+                if (!isPartitionOrSortKey && !key.IsPartOfGsi && !key.IsPartOfLsi)
+                    continue;
+                foreach (var sourceName in key.ComputedKey!.SourceProperties.Distinct())
+                {
+                    var part = entityModel.Properties.FirstOrDefault(p => p.PropertyName == sourceName);
+                    if (part == null)
+                        continue;
+                    if (part.IsNullableValueType || (isPartitionOrSortKey && part.IsNullable && IsStringType(part.PropertyType)))
+                    {
+                        ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                            part.PropertyDeclaration?.Identifier.GetLocation(),
+                            part.PropertyName, part.PropertyType, key.PropertyName);
+                    }
+                }
+            }
+            else if (isPartitionOrSortKey && key.IsNullableValueType && string.IsNullOrEmpty(key.KeyFormat?.Prefix))
+            {
+                ReportDiagnostic(DiagnosticDescriptors.KeyPartCannotBeNull,
+                    key.PropertyDeclaration?.Identifier.GetLocation(),
+                    key.PropertyName, key.PropertyType, key.PropertyName);
+            }
+        }
     }
 
     private void ValidateComputedProperty(PropertyModel computedProperty, HashSet<string> propertyNames, EntityModel entityModel)
@@ -2188,6 +2837,30 @@ internal class EntityAnalyzer
         if (!string.IsNullOrEmpty(computedKey.Format))
         {
             ValidateComputedKeyFormat(computedProperty, computedKey);
+            ValidateTimeSpanComponentsHaveNoSpecifier(computedProperty, computedKey, entityModel);
+        }
+    }
+
+    /// <summary>
+    /// DYNDB130: a <c>TimeSpan</c> component of a computed key is written as its tick count. A format specifier
+    /// (<c>c</c>, <c>g</c>, <c>G</c>, ...) writes another text, which <c>Extract*Components</c> and an
+    /// <c>[Extracted]</c> property cannot read.
+    /// </summary>
+    private void ValidateTimeSpanComponentsHaveNoSpecifier(PropertyModel computedProperty, ComputedKeyModel computedKey, EntityModel entityModel)
+    {
+        var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
+        foreach (var index in specifierIndices.OrderBy(i => i))
+        {
+            if (index < 0 || index >= computedKey.SourceProperties.Length)
+                continue;
+            var sourceName = computedKey.SourceProperties[index];
+            var source = entityModel.Properties.FirstOrDefault(p => p.PropertyName == sourceName);
+            if (source != null && source.PropertyType.TrimEnd('?') is "TimeSpan" or "System.TimeSpan")
+            {
+                ReportDiagnostic(DiagnosticDescriptors.FormatSpecifierNotSupportedOnTimeSpanKeyComponent,
+                    computedProperty.PropertyDeclaration?.Identifier.GetLocation(),
+                    computedProperty.PropertyName, sourceName);
+            }
         }
     }
 
@@ -2662,6 +3335,20 @@ internal class EntityAnalyzer
             "FDDB121" => true, // Constant key + Prefix conflict
             "FDDB122" => true, // Extracted from constant key conflict
             "FDDB123" => true, // Empty constant key value
+            "DYNDB128" => true, // Format on char/TimeSpan: the formatted mapper would assign a string to the property
+            "DYNDB129" => true, // Prefix on a non-string key: the stored key string cannot be read back
+            "DYNDB132" => true, // Nullable key part: the generated key builders and typed overloads do not compile
+            "DYNDB133" => true, // [Encrypted] on a collection, map, nested entity, GeoLocation or JSON blob: the mapper does not compile
+            "DYNDB134" => true, // Map key or value, list element with no conversion: the mapper does not compile
+            "DYNDB135" => true, // Nested entity without [DynamoDbMap]: the mapper does not compile
+            "DYNDB136" => true, // Init-only, get-only or required property: the mapper cannot assign it
+            "DYNDB137" => true, // Struct, abstract or no parameterless constructor: the mapper cannot create the entity
+            "DYNDB138" => true, // Enum Format that cannot be read back: the mapper does not compile
+            "DYNDB145" => true, // Format on a string, Guid, Ulid, bool or byte[]: the formatted mapper casts to IFormattable and assigns text to the property
+            "DYNDB142" => true, // ProjectedProperties names a property the entity does not store: the index metadata would name a missing attribute
+            "PROJ005" => true, // [UseProjection] type that is missing or not a projection model: the generated Query<T> does not compile
+            "DYNDB141" => true, // [RelatedEntity] of a type that is not an entity: the mapper calls a FromDynamoDb that does not exist
+            "DYNDB140" => true, // [BlobStorage] with [Encrypted]: the encrypted read path calls BlobData<T>.Parse, which does not exist
             "DYNDB007" => false, // Missing DynamoDbAttribute - not critical, can still generate
             _ => false
         };
@@ -2833,6 +3520,144 @@ internal class EntityAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Validates the <c>ProjectedProperties</c> lists of the index attributes (DYNDB142, DYNDB143, DYNDB144) and sets
+    /// <see cref="IndexModel.ProjectedProperties"/> to the final list of an Include index: the DynamoDB attribute names
+    /// of the properties of the winning attribute (the partition key attribute, else the sort key attribute), without
+    /// key properties and without repeated names.
+    /// </summary>
+    private void ResolveIndexProjectedProperties(EntityModel entityModel)
+    {
+        var attributeNames = entityModel.Properties
+            .Where(p => p.HasAttributeMapping && !p.IsExtracted && !p.IsRelatedEntity)
+            .GroupBy(p => p.PropertyName)
+            .ToDictionary(g => g.Key, g => g.First().AttributeName);
+        var storedProperties = new HashSet<string>(attributeNames.Keys);
+
+        foreach (var index in entityModel.Indexes)
+        {
+            var partitionKeyLists = new List<(PropertyModel Property, string[] Names)>();
+            var sortKeyLists = new List<(PropertyModel Property, string[] Names)>();
+            foreach (var property in entityModel.Properties)
+            {
+                foreach (var gsiPk in property.GsiPartitionKeys.Where(g => g.IndexName == index.IndexName && g.ProjectedProperties.Length > 0))
+                    partitionKeyLists.Add((property, gsiPk.ProjectedProperties));
+                foreach (var gsiSk in property.GsiSortKeys.Where(g => g.IndexName == index.IndexName && g.ProjectedProperties.Length > 0))
+                    sortKeyLists.Add((property, gsiSk.ProjectedProperties));
+                foreach (var lsiSk in property.LsiSortKeys.Where(l => l.IndexName == index.IndexName && l.ProjectedProperties.Length > 0))
+                    sortKeyLists.Add((property, lsiSk.ProjectedProperties));
+            }
+
+            if (partitionKeyLists.Count == 0 && sortKeyLists.Count == 0)
+                continue;
+
+            // DYNDB142: every name in every list must be a stored property of the entity
+            var reported = new HashSet<string>();
+            foreach (var (property, names) in partitionKeyLists.Concat(sortKeyLists))
+            {
+                foreach (var name in names)
+                {
+                    if (!storedProperties.Contains(name) && reported.Add(name))
+                    {
+                        ReportDiagnostic(
+                            DiagnosticDescriptors.ProjectedPropertyNotFound,
+                            property.PropertyDeclaration?.Identifier.GetLocation(),
+                            index.IndexName,
+                            entityModel.ClassName,
+                            name);
+                    }
+                }
+            }
+
+            // DYNDB143: the partition key attribute wins; report a sort key attribute that names other properties
+            if (index.IsGsi && partitionKeyLists.Count > 0 && sortKeyLists.Count > 0
+                && !new HashSet<string>(partitionKeyLists[0].Names).SetEquals(sortKeyLists[0].Names))
+            {
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ConflictingProjectedProperties,
+                    sortKeyLists[0].Property.PropertyDeclaration?.Identifier.GetLocation(),
+                    index.IndexName,
+                    entityModel.ClassName,
+                    string.Join(", ", partitionKeyLists[0].Names),
+                    string.Join(", ", sortKeyLists[0].Names));
+            }
+
+            // DYNDB144: the list only has a meaning for an Include index
+            if (index.ProjectionType != ProjectionType.Include)
+            {
+                var owner = (partitionKeyLists.Count > 0 ? partitionKeyLists[0] : sortKeyLists[0]).Property;
+                ReportDiagnostic(
+                    DiagnosticDescriptors.ProjectedPropertiesIgnored,
+                    owner.PropertyDeclaration?.Identifier.GetLocation(),
+                    index.IndexName,
+                    entityModel.ClassName,
+                    index.ProjectionType);
+                index.ProjectedProperties = Array.Empty<string>();
+                continue;
+            }
+
+            // Keys are projected automatically, and DynamoDB rejects a repeated attribute name
+            var keyProperties = new HashSet<string>(
+                entityModel.Properties.Where(p => p.IsPartitionKey || p.IsSortKey).Select(p => p.PropertyName))
+            {
+                index.PartitionKeyProperty
+            };
+            if (!string.IsNullOrEmpty(index.SortKeyProperty))
+                keyProperties.Add(index.SortKeyProperty!);
+
+            index.ProjectedProperties = index.ProjectedProperties
+                .Where(name => storedProperties.Contains(name) && !keyProperties.Contains(name))
+                .Select(name => attributeNames[name])
+                .Distinct()
+                .ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Reports PROJ005 for a <c>[UseProjection]</c> on an index key property whose type does not exist or is not a
+    /// projection model. The index query methods are generated for that type with the constraint
+    /// <c>class, IReadOnlyEntity</c>, so any other type fails in the generated code.
+    /// </summary>
+    private void ValidateUseProjectionTypes(EntityModel entityModel, SemanticModel semanticModel)
+    {
+        foreach (var property in entityModel.Properties)
+        {
+            if (property.PropertyDeclaration == null || property.GsiPartitionKeys.Length == 0)
+                continue;
+
+            var useProjection = GetAttribute(property.PropertyDeclaration, semanticModel, "UseProjectionAttribute");
+            if (useProjection?.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not TypeOfExpressionSyntax typeOf)
+                continue;
+
+            var projectionType = semanticModel.GetTypeInfo(typeOf.Type).Type;
+            if (projectionType == null || IsValidUseProjectionType(projectionType))
+                continue;
+
+            ReportDiagnostic(
+                DiagnosticDescriptors.UseProjectionInvalidType,
+                useProjection.GetLocation(),
+                property.GsiPartitionKeys[0].IndexName,
+                typeOf.Type.ToString());
+        }
+    }
+
+    private static bool IsValidUseProjectionType(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Error)
+            return false;
+
+        if (type.TypeKind != TypeKind.Class)
+            return false;
+
+        // Generated projections (and entities) get IReadOnlyEntity from the generator, so the attribute is what
+        // the analyzer can see; a hand-written implementation shows the interface.
+        if (type.GetAttributes().Any(a => a.AttributeClass?.Name is
+                "DynamoDbProjectionAttribute" or "DynamoDbTableAttribute" or "DynamoDbEntityAttribute"))
+            return true;
+
+        return type.AllInterfaces.Any(i => i.Name == "IReadOnlyEntity");
     }
 
     /// <summary>
@@ -3067,7 +3892,7 @@ internal class EntityAnalyzer
         var pattern = Regex.Replace(normalizedKeyFormat, @"\{\d+(?::[^}]*)?\}", "*");
 
         // A pattern of just "*" or starting with "*" provides no useful discrimination
-        if (pattern == "*" || pattern.StartsWith("*"))
+        if (pattern == "*" || pattern.StartsWith("*", StringComparison.Ordinal))
             return null;
 
         return pattern;

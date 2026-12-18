@@ -1,6 +1,6 @@
 # Computed Key Typed Parameter Overloads
 
-This guide explains the convenience overloads generated for entities with computed keys. These overloads let you pass individual source property components directly to Get, Update, Delete, and ConditionCheck operations without manually calling `Entity.Keys.BuildPk(...)` or `Entity.Keys.BuildSk(...)`.
+This guide explains the convenience overloads generated for entities with computed keys. These overloads let you pass individual source property components directly to Get, Update, Delete, and ConditionCheck operations without manually calling `Entity.Keys.Pk(...)` or `Entity.Keys.Sk(...)`.
 
 ## Overview
 
@@ -31,15 +31,21 @@ public partial class Event
 
     [Extracted("Pk", 2)]
     public int Day { get; set; }
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("title")]
+    public string Title { get; set; } = string.Empty;
 }
 
 // Manual key construction required for every operation
-var pk = Event.Keys.BuildPk(2024, 12, 25);
+var pk = Event.Keys.Pk(2024, 12, 25);
 var evt = await table.Events.Get(pk, "EVT#christmas").GetItemAsync();
 
-await table.Events.Delete(Event.Keys.BuildPk(2024, 12, 25), "EVT#christmas").DeleteAsync();
+await table.Events.Delete(Event.Keys.Pk(2024, 12, 25), "EVT#christmas").DeleteAsync();
 
-await table.Events.Update(Event.Keys.BuildPk(2024, 12, 25), "EVT#christmas")
+await table.Events.Update(Event.Keys.Pk(2024, 12, 25), "EVT#christmas")
     .Set(x => new EventUpdateModel { Status = "archived" })
     .UpdateAsync();
 ```
@@ -58,7 +64,7 @@ await table.Events.DeleteAsync(2024, 12, 25, "EVT#christmas", KeyCondition.MustE
 
 ### After: Typed Builder Overloads (When You Need Options)
 
-```csharp
+```csharp fixture=computed-key-overloads
 // Use the builder pattern when you need projections, conditions, or consistent reads
 var evt = await table.Events.Get(2024, 12, 25, "EVT#christmas")
     .UsingConsistentRead()
@@ -73,7 +79,7 @@ await table.Events.Update(2024, 12, 25, "EVT#christmas")
     .UpdateAsync();
 ```
 
-The generated overloads call `Event.Keys.BuildPk(year, month, day)` internally and pass the composed key to the standard accessor.
+The generated overloads call `Event.Keys.Pk(year, month, day)` internally and pass the composed key to the standard accessor.
 
 ## When Typed Overloads Are Generated
 
@@ -125,7 +131,7 @@ public partial class Metric
 ```
 
 **Generated overload signature:**
-```csharp
+```csharp skip
 public GetItemRequestBuilder<Metric> Get(string tenantId, int year, int month)
 ```
 
@@ -137,15 +143,15 @@ Key points:
 
 ## Computed Key with Prefix
 
-When a computed key also has a configured prefix, the typed overload composes the key using `Keys.BuildPk(...)` which already incorporates the prefix:
+A computed key does not take a `Prefix` on its `[PartitionKey]` or `[SortKey]` attribute: the generator reports diagnostic FDDB125 ("Prefixes are not applied to computed keys"). To get a prefix, embed it in the `[Computed]` format. The typed overload composes the key with `Keys.Pk(...)`, which applies the format, so the prefix is included:
 
 ```csharp
 [DynamoDbTable("orders")]
 public partial class Order
 {
-    [PartitionKey(Prefix = "ORD")]
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    [Computed(nameof(Region), nameof(OrderNumber), Separator = "#")]
+    [Computed("ORD#{Region}#{OrderNumber}")]
     public string Pk { get; set; } = string.Empty;
 
     [Extracted("Pk", 0)]
@@ -155,19 +161,20 @@ public partial class Order
     public int OrderNumber { get; set; }
 }
 
-// Typed overload — prefix is applied internally by Keys.BuildPk
+// Typed overload — the "ORD#" prefix comes from the [Computed] format, applied by Keys.Pk
 var order = await table.Orders.Get("us-east", 12345).GetItemAsync();
 // DynamoDB receives pk = "ORD#us-east#12345"
 ```
 
-You never need to worry about prefix handling when using typed overloads — the `Keys.BuildPk()`/`Keys.BuildSk()` methods handle it.
+You never need to worry about prefix handling when using typed overloads — the `Keys.Pk()`/`Keys.Sk()` methods apply the computed format, including any literal prefix.
 
 ## Both Keys Computed
 
-When both partition key and sort key are computed, a single overload is generated with all PK source params followed by all SK source params:
+When both partition key and sort key are computed, a single overload is generated with all PK source params followed by all SK source params. The generated accessor is the class name plus `s` (`TimeSeriesEntrys`), so the entity uses `[GenerateEntityProperty(Name = "TimeSeriesEntries")]` to name it `TimeSeriesEntries`:
 
 ```csharp
 [DynamoDbTable("timeseries")]
+[GenerateEntityProperty(Name = "TimeSeriesEntries")]
 public partial class TimeSeriesEntry
 {
     [PartitionKey]
@@ -209,7 +216,7 @@ var entry2 = await table.TimeSeriesEntries.GetAsync("sensor-42", "us-west", 2024
 
 The same typed overload signature is generated for Get, Delete, Update, and ConditionCheck. For Get and Delete, one-shot async convenience methods are also available:
 
-```csharp
+```csharp fixture=computed-key-overloads
 // GetAsync — simplest approach for retrieving an item
 var evt = await table.Events.GetAsync(2024, 12, 25, "EVT#party");
 
@@ -246,7 +253,7 @@ await DynamoDbTransactions.Write
 
 Typed overloads and async convenience methods are also generated at the table level for single-entity tables:
 
-```csharp
+```csharp fixture=computed-key-overloads
 // Table-level GetAsync (delegates to entity accessor)
 var evt = await table.GetAsync(2024, 12, 25, "EVT#party");
 
@@ -262,6 +269,31 @@ var evt2 = await table.Get(2024, 12, 25, "EVT#party").GetItemAsync();
 When an entity has `[UseFluentResults]`, the generator also produces `GetAsyncResult` and `DeleteAsyncResult` methods that return `Result<T?>` and `Result` instead of throwing exceptions:
 
 ```csharp
+using Oproto.FluentDynamoDb.FluentResults;
+
+[DynamoDbTable("events")]
+[UseFluentResults]
+public partial class Event
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(Year), nameof(Month), nameof(Day), Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "EVT")]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public int Year { get; set; }
+
+    [Extracted("Pk", 1)]
+    public int Month { get; set; }
+
+    [Extracted("Pk", 2)]
+    public int Day { get; set; }
+}
+
 // GetAsyncResult — returns Result<Event?> instead of throwing
 var result = await table.Events.GetAsyncResult(2024, 12, 25, "EVT#party");
 if (result.IsSuccess)
@@ -285,7 +317,7 @@ The existing `(string)` and `(string, string)` overloads are never removed or mo
 
 ```csharp
 // Standard overload still works exactly as before
-var pk = Event.Keys.BuildPk(2024, 12, 25);
+var pk = Event.Keys.Pk(2024, 12, 25);
 var evt = await table.Events.Get(pk, "EVT#party").GetItemAsync();
 ```
 

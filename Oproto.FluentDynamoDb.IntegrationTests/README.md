@@ -9,7 +9,7 @@ This project contains integration tests for Oproto.FluentDynamoDb that verify th
 dotnet test
 
 # Run only unit tests (fast, no DynamoDB Local required)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Run only integration tests (requires DynamoDB Local)
 dotnet test --filter "Category=Integration"
@@ -23,9 +23,10 @@ Before running integration tests, ensure you have the following installed:
 
 ### Required Software
 
-1. **.NET 8 SDK**
+1. **.NET 10 SDK** and the **.NET 8 runtime** (the project targets `net8.0` and `net10.0`)
    ```bash
-   dotnet --version  # Should be 8.0 or higher
+   dotnet --version  # Should be 10.0 or higher
+   dotnet --list-runtimes  # Should list Microsoft.NETCore.App 8.0.x
    ```
 
 2. **Java 17 or higher** (required for DynamoDB Local)
@@ -110,7 +111,7 @@ All tests are categorized using xUnit traits for easy filtering:
 dotnet test --filter "Category=Integration"
 
 # Run only unit tests (fast, no external dependencies)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Run all tests
 dotnet test
@@ -153,13 +154,46 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests --verbosity detailed
 dotnet test Oproto.FluentDynamoDb.IntegrationTests --logger "console;verbosity=detailed"
 ```
 
+## Running tests in parallel
+
+Several test runs on one machine (for example two agents, or a run and a watcher) must not share one DynamoDB Local. A shared instance saturates a CPU core, a full local run takes far longer than in CI, and timing tests such as `PerformanceTests.MultipleOperations_CompleteInUnder3Seconds` fail. Give each concurrent run its own instance on its own port.
+
+The environment variable `DYNAMODB_LOCAL_PORT` (an integer from 1 to 65535, host `localhost`) selects the port. When it is not set, the tests use port 8000, as before. A value that is not a port number fails the run with a message that names the variable.
+
+For the selected port, the test fixture does this:
+
+- If DynamoDB Local answers there, the fixture uses it and never stops it.
+- If nothing answers, the fixture starts DynamoDB Local (`-inMemory -port <port>`), using the jar in `DYNAMODB_LOCAL_PATH` or `./dynamodb-local`, and stops only the process it started.
+
+macOS and Linux:
+
+```bash
+DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DYNAMODB_LOCAL_PORT = "8124"
+dotnet test Oproto.FluentDynamoDb.IntegrationTests --filter "Feature=ProjectionE2e"
+Remove-Item Env:DYNAMODB_LOCAL_PORT
+```
+
+To start an instance by hand (from the directory that holds `DynamoDBLocal.jar`):
+
+```bash
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8123
+```
+
+`Examples.Tests` and the example applications read the same variable through `DynamoDbSetup.CreateLocalClient()`. `scripts/run-integration-tests.sh` honors it too. Choose a different port for every run that is active at the same time, and do not use a port that another run owns.
+
 ## Test Filtering Guide
 
 ### Understanding Test Categories
 
 Tests are organized using xUnit `[Trait]` attributes:
 
-- **`Category=Unit`**: Fast unit tests with no external dependencies (mocks, in-memory)
+- **Unit tests**: not selected by trait. They live in the separate `*.UnitTests` projects (for example `Oproto.FluentDynamoDb.UnitTests`), and most of them carry no `Category` trait. CI runs each of those projects whole.
 - **`Category=Integration`**: Integration tests that require DynamoDB Local
 
 ### Filter Syntax
@@ -170,7 +204,6 @@ The `--filter` option supports various expressions:
 
 ```bash
 # Single category
-dotnet test --filter "Category=Unit"
 dotnet test --filter "Category=Integration"
 
 # Specific test class
@@ -184,13 +217,13 @@ dotnet test --filter "FullyQualifiedName~HashSetInt_RoundTrip_PreservesAllValues
 
 ```bash
 # OR operator (|)
-dotnet test --filter "Category=Unit|Category=Integration"
+dotnet test --filter "Category=Integration|Category=Performance"
 
 # AND operator (&)
 dotnet test --filter "Category=Integration&FullyQualifiedName~HashSet"
 
 # NOT operator (!=)
-dotnet test --filter "Category!=Integration"  # Run only unit tests
+dotnet test --filter "Category!=Integration"  # Skip the integration tests
 
 # Complex expressions
 dotnet test --filter "(Category=Integration)&(FullyQualifiedName~AdvancedTypes|FullyQualifiedName~RealWorld)"
@@ -212,7 +245,7 @@ dotnet test --filter "FullyQualifiedName~AdvancedTypes|FullyQualifiedName~RealWo
 
 ```bash
 # Fast feedback during development (unit tests only)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Verify integration before commit
 dotnet test --filter "Category=Integration"
@@ -225,7 +258,7 @@ dotnet test --filter "FullyQualifiedName~HashSet"
 
 ```bash
 # Run unit tests first (fast feedback)
-dotnet test --filter "Category=Unit" --logger "trx;LogFileName=unit-tests.trx"
+dotnet test Oproto.FluentDynamoDb.UnitTests --logger "trx;LogFileName=unit-tests.trx"
 
 # Run integration tests separately
 dotnet test --filter "Category=Integration" --logger "trx;LogFileName=integration-tests.trx"
@@ -260,13 +293,13 @@ dotnet test --filter "FullyQualifiedName~MyFailingTest" --verbosity detailed
 
 2. **Run unit tests first** for quick feedback:
    ```bash
-   dotnet test --filter "Category=Unit"  # Fast
+   dotnet test Oproto.FluentDynamoDb.UnitTests  # Fast
    dotnet test --filter "Category=Integration"  # Slower (requires DynamoDB Local)
    ```
 
 3. **Use watch mode** during development:
    ```bash
-   dotnet watch test --filter "Category=Unit"
+   dotnet watch --project Oproto.FluentDynamoDb.UnitTests test
    ```
 
 ### Filter Examples by Use Case
@@ -298,7 +331,7 @@ dotnet test --filter "FullyQualifiedName~ComplexEntity" --verbosity detailed
 
 ```bash
 # Quick check (unit tests only)
-dotnet test --filter "Category=Unit"
+dotnet test Oproto.FluentDynamoDb.UnitTests
 
 # Full check (all tests)
 dotnet test
@@ -348,19 +381,19 @@ dotnet test --filter "Category=Integration&FullyQualifiedName~AdvancedTypes"
 1. **Quote complex expressions**:
    ```bash
    # Wrong
-   dotnet test --filter Category=Unit&FullyQualifiedName~Test
+   dotnet test --filter Category=Integration&FullyQualifiedName~Test
    
    # Correct
-   dotnet test --filter "Category=Unit&FullyQualifiedName~Test"
+   dotnet test --filter "Category=Integration&FullyQualifiedName~Test"
    ```
 
 2. **Check operator usage**:
    ```bash
    # AND: &
-   dotnet test --filter "Category=Unit&FullyQualifiedName~Test"
+   dotnet test --filter "Category=Integration&FullyQualifiedName~Test"
    
    # OR: |
-   dotnet test --filter "Category=Unit|Category=Integration"
+   dotnet test --filter "Category=Integration|Category=Performance"
    
    # NOT: !=
    dotnet test --filter "Category!=Integration"
@@ -597,7 +630,7 @@ dotnet test --filter "FullyQualifiedName~SingleTest_CompletesInUnder1Second"
    # Windows
    netstat -ano | findstr :8000
    ```
-   If port is in use, stop the process or configure a different port.
+   If the port is in use, stop the process or choose a different port with `DYNAMODB_LOCAL_PORT` (see [Running tests in parallel](#running-tests-in-parallel)).
 
 3. **Manually download DynamoDB Local**
    ```bash
@@ -739,7 +772,7 @@ For comprehensive CI/CD documentation, see the [CI/CD Integration Guide](../.git
 ### GitHub Actions
 
 The workflow (`.github/workflows/integration-tests.yml`):
-1. Sets up .NET 8 SDK
+1. Sets up the .NET 10 SDK and the .NET 8 runtime
 2. Sets up Java 17
 3. Downloads DynamoDB Local (platform-specific)
 4. Runs unit tests separately
@@ -776,7 +809,7 @@ tar -xzf dynamodb_local_latest.tar.gz
 cd ..
 
 # Run tests like CI
-dotnet test --filter "Category=Unit" --logger "trx;LogFileName=unit-test-results.trx"
+dotnet test Oproto.FluentDynamoDb.UnitTests --logger "trx;LogFileName=unit-test-results.trx"
 dotnet test Oproto.FluentDynamoDb.IntegrationTests --logger "trx;LogFileName=integration-test-results.trx"
 ```
 

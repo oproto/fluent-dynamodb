@@ -19,6 +19,8 @@ dotnet run --project Oproto.FluentDynamoDb.AotTests
 ```
 
 ### AOT Publish and Run
+The project targets `net8.0`. It references the library projects, so building it needs the .NET 10 SDK.
+
 ```bash
 # Publish as Native AOT
 dotnet publish Oproto.FluentDynamoDb.AotTests -c Release
@@ -35,6 +37,27 @@ dotnet publish Oproto.FluentDynamoDb.AotTests -c Release
 ```bash
 dotnet publish Oproto.FluentDynamoDb.AotTests -c Release /p:TreatWarningsAsErrors=true
 ```
+
+### Projection async mapper
+
+`AotProjectionTests` maps one item through `FromDynamoDbAsync` of a generated projection with an encrypted and a
+blob storage property (`AotIoEntities.cs`), and through the interface default of a projection without them. The
+project references the source generator and `Oproto.FluentDynamoDb.BlobStorage.S3`. There is no CI job: publish
+and run the binary by hand before merging a change to the projection mapping path.
+
+### char and TimeSpan
+`AotCharTimeSpanTests` maps an entity with `char`, `char?`, `TimeSpan`, `TimeSpan?`, `List<char>` and `List<TimeSpan>`
+properties (`AotCharTimeSpanEntities.cs`) through the generated mapper, and translates a `char` filter and a `TimeSpan`
+comparison in the native binary. A `char` is stored as a one-character string, a `TimeSpan` as its tick count.
+### Blind index
+`AotBlindIndexTests` puts, updates (a value, then null) and searches an entity with an encrypted source and two bound blind
+indexes (`AotBlindIndexEntities.cs`, key versions 1 and 2, the local hasher) in the native binary. Every stored index text
+is compared with `SpecVector`, an independent recomputation of the specified algorithm that is linked from
+`Oproto.FluentDynamoDb.IntegrationTests/BlindIndex/SpecVector.cs`. The scenario always runs against an in-memory client
+(`AotFakeDynamoDb`, no network, no mocking library). When `DYNAMODB_LOCAL_PORT` is set, it runs a second time against
+DynamoDB Local on that port with the real AWS SDK client. The update path of the blind index builds the update with
+`Set(x => new ...UpdateModel { ... })`, so the publish shows the same `IL2026` (`Expression.Bind`) warning for the test
+method as the other update tests of this project; no warning comes from the library.
 
 ## Test Suites
 

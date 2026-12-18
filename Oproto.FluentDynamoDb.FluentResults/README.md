@@ -174,7 +174,7 @@ var result = await DynamoDbBatch.Write
 
 // Batch PartiQL
 var result = await DynamoDbBatch.PartiQL
-    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = ?", userId))
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", userId))
     .ExecuteAsyncResult();
 ```
 
@@ -213,12 +213,12 @@ var result = await DynamoDbTransactions.Get
 ```csharp
 // SELECT query
 var result = await table.ExecutePartiQL<User>(
-    "SELECT * FROM Users WHERE pk = ?", userId)
+    "SELECT * FROM Users WHERE pk = {0}", userId)
     .ToListAsyncResult();
 
 // INSERT/UPDATE/DELETE
 var result = await table.ExecutePartiQL(
-    "UPDATE Users SET name = ? WHERE pk = ?", newName, userId)
+    "UPDATE Users SET name = {0} WHERE pk = {1}", newName, userId)
     .ExecuteAsyncResult();
 ```
 

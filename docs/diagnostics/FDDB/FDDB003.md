@@ -15,16 +15,16 @@
 
 Multiple [GenerateAccessors] attributes cannot target the same DynamoDB operation. Combine the configuration into a single attribute or use different operations.
 
-Each DynamoDB operation (Get, Put, Update, Delete, Query) can only have one accessor configuration per entity. Having multiple configurations for the same operation creates ambiguity in how the accessor should be generated.
+Each DynamoDB operation (Get, Query, Scan, Put, Delete, Update) can only have one accessor configuration per entity. `[GenerateAccessors]` takes its settings as named properties (`Operations`, `Generate`, `Modifier`), and `Operations = TableOperation.All` already covers every operation, so combining it with a second attribute triggers this error. Having multiple configurations for the same operation creates ambiguity in how the accessor should be generated.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("orders")]
-[GenerateAccessors(TableOperation.Get, Name = "FetchOrder")]
-[GenerateAccessors(TableOperation.Get, Name = "RetrieveOrder")]
+[GenerateAccessors(Operations = TableOperation.Get, Modifier = AccessModifier.Internal)]
+[GenerateAccessors(Operations = TableOperation.Get, Modifier = AccessModifier.Public)]
 public partial class Order
 {
     [PartitionKey]
@@ -39,11 +39,12 @@ public partial class Order
 
 ## Fix
 
-The corrected version:
+The corrected version configures each operation once. Put the operations that share a modifier into one attribute, and give every other operation its own attribute:
 
 ```csharp
 [DynamoDbTable("orders")]
-[GenerateAccessors(TableOperation.Get, Name = "FetchOrder")]
+[GenerateAccessors(Operations = TableOperation.Get | TableOperation.Put, Modifier = AccessModifier.Internal)]
+[GenerateAccessors(Operations = TableOperation.Query, Modifier = AccessModifier.Public)]
 public partial class Order
 {
     [PartitionKey]

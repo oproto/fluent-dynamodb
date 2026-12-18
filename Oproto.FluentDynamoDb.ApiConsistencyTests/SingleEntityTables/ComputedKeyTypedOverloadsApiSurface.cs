@@ -167,4 +167,23 @@ public class ComputedKeyTypedOverloadsApiSurface
         await table.DeleteAsync(2024, 12, 25, "sk", KeyCondition.MustExist);
         await table.DeleteAsync(2024, 12, 25, "sk", KeyCondition.None);
     }
+
+    [Fact(Skip = "API Surface Validation")]
+    public async Task TypedOverloads_SharedSourceKeyEntity_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        var table = new SharedSourceKeyTable(client, "sharedSourceKeyTable", options: null);
+        var timestamp = new DateTime(2024, 12, 25, 14, 30, 45, 123);
+
+        // PK and SK are both computed from Timestamp, so the typed overloads take one DateTime
+        GetItemRequestBuilder<SharedSourceKeyEntity> getBuilder = table.SharedSourceKeyEntitys.Get(timestamp);
+        DeleteItemRequestBuilder<SharedSourceKeyEntity> deleteBuilder = table.SharedSourceKeyEntitys.Delete(timestamp);
+        SharedSourceKeyEntity? result = await table.SharedSourceKeyEntitys.GetAsync(timestamp);
+        await table.SharedSourceKeyEntitys.DeleteAsync(timestamp, KeyCondition.MustExist);
+
+        // Table-level typed overloads
+        getBuilder = table.Get(timestamp);
+        result = await table.GetAsync(timestamp);
+        await table.DeleteAsync(timestamp);
+    }
 }

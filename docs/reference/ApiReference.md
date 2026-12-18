@@ -27,18 +27,21 @@ Query operations efficiently retrieve items using the primary key and optional s
 | `Take(limit)` | 🔧 | Limit items evaluated |
 | `UsingIndex(indexName)` | 🔧 | Query a secondary index |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
+| `WithProjection(expression)` | 🔧 | Set the projection expression of this query. The string is sent as written and wins over a projection result type. Write `#` aliases for reserved words and add them with `WithAttribute` |
 | `StartAt(exclusiveStartKey)` | 🔧 | Set pagination start point |
 | `OrderAscending()` | 🔧 | Sort by sort key ascending |
 | `OrderDescending()` | 🔧 | Sort by sort key descending |
 | `Count()` | 🔧 | Return only item count |
 | `ReturnTotalConsumedCapacity()` | 🔧 | Include capacity info in response |
-| `ToListAsync()` | 📦 | Execute and return mapped entities |
+| `ToListAsync()` | 📦 | Execute and return mapped entities (or projections, when the builder is typed on a projection) |
+| `ToListAsync<TEntity, TProjection>()` | 📦 | Execute and return projection instances, requesting only the attributes the projection reads |
+| `ToDiscriminatedListAsync<TEntity, TProjection>()` | 📦 | Same as above, and skip items whose discriminator value does not match |
 | `ToCompositeEntityAsync()` | 📦 | Execute and return single composite entity |
 | `ToCompositeEntityListAsync()` | 📦 | Execute and return composite entity list |
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
 
-**Detailed docs:** [QueryingData.md](../core-features/QueryingData.md)
+**Detailed docs:** [QueryingData.md](../core-features/QueryingData.md), [ProjectionModels.md](../core-features/ProjectionModels.md)
 
 ---
 
@@ -53,7 +56,8 @@ Get operations retrieve a single item by its primary key.
 | `WithKey(name, value)` | 📦 | Set single key attribute |
 | `WithKey(lambda, value)` | ⚡ | Set key using lambda expression (preferred) |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
+| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve. The string is sent as written, so write `#` aliases for reserved words |
 | `ReturnTotalConsumedCapacity()` | 🔧 | Include capacity info in response |
 | `GetItemAsync()` | 📦 | Execute and return mapped entity |
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
@@ -147,7 +151,8 @@ Scan operations read every item in a table. Use Query instead whenever possible.
 | `Take(limit)` | 🔧 | Limit items evaluated |
 | `UsingIndex(indexName)` | 🔧 | Scan a secondary index |
 | `UsingConsistentRead()` | 🔧 | Enable strongly consistent reads |
-| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve |
+| `UsingConsistentRead(bool)` | 🔧 | Explicitly enable or disable consistent reads (overrides an options-level default) |
+| `WithProjection(expression)` | 🔧 | Specify attributes to retrieve. The string is sent as written, so write `#` aliases for reserved words |
 | `StartAt(exclusiveStartKey)` | 🔧 | Set pagination start point |
 | `WithSegment(segment, total)` | 🔧 | Configure parallel scan segment |
 | `Count()` | 🔧 | Return only item count |
@@ -156,6 +161,49 @@ Scan operations read every item in a table. Use Query instead whenever possible.
 | `ToDynamoDbResponseAsync()` | 🔧 | Execute and return raw AWS SDK response |
 
 **Detailed docs:** [QueryingData.md](../core-features/QueryingData.md)
+
+---
+
+## Projection Operations
+
+A projection model is a read-only class that maps some of the attributes of one entity. A Query whose result type is a projection requests only the attributes the projection reads, aliases them (reserved words work) and maps each item with the projection's mapper.
+
+```csharp fixture=projection-models
+// Entity-typed builder, projection chosen at the call
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+
+// Builder typed on the projection (a typed index)
+var active = await table.StatusIndex.Query<TransactionSummary>(x => x.Status == "ACTIVE")
+    .ToListAsync();
+```
+
+### Attributes
+
+| Attribute | Applies To | Description |
+|-----------|------------|-------------|
+| `[DynamoDbProjection(typeof(TEntity))]` | `partial class` | Declares a projection of `TEntity`. The generator implements the interfaces below |
+| `[UseProjection(typeof(TProjection))]` | GSI partition key property | Makes `TProjection` the result type of the non-generic `Query()` methods of the generated index class |
+
+### Interfaces
+
+| Interface | Members | Implemented By |
+|-----------|---------|----------------|
+| `IReadOnlyEntity` | `FromDynamoDb<TSelf>(item, options)`, `FromDynamoDbAsync<TSelf>(item, options, cancellationToken)` (the default calls `FromDynamoDb`), `GetPartitionKey(item)`, entity metadata | Entities and projections. Query, Scan and Get builders require it |
+| `IDynamoDbEntity` | Adds `ToDynamoDb`, `MatchesEntity` and the multi-item mappers | Entities. Put, Update and Delete builders require it |
+| `IProjectionModel<TSelf>` | `ProjectedAttributeNames`: the stored attribute names the mapper reads | Projections |
+| `IDiscriminatedProjection<TSelf>` | `DiscriminatorProperty`, `DiscriminatorValue` | Projections of an entity that has a discriminator |
+
+### Index Classes
+
+| Type | Constructor | Query Methods |
+|------|-------------|---------------|
+| `DynamoDbIndex` | `(IDynamoDbTable table, string indexName)` | `Query<T>()`, `Query<T>(keyCondition)` and `Query<T>(keyCondition, filterCondition)` as lambdas, and `Query<T>(format, values)`, for any entity or projection type `T` |
+| `DynamoDbIndex<TDefault>` | `(IDynamoDbTable table, string indexName)` | The methods above, and non-generic `Query(...)` methods that return `TDefault` |
+
+An index class adds no projection of its own. The result type decides what is requested: a projection type requests its `ProjectedAttributeNames`, and an entity type requests nothing and returns what the index holds. The generator emits the typed index classes of the table, and a `ProjectionType.KeysOnly` index also gets a nested record named after the index property, for example `StatusIndexKeysProjection`. The typed index class is named `{PropertyName}Index`, so the property `StatusIndex` has the class `StatusIndexIndex` (unchanged since 1.1.1, tracked in [#432](https://github.com/oproto/fluent-dynamodb/issues/432)).
+
+**Detailed docs:** [ProjectionModels.md](../core-features/ProjectionModels.md), [GlobalSecondaryIndexes.md](../advanced-topics/GlobalSecondaryIndexes.md)
 
 ---
 
@@ -194,7 +242,7 @@ Access via `DynamoDbBatch.Write`
 
 **Limits:** BatchGet supports up to 100 items, BatchWrite supports up to 25 items.
 
-**Detailed docs:** [BatchOperations.md](../advanced-topics/BatchOperations.md)
+**Detailed docs:** [BatchOperations.md](../core-features/BatchOperations.md)
 
 ---
 
@@ -245,21 +293,21 @@ Access via `DynamoDbTransactions.Get`
 
 **Limits:** Transactions support up to 100 operations.
 
-**Detailed docs:** [Transactions.md](../advanced-topics/Transactions.md)
+**Detailed docs:** [Transactions.md](../core-features/Transactions.md)
 
 ---
 
 ## Generated Entity Accessor Methods
 
-When you define an entity with `[DynamoDbEntity]` attribute, the source generator creates type-specific accessor properties on your table class. These provide a cleaner API without generic type parameters.
+When you define an entity with the `[DynamoDbTable]` attribute, the source generator creates type-specific accessor properties on your table class. These provide a cleaner API without generic type parameters.
 
 ### Entity Accessor Pattern
 
 For an entity `User` on a table `MyTable`, the source generator creates:
 
-```csharp
-// Generated accessor property
-public class MyTable : DynamoDbTableBase
+```csharp skip
+// Generated accessor property (abridged)
+public partial class MyTable : IDynamoDbTable
 {
     // ⚡ Source-generated entity accessor
     public UserAccessor Users { get; }
@@ -271,30 +319,30 @@ public class MyTable : DynamoDbTableBase
 | Method | Type | Description |
 |--------|------|-------------|
 | `table.Entity.Query()` | ⚡ | Create query builder for entity type |
-| `table.Entity.Get()` | ⚡ | Create get builder for entity type |
+| `table.Entity.Query(keyCondition)` | ⚡ | Create query builder with a lambda key condition (also `Query("format", args)`) |
 | `table.Entity.Get(pk)` | ⚡ | Create get builder with partition key |
 | `table.Entity.Get(pk, sk)` | ⚡ | Create get builder with composite key |
 | `table.Entity.Put()` | ⚡ | Create put builder for entity type |
-| `table.Entity.Update()` | ⚡ | Create update builder for entity type |
+| `table.Entity.Put(entity)` | ⚡ | Create put builder with the item |
 | `table.Entity.Update(pk)` | ⚡ | Create update builder with partition key |
 | `table.Entity.Update(pk, sk)` | ⚡ | Create update builder with composite key |
-| `table.Entity.Delete()` | ⚡ | Create delete builder for entity type |
 | `table.Entity.Delete(pk)` | ⚡ | Create delete builder with partition key |
 | `table.Entity.Delete(pk, sk)` | ⚡ | Create delete builder with composite key |
-| `table.Entity.Scan()` | ⚡ | Create scan builder for entity type |
-| `table.Entity.ConditionCheck()` | ⚡ | Create condition check builder |
+| `table.Entity.Scan()` | ⚡ | Create scan builder for entity type (entity needs `[Scannable]`) |
+| `table.Entity.ConditionCheck(pk)` | ⚡ | Create condition check builder with partition key |
+| `table.Entity.ConditionCheck(pk, sk)` | ⚡ | Create condition check builder with composite key |
 
 ### Example Usage
 
 ```csharp
 // Using generated entity accessor (preferred)
 var users = await table.Users.Query()
-    .Where(x => x.TenantId == tenantId)
+    .Where(x => x.UserId == userId)
     .ToListAsync();
 
 // Equivalent generic approach
-var users = await table.Query<User>()
-    .Where(x => x.TenantId == tenantId)
+var sameUsers = await table.Query<User>()
+    .Where(x => x.UserId == userId)
     .ToListAsync();
 ```
 
@@ -321,19 +369,17 @@ The source generator creates shorthand methods that bypass builder chains for si
 | `table.Entity.GetAsync(pk, sk)` | ⚡ | Get item by composite key |
 | `table.Entity.DeleteAsync(pk)` | ⚡ | Delete item by partition key |
 | `table.Entity.DeleteAsync(pk, sk)` | ⚡ | Delete item by composite key |
-| `table.Entity.QueryAsync(pk)` | ⚡ | Query all items for partition key |
 
 ### Comparison: Builder Chain vs Direct Method
 
 ```csharp
 // Builder chain approach
-var user = await table.Users.Get()
-    .WithKey(x => x.TenantId, tenantId)
-    .WithKey(x => x.UserId, userId)
+var order = await table.Orders.Get(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId))
+    .UsingConsistentRead()
     .GetItemAsync();
 
 // Direct async method (generated shorthand)
-var user = await table.Users.GetAsync(tenantId, userId);
+var sameOrder = await table.Orders.GetAsync(Order.Keys.Pk(customerId), Order.Keys.Sk(orderId));
 ```
 
 Both approaches are valid. Use builder chains when you need additional configuration (projections, consistent reads, etc.). Use direct methods for simple operations.
@@ -375,8 +421,11 @@ These extension methods are available across multiple builder types.
 
 | Method | Applies To | Description |
 |--------|------------|-------------|
-| `WithProjection(lambda)` | Query, Get, Scan | Lambda projection expression |
-| `WithProjection(expression)` | Query, Get, Scan | String projection expression |
+| `WithProjection(expression)` | Query, Get, Scan | String projection expression, sent as written |
+| `ToListAsync<TEntity, TProjection>()` | Query | Projection instances, requesting the projection's attributes |
+| `ToDiscriminatedListAsync<TEntity, TProjection>()` | Query | Projection instances filtered by discriminator value |
+
+`WithProjection` takes a string of DynamoDB attribute names. Projection types are queried through Query builders.
 
 **Detailed docs:** [ManualPatterns.md](../advanced-topics/ManualPatterns.md)
 
@@ -547,8 +596,8 @@ if (capacity?.GlobalSecondaryIndexes != null)
 
 **Checking Scan Statistics:**
 ```csharp
-var scan = table.Users.Scan()
-    .WithFilter(x => x.Status == "active")
+var scan = table.Logs.Scan()
+    .WithFilter(x => x.Level == "ERROR")
     .ReturnTotalConsumedCapacity();
 
 var users = await scan.ToListAsync();

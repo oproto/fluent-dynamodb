@@ -11,7 +11,7 @@ This example demonstrates field-level encryption and sensitive data logging with
 
 ## Prerequisites
 
-- .NET 8.0 SDK
+- .NET 10 SDK (the examples reference the library projects, which need it; they run on .NET 8)
 - DynamoDB Local running on port 8000
 - AWS credentials configured via environment variables (e.g., `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`) for KMS encryption features
 - A KMS key ARN for field-level encryption (optional — the demo runs in reduced mode without one, demonstrating sensitive logging only)

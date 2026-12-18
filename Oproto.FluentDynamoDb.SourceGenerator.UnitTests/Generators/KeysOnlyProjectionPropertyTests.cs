@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using FsCheck;
 using FsCheck.Xunit;
 using Microsoft.CodeAnalysis;
@@ -48,7 +49,7 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert - Should generate a sealed record with the correct name
-                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : IReadOnlyEntity");
+                var hasProjectionRecord = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 
                 return hasProjectionRecord
                     .ToProperty()
@@ -81,13 +82,13 @@ public class KeysOnlyProjectionPropertyTests
                 
                 // Assert - Should include GSI keys and base table keys
                 // GSI partition key
-                var hasGsiPk = generatedCode.Contains("[DynamoDbAttribute(\"gsi1pk\")]");
+                var hasGsiPk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"gsi1pk\")]");
                 // GSI sort key
-                var hasGsiSk = generatedCode.Contains("[DynamoDbAttribute(\"gsi1sk\")]");
+                var hasGsiSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"gsi1sk\")]");
                 // Base table partition key
-                var hasTablePk = generatedCode.Contains("[DynamoDbAttribute(\"pk\")]");
+                var hasTablePk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"pk\")]");
                 // Base table sort key
-                var hasTableSk = generatedCode.Contains("[DynamoDbAttribute(\"sk\")]");
+                var hasTableSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"sk\")]");
                 
                 return (hasGsiPk && hasGsiSk && hasTablePk && hasTableSk)
                     .ToProperty()
@@ -120,11 +121,11 @@ public class KeysOnlyProjectionPropertyTests
                 
                 // Assert - Should include base table PK, LSI SK, and base table SK
                 // Base table partition key
-                var hasTablePk = generatedCode.Contains("[DynamoDbAttribute(\"pk\")]");
+                var hasTablePk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"pk\")]");
                 // LSI sort key
-                var hasLsiSk = generatedCode.Contains("[DynamoDbAttribute(\"lsi1sk\")]");
+                var hasLsiSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"lsi1sk\")]");
                 // Base table sort key
-                var hasTableSk = generatedCode.Contains("[DynamoDbAttribute(\"sk\")]");
+                var hasTableSk = generatedCode.Contains("[global::Oproto.FluentDynamoDb.Attributes.DynamoDbAttribute(\"sk\")]");
                 
                 return (hasTablePk && hasLsiSk && hasTableSk)
                     .ToProperty()
@@ -138,7 +139,7 @@ public class KeysOnlyProjectionPropertyTests
     /// For any index with ProjectionType = KeysOnly:
     /// - The record SHALL implement IReadOnlyEntity interface
     /// - The record SHALL have a FromDynamoDb method
-    /// - The record SHALL have a ProjectionExpression static property
+    /// - The record SHALL have a ProjectedAttributeNames static property
     /// 
     /// **Validates: Requirements 3.4, 3.6, 3.7**
     /// </summary>
@@ -162,16 +163,16 @@ public class KeysOnlyProjectionPropertyTests
                 var projectionName = $"{indexPropertyName}KeysProjection";
                 
                 // Assert
-                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : IReadOnlyEntity");
+                var implementsInterface = generatedCode.Contains($"public sealed record {projectionName} : global::Oproto.FluentDynamoDb.Entities.IProjectionModel<{projectionName}>, global::Oproto.FluentDynamoDb.Entities.IReadOnlyEntity");
                 var hasFromDynamoDb = generatedCode.Contains($"public static {projectionName} FromDynamoDb(");
-                var hasProjectionExpression = generatedCode.Contains("public static string ProjectionExpression =>");
+                var hasProjectedAttributeNames = generatedCode.Contains("public static global::System.Collections.Generic.IReadOnlyList<string> ProjectedAttributeNames =>");
                 var hasGetPartitionKey = generatedCode.Contains("public static string GetPartitionKey(Dictionary<string, AttributeValue> item)");
-                var hasGetEntityMetadata = generatedCode.Contains("public static EntityMetadata GetEntityMetadata()");
+                var hasGetEntityMetadata = generatedCode.Contains("public static global::Oproto.FluentDynamoDb.Metadata.EntityMetadata GetEntityMetadata()");
                 
-                return (implementsInterface && hasFromDynamoDb && hasProjectionExpression && hasGetPartitionKey && hasGetEntityMetadata)
+                return (implementsInterface && hasFromDynamoDb && hasProjectedAttributeNames && hasGetPartitionKey && hasGetEntityMetadata)
                     .ToProperty()
                     .Label($"KeysOnly should implement IReadOnlyEntity. Interface: {implementsInterface}, FromDynamoDb: {hasFromDynamoDb}, " +
-                           $"ProjectionExpression: {hasProjectionExpression}, GetPartitionKey: {hasGetPartitionKey}, GetEntityMetadata: {hasGetEntityMetadata}");
+                           $"ProjectedAttributeNames: {hasProjectedAttributeNames}, GetPartitionKey: {hasGetPartitionKey}, GetEntityMetadata: {hasGetEntityMetadata}");
             });
     }
 
@@ -308,6 +309,25 @@ public class KeysOnlyProjectionPropertyTests
                     .ToProperty()
                     .Label($"Generated code should be valid C#. Errors: {string.Join(", ", diagnostics.Select(d => d.GetMessage()))}");
             });
+    }
+
+    /// <summary>
+    /// The test-only table emitter (mirrored in stage 4 because <c>BuildProjectionExpression</c> was deleted) passes
+    /// no projection to the base constructor for a KeysOnly index and for a plain index: the result type decides.
+    /// </summary>
+    [Theory]
+    [InlineData("KeysOnly")]
+    [InlineData("All")]
+    [InlineData("Include")]
+    public void TestOnlyTableEmitter_TypedIndexClass_PassesNoProjectionToBaseConstructor(string projectionTypeName)
+    {
+        var entity = CreateSingleEntityWithGsi("Order", "orders", "status-index", Enum.Parse<ProjectionType>(projectionTypeName));
+
+        var generatedCode = TableGenerator.GenerateTableClass(entity);
+
+        generatedCode.Should().Contain(": base(table, \"status-index\")");
+        generatedCode.Should().NotContain(": base(table, \"status-index\", ");
+        generatedCode.Should().NotContain(".ProjectionExpression");
     }
 
     #region Helper Methods

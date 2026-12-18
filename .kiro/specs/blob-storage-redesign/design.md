@@ -629,14 +629,6 @@ For properties with multiple attributes, the processing order is:
 *For any* property with both `[BlobStorage]` and `[JsonBlob]`, serialization SHALL occur before blob upload, and deserialization SHALL occur after blob download.
 **Validates: Requirements 9.1, 9.2**
 
-### Property 17: Encryption Order
-*For any* property with both `[BlobStorage]` and `[Encrypted]`, encryption SHALL occur after JSON serialization (if applicable) and before blob upload; decryption SHALL occur after blob download and before JSON deserialization (if applicable).
-**Validates: Requirements 11.1, 11.2, 11.5**
-
-### Property 18: Missing Encryptor Configuration Throws
-*For any* operation on a property with both `[BlobStorage]` and `[Encrypted]` when no encryptor is configured, the operation SHALL throw `EncryptionRequiredException`.
-**Validates: Requirements 11.4**
-
 ### Property 19: Sensitive Properties Redacted in Logs
 *For any* property with both `[BlobStorage]` and `[Sensitive]`, both the reference key and data value SHALL be redacted in log output.
 **Validates: Requirements 10.1, 10.2**

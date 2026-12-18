@@ -19,6 +19,13 @@ public class AttributeValueInternal
     /// </summary>
     public ParameterGenerator ParameterGenerator { get; } = new();
 
+    /// <summary>
+    /// The blind index equalities of a search that the expression translators recorded for this builder (one entry per
+    /// placeholder parameter). This list is the builder's canonical, reusable state: a terminal reads it, hashes the search
+    /// texts for its own call and never changes or consumes it.
+    /// </summary>
+    internal List<BlindIndexSearchPredicate> BlindIndexPredicates { get; } = new();
+
     public void WithValues(
         Dictionary<string, AttributeValue> attributeValues)
     {
@@ -72,7 +79,7 @@ public class AttributeValueInternal
     {
         if (conditionalUse)
         {
-            AttributeValues.Add(attributeName, new AttributeValue() { N = attributeValue.ToString() });
+            AttributeValues.Add(attributeName, new AttributeValue() { N = attributeValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
         }
     }
 
@@ -177,7 +184,7 @@ public class AttributeValueInternal
     {
         if (conditionalUse && attributeValue != null && attributeValue.Count > 0)
         {
-            var converted = AttributeValueConverter.ToList(attributeValue, i => new AttributeValue { N = i.ToString() });
+            var converted = AttributeValueConverter.ToList(attributeValue, i => new AttributeValue { N = i.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             if (converted != null)
             {
                 AttributeValues.Add(attributeName, converted);
@@ -190,7 +197,7 @@ public class AttributeValueInternal
     {
         if (conditionalUse && attributeValue != null && attributeValue.Count > 0)
         {
-            var converted = AttributeValueConverter.ToList(attributeValue, l => new AttributeValue { N = l.ToString() });
+            var converted = AttributeValueConverter.ToList(attributeValue, l => new AttributeValue { N = l.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             if (converted != null)
             {
                 AttributeValues.Add(attributeName, converted);
@@ -203,7 +210,7 @@ public class AttributeValueInternal
     {
         if (conditionalUse && attributeValue != null && attributeValue.Count > 0)
         {
-            var converted = AttributeValueConverter.ToList(attributeValue, d => new AttributeValue { N = d.ToString() });
+            var converted = AttributeValueConverter.ToList(attributeValue, d => new AttributeValue { N = d.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             if (converted != null)
             {
                 AttributeValues.Add(attributeName, converted);
@@ -305,13 +312,13 @@ public class AttributeValueInternal
                 List<string> stringList => AttributeValueConverter.ToList(stringList, s => new AttributeValue { S = s })
                     ?? throw new ArgumentException($"Cannot use empty List<string> in format string. DynamoDB does not support empty Lists."),
                 
-                List<int> intList => AttributeValueConverter.ToList(intList, i => new AttributeValue { N = i.ToString() })
+                List<int> intList => AttributeValueConverter.ToList(intList, i => new AttributeValue { N = i.ToString(System.Globalization.CultureInfo.InvariantCulture) })
                     ?? throw new ArgumentException($"Cannot use empty List<int> in format string. DynamoDB does not support empty Lists."),
                 
-                List<long> longList => AttributeValueConverter.ToList(longList, l => new AttributeValue { N = l.ToString() })
+                List<long> longList => AttributeValueConverter.ToList(longList, l => new AttributeValue { N = l.ToString(System.Globalization.CultureInfo.InvariantCulture) })
                     ?? throw new ArgumentException($"Cannot use empty List<long> in format string. DynamoDB does not support empty Lists."),
                 
-                List<decimal> decimalList => AttributeValueConverter.ToList(decimalList, d => new AttributeValue { N = d.ToString() })
+                List<decimal> decimalList => AttributeValueConverter.ToList(decimalList, d => new AttributeValue { N = d.ToString(System.Globalization.CultureInfo.InvariantCulture) })
                     ?? throw new ArgumentException($"Cannot use empty List<decimal> in format string. DynamoDB does not support empty Lists."),
                 
                 List<bool> boolList => AttributeValueConverter.ToList(boolList, b => new AttributeValue { BOOL = b, IsBOOLSet = true })
@@ -338,6 +345,15 @@ public class AttributeValueInternal
                     S = string.IsNullOrEmpty(format) ? dto.ToString("o", CultureInfo.InvariantCulture) : dto.ToString(format, CultureInfo.InvariantCulture)
                 },
 
+                // DateOnly and TimeOnly without a format are the round-trip text ("O": yyyy-MM-dd, HH:mm:ss.fffffff), invariant.
+                DateOnly d => new AttributeValue
+                {
+                    S = string.IsNullOrEmpty(format) ? d.ToString("O", CultureInfo.InvariantCulture) : d.ToString(format, CultureInfo.InvariantCulture)
+                },
+                TimeOnly t => new AttributeValue
+                {
+                    S = string.IsNullOrEmpty(format) ? t.ToString("O", CultureInfo.InvariantCulture) : t.ToString(format, CultureInfo.InvariantCulture)
+                },
                 bool b when string.IsNullOrEmpty(format) => new AttributeValue { BOOL = b, IsBOOLSet = true },
                 bool b when !string.IsNullOrEmpty(format) => throw new FormatException($"Boolean values do not support format strings. Format '{format}' is not valid for boolean type."),
 
@@ -358,8 +374,17 @@ public class AttributeValueInternal
                 Enum e when string.IsNullOrEmpty(format) => new AttributeValue { S = e.ToString() },
                 Enum e when !string.IsNullOrEmpty(format) => throw new FormatException($"Enum values do not support format strings. Format '{format}' is not valid for enum type {e.GetType().Name}."),
 
+                // TimeSpan without a format is stored as its tick count (a sortable DynamoDB number).
+                // With an explicit format the caller asked for text, so it falls through to the IFormattable branch.
+                TimeSpan ts when string.IsNullOrEmpty(format) => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
+
+                // char without a format is a one-character string.
+                char c when string.IsNullOrEmpty(format) => new AttributeValue { S = c.ToString() },
+
                 // Guid handling
                 Guid g => new AttributeValue { S = string.IsNullOrEmpty(format) ? g.ToString() : g.ToString(format) },
+                // A byte array is a Binary (B) value, not the text "System.Byte[]" (issue #247); a format does not apply to it
+                byte[] bytes when string.IsNullOrEmpty(format) => new AttributeValue { B = new MemoryStream(bytes) },
 
                 // For any other type, use ToString() with optional formatting if it implements IFormattable
                 IFormattable formattable when !string.IsNullOrEmpty(format) => new AttributeValue { S = formattable.ToString(format, CultureInfo.InvariantCulture) },

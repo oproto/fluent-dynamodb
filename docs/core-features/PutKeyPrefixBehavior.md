@@ -20,12 +20,12 @@ This guide explains how key prefixes are automatically applied during Put (creat
 
 Prior to this feature, Put operations required you to manually construct prefixed key values:
 
-```csharp
+```csharp fixture=put-key-prefix
 // Before: Manual prefix construction required
 var order = new Order
 {
     Pk = Order.Keys.Pk(orderId),   // "ORDER#12345"
-    Sk = Order.Keys.Sk(lineId),   // "LINE#abc"
+    Sk = Order.Keys.Sk(lineId),   // "META#abc"
     Status = "pending"
 };
 await table.Orders.Put(order).PutAsync();
@@ -33,12 +33,12 @@ await table.Orders.Put(order).PutAsync();
 
 Now, the source-generated `ToDynamoDb()` serialization method automatically applies prefixes based on the resolved `KeyInputMode`:
 
-```csharp
+```csharp fixture=put-key-prefix
 // After: Just set the raw value — prefix is applied during serialization
 var order = new Order
 {
     Pk = orderId,     // "12345" → serialized as "ORDER#12345"
-    Sk = lineId,      // "abc"   → serialized as "LINE#abc"
+    Sk = lineId,      // "abc"   → serialized as "META#abc"
     Status = "pending"
 };
 await table.Orders.Put(order).PutAsync();
@@ -89,7 +89,7 @@ This provides a safe upgrade path — existing code that already passes fully-pr
 
 ### Putting an Entity with Raw Values
 
-```csharp
+```csharp fixture=put-key-prefix
 // Auto mode (default): raw values get prefix prepended during serialization
 var order = new Order
 {
@@ -107,7 +107,7 @@ await table.Orders.Put(order).PutAsync();
 
 Existing code that constructs prefixed keys manually continues to work. Auto mode detects the prefix is already present and passes through unchanged:
 
-```csharp
+```csharp fixture=put-key-prefix
 // Auto mode: already-prefixed values pass through unchanged (no double-prefix)
 var order = new Order
 {
@@ -125,7 +125,7 @@ await table.Orders.Put(order).PutAsync();
 
 Auto mode uses `StringComparison.Ordinal` (exact case). A different-case prefix is not recognized as already present:
 
-```csharp
+```csharp fixture=put-key-prefix
 var order = new Order
 {
     Pk = "order#12345",   // Lowercase 'o' — NOT recognized as prefixed
@@ -143,7 +143,7 @@ await table.Orders.Put(order).PutAsync();
 
 Value mode always prepends the configured prefix and separator, regardless of the current value. Use this when you always pass raw component values and want explicit, predictable prefix application.
 
-```csharp
+```csharp fixture=put-key-prefix
 // Configure globally
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Value);
@@ -164,7 +164,7 @@ await table.Orders.Put(order).PutAsync();
 
 **Warning**: If you pass an already-prefixed value in Value mode, it gets double-prefixed:
 
-```csharp
+```csharp fixture=put-key-prefix
 // ⚠️ Value mode double-prefix trap
 var order = new Order
 {
@@ -182,7 +182,7 @@ await table.Orders.Put(order).PutAsync();
 
 Raw mode passes key values through to DynamoDB unchanged — no prefix logic is applied. This matches the legacy behavior before automatic prefix application was introduced.
 
-```csharp
+```csharp fixture=put-key-prefix
 // Configure globally
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Raw);
@@ -203,7 +203,7 @@ await table.Orders.Put(order).PutAsync();
 
 With Raw mode, you are responsible for constructing the full prefixed value:
 
-```csharp
+```csharp fixture=put-key-prefix
 // ⚠️ Raw mode: raw values are NOT prefixed
 var order = new Order
 {
@@ -221,7 +221,7 @@ await table.Orders.Put(order).PutAsync();
 
 You can override the global `KeyInputMode` for a specific Put operation using the `WithKeyMode` builder method. This is useful for edge cases where a single call needs different prefix behavior.
 
-```csharp
+```csharp fixture=put-key-prefix
 // Global mode is Auto (default), but this specific Put uses Raw mode
 var order = new Order
 {
@@ -239,7 +239,7 @@ await table.Orders.Put(order)
 
 ### Per-Call Value Mode
 
-```csharp
+```csharp fixture=put-key-prefix
 // Global mode is Raw, but this specific Put uses Value mode
 var order = new Order
 {
@@ -257,7 +257,7 @@ await table.Orders.Put(order)
 
 ### Per-Call Auto Mode
 
-```csharp
+```csharp fixture=put-key-prefix
 // Global mode is Raw, but this specific Put uses Auto mode
 var order = new Order
 {
@@ -278,7 +278,7 @@ await table.Orders.Put(order)
 
 Set the default `KeyInputMode` for all operations via `FluentDynamoDbOptions`:
 
-```csharp
+```csharp fixture=put-key-prefix
 // Configure Raw mode globally (opt out of automatic prefix handling)
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Raw);
@@ -342,6 +342,7 @@ When a key property has no prefix configured, the value always passes through un
 
 ```csharp
 [DynamoDbTable("Simple")]
+[GenerateEntityProperty(Name = "Simple")]  // Accessor is table.Simple instead of table.SimpleEntitys
 public partial class SimpleEntity
 {
     [PartitionKey]  // No prefix
@@ -395,7 +396,7 @@ Given an entity with `[PartitionKey(Prefix = "ORDER")]` and separator `"#"`:
 
 If you were manually calling `Entity.Keys.Pk(value)` before Put operations, your code continues to work in Auto mode:
 
-```csharp
+```csharp fixture=put-key-prefix
 // Before: Manual prefix construction (still works in Auto mode)
 var order = new Order
 {
@@ -411,7 +412,7 @@ await table.Orders.Put(order).PutAsync();
 
 With Auto mode active, you can simplify entity construction:
 
-```csharp
+```csharp fixture=put-key-prefix
 // After: Just set raw values — prefix applied automatically
 var order = new Order
 {

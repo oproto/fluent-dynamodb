@@ -393,6 +393,41 @@ public class AttributeValueConverterTtlTests
 
     #endregion
 
+    #region Dates after 2038 (issue #446)
+    [Theory]
+    [InlineData(2038, 1, 19, 3, 14, 7, "2147483647")]
+    [InlineData(2038, 1, 19, 3, 14, 8, "2147483648")]
+    [InlineData(2100, 1, 1, 0, 0, 0, "4102444800")]
+    [InlineData(9999, 12, 31, 23, 59, 59, "253402300799")]
+    public void ToTtl_AndFromTtl_HaveNoUpperBound(int year, int month, int day, int hour, int minute, int second, string expectedSeconds)
+    {
+        var dateTime = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Utc);
+        var attributeValue = AttributeValueConverter.ToTtl(dateTime);
+        attributeValue!.N.Should().Be(expectedSeconds);
+        AttributeValueConverter.FromTtl(attributeValue).Should().Be(dateTime);
+        var offset = new DateTimeOffset(dateTime);
+        var offsetValue = AttributeValueConverter.ToTtl(offset);
+        offsetValue!.N.Should().Be(expectedSeconds);
+        AttributeValueConverter.FromTtlOffset(offsetValue).Should().Be(offset);
+    }
+    [Fact]
+    public void ToTtl_DateTimeMaxValue_IsTheLastSecondAndReadsBack()
+    {
+        // DateTime.MaxValue is 100 ns short of year 10000. The seconds are truncated (253402300799): a division of the double
+        // TotalSeconds rounds them up to 253402300800, which neither DateTime nor DateTimeOffset can read back.
+        var attributeValue = AttributeValueConverter.ToTtl(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
+        attributeValue!.N.Should().Be("253402300799");
+        AttributeValueConverter.FromTtl(attributeValue).Should().Be(new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc));
+        AttributeValueConverter.FromTtlOffset(attributeValue).Should().Be(new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero));
+    }
+    [Fact]
+    public void ToTtl_DateTimeJustBelowAWholeSecond_IsTruncated()
+    {
+        var value = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(TimeSpan.TicksPerSecond - 1);
+        AttributeValueConverter.ToTtl(value)!.N.Should().Be("4102444800");
+        AttributeValueConverter.ToTtl(new DateTimeOffset(value))!.N.Should().Be("4102444800");
+    }
+    #endregion
     #region Edge Cases
 
     [Fact]

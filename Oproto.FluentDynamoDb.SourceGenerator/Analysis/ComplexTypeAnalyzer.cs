@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 
@@ -10,6 +11,14 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// </summary>
 internal class ComplexTypeAnalyzer
 {
+    private readonly List<Diagnostic> _diagnostics;
+
+    /// <param name="diagnostics">Receives DYNDB159 for an attribute argument that cannot be read; a throwaway list when omitted.</param>
+    public ComplexTypeAnalyzer(List<Diagnostic>? diagnostics = null)
+    {
+        _diagnostics = diagnostics ?? new List<Diagnostic>();
+    }
+
     /// <summary>
     /// Analyzes a property to detect complex type information.
     /// </summary>
@@ -36,12 +45,13 @@ internal class ComplexTypeAnalyzer
         info.IsJsonBlob = HasAttribute(property, "JsonBlobAttribute");
 
         // Detect BlobStorage attribute and extract configuration
-        var blobStorageConfig = ExtractBlobStorageConfig(property);
+        var blobStorageConfig = ExtractBlobStorageConfig(property, semanticModel);
         info.IsBlobStorage = blobStorageConfig.HasAttribute;
         info.BlobStorageLazyLoad = blobStorageConfig.LazyLoad;
         info.BlobStorageProviderName = blobStorageConfig.ProviderName;
         info.BlobDataInnerType = blobStorageConfig.InnerType;
 
+        ClassifyFromSymbol(property, semanticModel, info);
         // Extract element type for collections
         if (info.IsSet || info.IsList || info.IsListOfMaps)
         {
@@ -53,9 +63,43 @@ internal class ComplexTypeAnalyzer
     }
 
     /// <summary>
+    /// Classifies the values of a <c>Dictionary</c> map and the elements of a <c>List&lt;T&gt;</c> from the type symbol, not
+    /// from the text of the type (issue #248). A type that the mapper cannot convert is rejected by
+    /// <see cref="PropertyShapeValidator"/>; the kind is only used for a type it accepts.
+    /// </summary>
+    private static void ClassifyFromSymbol(PropertyModel property, SemanticModel semanticModel, ComplexTypeInfo info)
+    {
+        if (property.PropertyDeclaration == null
+            || semanticModel.GetDeclaredSymbol(property.PropertyDeclaration) is not IPropertySymbol symbol)
+        {
+            return;
+        }
+        var type = PropertyTypeShapes.UnwrapNullable(symbol.Type);
+        if (info.IsMap && PropertyTypeShapes.TryGetDictionary(type, out var key, out var value))
+        {
+            if (key.SpecialType != SpecialType.System_String)
+            {
+                info.MapValueKind = MapValueKind.Unsupported;
+                return;
+            }
+            info.MapValueKind = PropertyTypeShapes.ClassifyMapValue(value, out var scalarType, out var isEnum);
+            info.MapValueType = scalarType;
+            info.MapValueIsEnum = isEnum;
+        }
+        else if (info.IsList && PropertyTypeShapes.TryGetList(type, out var element))
+        {
+            info.ElementIsEnum = element.TypeKind == TypeKind.Enum;
+        }
+        else if (info.IsMap && type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } nestedType
+                 && PropertyTypeShapes.IsNestedEntity(nestedType))
+        {
+            info.NestedEntityType = nestedType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        }
+    }
+    /// <summary>
     /// Extracts BlobStorage attribute configuration from a property.
     /// </summary>
-    private (bool HasAttribute, bool LazyLoad, string? ProviderName, string? InnerType) ExtractBlobStorageConfig(PropertyModel property)
+    private (bool HasAttribute, bool LazyLoad, string? ProviderName, string? InnerType) ExtractBlobStorageConfig(PropertyModel property, SemanticModel semanticModel)
     {
         if (property.PropertyDeclaration == null)
             return (false, false, null, null);
@@ -84,17 +128,16 @@ internal class ComplexTypeAnalyzer
         string? providerName = null;
         if (blobStorageAttr.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, _diagnostics);
             foreach (var arg in blobStorageAttr.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "LazyLoad" &&
-                    arg.Expression is Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax lazyLoadLiteral)
+                if (arg.NameEquals?.Name.Identifier.ValueText == "LazyLoad")
                 {
-                    lazyLoad = bool.Parse(lazyLoadLiteral.Token.ValueText);
+                    lazyLoad = reader.ReadBool(arg, "BlobStorage") ?? lazyLoad;
                 }
-                else if (arg.NameEquals?.Name.Identifier.ValueText == "Provider" &&
-                    arg.Expression is Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax providerLiteral)
+                else if (arg.NameEquals?.Name.Identifier.ValueText == "Provider")
                 {
-                    providerName = providerLiteral.Token.ValueText;
+                    providerName = reader.ReadString(arg, "BlobStorage");
                 }
             }
         }
@@ -149,11 +192,7 @@ internal class ComplexTypeAnalyzer
         if (HasAttribute(property, "DynamoDbMapAttribute"))
         {
             // If it's a List<T>, it's not a map type - it's a list of maps
-            if (propertyType.StartsWith("List<") || 
-                propertyType.StartsWith("System.Collections.Generic.List<") ||
-                propertyType.StartsWith("IList<") ||
-                propertyType.StartsWith("ICollection<") ||
-                propertyType.StartsWith("IEnumerable<"))
+            if (CollectionTypeText.IsList(propertyType))
             {
                 return false;
             }
@@ -172,11 +211,7 @@ internal class ComplexTypeAnalyzer
         var propertyType = property.PropertyType;
 
         // Must be a List<T> type
-        if (!propertyType.StartsWith("List<") && 
-            !propertyType.StartsWith("System.Collections.Generic.List<") &&
-            !propertyType.StartsWith("IList<") &&
-            !propertyType.StartsWith("ICollection<") &&
-            !propertyType.StartsWith("IEnumerable<"))
+        if (!CollectionTypeText.IsList(propertyType))
         {
             return false;
         }
@@ -186,37 +221,26 @@ internal class ComplexTypeAnalyzer
     }
 
     /// <summary>
-    /// Determines if a property is a Set type (HashSet&lt;T&gt;).
+    /// Determines if a property is a Set type (HashSet&lt;T&gt;, ISet&lt;T&gt; or IReadOnlySet&lt;T&gt;).
     /// </summary>
     private bool IsSetType(PropertyModel property, SemanticModel semanticModel)
     {
         var propertyType = property.PropertyType;
 
-        // Check for HashSet<T>
-        if (propertyType.StartsWith("HashSet<") || 
-            propertyType.StartsWith("System.Collections.Generic.HashSet<"))
-        {
-            return true;
-        }
-
-        return false;
+        // HashSet<T>, ISet<T> or IReadOnlySet<T>
+        return CollectionTypeText.IsSet(propertyType);
     }
 
     /// <summary>
-    /// Determines if a property is a List type (List&lt;T&gt;).
+    /// Determines if a property is a List type (List&lt;T&gt;, IList&lt;T&gt;, ICollection&lt;T&gt;, IEnumerable&lt;T&gt;,
+    /// IReadOnlyList&lt;T&gt; or IReadOnlyCollection&lt;T&gt;).
     /// </summary>
     private bool IsListType(PropertyModel property, SemanticModel semanticModel)
     {
         var propertyType = property.PropertyType;
 
-        // Check for List<T>
-        if (propertyType.StartsWith("List<") || 
-            propertyType.StartsWith("System.Collections.Generic.List<"))
-        {
-            return true;
-        }
-
-        return false;
+        // List<T>, IList<T>, ICollection<T>, IEnumerable<T>, IReadOnlyList<T> or IReadOnlyCollection<T>
+        return CollectionTypeText.IsList(propertyType);
     }
 
     /// <summary>
@@ -312,10 +336,11 @@ internal class ComplexTypeAnalyzer
         var primitiveTypes = new HashSet<string>
         {
             "string", "int", "long", "double", "float", "decimal", "bool",
-            "DateTime", "DateTimeOffset", "Guid", "byte",
+            "DateTime", "DateTimeOffset", "Guid", "byte", "char", "TimeSpan",
             "System.String", "System.Int32", "System.Int64", "System.Double",
             "System.Single", "System.Decimal", "System.Boolean",
-            "System.DateTime", "System.DateTimeOffset", "System.Guid", "System.Byte"
+            "System.DateTime", "System.DateTimeOffset", "System.Guid", "System.Byte",
+            "System.Char", "System.TimeSpan"
         };
 
         return primitiveTypes.Contains(baseType);

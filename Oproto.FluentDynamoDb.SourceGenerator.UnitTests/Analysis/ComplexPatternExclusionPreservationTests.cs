@@ -243,7 +243,7 @@ public class ComplexPatternExclusionPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"INVOICE#\")").Label("contains StartsWith INVOICE#")
+                return output.Contains("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith INVOICE#")
                     .And(output.Contains("Contains(\"#LINE#\")").Label("contains Contains #LINE#"));
             });
     }
@@ -265,7 +265,7 @@ public class ComplexPatternExclusionPreservationTests
                 InvokeGenerateComplexPatternCheck(sb, "USER#*#ROLE#*", "return");
                 var output = sb.ToString();
 
-                return output.Contains("StartsWith(\"USER#\")").Label("contains StartsWith USER#")
+                return output.Contains("StartsWith(\"USER#\", global::System.StringComparison.Ordinal)").Label("contains StartsWith USER#")
                     .And(output.Contains("Contains(\"#ROLE#\")").Label("contains Contains #ROLE#"));
             });
     }

@@ -9,7 +9,7 @@ Field-level encryption using AWS Encryption SDK with KMS keyring support is **co
 ### Core Encryption ✅
 - **EncryptAsync**: Full implementation using AWS Encryption SDK with KMS keyring
 - **DecryptAsync**: Full implementation with encryption context validation
-- **Algorithm Suite**: Uses `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` with key commitment
+- **Algorithm Suite**: `AwsEncryptionSdkOptions.Algorithm` accepts `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default, signed) and `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` (unsigned). Both commit to the key. The values are the SDK's own suite names with the `ALG_` prefix, and a value without the prefix is rejected
 - **Encryption Context**: Field name and context ID bound to ciphertext for audit trails
 
 ### Key Management ✅
@@ -23,16 +23,28 @@ Field-level encryption using AWS Encryption SDK with KMS keyring support is **co
 - **Error Wrapping**: All SDK exceptions wrapped with context information
 - **Clear Error Messages**: Specific messages for access denied, key not found, and decryption failures
 
-### Backward Compatibility ✅
-- **IFieldEncryptor**: Interface unchanged
-- **IKmsKeyResolver**: Interface unchanged
-- **FieldEncryptionContext**: Class unchanged
-- **FieldEncryptionException**: Exception class unchanged
+### Blind Index Hasher (KMS profile) ✅
+Part of the blind index for searching `[Encrypted]` properties (#320). The hasher is implemented and the generated mapper writes the index on a put, a batch put and a transaction put (a substitute KMS client in the tests of the write path). The update path is implemented. An equality search of an entity-typed `Query` or `Scan` (`x.Ssn == v` or `x.SsnIndex == v`) makes one `GenerateMac` call with the provider of the index and is re-checked after the read; a projection that lists the source property answers the same search, and a projection without it, `Count()`, a manual projection, the composite terminals and the raw response throw before any request.
+- **KmsBlindIndexHasher**: implements `IBlindIndexHasher`. One KMS `GenerateMac` call (`HMAC_SHA_256`) for each MAC, over the message that `BlindIndexAlgorithm` builds. No caching of a MAC, no retry in the library (the retry policy of the client applies). The result must be exactly 32 octets
+- **IKmsBlindIndexKeyResolver**: maps (key version, canonical tenant id) to a KMS key id or key ARN
+- **KmsKeyPerVersionResolver** (one key per key version, the documented default) and **KmsKeyPerTenantResolver** (a function from key version and tenant to a key, with an optional shared key per key version)
+- **Alias rejection**: a key reference that is `alias/...` or an ARN whose resource starts with `alias/` is rejected with `BlindIndexException` before KMS is called (`KmsKeyPerVersionResolver` and the fallback map of `KmsKeyPerTenantResolver` reject an alias at construction; the key that the callback of `KmsKeyPerTenantResolver` returns, and the result of any other resolver, is rejected by `KmsBlindIndexHasher` on first use). No other shape of key reference is checked
+- **Sanitized failures**: every resolver or KMS failure, a `BlindIndexException` thrown by a resolver or a client included, is replaced by a `BlindIndexException` that names the type of the cause and holds no value, tenant id, key reference, tag or message of the cause; no inner exception, no `Data`. A cancelled token gives a bare `OperationCanceledException`; a client timeout with an uncancelled token is a failure of KMS
+- **Tests**: `Oproto.FluentDynamoDb.Encryption.Kms.UnitTests/BlindIndex/` uses a substitute `IAmazonKeyManagementService` whose keys hold the key material of the specification vectors: the direct-key vectors DK1 to DK3 and every stored-value vector that has an index equal the KMS result. They cover alias rejection, tenant-per-key mapping, failure sanitization with a marker value, cancellation, MAC length and throttling
+- **Not verified**: that a real KMS key returns the same MAC as a local HMAC with the same key material (the claim rests on the KMS documentation, which states conformance with RFC 2104; a non-exportable key cannot be compared), and any call against real KMS. No latency, throughput or price figure was measured. A Native AOT run was not tested
+- The main package gained `InternalsVisibleTo("Oproto.FluentDynamoDb.Encryption.Kms")` so that the hasher can create `BlindIndexException`; it adds no public API
 
-### Testing ✅
-- **Property-Based Tests**: Round-trip consistency, encryption context preservation, tenant isolation, null key rejection, error wrapping
+### Public API Changes
+- **Added**: `KmsBlindIndexHasher`, `IKmsBlindIndexKeyResolver`, `KmsKeyPerVersionResolver` and `KmsKeyPerTenantResolver`. Nothing existing changed
+- **IFieldEncryptor**: Members unchanged (`EncryptAsync`, `DecryptAsync`); the interface is in the `Oproto.FluentDynamoDb.Providers.Encryption` namespace
+- **IKmsKeyResolver**: `ResolveKeyId` became `ResolveKeyIdAsync(string? contextId, string? keyAlias = null, CancellationToken cancellationToken = default)`, which returns `Task<string>`. An implementation written for the earlier interface must be changed
+- **FieldEncryptionContext**: Gained the optional `KeyAlias` property; the other members are unchanged
+- **FieldEncryptionException**: Gained the `KeyAlias` property and constructors with a `keyAlias` parameter; the earlier constructors remain
+
+### Testing
+- **Property-Based Tests**: Key resolution priority, cache key partitioning by context id, null and invalid key rejection, error wrapping. Round-trip consistency, ciphertext shape, encryption context preservation and tenant isolation of ciphertext need AWS KMS access and are marked `Skip = "Requires AWS KMS access"`
 - **Unit Tests**: Constructor, key resolution, error handling, configuration
-- **Backward Compatibility Tests**: Interface and class signature verification
+- **Public API Surface Tests**: Interface and class signature verification
 
 ## Known Limitations
 
@@ -61,10 +73,10 @@ The encryption code itself produces **zero trim analyzer warnings**. However, th
 
 | Package | Version | AOT Concern |
 |---------|---------|-------------|
-| `DafnyRuntime` | 4.2.0 | Generated from Dafny specifications; may use reflection internally |
-| `BouncyCastle.Cryptography` | 2.2.1 | Known to have some AOT limitations in certain cryptographic operations |
-| `AWS.Cryptography.MaterialProviders` | 1.0.0 | Depends on DafnyRuntime |
-| `AWS.Cryptography.Internal.*` | 1.0.0+ | Internal AWS packages with Dafny-generated code |
+| `DafnyRuntime` | 4.9.0 | Generated from Dafny specifications; may use reflection internally |
+| `BouncyCastle.Cryptography` | 2.6.2 | Known to have some AOT limitations in certain cryptographic operations |
+| `AWS.Cryptography.MaterialProviders` | 2.0.0 | Depends on DafnyRuntime |
+| `AWS.Cryptography.Internal.*` | 2.0.0 | Internal AWS packages with Dafny-generated code |
 
 #### What This Means
 
@@ -105,5 +117,5 @@ The pluggable data key cache feature (IDataKeyCache) was removed from this imple
 
 ✅ **Project builds successfully** with no compilation errors
 ✅ **All unit tests passing**
-✅ **All property-based tests passing**
+✅ **All property-based tests that do not need AWS KMS access passing**
 ✅ **No trim analyzer warnings**

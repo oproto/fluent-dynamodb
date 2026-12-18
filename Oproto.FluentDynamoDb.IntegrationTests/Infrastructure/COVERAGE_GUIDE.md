@@ -34,9 +34,10 @@ Coverage collection is configured in `coverlet.runsettings`:
 
 ```xml
 <Configuration>
-  <Format>json,cobertura,lcov,opencover</Format>
+  <Format>json,cobertura</Format>
   <Exclude>[*.Tests]*,[*.UnitTests]*,[*.IntegrationTests]*</Exclude>
   <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute</ExcludeByAttribute>
+  <SingleHit>true</SingleHit>
   <IncludeTestAssembly>false</IncludeTestAssembly>
 </Configuration>
 ```

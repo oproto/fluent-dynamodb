@@ -95,7 +95,11 @@ public partial class User
 [DynamoDbTable("table-name")]
 public partial class MyEntity
 {
-    // Entity properties
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    // Other entity properties
 }
 ```
 
@@ -201,63 +205,65 @@ public partial class Order
 
 ### Field Constants
 
-For each entity, the generator creates a static class with field name constants:
+For each entity, the generator creates a static `Fields` class nested in the entity, with field name constants (`User.Fields.Email`). The abridged output below shows the shape and is not code you write:
 
-```csharp
-// Generated: UserFields.cs
-public static partial class UserFields
+```csharp skip
+// Abridged generated code (User.g.cs)
+public partial class User
 {
-    public const string UserId = "pk";
-    public const string Email = "email";
-    public const string Name = "name";
-    public const string CreatedAt = "created_at";
+    public static partial class Fields
+    {
+        public const string CreatedAt = "created_at";
+        public const string Email = "email";
+        public const string Name = "name";
+        public const string UserId = "pk";
+    }
 }
 ```
 
 ### Key Builders
 
-Static methods for constructing keys safely:
+For keys with a prefix or a `[Computed]` format, the generator creates a static `Keys` class nested in the entity, with `Pk()` and `Sk()` methods that build the key safely. A plain `[PartitionKey]` such as `User.UserId` gets no builder: pass the raw value. The abridged output below is for the `Customer` entity with the computed key shown earlier and is not code you write:
 
-```csharp
-// Generated: UserKeys.cs
-public static partial class UserKeys
+```csharp skip
+// Abridged generated code (Customer.g.cs)
+public partial class Customer
 {
-    public static string Pk(string userId) => userId;
-}
-```
-
-For composite keys:
-```csharp
-// Generated: CustomerKeys.cs
-public static partial class CustomerKeys
-{
-    public static string Pk(string tenantId, string customerId) 
-        => $"{tenantId}#{customerId}";
+    public static partial class Keys
+    {
+        public static string Pk(string tenantId, string customerId)
+            => $"{tenantId}#{customerId}";
+    }
 }
 ```
 
 ### Entity Implementation
 
-The generator implements `IDynamoDbEntity` interface:
+The generator adds the `IDynamoDbEntity` interface to your `partial` entity class. Do not add it yourself. The abridged output below shows the shape of the generated members and is not code you write:
 
-```csharp
+```csharp skip
+// Abridged generated code (User.g.cs); the generator adds ": IDynamoDbEntity"
 public partial class User : IDynamoDbEntity
 {
-    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(TSelf entity) 
+    public static Dictionary<string, AttributeValue> ToDynamoDb<TSelf>(
+        TSelf entity, FluentDynamoDbOptions? options = null)
         where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
 
-    public static TSelf FromDynamoDb<TSelf>(Dictionary<string, AttributeValue> item) 
+    public static TSelf FromDynamoDb<TSelf>(
+        IList<Dictionary<string, AttributeValue>> items, FluentDynamoDbOptions? options = null)
         where TSelf : IDynamoDbEntity
     {
         // Generated mapping logic
     }
 
-    // Additional interface methods...
+    // Additional interface members (MatchesEntity, RequiresWriteTransaction, ...)
 }
 ```
+
+A class marked `[DynamoDbProjection(typeof(User))]` gets `IReadOnlyEntity` and `IProjectionModel<T>` instead. It can be queried and mapped but never written ([Projection Models](core-features/ProjectionModels.md)).
 
 ## Expression Formatting
 
@@ -267,23 +273,24 @@ The library supports string.Format-style parameter syntax for concise, readable 
 
 ### Quick Examples
 
-```csharp
+```csharp fixture=developer-guide
 // Basic query with format strings
-var response = await table.Query()
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
-    .ToListAsync<User>();
+var response = await table.Users
+    .Query($"{User.Fields.UserId} = {{0}}", "user123")
+    .ToListAsync();
 
-// Date range query with format specifiers
-var response = await table.Query()
-    .Where($"{UserFields.UserId} = {{0}} AND {UserFields.CreatedAt} BETWEEN {{1:o}} AND {{2:o}}", 
-           UserKeys.Pk("user123"), DateTime.UtcNow.AddDays(-30), DateTime.UtcNow)
-    .ToListAsync<User>();
+// Date range query with format specifiers (CreatedAt is not a key, so the range goes in the filter)
+var recent = await table.Users
+    .Query($"{User.Fields.UserId} = {{0}}", "user123")
+    .WithFilter($"{User.Fields.CreatedAt} BETWEEN {{0:o}} AND {{1:o}}",
+                DateTime.UtcNow.AddDays(-30), DateTime.UtcNow)
+    .ToListAsync();
 
-// Update with format strings
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}, {UserFields.UpdatedAt} = {{1:o}}", 
+// Update with format strings ("name" is a DynamoDB reserved word, so it is aliased)
+await table.Users.Update("user123")
+    .Set($"SET #name = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}",
          "New Name", DateTime.UtcNow)
+    .WithAttribute("#name", User.Fields.Name)
     .UpdateAsync();
 ```
 
@@ -293,7 +300,7 @@ See [Expression Formatting](core-features/ExpressionFormatting.md) for supported
 
 ### Basic CRUD Operations
 
-```csharp
+```csharp fixture=developer-guide
 var client = new AmazonDynamoDBClient();
 
 // Create table without options (uses defaults)
@@ -305,7 +312,7 @@ var options = new FluentDynamoDbOptions()
 var tableWithLogging = new UsersTable(client, "users", options);
 
 // Create
-var user = new User
+var newUser = new User
 {
     UserId = "user123",
     Email = "user@example.com",
@@ -313,13 +320,11 @@ var user = new User
     CreatedAt = DateTime.UtcNow
 };
 
-await table.Put()
-    .WithItem(user)
+await table.Users.Put(newUser)
     .PutAsync();
 
 // Read
-var user = await table.Get()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var user = await table.Users.Get("user123")
     .GetItemAsync();
 
 if (user != null)
@@ -327,15 +332,14 @@ if (user != null)
     Console.WriteLine($"Found user: {user.Name}");
 }
 
-// Update with format strings
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}", "Jane Doe")
+// Update with format strings ("name" is a DynamoDB reserved word, so it is aliased)
+await table.Users.Update("user123")
+    .Set("SET #name = {0}", "Jane Doe")
+    .WithAttribute("#name", User.Fields.Name)
     .UpdateAsync();
 
 // Delete
-await table.Delete()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+await table.Users.Delete("user123")
     .DeleteAsync();
 ```
 
@@ -344,27 +348,36 @@ await table.Delete()
 > **Detailed Guide**: See [Querying Data](core-features/QueryingData.md) for comprehensive query examples.
 
 #### Basic Query
-```csharp
-var queryResponse = await table.Query()
-    .Where($"{UserFields.UserId} = {{0}}", UserKeys.Pk("user123"))
-    .ToListAsync<User>();
+```csharp fixture=developer-guide
+var queryResponse = await table.Users
+    .Query(x => x.UserId == "user123")
+    .ToListAsync();
 ```
 
 #### GSI Query
-```csharp
-var productsByStatus = await table.Query<Product>()
-    .UsingIndex("StatusIndex")
-    .Where($"{Product.Fields.Status} = {{0}}", "active")
+```csharp fixture=developer-guide
+var productsByStatus = await productsTable.StatusIndex
+    .Query<Product>(x => x.Status == "active")
     .ToListAsync();
 ```
 
 #### Range Queries
-```csharp
-var recentProducts = await table.Query()
-    .Where($"{ProductFields.ProductId} = {{0}} AND {ProductFields.CreatedDate} > {{1:o}}", 
-           ProductKeys.Pk("PROD123"), DateTime.UtcNow.AddDays(-30))
-    .ToListAsync<Product>();
+```csharp fixture=developer-guide
+// The date range is a key condition on the StatusIndex sort key (CreatedDate)
+var recentProducts = await productsTable.StatusIndex
+    .Query<Product>(x => x.Status == "active" && x.CreatedDate > DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
 ```
+
+#### Projections
+
+```csharp fixture=projection-models
+// Query a projection: only the attributes the projection reads are requested
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
+
+> **Detailed Guide**: See [Projection Models](core-features/ProjectionModels.md) for declaring projections and querying them through an index.
 
 ### Batch Operations
 
@@ -395,27 +408,28 @@ FluentDynamoDb uses `FluentDynamoDbOptions` as the central configuration object 
 
 ### Quick Configuration Examples
 
-```csharp
+```csharp fixture=configuration
 // Basic usage - no optional features
 var table = new UsersTable(client, "users");
 
 // With logging
-var options = new FluentDynamoDbOptions()
+var loggingOptions = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<UsersTable>());
-var table = new UsersTable(client, "users", options);
+var tableWithLogging = new UsersTable(client, "users", loggingOptions);
 
 // With geospatial support
-var options = new FluentDynamoDbOptions()
+var geospatialOptions = new FluentDynamoDbOptions()
     .AddGeospatial();
-var table = new LocationsTable(client, "locations", options);
+var locationsTable = new LocationsTable(client, "locations", geospatialOptions);
 
 // Combining multiple features
-var options = new FluentDynamoDbOptions()
-    .WithLogger(logger.ToDynamoDbLogger())
+var blobProvider = new S3BlobProvider(s3Client, "my-bucket");
+var combinedOptions = new FluentDynamoDbOptions()
+    .WithLogger(loggerFactory.ToDynamoDbLogger<MyTable>())
     .AddGeospatial()
     .WithBlobStorage(blobProvider)
     .WithEncryption(encryptor);
-var table = new MyTable(client, "my-table", options);
+var myTable = new MyTable(client, "my-table", combinedOptions);
 ```
 
 Each table instance has its own configuration, providing excellent test isolation and parallel test support.
@@ -425,7 +439,7 @@ Each table instance has its own configuration, providing excellent test isolatio
 > **Detailed Guides**: 
 > - [Composite Entities](advanced-topics/CompositeEntities.md) - Multi-item and related entities
 > - [Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
-> - [STS Integration](advanced-topics/STSIntegration.md) - Multi-tenant patterns
+> - [Scoped Security](advanced-topics/ScopedSecurity.md) - Multi-tenant patterns
 > - [Performance Optimization](advanced-topics/PerformanceOptimization.md) - Performance tuning
 > - [Configuration Guide](core-features/Configuration.md) - FluentDynamoDbOptions configuration
 
@@ -434,28 +448,45 @@ Each table instance has its own configuration, providing excellent test isolatio
 Entities that span multiple DynamoDB items with the same partition key:
 
 ```csharp
-[DynamoDbTable("transactions")]
+[DynamoDbTable("transactions", IsDefault = true)]
 public partial class TransactionWithEntries
 {
-    [PartitionKey]
+    [PartitionKey(Prefix = "TXN")]
     [DynamoDbAttribute("pk")]
     public string TransactionId { get; set; } = string.Empty;
 
     [SortKey]
     [DynamoDbAttribute("sk")]
-    public string SortKey { get; set; } = string.Empty;
+    public string SortKey { get; set; } = "SUMMARY";
 
     [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
 
     // Collection mapped to separate DynamoDB items
+    [RelatedEntity]
     public List<LedgerEntry> LedgerEntries { get; set; } = new();
 }
 
+[DynamoDbTable("transactions")]
+public partial class LedgerEntry
+{
+    [PartitionKey(Prefix = "TXN")]
+    [DynamoDbAttribute("pk")]
+    public string TransactionId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ENTRY")]
+    [DynamoDbAttribute("sk")]
+    public string EntryId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+}
+
 // Query automatically groups items by partition key
-var transaction = await table.Query()
-    .Where($"{TransactionWithEntriesFields.TransactionId} = {{0}}", 
-           TransactionWithEntriesKeys.Pk("txn123"))
+var transactionsTable = new TransactionsTable(client, "transactions");
+
+var transaction = await transactionsTable
+    .Query(x => x.TransactionId == TransactionWithEntries.Keys.Pk("txn123"))
     .ToCompositeEntityAsync<TransactionWithEntries>();
 ```
 
@@ -502,18 +533,16 @@ See [Composite Entities](advanced-topics/CompositeEntities.md) for detailed docu
 
 ### Conditional Operations
 
-```csharp
+```csharp fixture=developer-guide
 // Conditional put (only if item doesn't exist)
-await table.Put()
-    .WithItem(user)
-    .Where($"attribute_not_exists({{0}})", UserFields.UserId)
+await table.Users.Put(newUser)
+    .Where(x => x.UserId.AttributeNotExists())
     .PutAsync();
 
 // Conditional update with version check
-await table.Update()
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}", "New Name")
-    .Where($"{UserFields.Version} = {{0}}", currentVersion)
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "New Name" })
+    .Where(x => x.Version == currentVersion)
     .UpdateAsync();
 ```
 
@@ -523,15 +552,13 @@ See [Basic Operations](core-features/BasicOperations.md) for more conditional ex
 
 > **Detailed Guide**: See [Transactions](core-features/Transactions.md) for comprehensive transaction examples.
 
-```csharp
+```csharp fixture=developer-guide
 await DynamoDbTransactions.Write
-    .Add(table.Put(newUser)
-        .Where($"attribute_not_exists({{0}})", UserFields.UserId))
-    .Add(table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("existing-user"))
-        .Set($"SET {UserFields.Name} = {{0}}", "Updated Name"))
-    .Add(table.Delete()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user-to-delete")))
+    .Add(table.Users.Put(newUser)
+        .Where(x => x.UserId.AttributeNotExists()))
+    .Add(table.Users.Update("existing-user")
+        .Set(x => new UserUpdateModel { Name = "Updated Name" }))
+    .Add(table.Users.Delete("user-to-delete"))
     .ExecuteAsync();
 ```
 
@@ -542,12 +569,18 @@ await DynamoDbTransactions.Write
 1. **Use Composite Keys Wisely**
    ```csharp
    // Good: Hierarchical access pattern
+   public string TenantId { get; set; } = string.Empty;
+   public string UserId { get; set; } = string.Empty;
+
    [Computed(nameof(TenantId), nameof(UserId))]
-   public string Pk { get; set; } // "tenant123#user456"
+   public string Pk { get; set; } = string.Empty; // "tenant123#user456"
    
    // Good: Time-based sorting
+   public DateTime Date { get; set; }
+   public string EventType { get; set; } = string.Empty;
+
    [Computed(nameof(Date), nameof(EventType), Format = "{0:yyyy-MM-dd}#{1}")]
-   public string Sk { get; set; } // "2024-03-15#login"
+   public string Sk { get; set; } = string.Empty; // "2024-03-15#login"
    ```
 
 2. **Leverage GSIs for Access Patterns**
@@ -582,17 +615,21 @@ await DynamoDbTransactions.Write
    // public LargeObject Details { get; set; } // Don't map if not needed
    ```
 
-2. **Use Projection for GSIs**
+2. **Read Only the Attributes You Need**
+
+   Query a projection model instead of the entity (see [Projections](#projections) above), and give a GSI that only needs keys a keys-only projection type. See [Projection Models](core-features/ProjectionModels.md) for the details.
+
    ```csharp
-   // Only project necessary attributes to GSI
-   [GsiPartitionKey("StatusIndex")]
-   [QueryableAttribute(AvailableInIndexes = new[] { "StatusIndex" })]
-   public string Status { get; set; }
+   // Only project the keys to the GSI
+   [GsiPartitionKey("StatusIndex", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
+   public string Status { get; set; } = string.Empty;
    ```
+   A keys-only index stores the table and index keys only. The generator adds a read-only record of those keys to the table class, which you query like any projection ([Keys-Only Records](core-features/ProjectionModels.md#keys-only-records)).
 
 3. **Batch Operations When Possible**
-   ```csharp
+   ```csharp fixture=developer-guide
    // Process multiple items in single request using static entry point
+   var users = new List<User> { new User { UserId = "user1" }, new User { UserId = "user2" } };
    var batch = DynamoDbBatch.Write;
    foreach (var user in users)
    {
@@ -604,12 +641,11 @@ await DynamoDbTransactions.Write
 ### Error Handling
 
 1. **Use Conditional Expressions**
-   ```csharp
+   ```csharp fixture=developer-guide
    try
    {
-       await table.Put()
-           .WithItem(user)
-           .WithConditionExpression($"attribute_not_exists({UserFields.UserId})")
+       await table.Users.Put(user)
+           .Where(x => x.UserId.AttributeNotExists())
            .PutAsync();
    }
    catch (ConditionalCheckFailedException)
@@ -646,7 +682,7 @@ await DynamoDbTransactions.Write
 
 ### Monitoring and Debugging
 
-```csharp
+```csharp fixture=developer-guide
 // Enable request/response logging
 var config = new AmazonDynamoDBConfig
 {
@@ -655,12 +691,12 @@ var config = new AmazonDynamoDBConfig
 };
 
 // Monitor consumed capacity
-var response = await table.Query()
-    .Where($"{UserFields.UserId} = :pk", new { pk = UserKeys.Pk("user123") })
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
-    .ToListAsync<User>();
+var query = table.Users
+    .Query(x => x.UserId == "user123")
+    .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+var users = await query.ToListAsync();
 
-Console.WriteLine($"Consumed RCU: {response.ConsumedCapacity?.ReadCapacityUnits}");
+Console.WriteLine($"Consumed RCU: {query.Response?.ConsumedCapacity?.ReadCapacityUnits}");
 ```
 
 ## See Also
@@ -670,6 +706,7 @@ Console.WriteLine($"Consumed RCU: {response.ConsumedCapacity?.ReadCapacityUnits}
 - [Entity Definition](core-features/EntityDefinition.md) - Complete entity definition guide
 - [Basic Operations](core-features/BasicOperations.md) - CRUD operations
 - [Querying Data](core-features/QueryingData.md) - Query and scan operations
+- [Projection Models](core-features/ProjectionModels.md) - Read part of an entity
 - [Expression Formatting](core-features/ExpressionFormatting.md) - Format string reference
 - [Composite Entities](advanced-topics/CompositeEntities.md) - Multi-item entities
 - [Troubleshooting](reference/Troubleshooting.md) - Common issues and solutions

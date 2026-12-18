@@ -25,4 +25,8 @@ internal class ComputedKeyModel
     /// Gets a value indicating whether this computed key uses a custom format.
     /// </summary>
     public bool HasCustomFormat => !string.IsNullOrEmpty(Format);
+    /// <summary>
+    /// Gets or sets the <c>[Computed]</c> attribute, the location of the diagnostics about a <c>DateTime</c> component of this key.
+    /// </summary>
+    public Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax? Attribute { get; set; }
 }

@@ -69,7 +69,7 @@ public static class DynamicCompilationHelper
 #pragma warning disable IL3000
     public static MetadataReference CreateReferenceFromType(Type type)
     {
-        return MetadataReference.CreateFromFile(type.Assembly.Location);
+        return CreateCachedReference(type.Assembly.Location);
     }
 #pragma warning restore IL3000
 
@@ -81,7 +81,18 @@ public static class DynamicCompilationHelper
     public static MetadataReference CreateReferenceFromRuntime(string fileName)
     {
         var runtimePath = GetRuntimeDirectory();
-        return MetadataReference.CreateFromFile(Path.Combine(runtimePath, fileName));
+        return CreateCachedReference(Path.Combine(runtimePath, fileName));
+    }
+    // The metadata of one file is read once for the whole test run. A reference holds the assembly metadata in native
+    // memory that only its finalizer releases, and the GC does not see that memory: a new reference per compilation grew
+    // the test host to more than 7 GB within seconds (#306). Each call still returns its own reference object,
+    // which shares the cached metadata (the same reference object twice in one compilation changes what the generator emits).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AssemblyMetadata> CachedMetadata =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static MetadataReference CreateCachedReference(string path)
+    {
+        return CachedMetadata.GetOrAdd(path, static p => AssemblyMetadata.CreateFromFile(p)).GetReference(filePath: path);
     }
 
     /// <summary>

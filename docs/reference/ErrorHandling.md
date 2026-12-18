@@ -32,17 +32,18 @@ DynamoDB operations can fail for various reasons: conditional checks, throughput
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+
+var currentVersion = 1;
 
 // Scenario 1: Preventing duplicate items
 try
 {
-    await table.Put()
-        .WithItem(user)
-        .WithCondition($"attribute_not_exists({UserFields.UserId})")
+    await usersTable.Put(user)
+        .Where(x => x.UserId.AttributeNotExists())
         .PutAsync();
-    
+
     Console.WriteLine("User created successfully");
 }
 catch (ConditionalCheckFailedException)
@@ -54,11 +55,9 @@ catch (ConditionalCheckFailedException)
 // Scenario 2: Optimistic locking
 try
 {
-    await table.Update()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Set($"SET {UserFields.Name} = {{0}}, {UserFields.Version} = {UserFields.Version} + {{1}}", 
-             "New Name", 1)
-        .WithCondition($"{UserFields.Version} = {{0}}", currentVersion)
+    await usersTable.Update("user123")
+        .Set(x => new UserUpdateModel { Name = "New Name", Version = x.Version + 1 })
+        .Where(x => x.Version == currentVersion)
         .UpdateAsync();
 }
 catch (ConditionalCheckFailedException)
@@ -70,9 +69,8 @@ catch (ConditionalCheckFailedException)
 // Scenario 3: Conditional delete
 try
 {
-    await table.Delete()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .WithCondition($"{UserFields.Status} = {{0}}", "inactive")
+    await usersTable.Delete("user123")
+        .Where(x => x.Status == "inactive")
         .DeleteAsync();
 }
 catch (ConditionalCheckFailedException)
@@ -100,21 +98,21 @@ catch (ConditionalCheckFailedException)
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
 // Basic handling with retry
 try
 {
-    await table.Put().WithItem(user).PutAsync();
+    await usersTable.Put(user).PutAsync();
 }
 catch (ProvisionedThroughputExceededException)
 {
     // Implement exponential backoff
     await Task.Delay(TimeSpan.FromMilliseconds(100));
-    await table.Put().WithItem(user).PutAsync(); // Retry
+    await usersTable.Put(user).PutAsync(); // Retry
 }
 
 // Exponential backoff with multiple retries
-public async Task<T> ExecuteWithRetry<T>(
+async Task<T> ExecuteWithRetry<T>(
     Func<Task<T>> operation,
     int maxRetries = 3,
     int baseDelayMs = 100)
@@ -132,19 +130,14 @@ public async Task<T> ExecuteWithRetry<T>(
             await Task.Delay(TimeSpan.FromMilliseconds(delay));
         }
     }
-    
+
     // Final attempt without catching
     return await operation();
 }
 
 // Usage
-var user = await ExecuteWithRetry(async () =>
-{
-    var response = await table.Get()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .GetItemAsync<User>();
-    return response.Item;
-});
+var found = await ExecuteWithRetry(async () =>
+    await usersTable.Get("user123").GetItemAsync());
 ```
 
 **Handling Strategy:**
@@ -165,12 +158,13 @@ var user = await ExecuteWithRetry(async () =>
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+
 try
 {
-    await table.Get()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .GetItemAsync<User>();
+    await usersTable.Get("user123").GetItemAsync();
 }
 catch (ResourceNotFoundException ex)
 {
@@ -179,11 +173,11 @@ catch (ResourceNotFoundException ex)
 }
 
 // Checking if table exists before operations
-public async Task<bool> TableExistsAsync(IAmazonDynamoDB client, string tableName)
+async Task<bool> TableExistsAsync(IAmazonDynamoDB dynamoDbClient, string tableName)
 {
     try
     {
-        await client.DescribeTableAsync(tableName);
+        await dynamoDbClient.DescribeTableAsync(tableName);
         return true;
     }
     catch (ResourceNotFoundException)
@@ -211,17 +205,17 @@ public async Task<bool> TableExistsAsync(IAmazonDynamoDB client, string tableNam
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
 
 try
 {
     await DynamoDbTransactions.Write
-        .Add(table.Users.Put(new User { UserId = "user123", Name = "John" })
+        .Add(usersTable.Put(new User { UserId = "user123", Name = "John" })
             .Where(x => x.UserId.AttributeNotExists()))
-        .Add(table.Accounts.Update("acct123")
-            .Set($"SET {AccountFields.Balance} = {AccountFields.Balance} - {{0}}", 100m)
-            .Where($"{AccountFields.Balance} >= {{0}}", 100m))
+        .Add(usersTable.Update("user456")
+            .Set(x => new UserUpdateModel { Balance = x.Balance - 100m })
+            .Where(x => x.Balance >= 100m))
         .ExecuteAsync();
 }
 catch (TransactionCanceledException ex)
@@ -234,34 +228,34 @@ catch (TransactionCanceledException ex)
             Console.WriteLine($"Condition failed: {reason.Message}");
         }
     }
-    
+
     throw new InvalidOperationException(
         "Transaction failed - either user exists or insufficient balance");
 }
 
 // Handling specific transaction failures
-public async Task TransferFundsAsync(string fromAccount, string toAccount, decimal amount)
+async Task TransferFundsAsync(string fromAccount, string toAccount, decimal amount)
 {
     try
     {
         await DynamoDbTransactions.Write
-            .Add(table.Accounts.Update(fromAccount)
-                .Set($"SET {AccountFields.Balance} = {AccountFields.Balance} - {{0}}", amount)
-                .Where($"{AccountFields.Balance} >= {{0}}", amount))
-            .Add(table.Accounts.Update(toAccount)
-                .Set($"SET {AccountFields.Balance} = {AccountFields.Balance} + {{0}}", amount))
+            .Add(usersTable.Update(fromAccount)
+                .Set(x => new UserUpdateModel { Balance = x.Balance - amount })
+                .Where(x => x.Balance >= amount))
+            .Add(usersTable.Update(toAccount)
+                .Set(x => new UserUpdateModel { Balance = x.Balance + amount }))
             .ExecuteAsync();
     }
     catch (TransactionCanceledException ex)
     {
         var insufficientFunds = ex.CancellationReasons
             .Any(r => r.Code == "ConditionalCheckFailed");
-            
+
         if (insufficientFunds)
         {
             throw new InvalidOperationException("Insufficient funds for transfer");
         }
-        
+
         throw;
     }
 }
@@ -285,31 +279,45 @@ public async Task TransferFundsAsync(string fromAccount, string toAccount, decim
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
 try
 {
     // Invalid expression syntax
-    await table.Query()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .Where($"{UserFields.Status} == {{0}}", "active") // Wrong: == instead of =
-        .ToListAsync<User>();
+    await usersTable.Query(x => x.UserId == "user123")
+        .WithFilter("score == {0}", 10) // Wrong: == instead of =
+        .ToListAsync();
 }
-catch (ValidationException ex)
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
 {
     Console.WriteLine($"Invalid expression: {ex.Message}");
     // Log and fix the expression
 }
 
 // Handling item size limits
+var documentsTable = new DocumentsTable(client, "documents");
+
 try
 {
-    var largeItem = new Document { Content = new string('x', 500_000) }; // > 400KB
-    await table.Put().WithItem(largeItem).PutAsync();
+    var largeItem = new Document { DocumentId = "doc-1", Content = new string('x', 500_000) }; // > 400KB
+    await documentsTable.Put(largeItem).PutAsync();
 }
-catch (ValidationException ex) when (ex.Message.Contains("Item size"))
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException" && ex.Message.Contains("Item size"))
 {
     throw new InvalidOperationException(
         "Document exceeds DynamoDB's 400KB item size limit. Consider storing large content in S3.");
+}
+
+[DynamoDbTable("documents")]
+public partial class Document
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string DocumentId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("content")]
+    public string Content { get; set; } = string.Empty;
 }
 ```
 
@@ -330,10 +338,14 @@ catch (ValidationException ex) when (ex.Message.Contains("Item size"))
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
+var orderItem = new OrderLine { CustomerId = customerId, LineId = "line-1" };
+
 try
 {
-    await table.Put().WithItem(orderItem).PutAsync();
+    await ordersTable.OrderLines.Put(orderItem).PutAsync();
 }
 catch (ItemCollectionSizeLimitExceededException)
 {
@@ -355,7 +367,14 @@ catch (ItemCollectionSizeLimitExceededException)
 
 Implement exponential backoff for transient errors:
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
+// Usage
+var retryPolicy = new RetryPolicy(maxRetries: 5, baseDelayMs: 100);
+var found = await retryPolicy.ExecuteAsync(async () =>
+    await usersTable.Get("user123").GetItemAsync());
+
 public class RetryPolicy
 {
     private readonly int _maxRetries;
@@ -408,17 +427,6 @@ public class RetryPolicy
         await Task.Delay(TimeSpan.FromMilliseconds(exponentialDelay + jitter));
     }
 }
-
-// Usage
-var retryPolicy = new RetryPolicy(maxRetries: 5, baseDelayMs: 100);
-
-var user = await retryPolicy.ExecuteAsync(async () =>
-{
-    var response = await table.Get()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .GetItemAsync<User>();
-    return response.Item;
-});
 ```
 
 ### Circuit Breaker Pattern
@@ -503,16 +511,12 @@ public class CircuitBreaker
 
 **Example Scenarios:**
 
-```csharp
+```csharp fixture=quick-reference
 using Oproto.FluentDynamoDb.Mapping;
 
 try
 {
-    var response = await table.Get()
-        .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-        .GetItemAsync<User>();
-    
-    var user = response.Item;
+    var user = await usersTable.Get("user123").GetItemAsync();
 }
 catch (DynamoDbMappingException ex)
 {
@@ -521,21 +525,17 @@ catch (DynamoDbMappingException ex)
 }
 
 // Custom error handling for mapping
-public async Task<User?> GetUserSafeAsync(string userId)
+async Task<User?> GetUserSafeAsync(string id)
 {
     try
     {
-        var response = await table.Get()
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .GetItemAsync<User>();
-        
-        return response.Item;
+        return await usersTable.Get(id).GetItemAsync();
     }
     catch (DynamoDbMappingException ex)
     {
         // Log the mapping error
-        Console.WriteLine($"Failed to map user {userId}: {ex.Message}");
-        
+        Console.WriteLine($"Failed to map user {id}: {ex.Message}");
+
         // Return null or throw domain exception
         return null;
     }
@@ -552,55 +552,37 @@ public async Task<User?> GetUserSafeAsync(string userId)
 
 For applications using the FluentResults pattern, the library provides optional integration:
 
-```csharp
+```csharp fixture=quick-reference
 using FluentResults;
 using Oproto.FluentDynamoDb.FluentResults;
 
-// Extension methods for Result<T> pattern
-public async Task<Result<User>> CreateUserAsync(User user)
-{
-    try
-    {
-        await table.Put()
-            .WithItem(user)
-            .WithCondition($"attribute_not_exists({UserFields.UserId})")
-            .PutAsync();
-        
-        return Result.Ok(user);
-    }
-    catch (ConditionalCheckFailedException)
-    {
-        return Result.Fail<User>("User already exists");
-    }
-    catch (ProvisionedThroughputExceededException)
-    {
-        return Result.Fail<User>("Service temporarily unavailable. Please try again.");
-    }
-    catch (Exception ex)
-    {
-        return Result.Fail<User>($"Failed to create user: {ex.Message}");
-    }
-}
-
-// Using the result
-var result = await CreateUserAsync(newUser);
+// The *AsyncResult methods return a Result instead of throwing
+var result = await usersTable.Put(user)
+    .Where(x => x.UserId.AttributeNotExists())
+    .PutAsyncResult();
 
 if (result.IsSuccess)
 {
-    Console.WriteLine($"User created: {result.Value.UserId}");
+    Console.WriteLine($"User created: {user.UserId}");
 }
 else
 {
     Console.WriteLine($"Error: {result.Errors.First().Message}");
 }
 
-// Chaining operations with FluentResults
-public async Task<Result<Order>> ProcessOrderAsync(Order order)
+// Chaining operations with FluentResults: stop at the first failed Result
+async Task<Result> ProcessOrderAsync(OrderLine line)
 {
-    return await CreateOrderAsync(order)
-        .Bind(async o => await ReserveInventoryAsync(o))
-        .Bind(async o => await ChargePaymentAsync(o))
-        .Bind(async o => await SendConfirmationAsync(o));
+    var saved = await ordersTable.OrderLines.Put(line).PutAsyncResult();
+    if (saved.IsFailed)
+    {
+        return saved;
+    }
+
+    return await ordersTable.Orders
+        .Update(Order.Keys.Pk(line.CustomerId), Order.Keys.Sk("order-1"))
+        .Set(x => new OrderUpdateModel { Status = "confirmed" })
+        .UpdateAsyncResult();
 }
 ```
 
@@ -620,11 +602,13 @@ dotnet add package Oproto.FluentDynamoDb.FluentResults
 
 Always catch specific exceptions rather than generic `Exception`:
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
 // ✅ Good - specific exception handling
 try
 {
-    await table.Put().WithItem(user).PutAsync();
+    await usersTable.Put(user).PutAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -634,7 +618,7 @@ catch (ProvisionedThroughputExceededException)
 {
     // Handle throttling
 }
-catch (ValidationException ex)
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
 {
     // Handle validation errors
     Console.WriteLine($"Validation error: {ex.Message}");
@@ -643,7 +627,7 @@ catch (ValidationException ex)
 // ❌ Bad - catching all exceptions
 try
 {
-    await table.Put().WithItem(user).PutAsync();
+    await usersTable.Put(user).PutAsync();
 }
 catch (Exception ex)
 {
@@ -655,27 +639,28 @@ catch (Exception ex)
 
 Convert DynamoDB exceptions to domain-specific errors:
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
+async Task CreateUserAsync(User newUser)
+{
+    try
+    {
+        await usersTable.Put(newUser)
+            .Where(x => x.UserId.AttributeNotExists())
+            .PutAsync();
+    }
+    catch (ConditionalCheckFailedException)
+    {
+        throw new UserAlreadyExistsException(newUser.UserId);
+    }
+}
+
 public class UserAlreadyExistsException : Exception
 {
     public UserAlreadyExistsException(string userId)
         : base($"User with ID '{userId}' already exists")
     {
-    }
-}
-
-public async Task CreateUserAsync(User user)
-{
-    try
-    {
-        await table.Put()
-            .WithItem(user)
-            .WithCondition($"attribute_not_exists({UserFields.UserId})")
-            .PutAsync();
-    }
-    catch (ConditionalCheckFailedException)
-    {
-        throw new UserAlreadyExistsException(user.UserId);
     }
 }
 ```
@@ -684,23 +669,26 @@ public async Task CreateUserAsync(User user)
 
 Log errors with context for debugging:
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
 using Microsoft.Extensions.Logging;
 
 public class UserRepository
 {
     private readonly ILogger<UserRepository> _logger;
-    private readonly DynamoDbTableBase _table;
+    private readonly UsersTable _table;
+
+    public UserRepository(ILogger<UserRepository> logger, UsersTable table)
+    {
+        _logger = logger;
+        _table = table;
+    }
 
     public async Task<User?> GetUserAsync(string userId)
     {
         try
         {
-            var response = await _table.Get()
-                .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-                .GetItemAsync<User>();
-            
-            return response.Item;
+            return await _table.Get(userId).GetItemAsync();
         }
         catch (ResourceNotFoundException ex)
         {
@@ -725,32 +713,30 @@ public class UserRepository
 
 Make operations idempotent where possible:
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2.Model;
+
 // Idempotent put with timestamp
-public async Task SaveUserAsync(User user)
+async Task SaveUserAsync(User toSave)
 {
-    user.UpdatedAt = DateTime.UtcNow;
-    
-    await table.Put()
-        .WithItem(user)
-        .PutAsync();
-    
+    toSave.UpdatedAt = DateTime.UtcNow;
+
+    await usersTable.Put(toSave).PutAsync();
+
     // Safe to retry - will just update the timestamp
 }
 
 // Idempotent update with condition
-public async Task IncrementCounterAsync(string userId)
+async Task IncrementCounterAsync(string id)
 {
     var requestId = Guid.NewGuid().ToString();
-    
+
     try
     {
-        await table.Update()
-            .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-            .Set($"SET {UserFields.Counter} = {UserFields.Counter} + {{0}}, " +
-                 $"{UserFields.LastRequestId} = {{1}}", 
-                 1, requestId)
-            .WithCondition($"{UserFields.LastRequestId} <> {{0}}", requestId)
+        await usersTable.Update(id)
+            .Set("SET #counter = #counter + {0}, lastRequestId = {1}", 1, requestId)
+            .WithAttribute("#counter", "count")
+            .Where("attribute_not_exists(lastRequestId) OR lastRequestId <> {0}", requestId)
             .UpdateAsync();
     }
     catch (ConditionalCheckFailedException)
@@ -764,23 +750,36 @@ public async Task IncrementCounterAsync(string userId)
 
 Set up monitoring for error rates:
 
-```csharp
+```csharp fixture=quick-reference
+using System.Diagnostics;
+using Amazon.DynamoDBv2.Model;
+
+public interface IMetrics
+{
+    void RecordSuccess(string operation, long elapsedMilliseconds);
+    void RecordError(string operation, string reason);
+}
+
 public class MetricsTrackingRepository
 {
     private readonly IMetrics _metrics;
+    private readonly UsersTable _table;
 
-    public async Task<User> GetUserAsync(string userId)
+    public MetricsTrackingRepository(IMetrics metrics, UsersTable table)
+    {
+        _metrics = metrics;
+        _table = table;
+    }
+
+    public async Task<User?> GetUserAsync(string userId)
     {
         var stopwatch = Stopwatch.StartNew();
-        
+
         try
         {
-            var response = await _table.Get()
-                .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-                .GetItemAsync<User>();
-            
+            var found = await _table.Get(userId).GetItemAsync();
             _metrics.RecordSuccess("GetUser", stopwatch.ElapsedMilliseconds);
-            return response.Item;
+            return found;
         }
         catch (ProvisionedThroughputExceededException)
         {

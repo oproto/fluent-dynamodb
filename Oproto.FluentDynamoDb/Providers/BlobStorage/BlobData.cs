@@ -40,6 +40,8 @@ public sealed class BlobData<T>
     private IBlobStorageProvider? _provider;
     private Func<Stream, CancellationToken, Task<T>>? _deserializer;
     private bool _isLoaded;
+    // The name of the property when it is [Sensitive]: its reference key is its stored value and stays out of exceptions (issue #344)
+    private string? _sensitivePropertyName;
     private readonly object _loadLock = new();
     private Task? _loadTask;
 
@@ -119,6 +121,10 @@ public sealed class BlobData<T>
     /// <param name="referenceKey">The reference key pointing to the stored blob.</param>
     /// <param name="provider">The blob storage provider to use for loading.</param>
     /// <param name="deserializer">The function to deserialize the blob data from a stream.</param>
+    /// <param name="sensitivePropertyName">
+    /// The name of the property when it is <c>[Sensitive]</c>, otherwise <c>null</c>. A load that fails then throws a
+    /// <see cref="BlobStorageException"/> that holds neither the reference key nor the exception of the provider.
+    /// </param>
     /// <returns>A new <see cref="BlobData{T}"/> instance that can load data from storage.</returns>
     /// <remarks>
     /// This method is intended for internal use by the source generator during entity deserialization.
@@ -128,13 +134,15 @@ public sealed class BlobData<T>
     internal static BlobData<T> FromReferenceKey(
         string referenceKey,
         IBlobStorageProvider? provider,
-        Func<Stream, CancellationToken, Task<T>>? deserializer)
+        Func<Stream, CancellationToken, Task<T>>? deserializer,
+        string? sensitivePropertyName = null)
     {
         return new BlobData<T>
         {
             ReferenceKey = referenceKey,
             _provider = provider,
             _deserializer = deserializer,
+            _sensitivePropertyName = sensitivePropertyName,
             _isLoaded = false,
             HasPendingData = false
         };
@@ -210,6 +218,15 @@ public sealed class BlobData<T>
             await using var stream = await _provider.RetrieveAsync(ReferenceKey, cancellationToken).ConfigureAwait(false);
             _value = await _deserializer(stream, cancellationToken).ConfigureAwait(false);
             _isLoaded = true;
+        }
+        catch (Exception ex) when (_sensitivePropertyName != null)
+        {
+            // The reference key is the stored value of a [Sensitive] property, and the exception of the provider or of the
+            // deserializer can quote it or the content. Neither is kept (issue #344).
+            throw new BlobStorageException(
+                $"Failed to load blob data for property '{_sensitivePropertyName}'. " +
+                "The reference key is not shown because the property is marked [Sensitive].",
+                Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(_sensitivePropertyName, typeof(BlobData<T>), ex));
         }
         catch (Exception ex) when (ex is not InvalidOperationException and not BlobStorageException)
         {

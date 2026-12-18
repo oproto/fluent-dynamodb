@@ -13,15 +13,15 @@
 
 ## Description
 
-Projection classes must be declared as partial to allow the source generator to add mapping code. The source generator extends the projection class with implementations of `IReadOnlyEntity` and `IProjectionModel`, which requires the class to be declared with the `partial` keyword.
+The generator adds the mapping code to the projection class in a second file: the `IProjectionModel<T>` and `IReadOnlyEntity` implementation with `ProjectedAttributeNames` and `FromDynamoDb`. That needs the `partial` modifier on the class declaration. This diagnostic is emitted for a class marked with `[DynamoDbProjection]` that is not partial.
 
-Without the `partial` modifier, the source generator cannot add the generated code to the class, and the projection will not function correctly at runtime.
+The generator emits no code for the class, so it does not implement `IReadOnlyEntity` and cannot be used as a query result type. A projection declared as a `record` is reported with [PROJ007](PROJ007.md) instead, because only classes are supported.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("Orders")]
 public partial class Order
 {
@@ -37,7 +37,6 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public class OrderSummary
 {
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```
@@ -61,7 +60,6 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
 }
 ```

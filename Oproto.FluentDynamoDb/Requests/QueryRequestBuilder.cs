@@ -207,6 +207,10 @@ public class QueryRequestBuilder<TEntity> :
     {
         ArgumentNullException.ThrowIfNull(request);
         _req = request;
+        // A projection carried by the raw request always wins over a generated default.
+        _manualProjection = !string.IsNullOrEmpty(request.ProjectionExpression);
+        _resolvedAliases = null;
+        _defaultApplied = false;
         return this;
     }
 
@@ -245,7 +249,19 @@ public class QueryRequestBuilder<TEntity> :
     /// <returns>The builder instance for method chaining.</returns>
     public QueryRequestBuilder<TEntity> UsingConsistentRead()
     {
-        _req.ConsistentRead = true;
+        return UsingConsistentRead(true);
+    }
+
+    /// <summary>
+    /// Explicitly sets whether this operation uses strongly consistent reads, overriding any
+    /// default configured through <see cref="FluentDynamoDbOptions.UseConsistentRead(bool)"/>.
+    /// Pass <c>false</c> to use an eventually consistent read when the options-level default is consistent.
+    /// </summary>
+    /// <param name="consistentRead"><c>true</c> for a strongly consistent read; <c>false</c> for an eventually consistent read.</param>
+    /// <returns>The builder instance for method chaining.</returns>
+    public QueryRequestBuilder<TEntity> UsingConsistentRead(bool consistentRead)
+    {
+        _req.ConsistentRead = consistentRead;
         return this;
     }
 
@@ -276,7 +292,9 @@ public class QueryRequestBuilder<TEntity> :
     /// <summary>
     /// Specifies which attributes to retrieve using a projection expression.
     /// This can significantly reduce the amount of data transferred and improve performance.
-    /// Use attribute name parameters (e.g., "#name") for reserved words.
+    /// The string is sent verbatim, it is never rewritten, and it wins over the projection a generated projection
+    /// type would request. Use attribute name parameters (e.g., "#name") for reserved words and add them
+    /// with <c>WithAttribute</c>.
     /// </summary>
     /// <param name="projectionExpression">A string that identifies the attributes to retrieve.</param>
     /// <returns>The builder instance for method chaining.</returns>
@@ -291,7 +309,91 @@ public class QueryRequestBuilder<TEntity> :
     {
         _req.ProjectionExpression = projectionExpression;
         _req.Select = Select.SPECIFIC_ATTRIBUTES;
+        _manualProjection = true;
+        _defaultApplied = false;
         return this;
+    }
+
+    /// <summary>
+    /// Sets the attribute names a projection result type reads. They are aliased (<c>#proj0</c>, ...) when the
+    /// request is built, and only if no manual projection was set. The last call wins, so one builder can serve
+    /// two result types. Passing <c>null</c> clears the default.
+    /// </summary>
+    internal QueryRequestBuilder<TEntity> WithDefaultProjection(IReadOnlyList<string>? attributeNames)
+    {
+        _defaultProjectionNames = attributeNames;
+        return this;
+    }
+
+    private IReadOnlyList<string>? _defaultProjectionNames;
+    private bool _manualProjection;
+    private bool _defaultApplied;
+    private Select? _selectBeforeDefault;
+    private Dictionary<string, string>? _resolvedAliases;
+
+    private void UndoDefaultProjection()
+    {
+        if (_resolvedAliases != null)
+        {
+            var names = _req.ExpressionAttributeNames;
+            if (names != null)
+            {
+                foreach (var alias in _resolvedAliases.Keys)
+                {
+                    names.Remove(alias);
+                }
+
+                if (names.Count == 0)
+                {
+                    _req.ExpressionAttributeNames = null;
+                }
+            }
+        }
+
+        if (_defaultApplied)
+        {
+            _req.ProjectionExpression = null;
+            // Restore Select only if nothing else changed it after the default was applied (for example Count()).
+            if (_req.Select == Select.SPECIFIC_ATTRIBUTES)
+            {
+                _req.Select = _selectBeforeDefault;
+            }
+        }
+
+        _resolvedAliases = null;
+        _defaultApplied = false;
+        _selectBeforeDefault = null;
+    }
+
+    private void ApplyDefaultProjection()
+    {
+        if (_manualProjection || _defaultProjectionNames == null || _defaultProjectionNames.Count == 0)
+        {
+            return;
+        }
+
+        var aliases = new Dictionary<string, string>();
+        var expression = ProjectionAliasing.Build(_defaultProjectionNames, _req.ExpressionAttributeNames, aliases);
+        if (aliases.Count == 0)
+        {
+            return;
+        }
+
+        // A new dictionary: the builder's own name map is shared with the request and must never receive aliases.
+        var merged = _req.ExpressionAttributeNames != null
+            ? new Dictionary<string, string>(_req.ExpressionAttributeNames)
+            : new Dictionary<string, string>();
+        foreach (var pair in aliases)
+        {
+            merged[pair.Key] = pair.Value;
+        }
+
+        _selectBeforeDefault = _req.Select;
+        _req.ProjectionExpression = expression;
+        _req.Select = Select.SPECIFIC_ATTRIBUTES;
+        _req.ExpressionAttributeNames = merged;
+        _resolvedAliases = aliases;
+        _defaultApplied = true;
     }
 
     /// <summary>
@@ -385,6 +487,49 @@ public class QueryRequestBuilder<TEntity> :
     /// <returns>A configured QueryRequest ready for execution.</returns>
     public QueryRequest ToQueryRequest()
     {
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw BlindIndexSearch.Unsupported(
+                "ToQueryRequest()", "the hash of the search is computed when a terminal runs, so no request exists before it.");
+        }
+        return BuildRequest();
+    }
+
+    /// <summary>
+    /// Builds the request of one terminal call that searches by a blind index: the builder's request with each placeholder value
+    /// replaced by the stored text of this call. The builder's own values stay untouched.
+    /// </summary>
+    internal QueryRequest ToQueryRequest(ResolvedBlindIndexSearch resolved)
+    {
+        var request = BuildRequest();
+        request.ExpressionAttributeValues = resolved.Substitute(_attrV.AttributeValues);
+        return request;
+    }
+
+    /// <summary>Puts the builder's own values back into the request after a terminal call that used resolved values.</summary>
+    internal void ReleaseResolvedRequest()
+    {
+        if (_attrV.AttributeValues.Count > 0)
+        {
+            _req.ExpressionAttributeValues = _attrV.AttributeValues;
+        }
+    }
+
+    /// <summary>Whether the expressions of this builder hold a blind index equality.</summary>
+    internal bool HasBlindIndexSearch => _attrV.BlindIndexPredicates.Count > 0;
+
+    /// <summary>Whether the request counts items instead of returning them.</summary>
+    internal bool IsCountQuery => _req.Select == Select.COUNT;
+
+    /// <summary>Whether a projection expression was set by the caller.</summary>
+    internal bool HasManualProjection => _manualProjection;
+
+    /// <summary>The name of the index that the request queries, or <c>null</c> for the table.</summary>
+    internal string? RequestIndexName => _req.IndexName;
+
+    private QueryRequest BuildRequest()
+    {
+        UndoDefaultProjection();
         if (_attrN.AttributeNames.Count > 0)
         {
             _req.ExpressionAttributeNames = _attrN.AttributeNames;
@@ -393,6 +538,7 @@ public class QueryRequestBuilder<TEntity> :
         {
             _req.ExpressionAttributeValues = _attrV.AttributeValues;
         }
+        ApplyDefaultProjection();
         return _req;
     }
 
@@ -409,8 +555,29 @@ public class QueryRequestBuilder<TEntity> :
     /// <exception cref="ValidationException">Thrown when the key condition expression is invalid.</exception>
     public async Task<QueryResponse> ToDynamoDbResponseAsync(CancellationToken cancellationToken = default)
     {
-        var request = ToQueryRequest();
-        
+        // The raw response is the unchecked candidate set of the server, so it is not available for a blind index search. The
+        // terminals of the library that re-check every item run the same work through ExecuteAsync(resolved, scope, token).
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw BlindIndexSearch.Unsupported("ToDynamoDbResponseAsync()", "it returns the unchecked response of the server.");
+        }
+        var (_, response) = await ExecuteAsync(resolved: null, scope: null, cancellationToken).ConfigureAwait(false);
+        return response;
+    }
+
+    /// <summary>
+    /// The work of <see cref="ToDynamoDbResponseAsync"/> for the terminals of the library: sends the request of one call, with the
+    /// stored texts of a blind index search substituted for its placeholders (<paramref name="resolved"/>), and returns the request
+    /// and the response. A failure of a search goes through the error boundary of 5.11 (<paramref name="scope"/>). The caller
+    /// re-checks the items.
+    /// </summary>
+    internal async Task<(QueryRequest Request, QueryResponse Response)> ExecuteAsync(
+        ResolvedBlindIndexSearch? resolved,
+        BlindIndexErrorScope? scope,
+        CancellationToken cancellationToken)
+    {
+        var request = resolved == null ? ToQueryRequest() : ToQueryRequest(resolved);
+
         if (_logger?.IsEnabled(LogLevel.Information) == true)
         {
             _logger.LogInformation(LogEventIds.ExecutingQuery,
@@ -441,7 +608,19 @@ public class QueryRequestBuilder<TEntity> :
 #pragma warning restore CS8601
             }
             
-            return response;
+            return (request, response);
+        }
+        catch (Exception ex) when (scope != null)
+        {
+            // A blind index search: the failure is logged without the exception object and its message, and an exception that
+            // holds the sent text is replaced. A cancellation is rethrown as it is.
+            scope.LogFailure(_logger, "Query", request.TableName, ex);
+            var replacement = ex is OperationCanceledException ? null : scope.Process(ex, "Query");
+            if (replacement != null)
+            {
+                throw replacement;
+            }
+            throw;
         }
         catch (Exception ex)
         {
@@ -449,6 +628,13 @@ public class QueryRequestBuilder<TEntity> :
                 "Query failed on table {TableName}",
                 request.TableName ?? "Unknown");
             throw;
+        }
+        finally
+        {
+            if (resolved != null)
+            {
+                ReleaseResolvedRequest();
+            }
         }
     }
 }

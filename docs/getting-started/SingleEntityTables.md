@@ -57,49 +57,45 @@ public partial class User
 
 The source generator creates a table class named `UsersTable` with an entity accessor:
 
-```csharp
-// Generated: UsersTable.g.cs
-public partial class UsersTable : DynamoDbTableBase
+```csharp skip
+// Generated: UsersTable.g.cs (abridged: member names only, bodies and overloads omitted)
+public partial class UsersTable : IDynamoDbTable
 {
-    public UsersTable(IAmazonDynamoDB client, string tableName) 
-        : base(client, tableName)
-    {
-        Users = new UsersAccessor(this);
-    }
-    
+    public UsersTable(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options = null) { ... }
+
     // Entity accessor - provides operations without generic parameters
-    public UsersAccessor Users { get; }
-    
-    // Entity accessor class with convenient methods
-    public class UsersAccessor
+    public UserAccessor Users { get; }
+
+    // Entity accessor class: builders and one-shot convenience methods
+    public class UserAccessor
     {
-        public GetItemRequestBuilder<User> Get(string userId) { ... }
+        public GetItemRequestBuilder<User> Get(string userId, KeyInputMode keyInputMode = KeyInputMode.Default) { ... }
+        public Task<User?> GetAsync(string userId, KeyInputMode keyInputMode = KeyInputMode.Default, CancellationToken cancellationToken = default) { ... }
         public QueryRequestBuilder<User> Query() { ... }
+        public QueryRequestBuilder<User> Query(Expression<Func<User, bool>> keyCondition) { ... }
         public PutItemRequestBuilder<User> Put(User item) { ... }
-        public UpdateItemRequestBuilder<User> Update(string userId) { ... }
-        public DeleteItemRequestBuilder<User> Delete(string userId) { ... }
+        public Task PutAsync(User item, ...) { ... }
+        public UpdateItemRequestBuilder<User> Update(string userId, ...) { ... }
+        public DeleteItemRequestBuilder<User> Delete(string userId, ...) { ... }
+        public Task DeleteAsync(string userId, ...) { ... }
     }
-    
-    // Generic table-level operations (also available)
-    public GetItemRequestBuilder<TEntity> Get<TEntity>() where TEntity : class { ... }
-    public QueryRequestBuilder<TEntity> Query<TEntity>() where TEntity : class { ... }
-    public PutItemRequestBuilder<TEntity> Put<TEntity>() where TEntity : class { ... }
-    // ... etc
+
+    // Table-level shortcuts for the default entity (Get, Query, Put, Update, Delete, GetAsync, PutAsync, ...)
+    // and generic table-level builders (Get<TEntity>(), Query<TEntity>(), Put<TEntity>(), ...)
 }
 ```
 
 **Key Points:**
 - `Users` accessor provides entity-specific operations with key parameters built-in
 - Generic methods (`Get<User>()`, `Query<User>()`) are also available for flexibility
-- Entity accessor methods accept key values directly (e.g., `Get(userId)` instead of `Get().WithKey(...)`)
+- Entity accessor methods accept key values directly (e.g., `Get(userId)` instead of `Get<User>().WithKey(...)`)
 
 ## Using Single-Entity Tables
 
 ### Creating the Table Instance
 
-```csharp
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
-using Oproto.FluentDynamoDb.Storage;
 
 var client = new AmazonDynamoDBClient();
 var usersTable = new UsersTable(client, "users");
@@ -107,11 +103,11 @@ var usersTable = new UsersTable(client, "users");
 
 ### Basic CRUD Operations
 
-All operations work directly on the table instance. You can use either the generic methods or entity-specific accessors:
+All operations work directly on the table instance. You can use either the entity accessors or the generic table-level methods:
 
-```csharp
+```csharp fixture=getting-started
 // Create a user
-var user = new User
+var newUser = new User
 {
     UserId = "user123",
     Email = "john@example.com",
@@ -119,32 +115,33 @@ var user = new User
 };
 
 // Option 1: Entity accessor (recommended - no generic parameter needed)
-await usersTable.Users.Put(user).PutAsync();
+await usersTable.Users.Put(newUser).PutAsync();
 
-// Option 2: Generic method
-await usersTable.Put<User>().WithItem(user).PutAsync();
+// Option 2: Entity accessor, one-shot convenience method
+await usersTable.Users.PutAsync(newUser);
+
+// Option 3: Generic table-level method
+await usersTable.Put(newUser).PutAsync();
 
 // Get a user - using entity accessor
-var response = await usersTable.Users.Get("user123").GetItemAsync();
+var found = await usersTable.Users.Get("user123").GetItemAsync();
 
 // Or with explicit field names (string literals work too!)
-var response = await usersTable.Get<User>()
-    .WithKey("pk", "user123")  // Can use string literal instead of User.Fields.UserId
+var foundByKey = await usersTable.Get<User>()
+    .WithKey("pk", User.Keys.Pk("user123"))  // Can use string literal instead of User.Fields.UserId
     .GetItemAsync();
 
-if (response.Item != null)
+if (found != null)
 {
-    Console.WriteLine($"Found: {response.Item.Name}");
+    Console.WriteLine($"Found: {found.Name}");
 }
 
 // Query users
-var queryResponse = await usersTable.Users.Query()
-    .Where($"{User.Fields.UserId} = {{0}}", "user123")
-    .ToListAsync();
+var users = await usersTable.Users.Query(x => x.UserId == User.Keys.Pk("user123")).ToListAsync();
 
 // Update a user
 await usersTable.Users.Update("user123")
-    .Set($"SET {User.Fields.Name} = {{0}}", "Jane Doe")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
     .UpdateAsync();
 
 // Delete a user
@@ -176,16 +173,17 @@ public partial class User
 
 **Usage with Generated Key Builders:**
 
-```csharp
+```csharp fixture=getting-started
 var usersTable = new UsersTable(client, "users");
 
 // Use generated key builder for consistent formatting
 var pk = User.Keys.Pk("user123");  // Returns "USER#user123"
 
-// Get user using generated key
-var response = await usersTable.Get<User>()
-    .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
-    .GetItemAsync();
+// Get user using the generated key
+var found = await usersTable.Users.Get(User.Keys.Pk("user123")).GetItemAsync();
+
+// Raw values also work: the default key input mode adds the "USER#" prefix when it is missing
+var sameUser = await usersTable.Users.Get("user123").GetItemAsync();
 ```
 
 **Key Prefix Properties:**
@@ -226,11 +224,11 @@ public partial class Order
 
 **Usage with Generated Key Builders:**
 
-```csharp
+```csharp fixture=getting-started
 var ordersTable = new OrdersTable(client, "orders");
 
 // Create an order - set key values with prefixes
-var order = new Order
+var newOrder = new Order
 {
     CustomerId = Order.Keys.Pk("customer123"),  // "CUSTOMER#customer123"
     OrderId = Order.Keys.Sk("order456"),        // "ORDER#order456"
@@ -238,30 +236,22 @@ var order = new Order
     Status = "pending"
 };
 
-await ordersTable.Put<Order>()
-    .WithItem(order)
-    .PutAsync();
+await ordersTable.Orders.PutAsync(newOrder);
 
 // Get a specific order using generated key builders
-var response = await ordersTable.Get<Order>()
-    .WithKey(Order.Fields.CustomerId, Order.Keys.Pk("customer123"), 
-             Order.Fields.OrderId, Order.Keys.Sk("order456"))
-    .GetItemAsync();
+var found = await ordersTable.Orders.GetAsync(Order.Keys.Pk("customer123"), Order.Keys.Sk("order456"));
 
 // Query all orders for a customer
-var customerOrders = await ordersTable.Query<Order>()
-    .Where($"{Order.Fields.CustomerId} = {{0}}", Order.Keys.Pk("customer123"))
-    .ToListAsync();
+var customerOrders = await ordersTable.Orders.Query(x => x.CustomerId == Order.Keys.Pk("customer123")).ToListAsync();
 
-foreach (var customerOrder in customerOrders.Items)
+foreach (var customerOrder in customerOrders)
 {
     Console.WriteLine($"Order {customerOrder.OrderId}: ${customerOrder.Total}");
 }
 
 // Query orders with sort key prefix (begins_with)
-var recentOrders = await ordersTable.Query<Order>()
-    .Where($"{Order.Fields.CustomerId} = {{0}} AND begins_with({Order.Fields.OrderId}, {{1}})",
-           Order.Keys.Pk("customer123"), "ORDER#")
+var recentOrders = await ordersTable.Orders
+    .Query(x => x.CustomerId == Order.Keys.Pk("customer123") && x.OrderId.StartsWith("ORDER#"))
     .ToListAsync();
 ```
 
@@ -277,40 +267,35 @@ public partial class Product
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
     
+    // Sort key of the CategoryIndex GSI
+    [GsiSortKey("CategoryIndex")]
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("price")]
     public decimal Price { get; set; }
-    
+
     // GSI for querying by category
     [GsiPartitionKey("CategoryIndex")]
     [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
-    
-    [GsiSortKey("CategoryIndex")]
-    [DynamoDbAttribute("name")]
-    public string CategorySortKey { get; set; } = string.Empty;
 }
 ```
 
 **Usage:**
 
-```csharp
+```csharp fixture=getting-started
 var productsTable = new ProductsTable(client, "products");
 
-// Query by primary key
-var product = await productsTable.Get<Product>()
-    .WithKey(Product.Fields.ProductId, "prod123")
-    .GetItemAsync();
+// Get by primary key
+var found = await productsTable.Products.GetAsync("prod123");
 
-// Query by category using GSI
-var electronicsProducts = await productsTable.Query<Product>()
-    .UsingIndex("CategoryIndex")
-    .Where($"{Product.Fields.Category} = {{0}}", "Electronics")
+// Query by category using the generated CategoryIndex property
+var electronicsProducts = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "Electronics")
     .ToListAsync();
 
-foreach (var prod in electronicsProducts.Items)
+foreach (var prod in electronicsProducts)
 {
     Console.WriteLine($"{prod.Name}: ${prod.Price}");
 }
@@ -325,14 +310,20 @@ foreach (var prod in electronicsProducts.Items)
 [DynamoDbTable("users")]
 public partial class User
 {
-    // ...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Also correct - explicit IsDefault is optional but allowed
 [DynamoDbTable("users", IsDefault = true)]
 public partial class User
 {
-    // ...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
 ```
 
@@ -342,16 +333,15 @@ Both approaches work identically. The `IsDefault` property is only required when
 
 Single-entity tables maintain backward compatibility with the previous table generation model. All operations work exactly as they did before:
 
-```csharp
+```csharp fixture=getting-started
 var table = new UsersTable(client, "users");
 
 // All these operations work directly on the table
-await table.Get<User>().WithKey(User.Fields.UserId, "user123").GetItemAsync();
-await table.Query<User>().Where($"{User.Fields.UserId} = {{0}}", "user123").ToListAsync();
-await table.Scan<User>().ToListAsync();
-await table.Put<User>().WithItem(user).PutAsync();
-await table.Delete<User>().WithKey(User.Fields.UserId, "user123").DeleteAsync();
-await table.Update<User>().WithKey(User.Fields.UserId, "user123").Set("SET ...").UpdateAsync();
+await table.Get<User>().WithKey(User.Fields.UserId, User.Keys.Pk("user123")).GetItemAsync();
+await table.Query<User>().Where($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123")).ToListAsync();
+await table.Put(user).PutAsync();
+await table.Delete<User>().WithKey(User.Fields.UserId, User.Keys.Pk("user123")).DeleteAsync();
+await table.Update<User>().WithKey(User.Fields.UserId, User.Keys.Pk("user123")).Set($"SET {User.Fields.Name} = {{0}}", "Jane Doe").UpdateAsync();
 ```
 
 **No Breaking Changes:** If you're upgrading from a previous version, your existing single-entity table code continues to work without modifications.
@@ -360,7 +350,7 @@ await table.Update<User>().WithKey(User.Fields.UserId, "user123").Set("SET ...")
 
 Transaction and batch operations are always available at the table level:
 
-```csharp
+```csharp fixture=getting-started
 var usersTable = new UsersTable(client, "users");
 var ordersTable = new OrdersTable(client, "orders");
 
@@ -423,13 +413,11 @@ public partial class BlogPost
     [DynamoDbAttribute("content")]
     public string Content { get; set; } = string.Empty;
     
-    [DynamoDbAttribute("authorId")]
-    public string AuthorId { get; set; } = string.Empty;
-    
+    // Partition key of the AuthorIndex GSI
     [GsiPartitionKey("AuthorIndex")]
     [DynamoDbAttribute("authorId")]
-    public string AuthorIndexKey { get; set; } = string.Empty;
-    
+    public string AuthorId { get; set; } = string.Empty;
+
     [GsiSortKey("AuthorIndex")]
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -459,22 +447,22 @@ public partial class BlogComment
 ```
 
 **Usage:**
-
-```csharp
+```csharp fixture=getting-started
 var client = new AmazonDynamoDBClient();
 var usersTable = new BlogUsersTable(client, "blog_users");
 var postsTable = new BlogPostsTable(client, "blog_posts");
 var commentsTable = new BlogCommentsTable(client, "blog_comments");
 
 // Create a user
-var user = new BlogUser
+var blogUser = new BlogUser
 {
     UserId = "user123",
     Username = "johndoe",
     Email = "john@example.com",
     EmailLower = "john@example.com"
 };
-await usersTable.Put<BlogUser>().WithItem(user).PutAsync();
+
+await usersTable.BlogUsers.PutAsync(blogUser);
 
 // Create a post
 var post = new BlogPost
@@ -482,10 +470,10 @@ var post = new BlogPost
     PostId = "post456",
     Title = "My First Post",
     Content = "Hello, world!",
-    AuthorId = "user123",
-    AuthorIndexKey = "user123"
+    AuthorId = "user123"
 };
-await postsTable.Put<BlogPost>().WithItem(post).PutAsync();
+
+await postsTable.BlogPosts.PutAsync(post);
 
 // Add a comment
 var comment = new BlogComment
@@ -495,23 +483,22 @@ var comment = new BlogComment
     Content = "Great post!",
     AuthorId = "user123"
 };
-await commentsTable.Put<BlogComment>().WithItem(comment).PutAsync();
 
-// Query posts by author
-var authorPosts = await postsTable.Query<BlogPost>()
-    .UsingIndex("AuthorIndex")
-    .Where($"{BlogPost.Fields.AuthorIndexKey} = {{0}}", "user123")
+await commentsTable.BlogComments.PutAsync(comment);
+
+// Query posts by author using the generated AuthorIndex property
+var authorPosts = await postsTable.AuthorIndex
+    .Query<BlogPost>(x => x.AuthorId == "user123")
     .ToListAsync();
 
 // Query comments for a post
-var postComments = await commentsTable.Query<BlogComment>()
-    .Where($"{BlogComment.Fields.PostId} = {{0}}", "post456")
+var postComments = await commentsTable.BlogComments
+    .Query(x => x.PostId == "post456")
     .ToListAsync();
 
-// Find user by email
-var userByEmail = await usersTable.Query<BlogUser>()
-    .UsingIndex("EmailIndex")
-    .Where($"{BlogUser.Fields.EmailLower} = {{0}}", "john@example.com")
+// Find user by email using the generated EmailIndex property
+var userByEmail = await usersTable.EmailIndex
+    .Query<BlogUser>(x => x.EmailLower == "john@example.com")
     .ToListAsync();
 ```
 
@@ -540,12 +527,12 @@ See [Multi-Entity Tables](../advanced-topics/MultiEntityTables.md) for the alter
 
 If you're upgrading from a previous version of Oproto.FluentDynamoDb, your single-entity table code continues to work without changes:
 
-```csharp
+```csharp fixture=getting-started
 // This code works in both old and new versions
 var table = new UsersTable(client, "users");
 
-await table.Get()
-    .WithKey(UserFields.UserId, "user123")
+await table.Get<User>()
+    .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
     .GetItemAsync();
 
 await table.Put(user)

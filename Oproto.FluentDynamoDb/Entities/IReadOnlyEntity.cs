@@ -27,6 +27,23 @@ public interface IReadOnlyEntity : IEntityMetadataProvider
         where TSelf : IReadOnlyEntity;
 
     /// <summary>
+    /// Creates an entity instance from a single DynamoDB item, resolving encryption, blob storage and the JSON
+    /// serializer from <paramref name="options"/>.
+    /// Types without encrypted or blob storage properties keep this default, which wraps the sync mapper.
+    /// Types with such properties override it, because the sync mapper cannot read them.
+    /// </summary>
+    /// <typeparam name="TSelf">The entity type implementing this interface.</typeparam>
+    /// <param name="item">The DynamoDB item as an AttributeValue dictionary.</param>
+    /// <param name="options">Configuration options that supply the field encryptor, blob storage providers and JSON serializer. If null, default behavior is used.</param>
+    /// <param name="cancellationToken">Cancellation token for the decrypt and blob loads.</param>
+    /// <returns>A task that resolves to the mapped instance.</returns>
+    static virtual Task<TSelf> FromDynamoDbAsync<TSelf>(
+        Dictionary<string, AttributeValue> item,
+        FluentDynamoDbOptions? options,
+        CancellationToken cancellationToken)
+        where TSelf : IReadOnlyEntity
+        => Task.FromResult(TSelf.FromDynamoDb<TSelf>(item, options));
+    /// <summary>
     /// Extracts the partition key value from a DynamoDB item.
     /// Used for grouping items that belong to the same entity.
     /// </summary>

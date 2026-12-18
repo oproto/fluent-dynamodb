@@ -51,6 +51,14 @@ public class BatchGetApiSurface
         item2 = result.GetItem<BasicPkEntity>(1);
         var item3 = result.GetItem<BasicPkEntity>(2);
 
+        // === Result access: async twins (for entities with [Encrypted] or [BlobStorage] properties) ===
+        var asyncItem = await result.GetItemAsync<BasicPkEntity>(0);
+        asyncItem = await result.GetItemAsync<BasicPkEntity>(0, CancellationToken.None);
+        var asyncItems = await result.GetItemsAsync<BasicPkEntity>(new[] { 0, 1, 2 });
+        asyncItems = await result.GetItemsAsync<BasicPkEntity>(new[] { 0, 1 }, CancellationToken.None);
+        asyncItems = await result.GetItemsRangeAsync<BasicPkEntity>(0, 2);
+        asyncItems = await result.GetItemsRangeAsync<BasicPkEntity>(0, 2, CancellationToken.None);
+
         // === Builder options ===
         // WithClient
         result = await DynamoDbBatch.Get

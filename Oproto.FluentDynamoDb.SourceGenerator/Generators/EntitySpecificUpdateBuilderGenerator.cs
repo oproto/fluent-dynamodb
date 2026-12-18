@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Microsoft.CodeAnalysis;
@@ -38,7 +39,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace};");
+        NamespaceBlock.FileScoped(sb, entity.Namespace);
         sb.AppendLine();
         
         // Class declaration
@@ -290,7 +291,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         // Generate parameter documentation
         foreach (var param in method.Parameters.Skip(1)) // Skip 'this' parameter
         {
-            sb.AppendLine($"    /// <param name=\"{param.Name}\">{GetParameterDescription(param)}</param>");
+            sb.AppendLine($"    /// <param name=\"{param.Name.TrimStart('@')}\">{GetParameterDescription(param)}</param>");
         }
         
         sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
@@ -444,7 +445,7 @@ internal static class EntitySpecificUpdateBuilderGenerator
         // Generate parameter documentation
         foreach (var param in method.Parameters.Skip(1)) // Skip 'this' parameter
         {
-            sb.AppendLine($"    /// <param name=\"{param.Name}\">{GetParameterDescription(param)}</param>");
+            sb.AppendLine($"    /// <param name=\"{param.Name.TrimStart('@')}\">{GetParameterDescription(param)}</param>");
         }
         
         sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
@@ -914,6 +915,43 @@ internal static class EntitySpecificUpdateBuilderGenerator
         sb.AppendLine($"    public new {builderClassName} ReturnOldValuesOnConditionCheckFailure()");
         sb.AppendLine($"    {{");
         sb.AppendLine($"        base.ReturnOldValuesOnConditionCheckFailure();");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
+
+        // IfExists
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Adds a condition that the item must already exist (key attributes must exist).");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} IfExists()");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.IfExists();");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
+
+        // IfNotExists
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Adds a condition that the item must not already exist (key attributes must not exist).");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} IfNotExists()");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.IfNotExists();");
+        sb.AppendLine($"        return this;");
+        sb.AppendLine($"    }}");
+        sb.AppendLine();
+
+        // WithKeyCondition
+        sb.AppendLine($"    /// <summary>");
+        sb.AppendLine($"    /// Sets the key condition for this operation.");
+        sb.AppendLine($"    /// </summary>");
+        sb.AppendLine($"    /// <param name=\"condition\">The key condition to apply.</param>");
+        sb.AppendLine($"    /// <returns>The builder instance for method chaining.</returns>");
+        sb.AppendLine($"    public new {builderClassName} WithKeyCondition(KeyCondition condition)");
+        sb.AppendLine($"    {{");
+        sb.AppendLine($"        base.WithKeyCondition(condition);");
         sb.AppendLine($"        return this;");
         sb.AppendLine($"    }}");
         sb.AppendLine();

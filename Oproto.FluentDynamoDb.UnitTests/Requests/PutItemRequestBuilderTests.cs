@@ -13,6 +13,7 @@ using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Collection("OperationContext")]
@@ -648,25 +649,16 @@ public class PutItemRequestBuilderTests
 
     /// <summary>
     /// Helper method to execute PutAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static async Task<OperationContextData?> ExecutePutAndGetContextAsync<T>(PutItemRequestBuilder<T> builder)
         where T : class, IDynamoDbEntity
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.PutAsync<T>();
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.PutAsync<T>());
     }
 
     #endregion Helper Methods

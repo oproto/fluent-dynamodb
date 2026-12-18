@@ -96,9 +96,9 @@ public class ExtractComponentsFormatStringHydrationTests
         var result = MapperGenerator.GenerateEntityImplementation(entity);
 
         // Assert — hydration uses int.Parse for the int property at the correct split index
-        result.Should().Contain("int.Parse(skParts[1])",
+        result.Should().Contain("int.Parse(skParts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Format 'SEQ#{0:D4}' splits to [SEQ, {0:D4}] — placeholder {0} at split index 1, " +
-            "and Sequence is int so it should use int.Parse(skParts[1])");
+            "and Sequence is int so it should use int.Parse(skParts[1]) in the invariant culture");
     }
 
     #region Helper Methods

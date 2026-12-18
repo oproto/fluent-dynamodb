@@ -1,11 +1,11 @@
 # S3BlobDemo
 
-This example demonstrates how to use the `[BlobReference]` attribute with FluentDynamoDb to store large binary data in Amazon S3 while keeping only a reference key in DynamoDB.
+This example demonstrates how to use an S3 blob provider with FluentDynamoDb to store large binary data in Amazon S3 while keeping only a reference key in DynamoDB.
 
 ## Features Demonstrated
 
 - **S3 Blob Storage Integration**: Store large files in S3 with references in DynamoDB
-- **`[BlobReference]` Attribute**: Mark properties for external blob storage
+- **`[BlobStorage]` with `BlobData<T>`**: Mark properties for external blob storage using named providers
 - **S3BlobProvider Configuration**: Configure bucket name, key prefix, and credentials
 - **CRUD Operations**: Upload, download, list, and delete media items
 - **Error Handling**: Graceful handling of S3-specific errors

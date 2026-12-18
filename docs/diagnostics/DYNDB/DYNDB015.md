@@ -13,13 +13,13 @@
 
 ## Description
 
-Related entity types must be valid DynamoDB entity classes. The type specified in the EntityType property of [RelatedEntity] must exist in the compilation and be decorated with [DynamoDbTable].
+The type specified in the EntityType property of [RelatedEntity] must be a type of the compilation. The generator checks the resolved type, so a type named like a C# keyword (`@do`) or in lower case is accepted, and a misspelled or missing type is reported.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("Invoices")]
 public partial class Invoice
 {
@@ -34,7 +34,7 @@ public partial class Invoice
     [RelatedEntity("INVOICE#*#LINE#*", EntityType = typeof(LineItem))]
     public List<LineItem> Lines { get; set; } = new();
 }
-// LineItem class does not exist or is not a DynamoDB entity
+// LineItem class does not exist
 ```
 
 ## Fix

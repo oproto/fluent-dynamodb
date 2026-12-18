@@ -26,7 +26,7 @@ Before performing operations, ensure you have:
 
 ### Basic Table Initialization
 
-```csharp
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Storage;
@@ -47,18 +47,19 @@ var ordersTable = new OrdersTable(client, "orders");
 Generated tables provide entity-specific accessor properties that eliminate the need for generic type parameters:
 
 ```csharp
-// Multi-entity table with entity accessors
-var table = new OrdersTable(client, "orders");
+// Multi-entity table with entity accessors (the generated table class, for example:
+// var table = new OrdersTable(client, "orders");)
 
 // Entity accessors provide type-safe operations without generic parameters
-var order = await table.Orders.GetAsync("order123");
+var order = await table.Orders.GetAsync("customer123", "order456");
 var orderLines = await table.OrderLines.Query()
-    .Where(x => x.OrderId == "order123")
+    .Where(x => x.CustomerId == "customer123")
     .ToListAsync();
 
 // Compare to generic approach (still available but more verbose)
 var order2 = await table.Get<Order>()
-    .WithKey("pk", "order123")
+    .WithKey("pk", "customer123")
+    .WithKey("sk", "order456")
     .GetItemAsync();
 ```
 
@@ -100,7 +101,7 @@ await table.Put<User>().WithItem(user).PutAsync();
 
 For advanced features like logging, encryption, blob storage, or geospatial support, use `FluentDynamoDbOptions`:
 
-```csharp
+```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
@@ -111,23 +112,22 @@ var client = new AmazonDynamoDBClient();
 var table = new UsersTable(client, "users");
 
 // With explicit default options
-var options = new FluentDynamoDbOptions();
-var table = new UsersTable(client, "users", options);
+var defaultOptions = new FluentDynamoDbOptions();
+var tableWithOptions = new UsersTable(client, "users", defaultOptions);
 
-// With logging enabled
-var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
-var options = new FluentDynamoDbOptions()
+// With logging enabled (loggerFactory is an ILoggerFactory, for example from dependency injection)
+var loggingOptions = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<UsersTable>());
 
-var table = new UsersTable(client, "users", options);
+var tableWithLogging = new UsersTable(client, "users", loggingOptions);
 
-// With multiple features combined
-var options = new FluentDynamoDbOptions()
+// With multiple features combined (encryptor is your IFieldEncryptor implementation)
+var combinedOptions = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<UsersTable>())
     .AddGeospatial()
     .WithEncryption(encryptor);
 
-var table = new UsersTable(client, "users", options);
+var tableWithFeatures = new UsersTable(client, "users", combinedOptions);
 ```
 
 > **Note**: See the [Configuration Guide](Configuration.md) for complete details on all available configuration options.
@@ -168,6 +168,18 @@ The source generator creates key builder methods:
 Key builders ensure consistent key formatting across your application:
 
 ```csharp
+[DynamoDbTable("entities")]
+public partial class User
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "PROFILE")]
+    [DynamoDbAttribute("sk")]
+    public string ProfileType { get; set; } = "MAIN";
+}
+
 // Get item with formatted keys
 var response = await table.Get<User>()
     .WithKey(User.Fields.UserId, User.Keys.Pk("user123"))
@@ -188,7 +200,7 @@ await table.Delete<User>()
 
 ### GSI Key Builders
 
-Key builders are also generated for Global Secondary Indexes:
+Key builders are also generated for Global Secondary Indexes whose key is built from other properties with `[Computed]` (a bare GSI key has no builder, because there is nothing to format):
 
 ```csharp
 [DynamoDbTable("orders")]
@@ -197,20 +209,31 @@ public partial class Order
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string OrderId { get; set; } = string.Empty;
-    
-    [GlobalSecondaryIndex("StatusIndex", IsPartitionKey = true)]
-    [DynamoDbAttribute("status")]
+
+    // GSI partition key built from Status: "STATUS#pending"
+    [GsiPartitionKey("StatusIndex")]
+    [DynamoDbAttribute("gsi1pk")]
+    [Computed("STATUS#{Status}")]
+    public string StatusKey { get; set; } = string.Empty;
+
+    [Extracted("StatusKey", 0)]
     public string Status { get; set; } = string.Empty;
-    
-    [GlobalSecondaryIndex("StatusIndex", IsSortKey = true)]
+
+    [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("createdAt")]
     public DateTime CreatedAt { get; set; }
 }
 
-// Query GSI with generated key builders
-var orders = await table.Query<Order>()
-    .UsingIndex(Order.Indexes.StatusIndex)
-    .Where($"{Order.Fields.Status} = {{0}}", Order.Keys.StatusIndex.Pk("pending"))
+var ordersTable = new OrdersTable(client, "orders");
+
+// Lambda: query the GSI with the generated GSI key builder
+var orders = await ordersTable.StatusIndex
+    .Query<Order>(x => x.StatusKey == Order.Keys.StatusIndex.Pk("pending"))
+    .ToListAsync();
+
+// Format string
+var sameOrders = await ordersTable.StatusIndex
+    .Query<Order>("gsi1pk = {0}", Order.Keys.StatusIndex.Pk("pending"))
     .ToListAsync();
 ```
 
@@ -294,14 +317,20 @@ You can reference DynamoDB attribute names in several ways:
 
 ```csharp
 // 1. Generated field constants (recommended) - compile-time validated
-.Where($"{User.Fields.Status} = {{0}}", "active")
+var byConstant = await table.Users.Query(x => x.UserId == "user123")
+    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+    .ToListAsync();
 
 // 2. String literals (simpler) - not compile-time validated
-.Where("status = :status")
-.WithValue(":status", "active")
+var byLiteral = await table.Users.Query(x => x.UserId == "user123")
+    .WithFilter("status = :status")
+    .WithValue(":status", "active")
+    .ToListAsync();
 
 // 3. Direct attribute names in format strings
-.Where($"status = {{0}}", "active")
+var byName = await table.Users.Query(x => x.UserId == "user123")
+    .WithFilter("status = {0}", "active")
+    .ToListAsync();
 ```
 
 **Trade-offs:**
@@ -408,27 +437,49 @@ await table.Users.Put(user)
 ```csharp
 // Only create if doesn't exist
 // Lambda (preferred)
-.Where(x => x.UserId.AttributeNotExists())
+await table.Users.Put(user)
+    .Where(x => x.UserId.AttributeNotExists())
+    .PutAsync();
 // Format string
-.Where($"attribute_not_exists({UserFields.UserId})")
+await table.Users.Put(user)
+    .Where($"attribute_not_exists({User.Fields.UserId})")
+    .PutAsync();
 
 // Only update if exists
 // Lambda (preferred)
-.Where(x => x.UserId.AttributeExists())
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where(x => x.UserId.AttributeExists())
+    .UpdateAsync();
 // Format string
-.Where($"attribute_exists({UserFields.UserId})")
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where($"attribute_exists({User.Fields.UserId})")
+    .UpdateAsync();
 
 // Only update if version matches (optimistic locking)
 // Lambda (preferred)
-.Where(x => x.Version == currentVersion)
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where(x => x.Version == currentVersion)
+    .UpdateAsync();
 // Format string
-.Where($"{UserFields.Version} = {{0}}", currentVersion)
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where($"{User.Fields.Version} = {{0}}", currentVersion)
+    .UpdateAsync();
 
 // Only update if status is specific value
 // Lambda (preferred)
-.Where(x => x.Status == "active")
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where(x => x.Status == "active")
+    .UpdateAsync();
 // Format string
-.Where($"{UserFields.Status} = {{0}}", "active")
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "Jane Doe" })
+    .Where($"{User.Fields.Status} = {{0}}", "active")
+    .UpdateAsync();
 ```
 
 ### Key Condition Shortcuts
@@ -486,7 +537,7 @@ var response = await table.Users.Put(user)
 // Check if an item was replaced
 if (response.Attributes != null && response.Attributes.Count > 0)
 {
-    var oldUser = UserMapper.FromAttributeMap(response.Attributes);
+    var oldUser = User.FromDynamoDb<User>(response.Attributes);
     Console.WriteLine($"Replaced user: {oldUser.Name}");
 }
 ```
@@ -512,9 +563,9 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 }
 ```
 
-> **Note**: `PutAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `PutAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 **Return Value Options:**
 - `ReturnAllOldValues()` - Returns all attributes of the old item
@@ -581,6 +632,9 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
 }
 
 // Convenience method API (recommended for simple gets)
@@ -596,10 +650,10 @@ else
 }
 
 // Builder API (equivalent)
-var response = await table.Users.Get("user123").GetItemAsync();
-if (response.Item != null)
+var found = await table.Users.Get("user123").GetItemAsync();
+if (found != null)
 {
-    Console.WriteLine($"Found user: {response.Item.Name}");
+    Console.WriteLine($"Found user: {found.Name}");
 }
 ```
 
@@ -631,16 +685,18 @@ Retrieve only specific attributes to reduce data transfer and improve performanc
 
 ```csharp
 // Builder API required for projections
-var response = await table.Users.Get("user123")
-    .WithProjection($"{User.Fields.Name}, {User.Fields.Email}")
+// "name" is a DynamoDB reserved word, so it is written as the alias "#name"
+var user = await table.Users.Get("user123")
+    .WithProjection($"#name, {User.Fields.Email}")
+    .WithAttribute("#name", User.Fields.Name)
     .GetItemAsync();
 
 // Note: Other properties will have default values
-if (response.Item != null)
+if (user != null)
 {
-    Console.WriteLine($"Name: {response.Item.Name}");
-    Console.WriteLine($"Email: {response.Item.Email}");
-    // response.Item.Status will be default value
+    Console.WriteLine($"Name: {user.Name}");
+    Console.WriteLine($"Email: {user.Email}");
+    // user.Status will be default value
 }
 ```
 
@@ -781,17 +837,15 @@ Use DynamoDB expressions for advanced updates:
 
 ```csharp
 // Set if attribute doesn't exist
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = if_not_exists({UserFields.Name}, {{0}})", 
+await table.Users.Update("user123")
+    .Set($"SET {User.Fields.Name} = if_not_exists({User.Fields.Name}, {{0}})",
          "Default Name")
     .UpdateAsync();
 
-// Concatenate strings
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.FullName} = list_append({UserFields.FirstName}, {{0}})", 
-         " " + user.LastName)
+// Append to a list (DynamoDB has no string concatenation in update expressions)
+await table.Users.Update("user123")
+    .Set($"SET {User.Fields.Tags} = list_append({User.Fields.Tags}, {{0}})",
+         new List<string> { "vip" })
     .UpdateAsync();
 ```
 
@@ -802,31 +856,34 @@ Lambda expressions provide type-safe access to DynamoDB update operations throug
 ```csharp
 // The lambda parameter (x) provides access to special update operations
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel 
+    .Set(x => new UserUpdateModel
     {
         // Simple assignment
         Name = "Jane Doe",
-        
+
         // Atomic increment using Add()
         LoginCount = x.LoginCount.Add(1),
-        
+
         // Add elements to a set
-        Tags = x.Tags.Add("premium", "verified"),
-        
+        Categories = x.Categories.Add("premium", "verified"),
+
         // Remove attribute using Remove()
         TempData = x.TempData.Remove(),
-        
-        // Delete elements from a set
-        OldTags = x.OldTags.Delete("deprecated"),
-        
+
         // Set default value if attribute doesn't exist
-        ViewCount = x.ViewCount.IfNotExists(0),
-        
+        Count = x.Count.IfNotExists(0),
+
         // Append to a list
-        History = x.History.ListAppend("login-event"),
-        
-        // Prepend to a list (most recent first)
-        RecentActivity = x.RecentActivity.ListPrepend("new-event")
+        Tags = x.Tags.ListAppend("login-event")
+    })
+    .UpdateAsync();
+
+// Delete elements from a set and prepend to a list (most recent first)
+await table.Users.Update("user123")
+    .Set(x => new UserUpdateModel
+    {
+        Categories = x.Categories.Delete("deprecated"),
+        Tags = x.Tags.ListPrepend("new-event")
     })
     .UpdateAsync();
 ```
@@ -837,10 +894,10 @@ await table.Users.Update("user123")
 |-----------|-------------|---------|
 | `x.Prop.Add(value)` | Atomic increment/add to set | `x.LoginCount.Add(1)` |
 | `x.Prop.Remove()` | Remove attribute entirely | `x.TempData.Remove()` |
-| `x.Prop.Delete(elements)` | Remove elements from set | `x.Tags.Delete("old")` |
+| `x.Prop.Delete(elements)` | Remove elements from set | `x.Categories.Delete("old")` |
 | `x.Prop.IfNotExists(default)` | Set only if attribute missing | `x.Count.IfNotExists(0)` |
-| `x.Prop.ListAppend(elements)` | Append to end of list | `x.History.ListAppend("event")` |
-| `x.Prop.ListPrepend(elements)` | Prepend to start of list | `x.Recent.ListPrepend("event")` |
+| `x.Prop.ListAppend(elements)` | Append to end of list | `x.Tags.ListAppend("event")` |
+| `x.Prop.ListPrepend(elements)` | Prepend to start of list | `x.Tags.ListPrepend("event")` |
 | `x.Prop + value` | Arithmetic addition | `x.Score + 10` |
 | `x.Prop - value` | Arithmetic subtraction | `x.Score - 5` |
 
@@ -856,12 +913,12 @@ await table.Users.Update("user123")
 
 // Decrement (use negative number)
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { Credits = x.Credits.Add(-10) })
+    .Set(x => new UserUpdateModel { Count = x.Count.Add(-10) })
     .UpdateAsync();
 
 // Add elements to a set
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { Tags = x.Tags.Add("premium", "verified") })
+    .Set(x => new UserUpdateModel { Categories = x.Categories.Add("premium", "verified") })
     .UpdateAsync();
 
 // 2. ALTERNATIVE: Format string
@@ -894,10 +951,10 @@ await table.Users.Update("user123")
 
 // Remove multiple attributes
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel 
-    { 
+    .Set(x => new UserUpdateModel
+    {
         TempData = x.TempData.Remove(),
-        CachedValue = x.CachedValue.Remove()
+        MiddleName = x.MiddleName.Remove()
     })
     .UpdateAsync();
 
@@ -908,7 +965,7 @@ await table.Users.Update("user123")
 
 // Remove element from a list by index (format string only)
 await table.Users.Update("user123")
-    .Set($"REMOVE {User.Fields.Addresses}[0]")
+    .Set($"REMOVE {User.Fields.Tags}[0]")
     .UpdateAsync();
 ```
 
@@ -919,12 +976,12 @@ Remove elements from sets:
 ```csharp
 // 1. PREFERRED: Lambda expression
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { Tags = x.Tags.Delete("old-tag", "deprecated") })
+    .Set(x => new UserUpdateModel { Categories = x.Categories.Delete("old-category", "deprecated") })
     .UpdateAsync();
 
 // 2. ALTERNATIVE: Format string
 await table.Users.Update("user123")
-    .Set($"DELETE {User.Fields.Tags} {{0}}", new HashSet<string> { "old-tag" })
+    .Set($"DELETE {User.Fields.Categories} {{0}}", new HashSet<string> { "old-category" })
     .UpdateAsync();
 ```
 
@@ -937,17 +994,17 @@ await table.Users.Update("user123")
 ```csharp
 // Initialize counter to 0 if it doesn't exist
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { ViewCount = x.ViewCount.IfNotExists(0) })
+    .Set(x => new UserUpdateModel { Count = x.Count.IfNotExists(0) })
     .UpdateAsync();
 
 // Append events to history list
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { History = x.History.ListAppend("login", "view-profile") })
+    .Set(x => new UserUpdateModel { Tags = x.Tags.ListAppend("login", "view-profile") })
     .UpdateAsync();
 
 // Prepend events (most recent first)
 await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { RecentActivity = x.RecentActivity.ListPrepend("new-event") })
+    .Set(x => new UserUpdateModel { Tags = x.Tags.ListPrepend("new-event") })
     .UpdateAsync();
 ```
 
@@ -1062,7 +1119,7 @@ var response = await table.Users.Update("user123")
     .ReturnAllNewValues()
     .ToDynamoDbResponseAsync();
 
-var updatedUser = UserMapper.FromAttributeMap(response.Attributes);
+var updatedUser = User.FromDynamoDb<User>(response.Attributes);
 Console.WriteLine($"Updated user: {updatedUser.Name}");
 ```
 
@@ -1088,9 +1145,9 @@ if (context?.PostOperationValues != null)
 }
 ```
 
-> **Note**: `UpdateAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `UpdateAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 **Return Value Options:**
 - `ReturnAllNewValues()` - All attributes after update
@@ -1147,15 +1204,23 @@ await table.Users.Delete("user123")
 ```csharp
 // Only delete if item exists
 // Lambda (preferred)
-.Where(x => x.UserId.AttributeExists())
+await table.Users.Delete("user123")
+    .Where(x => x.UserId.AttributeExists())
+    .DeleteAsync();
 // Format string
-.Where($"attribute_exists({User.Fields.UserId})")
+await table.Users.Delete("user123")
+    .Where($"attribute_exists({User.Fields.UserId})")
+    .DeleteAsync();
 
 // Only delete if version matches (optimistic locking)
 // Lambda (preferred)
-.Where(x => x.Version == currentVersion)
+await table.Users.Delete("user123")
+    .Where(x => x.Version == currentVersion)
+    .DeleteAsync();
 // Format string
-.Where($"{User.Fields.Version} = {{0}}", currentVersion)
+await table.Users.Delete("user123")
+    .Where($"{User.Fields.Version} = {{0}}", currentVersion)
+    .DeleteAsync();
 ```
 
 > **Note**: Convenience methods don't support conditions. Use the builder pattern when you need conditional expressions.
@@ -1196,7 +1261,7 @@ var response = await table.Users.Delete("user123")
 
 if (response.Attributes != null && response.Attributes.Count > 0)
 {
-    var deletedUser = UserMapper.FromAttributeMap(response.Attributes);
+    var deletedUser = User.FromDynamoDb<User>(response.Attributes);
     Console.WriteLine($"Deleted user: {deletedUser.Name}");
     
     // Could save to audit log, implement undo, etc.
@@ -1226,9 +1291,9 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 }
 ```
 
-> **Note**: `DeleteAsync()` returns `Task` (void) and populates `DynamoDbOperationContext.Current` with operation metadata. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
+> **Note**: `DeleteAsync()` returns `Task` (void) and fills `DynamoDbOperationContext.Current` with operation metadata, which the code that awaits it can read. Use `ToDynamoDbResponseAsync()` when you need direct access to the raw AWS SDK response.
 
-> **Warning**: `DynamoDbOperationContext` uses `AsyncLocal<T>` which may not be suitable for unit testing scenarios where async context doesn't flow as expected. For testable code, prefer `ToDynamoDbResponseAsync()` or inject the context access pattern.
+> **Note**: Read `DynamoDbOperationContext.Current` in the method that awaits the terminal, and not after a parallel call started from the same flow. [Operation Context](#operation-context) lists what else leaves it unset.
 
 ### Delete with Error Handling
 
@@ -1251,6 +1316,37 @@ catch (ResourceNotFoundException)
 {
     Console.WriteLine("Table does not exist");
 }
+```
+
+## Operation Context
+
+A builder terminal that returns the entity (or nothing) keeps the rest of the response in `DynamoDbOperationContext.Current`: `ConsumedCapacity`, `ItemCount`, `ScannedCount`, `LastEvaluatedKey`, `RawItem`, `RawItems`, `PreOperationValues`, `PostOperationValues`, `ItemCollectionMetrics` and `ResponseMetadata`. The terminal installs a new `OperationContextData` in the calling async flow when it starts and fills it when the call completes, so the method that awaits the terminal reads it right after the `await`.
+
+```csharp
+var user = await table.Users.Get(userId).GetItemAsync();
+// The context of the Get above
+var context = DynamoDbOperationContext.Current;
+var capacity = context?.ConsumedCapacity?.CapacityUnits;
+var rawItem = context?.RawItem;
+```
+
+`Current` is the last operation that completed in the flow. A call completes when its result is ready, after the mapping of the response to entities. While a call is running, and after a call that failed (also one whose mapping failed after the response arrived), it still returns the previous operation (or `null` before the first one). A call replaces the object and never changes the one a parent or sibling flow holds. `EncryptionContextId` set before the call is carried into the new object.
+
+The context is set by the generated convenience methods (`GetAsync`, `PutAsync`, `UpdateAsync` and `DeleteAsync` of a table and of its entity accessors, and the table shortcuts that take a pre-built SDK request) and by `GetItemAsync()`, `ToListAsync()` (Query, Scan and projections), `ToCompositeEntityAsync()`, `ToCompositeEntityListAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()`, the PartiQL terminals (`ToListAsync()`, `ToCompoundEntityAsync()`, `ExecuteAsync()`), the batch PartiQL `ExecuteAsync()` and `ExecuteAndMapAsync()`, the `ExecuteAsync()` and `ExecuteAndMapAsync()` of the batch get and transaction get builders and the `ExecuteAsync()` of the batch write and transaction write builders, which have no `ExecuteAndMapAsync()` (`DynamoDbBatch.Get`, `DynamoDbBatch.Write`, `DynamoDbTransactions.Get`, `DynamoDbTransactions.Write`), `DynamoDbBatch.WriteAsync(client, request)`, `DynamoDbBatch.GetAsync(client, request)`, `DynamoDbTransactions.WriteAsync(client, request)`, `DynamoDbTransactions.GetAsync(client, request)` and the `...AsyncResult()` terminals of the FluentResults package. In a blind index search `RawItems` holds the items that passed the check only. The batch and transaction calls set the same fields as `DynamoDbBatch.GetAsync(client, request)` and the other request-based methods: `OperationType` (`BatchGetItem`, `BatchWriteItem`, `TransactGetItems`, `TransactWriteItems`), `EncryptionContextId`, the first `ConsumedCapacity` and `ResponseMetadata`. They set no `RawItem`, `RawItems`, `ItemCount` or `TableName`: read the items from the response they return. The `ToDynamoDbResponseAsync()` methods do not set the context: use the response they return.
+
+Three cases leave `Current` unchanged for the code that calls them:
+
+- **An async method between your code and the terminal.** A change made inside an async method does not flow back to its caller. In `async Task<User?> LoadAsync() => await table.Users.Get(id).GetItemAsync();` the context is set inside `LoadAsync`, so the caller of `LoadAsync` does not see it. Read `Current` in `LoadAsync`, or return what you need from it. The generated convenience methods (`table.Users.GetAsync(id)`, `table.Users.PutAsync(user)`, `table.Users.DeleteAsync(id)`, `UpdateAsync`, their typed, constant-key and `KeyCondition` variants, and the `...AsyncResult` variants) are not methods of this kind: they return the task of the builder terminal, so `Current` is readable after `await table.Users.GetAsync(id)` as it is after `await table.Users.Get(id).GetItemAsync()`.
+- **Parallel calls started from one flow.** Each call fills only its own object, so the calls never overwrite each other's data, but `Current` of the calling flow points at the call that started last. Do not rely on `Current` after `Task.WhenAll(...)`. Read each call's `builder.Response` (`query.Response?.ConsumedCapacity`), or run each call in its own flow with `Task.Run`, where the flow reads its own `Current`.
+- **Setting `EncryptionContextId` while a call runs.** The setter replaces the object of the calling flow, so a call that started earlier fills an object that this flow no longer holds.
+
+```csharp
+// Each Task.Run flow reads the context of its own call
+var results = await Task.WhenAll(new[] { "c1", "c2" }.Select(id => Task.Run(async () =>
+{
+    var orders = await table.Orders.Query(x => x.CustomerId == id).ToListAsync();
+    return (Orders: orders, Capacity: DynamoDbOperationContext.Current?.ConsumedCapacity);
+})));
 ```
 
 ## Batch Operations
@@ -1304,14 +1400,20 @@ var response = await DynamoDbBatch.Get
     .Add(table.Get(userIds[2]))
     .ExecuteAsync();
 
-// Process results
-if (response.Responses.TryGetValue("users", out var items))
+// Process results: read each item by the position it was added at (null when not found)
+for (var i = 0; i < userIds.Length; i++)
 {
-    foreach (var item in items)
+    var found = response.GetItem<User>(i);
+    if (found != null)
     {
-        var user = UserMapper.FromAttributeMap(item);
-        Console.WriteLine($"User: {user.Name}");
+        Console.WriteLine($"User: {found.Name}");
     }
+}
+
+// Check for keys DynamoDB did not process
+if (response.HasUnprocessedKeys)
+{
+    Console.WriteLine($"Warning: {response.UnprocessedKeys.Count} tables have unprocessed keys");
 }
 ```
 
@@ -1340,44 +1442,51 @@ See [Batch Operations](BatchOperations.md) for detailed batch operation patterns
 
 1. **Use Projection Expressions**
    ```csharp
-   // ✅ Good - only retrieve needed attributes
-   .WithProjection($"{UserFields.Name}, {UserFields.Email}")
-   
+   // ✅ Good - only retrieve needed attributes ("name" is a reserved word, so it is aliased)
+   var user = await table.Users.Get("user123")
+       .WithProjection($"#name, {User.Fields.Email}")
+       .WithAttribute("#name", User.Fields.Name)
+       .GetItemAsync();
+
    // ❌ Avoid - retrieves all attributes without projection
-   .GetItemAsync()
+   var fullUser = await table.Users.Get("user123").GetItemAsync();
    ```
 
 2. **Use Eventually Consistent Reads When Possible**
    ```csharp
    // ✅ Good - faster and cheaper for most use cases
-   .GetItemAsync()
-   
+   var user = await table.Users.Get("user123").GetItemAsync();
+
    // ⚠️ Use sparingly - 2x cost
-   .UsingConsistentRead().GetItemAsync()
+   var consistentUser = await table.Users.Get("user123").UsingConsistentRead().GetItemAsync();
    ```
 
 3. **Use Batch Operations**
    ```csharp
+   var ids = new[] { "user1", "user2" };
+
    // ✅ Good - single request for multiple items
-   await DynamoDbBatch.Get
-       .Add(table.Get(id1))
-       .Add(table.Get(id2))
+   var response = await DynamoDbBatch.Get
+       .Add(table.Get(ids[0]))
+       .Add(table.Get(ids[1]))
        .ExecuteAsync();
-   
+
    // ❌ Avoid - multiple requests
    foreach (var id in ids)
    {
-       await table.Get().WithKey(...).GetItemAsync();
+       await table.Users.Get(id).GetItemAsync();
    }
    ```
 
 4. **Use Conditional Expressions Wisely**
    ```csharp
    // ✅ Good - prevents unnecessary writes
-   .Where($"attribute_not_exists({UserFields.UserId})")
-   
+   await table.Users.Put(user)
+       .Where(x => x.UserId.AttributeNotExists())
+       .PutAsync();
+
    // ❌ Avoid - always writes, even if unchanged
-   await table.Put().WithItem(user).PutAsync();
+   await table.Users.Put(user).PutAsync();
    ```
 
 ## Error Handling
@@ -1385,11 +1494,12 @@ See [Batch Operations](BatchOperations.md) for detailed batch operation patterns
 ### Common Exceptions
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 
 try
 {
-    await table.Put().WithItem(user).PutAsync();
+    await table.Users.Put(user).PutAsync();
 }
 catch (ConditionalCheckFailedException ex)
 {
@@ -1406,7 +1516,7 @@ catch (ResourceNotFoundException ex)
     // Table doesn't exist
     Console.WriteLine("Table not found");
 }
-catch (ValidationException ex)
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
 {
     // Invalid request parameters
     Console.WriteLine($"Validation error: {ex.Message}");
@@ -1421,7 +1531,7 @@ catch (AmazonDynamoDBException ex)
 ### Retry Strategy
 
 ```csharp
-public async Task<T> ExecuteWithRetry<T>(
+async Task<T> ExecuteWithRetry<T>(
     Func<Task<T>> operation,
     int maxRetries = 3)
 {
@@ -1437,13 +1547,13 @@ public async Task<T> ExecuteWithRetry<T>(
             await Task.Delay(100 * (int)Math.Pow(2, i));
         }
     }
-    
+
     throw new Exception("Max retries exceeded");
 }
 
 // Usage
-var response = await ExecuteWithRetry(() => 
-    table.Get().WithKey(UserFields.UserId, UserKeys.Pk("user123")).GetItemAsync()
+var user = await ExecuteWithRetry(() =>
+    table.Users.Get("user123").GetItemAsync()
 );
 ```
 
@@ -1488,9 +1598,30 @@ var response = await ExecuteWithRetry(() =>
 You can freely mix both patterns in the same codebase:
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
+
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("version")]
+    public int Version { get; set; }
+}
+
 public class UserService
 {
     private readonly UsersTable _table;
+
+    public UserService(UsersTable table) => _table = table;
 
     // Convenience method for simple operations
     public Task<User?> GetUserAsync(string userId) =>
@@ -1500,35 +1631,35 @@ public class UserService
     public async Task<User?> CreateUserAsync(User user)
     {
         var response = await _table.Users.Put(user)
-            .Where("attribute_not_exists({0})", User.Fields.UserId)
+            .Where(x => x.UserId.AttributeNotExists())
             .ReturnAllOldValues()
             .ToDynamoDbResponseAsync();
-        
-        return response.Attributes != null 
-            ? UserMapper.FromAttributeMap(response.Attributes) 
+
+        return response.Attributes is { Count: > 0 }
+            ? User.FromDynamoDb<User>(response.Attributes)
             : null;
     }
 
     // Convenience method for simple updates
     public Task UpdateUserStatusAsync(string userId, string status) =>
-        _table.Users.UpdateAsync(userId, update => 
+        _table.Users.UpdateAsync(userId, update =>
             update.Set(x => new UserUpdateModel { Status = status }));
 
     // Builder pattern for optimistic locking
-    public Task<bool> UpdateUserWithVersionAsync(
-        string userId, 
-        string newEmail, 
+    public async Task<bool> UpdateUserWithVersionAsync(
+        string userId,
+        string newEmail,
         int currentVersion)
     {
         try
         {
             await _table.Users.Update(userId)
-                .Set(x => new UserUpdateModel 
-                { 
+                .Set(x => new UserUpdateModel
+                {
                     Email = newEmail,
                     Version = currentVersion + 1
                 })
-                .Where($"{User.Fields.Version} = {{0}}", currentVersion)
+                .Where(x => x.Version == currentVersion)
                 .UpdateAsync();
             return true;
         }

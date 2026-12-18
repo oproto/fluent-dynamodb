@@ -148,9 +148,10 @@ public class KeysGenerator_FormatSpecifierTests
         // Act
         var result = KeysGenerator.GenerateKeysClass(entity);
 
-        // Assert - CultureInfo.InvariantCulture should NOT be present
-        result.Should().NotContain("System.Globalization.CultureInfo.InvariantCulture",
-            "without format specifiers, InvariantCulture should not be emitted for backwards compatibility");
+        // Assert - string.Format must not take CultureInfo.InvariantCulture. The DateOnly component is written by
+        // ToString("O", InvariantCulture) before string.Format sees it (issue #295), which is not tested here.
+        result.Should().NotContain("string.Format(System.Globalization.CultureInfo.InvariantCulture",
+            "without format specifiers, string.Format does not get an InvariantCulture argument");
     }
 
     /// <summary>

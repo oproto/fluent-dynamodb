@@ -44,7 +44,7 @@ public class DiscriminatorCodeGeneratorTests
         // Assert
         result.Should().NotBeNullOrEmpty();
         result.Should().Contain("item.TryGetValue(\"SK\", out var discriminatorAttr)");
-        result.Should().Contain("actualDiscriminator != null && actualDiscriminator.StartsWith(\"USER#\")");
+        result.Should().Contain("actualDiscriminator != null && actualDiscriminator.StartsWith(\"USER#\", global::System.StringComparison.Ordinal)");
         result.Should().Contain("DiscriminatorMismatchException.Create");
     }
 
@@ -65,7 +65,7 @@ public class DiscriminatorCodeGeneratorTests
         // Assert
         result.Should().NotBeNullOrEmpty();
         result.Should().Contain("item.TryGetValue(\"SK\", out var discriminatorAttr)");
-        result.Should().Contain("actualDiscriminator != null && actualDiscriminator.EndsWith(\"#USER\")");
+        result.Should().Contain("actualDiscriminator != null && actualDiscriminator.EndsWith(\"#USER\", global::System.StringComparison.Ordinal)");
         result.Should().Contain("DiscriminatorMismatchException.Create");
     }
 

@@ -45,6 +45,7 @@ This attribute is required on every entity class. It tells the source generator 
 | `DiscriminatorProperty` | `string?` | `null` | DynamoDB attribute name containing the discriminator (e.g., "entity_type", "SK", "PK") |
 | `DiscriminatorValue` | `string?` | `null` | Exact value to match for this entity type |
 | `DiscriminatorPattern` | `string?` | `null` | Pattern to match with wildcard support (e.g., "USER#*") |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Default [`DateTimeEnforcement`](#datetimeenforcement) of the `DateTime` properties of the entity. A property overrides it. `Declared` reports build warnings; `Strict` also reports build errors and checks the `Kind` of the values at run time. |
 
 ### Discriminator Configuration
 
@@ -56,14 +57,25 @@ Use a dedicated attribute to store entity type:
 
 ```csharp
 [DynamoDbTable("entities",
+    IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER")]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 ```
 
 **DynamoDB Item:**
@@ -139,26 +151,45 @@ public partial class User
 [DynamoDbTable("users")]
 public partial class User
 {
-    // Properties...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
+```
 
+Custom namespace for the generated table class:
+
+```csharp fixture=computed-key-overloads
 // Custom namespace for generated table class
 [DynamoDbTable("users", Namespace = "MyApp.Data.Tables")]
 public partial class User
 {
     // Entity stays in its declared namespace
     // Generated UsersTable class is in MyApp.Data.Tables namespace
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
+```
 
+Attribute-based discriminator:
+
+```csharp
 // Attribute-based discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
 public partial class User
 {
-    // Properties...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 }
+```
 
+Sort key pattern discriminator:
+
+```csharp
 // Sort key pattern discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
@@ -168,12 +199,16 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string TenantId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
 }
+```
 
+Legacy discriminator:
+
+```csharp
 // Legacy (deprecated but still supported)
 [DynamoDbTable("entities", EntityDiscriminator = "USER")]
 public partial class LegacyUser
@@ -181,9 +216,14 @@ public partial class LegacyUser
     // Equivalent to:
     // DiscriminatorProperty = "entity_type"
     // DiscriminatorValue = "USER"
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 }
 ```
 
+### Strict
+`Strict` makes a property check its values. At build time DYNDB148 is the error [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and DYNDB152 is the error [DYNDB153](../diagnostics/DYNDB/DYNDB153.md); a `[DynamoDbMap]` property whose nested type has a weaker mode gets the warning [DYNDB158](../diagnostics/DYNDB/DYNDB158.md). At run time the `Kind` of the value must be the declared kind when an entity writes a scalar, a nullable, an `[Encrypted]` value, an element of a list, a value of a map, a `[TimeToLive]` value (`Unspecified` is rejected) or a typed bare-key parameter. The same exact match applies to the value of a lambda condition, filter, key condition or update (`ExpressionTranslationException` when `Where`, `WithFilter` or `Set` is called). A nested type uses its own setting. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#strict) for the exceptions and for the paths that `Strict` does not check.
 ### Validation Rules
 
 - `DiscriminatorValue` and `DiscriminatorPattern` are mutually exclusive
@@ -218,6 +258,8 @@ This attribute defines the mapping between a C# property and a DynamoDB attribut
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `Format` | `string?` | `null` | Format string applied when property is used in LINQ expressions |
+| `DateTimeKind` | `DateTimeKind` | `Unspecified` | The kind that a `DateTime` property is converted to when it is written and labelled with when it is read. See the [DateTime Kind Guide](../core-features/datetime-kind-guide.md). It has no effect on `DateTimeOffset`, `DateOnly` and `TimeOnly`. Since 1.2 it also applies to every element of a `List<DateTime>` and every value of a `Dictionary<string, DateTime>`. |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-property [`DateTimeEnforcement`](#datetimeenforcement). Valid on `DateTime`, `DateTime?`, a list of `DateTime` and `Dictionary<string, DateTime>`. `Declared` reports build warnings; `Strict` also reports build errors and checks the `Kind` of the values at run time. |
 
 ### Example
 
@@ -276,16 +318,16 @@ public double Weight { get; set; }
 
 When you use a property with a Format in a LINQ expression, the format is automatically applied:
 
-```csharp
+```csharp fixture=attribute-reference
 // Format "o" is automatically applied to CreatedAt
-var users = await table.Query<User>()
-    .Where(x => x.PartitionKey == userId && x.CreatedAt > DateTime.UtcNow.AddDays(-30))
+var users = await usersTable.Users
+    .Query(x => x.UserId == userId, x => x.CreatedAt > DateTime.UtcNow.AddDays(-30))
     .ToListAsync();
 // Generates: created_at > "2024-01-15T10:30:00.0000000Z"
 
 // Format "F2" is automatically applied to Price
-var products = await table.Query<Product>()
-    .Where(x => x.Category == "Electronics" && x.Price > 99.99m)
+var products = await productsTable.Products
+    .Query(x => x.ProductId == "prod456" && x.Category == "Electronics", x => x.Price > 99.99m)
     .ToListAsync();
 // Generates: price > "99.99"
 ```
@@ -304,12 +346,19 @@ The Format property is applied:
 // Using Format property (recommended for consistency)
 [DynamoDbAttribute("created_at", Format = "o")]
 public DateTime CreatedAt { get; set; }
+```
 
+```csharp fixture=attribute-reference
 // LINQ expression - format applied automatically
-table.Query<User>().Where(x => x.CreatedAt > date)
+var viaLambda = await usersTable.Users
+    .Query(x => x.UserId == userId, x => x.CreatedAt > date)
+    .ToListAsync();
 
 // String expression - use format specifier
-table.Query().Where($"{UserFields.CreatedAt} > {{0:o}}", date)
+var viaFormatString = await usersTable.Users
+    .Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.CreatedAt} > {{0:o}}", date)
+    .ToListAsync();
 ```
 
 ### Best Practices
@@ -323,6 +372,88 @@ table.Query().Where($"{UserFields.CreatedAt} > {{0:o}}", date)
 - Use zero-padding (`"D10"`) for sortable numeric keys
 
 
+## DateTimeEnforcement
+`DateTimeEnforcement` is a setting of `[DynamoDbAttribute]`, `[DynamoDbTable]`, `[DynamoDbEntity]` and `[Extracted]`. It is a named argument of type `Oproto.FluentDynamoDb.Attributes.DateTimeEnforcement`.
+> **Status in this version.** The setting is validated ([DYNDB156](../diagnostics/DYNDB/DYNDB156.md), [DYNDB157](../diagnostics/DYNDB/DYNDB157.md)). `Declared` reports build warnings and nothing else: an entity that sets `Declared` generates the same code and stores the same text as one that sets `Lenient` or nothing, and `PropertyMetadata.DateTimeEnforcement` is `null` for every property. `Strict` sets `PropertyMetadata.DateTimeEnforcement` to `Strict` on the metadata of its `DateTime` properties (the expression translators read it), reports the errors [DYNDB149](../diagnostics/DYNDB/DYNDB149.md) and [DYNDB153](../diagnostics/DYNDB/DYNDB153.md), the warnings DYNDB154, DYNDB155 and [DYNDB158](../diagnostics/DYNDB/DYNDB158.md), and checks the `Kind` of the attribute values that the mapper writes and of the values of lambda conditions, filters, key conditions and updates. It also checks the `DateTime` components of a computed key (`Keys.Pk`, `Keys.Sk`, the key builders of an index, the typed `Get`, `Update` and `Delete` overloads, and the key that `Put` builds) and reports [DYNDB151](../diagnostics/DYNDB/DYNDB151.md). It does not check an update that assigns into a nested map.
+### Values
+| Value | Meaning |
+|-------|---------|
+| `Lenient` (0) | Today's behavior. The default. |
+| `Declared` (1) | Reports at build time a `DateTime` that has no declared `DateTimeKind` and a `Format` or key specifier that writes a zone the value does not have or drops the zone of a `Local` value. No effect on the generated code or at run time. See [Declared](#declared). |
+| `Strict` (2) | Also fails the build for the findings of `Declared` that it escalates (DYNDB149, DYNDB153) and checks the `Kind` of a `DateTime` when an entity writes it or when a lambda condition, filter or update uses it: a value with another kind throws before any request exists. See [Strict](#strict). |
+### Where it is written and how it resolves
+| Where | Meaning |
+|-------|---------|
+| `[DynamoDbAttribute(DateTimeEnforcement = ...)]` | The mode of that property |
+| `[Extracted(DateTimeEnforcement = ...)]` | The mode of that key component |
+| `[DynamoDbTable(DateTimeEnforcement = ...)]` | The default of the properties of the entity |
+| `[DynamoDbEntity(DateTimeEnforcement = ...)]` | The default of the properties of a nested map type |
+The mode of a property is the first match of: the argument on the property, the argument on its entity, then `Lenient`. The presence of the argument decides, so a property that writes `Lenient` overrides an entity that sets `Strict`. A nested `[DynamoDbEntity]` type uses its own setting: the setting of the entity that contains it does not reach into it.
+```csharp
+// Every DateTime of Order uses Declared, except the ones that write their own
+[DynamoDbTable("Orders", DateTimeEnforcement = DateTimeEnforcement.Declared)]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+    // Declared, from the entity
+    [DynamoDbAttribute("created", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime CreatedAt { get; set; }
+    // Strict, from the property
+    [DynamoDbAttribute("shipped", DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Strict)]
+    public DateTime? ShippedAt { get; set; }
+    // Lenient, from the property
+    [DynamoDbAttribute("legacy", DateTimeEnforcement = DateTimeEnforcement.Lenient)]
+    public DateTime LegacyAt { get; set; }
+    [DynamoDbMap]
+    [DynamoDbAttribute("window")]
+    public DeliveryWindow Window { get; set; } = new();
+}
+// A nested type has its own default: Lenient here, although Order is Declared
+[DynamoDbEntity]
+public partial class DeliveryWindow
+{
+    [DynamoDbAttribute("from", DateTimeKind = DateTimeKind.Utc)]
+    public DateTime From { get; set; }
+}
+```
+A key component declares its kind on `[Extracted]`, because an `[Extracted]` property cannot also carry `[DynamoDbAttribute]`. The declared kind of a key component is an assertion and never converts the value:
+```csharp
+[DynamoDbTable("Slots")]
+public partial class Slot
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("Day", "Marker", Separator = "#")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc, DateTimeEnforcement = DateTimeEnforcement.Declared)]
+    public DateTime Day { get; set; }
+    [Extracted("Pk", 1)]
+    public string Marker { get; set; } = string.Empty;
+}
+```
+### Declared
+`Declared` adds warnings and nothing else. Each is reported once, where the fix is written. DYNDB148, DYNDB150 and DYNDB152 are reported only where the mode is `Declared` (DYNDB148, DYNDB150 and DYNDB152 are the errors DYNDB149, DYNDB151 and DYNDB153 in `Strict`); DYNDB154 and DYNDB155 are reported where the mode is `Declared` or `Strict`. A property that writes `Lenient` is not reported, and an entity that leaves the default is not reported.
+| Warning | Rule |
+|---------|------|
+| [DYNDB148](../diagnostics/DYNDB/DYNDB148.md) | A mapped `DateTime`, `DateTime?`, `[Encrypted]` `DateTime`, key, list or dictionary of `DateTime`, or an `[Extracted]` `DateTime` has no declared `DateTimeKind`. A `[TimeToLive]` property is not reported |
+| [DYNDB150](../diagnostics/DYNDB/DYNDB150.md) | A key component declares `Local` or `Unspecified` and its placeholder has no format specifier, so the key text ends in a literal `Z` |
+| [DYNDB152](../diagnostics/DYNDB/DYNDB152.md) | A `Format` or key specifier writes a zone that the declared kind does not have (`u`, `r`, `R`, a literal `Z`, `GMT` or `UTC` word on `Local` or `Unspecified`; `z`, `zz`, `zzz`, `U` on `Unspecified`) |
+| [DYNDB154](../diagnostics/DYNDB/DYNDB154.md) | A `Local` property or key component has a pattern that writes no zone or converts to UTC. Also reported in `Strict` |
+| [DYNDB155](../diagnostics/DYNDB/DYNDB155.md) | `DateTimeKind` is written on a property whose type is not a `DateTime` or a collection of `DateTime`. Also reported in `Strict` |
+A nested `[DynamoDbEntity]` type is checked with its own setting. The rules and the adoption steps are in the [DateTime Kind Guide](../core-features/datetime-kind-guide.md#what-declared-reports).
+### Validation Rules
+| Rule | Diagnostic |
+|------|-----------|
+| The value is `Lenient`, `Declared` or `Strict` (a constant, a cast of a constant such as `(DateTimeEnforcement)2` is valid, `(DateTimeEnforcement)99` is not) | [DYNDB156](../diagnostics/DYNDB/DYNDB156.md) |
+| On a property or a key component, the argument is valid on `DateTime`, `DateTime?`, a list of `DateTime` and `Dictionary<string, DateTime>` (a key component: a non-nullable `DateTime`). It is an error on any other type, with any value | [DYNDB157](../diagnostics/DYNDB/DYNDB157.md) |
+| An argument that is not a constant | [DYNDB159](../diagnostics/DYNDB/DYNDB159.md) |
+Both errors are reported in every mode, on the argument. The analysis continues as if the argument were not written, and the error fails the build.
+### See Also
+- [DateTime Kind Guide](../core-features/datetime-kind-guide.md)
+- [Diagnostics Reference](../diagnostics/README.md)
+---
 ## [PartitionKey]
 
 Marks a property as the partition key for a DynamoDB table.
@@ -353,7 +484,9 @@ public partial class User
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // With prefix for key namespacing
 [DynamoDbTable("entities")]
 public partial class User
@@ -361,10 +494,12 @@ public partial class User
     [PartitionKey(Prefix = "USER")]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     // Stored in DynamoDB as: "USER#user123"
 }
+```
 
+```csharp
 // Custom separator
 [DynamoDbTable("entities")]
 public partial class Product
@@ -372,24 +507,38 @@ public partial class Product
     [PartitionKey(Prefix = "PRODUCT", Separator = "|")]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
-    
+
     // Stored in DynamoDB as: "PRODUCT|prod456"
 }
 ```
 
 ### Generated Code
 
-The source generator creates a key builder method:
+The source generator creates a key builder method in a `Keys` class nested in the entity. The abridged output below is not code you write:
+
+```csharp skip
+// Generated for the User class with [PartitionKey(Prefix = "USER")]
+public partial class User
+{
+    public static partial class Keys
+    {
+        public static string Pk(string userId) => $"USER#{userId}";
+    }
+}
+```
+
+Using the generated builder (the entity declaration repeats the prefixed key from the example above so this block compiles on its own):
 
 ```csharp
-// Generated for User class
-public static class UserKeys
+[DynamoDbTable("entities")]
+public partial class User
 {
-    public static string Pk(string userId) => $"USER#{userId}";
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
 
-// Usage
-var key = UserKeys.Pk("user123"); // Returns "USER#user123"
+var key = User.Keys.Pk("user123"); // Returns "USER#user123"
 ```
 
 
@@ -459,17 +608,35 @@ public partial class Event
 
 ### Generated Code
 
-```csharp
-// Generated for OrderItem class
-public static class OrderItemKeys
+```csharp skip
+// Generated for the OrderItem class (abridged, nested in the entity)
+public partial class OrderItem
 {
-    public static string Pk(string orderId) => $"ORDER#{orderId}";
-    public static string Sk(string itemId) => $"ITEM#{itemId}";
+    public static partial class Keys
+    {
+        public static string Pk(string orderId) => $"ORDER#{orderId}";
+        public static string Sk(string itemId) => $"ITEM#{itemId}";
+    }
+}
+```
+
+Using the generated builders (the entity declaration repeats the prefixed keys from the example above so this block compiles on its own):
+
+```csharp
+[DynamoDbTable("entities")]
+public partial class OrderItem
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "ITEM")]
+    [DynamoDbAttribute("sk")]
+    public string ItemId { get; set; } = string.Empty;
 }
 
-// Usage
-var partitionKey = OrderItemKeys.Pk("order123");
-var sortKey = OrderItemKeys.Sk("item456");
+var partitionKey = OrderItem.Keys.Pk("order123"); // Returns "ORDER#order123"
+var sortKey = OrderItem.Keys.Sk("item456");       // Returns "ITEM#item456"
 ```
 
 
@@ -493,6 +660,7 @@ Defines properties that serve as the partition key for Global Secondary Indexes,
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type for the index |
+| `ProjectedProperties` | `string[]?` | `null` | C# names of the non-key properties that an `Include` index projects (use `nameof`). Takes precedence over the same setting on `[GsiSortKey]`. See [Include Projections](../advanced-topics/GlobalSecondaryIndexes.md#include-projections) |
 | `DiscriminatorProperty` | `string?` | `null` | GSI-specific discriminator property (overrides table-level discriminator) |
 | `DiscriminatorValue` | `string?` | `null` | GSI-specific discriminator exact value |
 | `DiscriminatorPattern` | `string?` | `null` | GSI-specific discriminator pattern with wildcard support |
@@ -506,26 +674,30 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string Username { get; set; } = string.Empty;
-    
+
     // GSI for querying by email
     [GsiPartitionKey("email-index")]
     [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
-    
+
     // GSI for querying by status and created date
     [GsiPartitionKey("status-index")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     [GsiSortKey("status-index")]
     [DynamoDbAttribute("created_at")]
     public DateTime CreatedAt { get; set; }
 }
+```
 
+A GSI partition key built from several source properties:
+
+```csharp
 // Composite GSI key with format
 [DynamoDbTable("products")]
 public partial class Product
@@ -533,20 +705,24 @@ public partial class Product
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string ProductId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("category")]
     public string Category { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("subcategory")]
     public string Subcategory { get; set; } = string.Empty;
-    
+
     // Composite GSI key: "Electronics#Laptops"
     [GsiPartitionKey("category-index")]
     [Computed(nameof(Category), nameof(Subcategory))]
     [DynamoDbAttribute("category_sk")]
     public string CategoryKey { get; set; } = string.Empty;
 }
+```
 
+A GSI with its own discriminator:
+
+```csharp
 // GSI-specific discriminator
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
@@ -556,18 +732,18 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string TenantId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
-    
+
     // GSI uses different discriminator pattern
     [GsiPartitionKey("StatusIndex",
         DiscriminatorProperty = "GSI1SK",
         DiscriminatorPattern = "USER#*")]
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = string.Empty;
-    
+
     [GsiSortKey("StatusIndex")]
     [DynamoDbAttribute("gsi1sk")]
     public string StatusSortKey { get; set; } = string.Empty;
@@ -576,22 +752,30 @@ public partial class User
 
 ### Generated Code
 
-```csharp
-// Generated GSI field constants
-public static class UserFields
+```csharp skip
+// Generated GSI field constants (abridged, nested in the entity)
+public partial class User
 {
-    public const string Email = "email";
-    public const string Status = "status";
-    public const string CreatedAt = "created_at";
+    public static partial class Fields
+    {
+        public static partial class EmailIndex
+        {
+            public const string PartitionKey = "email";
+        }
+
+        public static partial class StatusIndex
+        {
+            public const string PartitionKey = "status";
+            public const string SortKey = "created_at";
+        }
+    }
 }
 
-// Generated GSI metadata
-public static class UserIndexes
-{
-    public const string EmailIndex = "email-index";
-    public const string StatusIndex = "status-index";
-}
+// Generated index properties (abridged, on the generated UsersTable)
+public EmailIndexIndex EmailIndex { get; }    // DynamoDbIndex subclass, Query() returns User
+public StatusIndexIndex StatusIndex { get; }  // DynamoDbIndex subclass, Query() returns User
 ```
+The nested class is named `{PropertyName}Index`, where `{PropertyName}` is the name of the index property: the `Name` of the index attribute, or the index name in PascalCase (`status-index` gives `StatusIndex`, `gsi1` gives `Gsi1`). A property whose name already ends in `Index` therefore has a class with a doubled suffix: the property `StatusIndex` is a `StatusIndexIndex`, and `Name = "OwnerIndex"` gives `OwnerIndexIndex`. The property keeps its name, so `table.StatusIndex.Query(...)` is not affected. The naming rule is the one of 1.1.1, where an index with `[UseProjection]` already generated `StatusIndexIndex`; what changed in 1.2 is that a plain index of a single-entity table also gets a typed class. It is tracked in [#432](https://github.com/oproto/fluent-dynamodb/issues/432).
 
 ### See Also
 
@@ -605,7 +789,7 @@ Marks a property as the sort key for a Global Secondary Index (GSI).
 
 ### Purpose
 
-Defines properties that serve as the sort key for Global Secondary Indexes. The key role is encoded directly in the attribute name. When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name` or `ProjectionType` for the same index, the `[GsiPartitionKey]` values take precedence.
+Defines properties that serve as the sort key for Global Secondary Indexes. The key role is encoded directly in the attribute name. When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name`, `ProjectionType` or `ProjectedProperties` for the same index, the `[GsiPartitionKey]` values take precedence.
 
 ### Parameters
 
@@ -619,6 +803,7 @@ Defines properties that serve as the sort key for Global Secondary Indexes. The 
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor (fallback if `[GsiPartitionKey]` doesn't specify) |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type (fallback if `[GsiPartitionKey]` doesn't specify) |
+| `ProjectedProperties` | `string[]?` | `null` | Projected non-key properties of an `Include` index (fallback if `[GsiPartitionKey]` doesn't specify). A different list than the `[GsiPartitionKey]` one is [DYNDB143](../diagnostics/DYNDB/DYNDB143.md) |
 
 ### Example
 
@@ -676,6 +861,7 @@ Identifies the property that serves as the sort key for a Local Secondary Index.
 |----------|------|---------|-------------|
 | `Name` | `string?` | `null` | Custom C# property name for the generated index accessor |
 | `ProjectionType` | `ProjectionType` | `All` | DynamoDB projection type for the index |
+| `ProjectedProperties` | `string[]?` | `null` | C# names of the non-key properties that an `Include` index projects (use `nameof`) |
 
 ### Example
 
@@ -726,7 +912,7 @@ new IndexMetadata
 
 LSIs are validated during schema validation:
 
-```csharp
+```csharp fixture=attribute-reference
 var result = await OrdersTable.ValidateSchemaAsync(client);
 
 // Validation checks:
@@ -827,22 +1013,119 @@ public partial class User
     public string LastName { get; set; } = string.Empty;
     
     // Computed: "John#Doe" (using default # separator)
+    [PartitionKey]
     [Computed(nameof(FirstName), nameof(LastName))]
     [DynamoDbAttribute("full_name_key")]
     public string FullNameKey { get; set; } = string.Empty;
 }
 ```
 
+### Named Property Placeholders
+
+Instead of listing source property names separately and referencing them by positional index (`{0}`, `{1}`), you can embed `{PropertyName}` tokens directly in the format string. The source generator resolves each token against the entity's declared properties at compile time and rewrites them to positional form before code generation.
+
+#### Named Placeholder Syntax
+
+Provide a single format string argument containing `{PropertyName}` tokens:
+
+```csharp
+// Named placeholders (recommended) — self-documenting, no index bookkeeping
+[Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}")]
+[DynamoDbAttribute("sk")]
+public string Sk { get; set; } = string.Empty;
+```
+
+```csharp
+// Equivalent positional syntax — same generated output
+[Computed("InvoiceNumber", "LineNumber", Format = "INVOICE#{0}#LINE#{1}")]
+[DynamoDbAttribute("sk")]
+public string Sk { get; set; } = string.Empty;
+```
+
+Both declarations produce identical generated code. The named syntax is syntactic sugar — the source generator normalizes it to positional form before the downstream pipeline runs.
+
+#### Detection Rule
+
+The source generator treats a single `params` argument containing `{` as a named-placeholder format string rather than a property name. This is unambiguous because valid C# property names cannot contain brace characters.
+
+| Constructor Arguments | Behavior |
+|-----------------------|----------|
+| Single argument with `{` | Named-placeholder format string |
+| Multiple arguments, none with `{` | Existing positional property name list |
+| Multiple arguments, any with `{` | Error — FDDB091 emitted |
+
+Named placeholders can also be used in the `Format` named parameter when no positional arguments are provided:
+
+```csharp
+// Named placeholders in Format parameter
+[Computed(Format = "PREFIX#{Category}#SUFFIX#{Brand}")]
+[DynamoDbAttribute("pk")]
+public string Pk { get; set; } = string.Empty;
+```
+
+#### Format Specifiers with Named Placeholders
+
+Named placeholders support .NET format specifiers using `{PropertyName:format}` syntax:
+
+```csharp
+// Named with format specifier
+[Computed("ENTRY#{Date:yyyy-MM-dd}")]
+[DynamoDbAttribute("pk")]
+public string Pk { get; set; } = string.Empty;
+```
+
+```csharp
+// Equivalent positional form
+[Computed("Date", Format = "ENTRY#{0:yyyy-MM-dd}")]
+[DynamoDbAttribute("pk")]
+public string Pk { get; set; } = string.Empty;
+```
+
+```csharp
+// Multiple placeholders with mixed specifiers
+[Computed("SEQ#{Sequence:D4}#DATE#{Date:yyyy-MM-dd}")]
+[DynamoDbAttribute("sk")]
+public string Sk { get; set; } = string.Empty;
+```
+
+Format specifiers are preserved character-for-character, including those containing embedded colons (e.g., `{StartTime:HH:mm:ss}`).
+
+#### Duplicate Property References
+
+When the same property name appears multiple times, it receives the same positional index and is included only once in the inferred source properties:
+
+```csharp
+// InvoiceNumber appears twice — same index assigned both times
+[Computed("INVOICE#{InvoiceNumber}#LINE#{LineNumber}#REF#{InvoiceNumber}")]
+[DynamoDbAttribute("sk")]
+public string Sk { get; set; } = string.Empty;
+// Normalizes to: Format = "INVOICE#{0}#LINE#{1}#REF#{0}"
+// SourceProperties = ["InvoiceNumber", "LineNumber"]
+```
+
+#### Diagnostics
+
+| Code | Severity | Condition |
+|------|----------|-----------|
+| FDDB091 | Error | Multiple positional arguments containing `{`, or named-placeholder `Format` combined with explicit source properties |
+| FDDB092 | Error | `{Name}` where `Name` does not match any declared property on the entity |
+| FDDB093 | Error | Both `{Name}` and `{N}` tokens in the same format string |
+| FDDB094 | Error | Unclosed brace `{Name` without `}` |
+| FDDB095 | Error | Empty placeholder `{}` |
+| FDDB096 | Warning | `{0}` matches both a property name and a positional index — resolved as property name |
+
 ### Behavior
 
 - Computed properties are calculated **before** saving to DynamoDB
 - The source generator creates code to automatically populate computed properties
-- Format strings use standard .NET string formatting (`{0}`, `{1}`, etc.)
+- Format strings use standard .NET string formatting (`{0}`, `{1}`, etc.) or named property placeholders (`{PropertyName}`)
 - If no format is specified, properties are joined with the separator
+- Existing positional `{N}` syntax continues to work without changes — named placeholders are an alternative, not a replacement
 
 ### See Also
 
 - [Extracted Attribute](#extracted)
+- [Format Specifiers Guide](../core-features/ComputedFieldFormatSpecifiers.md)
 - [Entity Definition Guide](../core-features/EntityDefinition.md)
 
 
@@ -866,6 +1149,8 @@ Extracts individual components from composite keys when reading from DynamoDB. T
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `Separator` | `string` | `"#"` | Separator used to split the composite key |
+| `DateTimeKind` | `DateTimeKind` | `Unspecified` | The kind that a `DateTime` key component holds. An assertion about the value, never a conversion: the key text is built from the value as it is. Writing the argument declares the kind (also `Unspecified`). `Declared` and `Strict` check it against the key text ([DYNDB150](../diagnostics/DYNDB/DYNDB150.md), [DYNDB151](../diagnostics/DYNDB/DYNDB151.md)), and `Strict` checks the `Kind` of every value that goes into the key text. |
+| `DateTimeEnforcement` | `DateTimeEnforcement` | `Lenient` | Per-component [`DateTimeEnforcement`](#datetimeenforcement). Valid on a non-nullable `DateTime`. `Declared` reports build warnings (a component without a declared kind is [DYNDB148](../diagnostics/DYNDB/DYNDB148.md)); `Strict` reports the errors ([DYNDB149](../diagnostics/DYNDB/DYNDB149.md), [DYNDB151](../diagnostics/DYNDB/DYNDB151.md)) and checks the `Kind` of the value. |
 
 ### Example
 
@@ -962,17 +1247,107 @@ Marks a property as a related entity that should be automatically populated base
 
 Enables automatic population of related entities in composite entity patterns. When you query for a parent entity, related entities matching the sort key pattern are automatically loaded into the specified property.
 
-### Parameters
+### Constructors
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `sortKeyPattern` | `string` | Yes | Sort key pattern to match (supports wildcards like `"audit#*"`) |
+| Constructor | Description |
+|-------------|-------------|
+| `RelatedEntityAttribute()` | **Bare form (recommended).** Pattern is inferred from the child entity's `DerivedDiscriminatorPattern` at compile time. |
+| `RelatedEntityAttribute(string sortKeyPattern)` | **Explicit form.** Uses the provided sort key pattern. Throws `ArgumentNullException` if `sortKeyPattern` is `null`. |
 
 ### Properties
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `EntityType` | `Type?` | `null` | Type of the related entity (defaults to property type) |
+| `SortKeyPattern` | `string?` | `null` | Sort key pattern to match related entities. When `null` (bare constructor), the pattern is inferred from the child entity's key metadata. When set (explicit constructor), used as-is. |
+| `EntityType` | `Type?` | `null` | Type of the related entity. When omitted on the bare form, inferred from the property's generic type argument (e.g., `List<T>` → `T`). |
+
+### Bare RelatedEntity (Recommended)
+
+The bare form eliminates manual pattern strings by inferring the sort key matching pattern from the child entity's key definition. The child entity's `DerivedDiscriminatorPattern` — computed from its `[SortKey]` prefix or `[Computed]` format — becomes the single source of truth.
+
+```csharp
+// Parent entity — bare [RelatedEntity] infers pattern from child entity
+[DynamoDbTable("invoices", IsDefault = true)]
+public partial class Invoice
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey(Prefix = "INVOICE")]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("invoiceNumber")]
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    // Bare form — pattern inferred from InvoiceLine's DerivedDiscriminatorPattern
+    [RelatedEntity]
+    public List<InvoiceLine> Lines { get; set; } = new();
+}
+
+// Child entity — its sort key structure drives the inferred pattern
+[DynamoDbTable("invoices")]
+public partial class InvoiceLine
+{
+    [PartitionKey(Prefix = "CUSTOMER")]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    [Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]
+    public string Sk { get; set; } = string.Empty;
+
+    [Extracted("Sk", 0)]
+    public string InvoiceId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public int LineNumber { get; set; }
+
+    [DynamoDbAttribute("amount")]
+    public decimal Amount { get; set; }
+}
+
+// The source generator infers SortKeyPattern = "INVOICE#*#LINE#*" from InvoiceLine's
+// DerivedDiscriminatorPattern, producing identical generated code to:
+// [RelatedEntity("INVOICE#*#LINE#*")]
+```
+
+#### Inference Behavior
+
+When the bare `[RelatedEntity]` constructor is used:
+
+1. **Child entity type** is inferred from the property's declared type:
+   - `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>` → extracts `T`
+   - `T?` (nullable) → unwraps to `T`
+   - `T` (non-collection, non-nullable) → uses `T` directly
+   - If `EntityType` is explicitly provided, it takes precedence over property type inference
+
+2. **Sort key pattern** is resolved in a deferred Pattern Resolution Pass after all entities are analyzed:
+   - The source generator looks up the child entity in the same table group
+   - Reads the child entity's sort key `DerivedDiscriminatorPattern` (e.g., `INVOICE#*#LINE#*`)
+   - Assigns it as the relationship's `SortKeyPattern`
+
+3. **Code generation** is identical — a resolved bare pattern produces character-for-character the same generated code as an equivalent explicit pattern
+
+### Fallback: Explicit Pattern
+
+The explicit constructor remains fully supported for cases where inference isn't possible or you want precise control:
+
+```csharp
+// Explicit pattern — use when child entity can't be inferred
+[RelatedEntity("ITEM#*")]
+public List<OrderItem> Items { get; set; } = new();
+
+// Explicit pattern with EntityType override
+[RelatedEntity("ITEM#*", EntityType = typeof(OrderItem))]
+public List<OrderItem> Items { get; set; } = new();
+
+// Single related entity with exact match
+[RelatedEntity("SUMMARY")]
+public OrderSummary? Summary { get; set; }
+```
 
 ### Example
 
@@ -992,20 +1367,20 @@ public partial class Order
     [DynamoDbAttribute("total")]
     public decimal Total { get; set; }
     
-    // Related entities with pattern "ITEM#*"
-    [RelatedEntity("ITEM#*")]
+    // Bare form — pattern inferred from OrderItem's sort key structure
+    [RelatedEntity]
     public List<OrderItem> Items { get; set; } = new();
     
-    // Single related entity with exact match
+    // Single related entity with exact match (explicit pattern required)
     [RelatedEntity("SUMMARY")]
     public OrderSummary? Summary { get; set; }
     
-    // Related audit records
+    // Explicit pattern — still fully supported
     [RelatedEntity("AUDIT#*")]
     public List<AuditRecord> AuditRecords { get; set; } = new();
 }
 
-// Related entity
+// Related entity — sort key prefix provides the pattern for bare inference
 [DynamoDbTable("orders")]
 public partial class OrderItem
 {
@@ -1032,6 +1407,46 @@ var order = await table.Query
 // order.Summary is populated if an item with sk="SUMMARY" exists
 ```
 
+### Pattern Tiers Comparison
+
+| Tier | Syntax | Description | When to Use |
+|------|--------|-------------|-------------|
+| Bare (recommended) | `[RelatedEntity]` | Pattern inferred from child entity's key structure | Default choice — child entity has a prefixed or computed sort key on the same table |
+| Explicit pattern | `[RelatedEntity("ITEM#*")]` | Manual wildcard or exact pattern | Child entity has a trivial sort key, or you need a specific sub-pattern (e.g., exact match `"SUMMARY"`) |
+| Named placeholder | `[RelatedEntity("{InvoiceId}#LINE#*")]` | Pattern with property references | Pattern needs to reference parent entity properties for scoped matching |
+
+### Named Placeholders in Sort Key Patterns
+
+Sort key patterns support `{PropertyName}` tokens to reference entity properties by name. When named placeholders are used, the source generator resolves each token against the entity's declared properties at compile time and infers the source properties from the pattern — no separate `SourceProperties` parameter is needed.
+
+```csharp fixture=composite-entities
+// Named placeholder in sort key pattern
+[RelatedEntity("{OrderId}#LINE#*")]
+public List<OrderLine> Lines { get; set; } = new();
+```
+
+```csharp fixture=composite-entities
+// Equivalent wildcard-only pattern (existing syntax)
+[RelatedEntity("*#LINE#*")]
+public List<OrderLine> Lines { get; set; } = new();
+```
+
+Named placeholders coexist with `*` wildcards. The source generator resolves `{PropertyName}` tokens to property references while preserving `*` wildcards at their original positions:
+
+```csharp
+// Mix of named placeholder and wildcard
+[RelatedEntity("{InvoiceId}#LINE#*", EntityType = typeof(InvoiceLine))]
+public List<InvoiceLine> Lines { get; set; } = new();
+// {InvoiceId} is resolved to the InvoiceId property
+// * remains as a wildcard match-any segment
+```
+
+Named placeholders in `[RelatedEntity]` patterns follow the same resolution rules as `[Computed]` format strings:
+- Property names are resolved using ordinal case-sensitive matching against declared properties with `[DynamoDbAttribute]`
+- Unresolved property names emit diagnostic error FDDB092
+- Mixing named (`{Name}`) and positional (`{N}`) placeholders in the same pattern emits diagnostic error FDDB093
+- Format specifiers are supported (e.g., `{Sequence:D4}`)
+
 ### Sort Key Patterns
 
 | Pattern | Description | Example Matches |
@@ -1040,6 +1455,20 @@ var order = await table.Query
 | `"SUMMARY"` | Exact match | `SUMMARY` only |
 | `"AUDIT#*"` | Prefix match | `AUDIT#2024-01-15`, `AUDIT#log1` |
 | `"*"` | Match all | Any sort key value |
+| `"{OrderId}#LINE#*"` | Named placeholder with wildcard | Resolves `OrderId` property, matches any line |
+
+### Compile-Time Diagnostics
+
+The source generator emits the following diagnostics when bare `[RelatedEntity]` inference encounters issues:
+
+| Code | Severity | Trigger Condition |
+|------|----------|-------------------|
+| FDDB130 | Error | The property's element type (e.g., `T` in `List<T>`) is not a known `[DynamoDbTable]` entity in any table group. Fix: specify `EntityType` explicitly or provide an explicit pattern string. |
+| FDDB131 | Error | The resolved child entity has a bare sort key with no distinguishing structure (`NormalizedKeyFormat` is `"{0}"` — no prefix or computed format). The generator cannot derive a meaningful pattern. Fix: provide an explicit pattern string. |
+| FDDB132 | Error | The resolved child entity is declared on a different DynamoDB table than the parent entity. Related entities must share the same table. Fix: ensure both entities use the same `[DynamoDbTable]` table name. |
+| FDDB133 | Error | The property uses a non-generic collection type (e.g., `ArrayList`, raw `IEnumerable`) from which the element type cannot be inferred. Fix: use a generic collection type such as `List<T>` or specify `EntityType` explicitly. |
+
+When any of these diagnostics is emitted, the affected relationship is excluded from all subsequent code generation — no sort key matching, composite assembly, or `FromDynamoDb` population code is emitted for that relationship.
 
 ### Behavior
 
@@ -1047,7 +1476,9 @@ var order = await table.Query
 - Wildcard patterns (`*`) match multiple items and populate collections
 - Exact patterns match single items and populate single properties
 - If no matching items are found, collections are empty and single properties are null
-- The source generator creates the mapping logic automatically
+- The source generator creates AOT-safe mapping logic automatically using `string.Split` + segment comparison (no regex)
+- The delimiter is inferred from the character before the first `*` in the pattern (defaults to `#`)
+- Custom delimiters (`_`, `:`, `|`) are supported and auto-detected
 
 ### See Also
 
@@ -1134,6 +1565,66 @@ The `[Sensitive]` attribute affects:
 
 ---
 
+## [BlindIndex]
+Declares a string property as a blind index of an `[Encrypted]` string property of the same entity.
+> **Status in this version: writing (put and update) and the search by equality are implemented.** The source generator reads `[BlindIndex]`, checks the declaration (diagnostics [BIDX001](../diagnostics/BIDX/BIDX001.md) to [BIDX012](../diagnostics/BIDX/BIDX012.md)) and, for a valid declaration, makes the generated mapper write the index: `Put`, a put in a transaction and a put in a batch store the hash of the source in the index attribute, and an `Update(...).Set(x => new EmployeeUpdateModel { Ssn = ... })` of the source writes or removes the index attribute in the same request. The index property reads back `null`. `x.Ssn == value` and `x.SsnIndex == value` in a key condition of the GSI, a query filter or a scan filter search the index, and `ToListAsync()` of an entity returns only the items whose decrypted source equals the value. A projection that lists the source property answers the same search (`ToListAsync<TEntity, TResult>()`, `ToDiscriminatedListAsync()`, a builder typed on the projection); a projection without it, `Count()`, a manual `WithProjection`, the raw `ToDynamoDbResponseAsync()` and the composite terminals throw `InvalidOperationException` before any request, and the table of terminals in the specification lists each. [Writing a blind index in .NET](BlindIndexSpecification.md#writing-a-blind-index-in-net) and [Searching a blind index in .NET](BlindIndexSpecification.md#searching-a-blind-index-in-net) list what is written, what is searched, what is rejected and how failures are handled.
+### Purpose
+A blind index is a keyed hash (HMAC-SHA-256) of the normalized value of an encrypted property, stored as lowercase hex text in its own attribute. DynamoDB cannot compare the encrypted value, but it can compare the hash, so an item can be found by equality without decrypting every item. The attribute declares the index, the mapper and the update expressions keep it, and a search by equality uses it. The algorithm and the stored text are specified in the [Blind Index Specification](BlindIndexSpecification.md).
+### Parameters
+None. The index is configured with named properties.
+### Properties
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Source` | `string?` | `null` | Name of the `[Encrypted]` `string` property of the same entity that the index is derived from. Use `nameof`. Required in this version: a `[BlindIndex]` without it is error [BIDX006](../diagnostics/BIDX/BIDX006.md). It is optional in the attribute so that a later release can add an index without a source without a breaking change. |
+| `KeyVersion` | `int` | `1` | Version of the key that the index uses, 1 to 2147483647. It selects the key and is not stored in the item. A second index of the same source needs a different `KeyVersion` (key rotation). |
+| `Provider` | `string?` | `null` | Name of the hasher registered in the options with `WithBlindIndex(name, hasher)`. `null` is the default hasher. A name has 1 to 64 characters. |
+| `Normalization` | `BlindIndexNormalization` | `None` | The rule applied before the value is hashed: `None`, `Trim`, `AsciiLowercase`, `Email` or `DigitsOnly`. The rules are defined by code point in the [specification](BlindIndexSpecification.md). |
+| `Bits` | `int` | `256` | Truncation length in bits, 8 to 256. 256 is no truncation. A value below 256 is warning [BIDX012](../diagnostics/BIDX/BIDX012.md): the search check does not know the tenant, so a truncated index can reach the items of another tenant on a table that tenants share. |
+`KeyVersion`, `Provider`, `Normalization`, `Bits` and the attribute name of the index property are not stored in the item. They are part of the declaration of the index, and none of them can change in place once items exist.
+### Example
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
+    // The index of Ssn: its own attribute, and the key of a GSI
+    [BlindIndex(Source = nameof(Ssn), Normalization = BlindIndexNormalization.DigitsOnly)]
+    [GsiPartitionKey("ssn-index")]
+    [DynamoDbAttribute("ssn_idx")]
+    public string? SsnIndex { get; set; }
+}
+```
+### Validation Rules
+| Rule | Diagnostic |
+|------|-----------|
+| The index property is a `string` or `string?` with `[DynamoDbAttribute]` | [BIDX001](../diagnostics/BIDX/BIDX001.md) |
+| `Source` names a mapped `string` property of the same entity | [BIDX002](../diagnostics/BIDX/BIDX002.md) |
+| The source is `[Encrypted]` | [BIDX003](../diagnostics/BIDX/BIDX003.md) |
+| No `[Encrypted]`, `[PartitionKey]`, `[SortKey]`, `[Computed]`, `[Extracted]`, `[BlobStorage]`, `[JsonBlob]`, `[DynamoDbMap]`, `[TimeToLive]`, spatial or `[RelatedEntity]` on the index property, and the property is not its own `Source` | [BIDX004](../diagnostics/BIDX/BIDX004.md) |
+| `Bits` 8 to 256, `KeyVersion` 1 to 2147483647, `Provider` 1 to 64 characters when set, `Normalization` a defined member, all constants | [BIDX005](../diagnostics/BIDX/BIDX005.md) |
+| `Source` is set and a constant | [BIDX006](../diagnostics/BIDX/BIDX006.md) (reserved for the later form without a source) |
+| One index per source and `KeyVersion`, and one attribute name per index | [BIDX007](../diagnostics/BIDX/BIDX007.md) |
+| Used on a `[DynamoDbTable]` entity only | [BIDX008](../diagnostics/BIDX/BIDX008.md) |
+| The index property is the key of a GSI | [BIDX009](../diagnostics/BIDX/BIDX009.md) (information) |
+| The index that has the property as its key projects the source | [BIDX010](../diagnostics/BIDX/BIDX010.md) |
+| A projection does not contain the index property | [BIDX011](../diagnostics/BIDX/BIDX011.md) |
+| `Bits` below 256 (truncated) | [BIDX012](../diagnostics/BIDX/BIDX012.md) (warning) |
+### Behavior
+- The attribute is `AllowMultiple = false`. A source can still have several indexes, one property each with a different `KeyVersion`.
+- A GSI on the index property is declared with the existing `[GsiPartitionKey]`. Its key attribute type is `S` like any string key.
+- An error of the declaration does not stop the generation of the entity, so that the diagnostic is the only error that is reported. A declaration with an error is not written: its property is mapped like any other string property.
+- The generated update model has no member for the index property, and the metadata marks it sensitive.
+### See Also
+- [Searchable Encryption](../core-features/searchable-encryption.md): the guide
+- [Blind Index Specification](BlindIndexSpecification.md)
+- [Diagnostics Reference](../diagnostics/README.md)
+- [Encryption Guide](../core-features/encryption-guide.md)
+---
 ## [RequireWriteTransaction]
 
 Marks an entity class as requiring write operations within a transaction.
@@ -1162,15 +1653,19 @@ public partial class Transaction
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string AccountId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string TransactionId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("amount")]
     public decimal Amount { get; set; }
 }
+```
 
+Writes outside a transaction are rejected, writes inside a transaction are allowed:
+
+```csharp fixture=attribute-reference
 // ❌ This throws InvalidOperationException:
 await table.Transactions.Put(transaction).PutAsync();
 // Error: "Entity 'Transaction' is marked with [RequireWriteTransaction] and cannot be 
@@ -1182,21 +1677,21 @@ await table.Transactions.Update(accountId, transactionId)
     .UpdateAsync();
 
 // ❌ BatchWrite throws:
-await DynamoDbBatch.Write()
-    .Put(table.Transactions, transaction)
+await DynamoDbBatch.Write
+    .Add(table.Transactions.Put(transaction))
     .ExecuteAsync();
 
 // ✅ TransactWrite is allowed:
-await DynamoDbTransactions.Write()
-    .Put(table.Transactions, transaction)
+await DynamoDbTransactions.Write
+    .Add(table.Transactions.Put(transaction))
     .ExecuteAsync();
 
 // ✅ Multiple operations in a transaction:
-await DynamoDbTransactions.Write()
-    .Put(table.Transactions, debitTransaction)
-    .Put(table.Transactions, creditTransaction)
-    .Update(table.Accounts, accountId)
-        .Set(x => new AccountUpdateModel { Balance = newBalance })
+await DynamoDbTransactions.Write
+    .Add(table.Transactions.Put(debitTransaction))
+    .Add(table.Transactions.Put(creditTransaction))
+    .Add(table.Accounts.Update(accountId, "BALANCE")
+        .Set(x => new AccountUpdateModel { Balance = newBalance }))
     .ExecuteAsync();
 ```
 
@@ -1346,14 +1841,17 @@ None
 - `DateTime` or `DateTime?`
 - `DateTimeOffset` or `DateTimeOffset?`
 
+Both types are written alike: a value before 1970-01-01 is rejected (`DynamoDbMappingException`, caused by an `ArgumentOutOfRangeException`), and there is no upper limit beyond the range of the type. A date after 2038-01-19 is written as an ordinary Unix seconds number.
+
 ### Example
 
 ```csharp
 [DynamoDbTable("sessions")]
 public partial class Session
 {
+    [PartitionKey]
     [DynamoDbAttribute("session_id")]
-    public string SessionId { get; set; }
+    public string SessionId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("ttl")]
     [TimeToLive]
@@ -1374,7 +1872,7 @@ var session = new Session
 - Must enable TTL on the table: `aws dynamodb update-time-to-live --table-name TABLE --time-to-live-specification "Enabled=true, AttributeName=ttl"`
 - DynamoDB typically deletes expired items within 48 hours
 - Use UTC times to avoid timezone issues
-- Cannot be combined with `[JsonBlob]` or `[BlobReference]` (DYNDB104 error)
+- Cannot be combined with `[JsonBlob]` or `[BlobStorage]` (DYNDB104 error)
 
 ### See Also
 
@@ -1412,8 +1910,9 @@ public partial class Address
 [DynamoDbTable("customers")]
 public partial class Customer
 {
+    [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string CustomerId { get; set; }
+    public string CustomerId { get; set; } = string.Empty;
     
     [DynamoDbAttribute("address")]
     [DynamoDbMap]
@@ -1426,7 +1925,7 @@ public partial class Customer
 - Nested type MUST be marked with `[DynamoDbEntity]` (DYNDB107 error if missing)
 - Uses compile-time generated methods instead of reflection for AOT compatibility
 - Nested types can themselves contain maps, creating deep hierarchies
-- `Dictionary<string, string>` and `Dictionary<string, AttributeValue>` don't need this attribute
+- A `Dictionary<string, T>` of a string, `object`, `AttributeValue` or a scalar (number, `bool`, `Guid`, date or time, enum, `byte[]`) does not need this attribute; a nested entity type or a `List<T>` of nested entities does, and without it the generator reports [DYNDB135](../diagnostics/DYNDB/DYNDB135.md)
 
 ### See Also
 
@@ -1447,23 +1946,21 @@ Serializes complex objects to JSON strings for storage in DynamoDB string attrib
 
 None
 
-### Properties
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `InlineThreshold` | `int?` | `null` | Maximum size (bytes) before using external blob storage |
-
 ### Configuration
 
 JSON serialization is configured at runtime via `FluentDynamoDbOptions`:
 
 ```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Newtonsoft.Json;
+
 // Using System.Text.Json (recommended for AOT)
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
 // With custom options
-var options = new FluentDynamoDbOptions()
+var customOptions = new FluentDynamoDbOptions()
     .WithSystemTextJson(new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -1471,15 +1968,17 @@ var options = new FluentDynamoDbOptions()
     });
 
 // For AOT scenarios with JsonSerializerContext
-var options = new FluentDynamoDbOptions()
-    .WithSystemTextJson(MyJsonContext.Default);
+// (context is your source-generated context, for example MyJsonContext.Default)
+JsonSerializerContext context = null!;
+var aotOptions = new FluentDynamoDbOptions()
+    .WithSystemTextJson(context);
 
 // Using Newtonsoft.Json
-var options = new FluentDynamoDbOptions()
+var newtonsoftOptions = new FluentDynamoDbOptions()
     .WithNewtonsoftJson();
 
 // With custom settings
-var options = new FluentDynamoDbOptions()
+var newtonsoftCustomOptions = new FluentDynamoDbOptions()
     .WithNewtonsoftJson(new JsonSerializerSettings
     {
         NullValueHandling = NullValueHandling.Ignore
@@ -1491,27 +1990,35 @@ var options = new FluentDynamoDbOptions()
 ```csharp
 public class DocumentContent
 {
-    public string Title { get; set; }
-    public string Body { get; set; }
-    public Dictionary<string, string> Metadata { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public Dictionary<string, string> Metadata { get; set; } = new();
 }
 
 [DynamoDbTable("documents")]
 public partial class Document
 {
+    [PartitionKey]
     [DynamoDbAttribute("doc_id")]
-    public string DocumentId { get; set; }
-    
+    public string DocumentId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("content")]
     [JsonBlob]
-    public DocumentContent Content { get; set; }
+    public DocumentContent Content { get; set; } = new();
 }
 
 // Usage with configured options
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
-var table = new DocumentTable(dynamoDbClient, "documents", options);
+var table = new DocumentsTable(client, "documents", options);
+
+var document = new Document
+{
+    DocumentId = "doc-1",
+    Content = new DocumentContent { Title = "Quarterly report", Body = "..." }
+};
+var documentId = document.DocumentId;
 
 // Save document - JSON serialization happens automatically
 await table.Documents.Put(document).PutAsync();
@@ -1532,80 +2039,13 @@ Must reference one of:
 - Must configure serializer via `FluentDynamoDbOptions` at runtime
 - If no serializer is configured, a clear runtime exception is thrown
 - System.Text.Json supports AOT via `JsonSerializerContext`
-- Can be combined with `[BlobReference]` for large objects
+- Can be combined with `[BlobStorage]` for large objects
 - Cannot be combined with `[TimeToLive]` (DYNDB104 error)
 
 ### See Also
 
 - [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#json-blob-serialization)
 - [Advanced Types Examples](../examples/AdvancedTypesExamples.md#json-blob-examples)
-
----
-
-## [BlobReference]
-
-Marks a property for external blob storage with only a reference in DynamoDB.
-
-### Purpose
-
-Stores large data externally (e.g., S3) with only a reference key in DynamoDB. Useful for data larger than DynamoDB's 400KB item limit.
-
-### Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `provider` | `BlobProvider` | Yes | Blob storage provider (S3 or Custom) |
-
-### Properties
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `BucketName` | `string?` | `null` | S3 bucket name |
-| `KeyPrefix` | `string?` | `null` | S3 key prefix |
-| `ProviderType` | `Type?` | `null` | Custom provider type |
-
-### Example
-
-```csharp
-[DynamoDbTable("files")]
-public partial class FileMetadata
-{
-    [DynamoDbAttribute("file_id")]
-    public string FileId { get; set; }
-    
-    [DynamoDbAttribute("data_ref")]
-    [BlobReference(BlobProvider.S3, BucketName = "my-files", KeyPrefix = "uploads")]
-    public byte[] Data { get; set; }
-}
-
-// Setup
-var s3Client = new AmazonS3Client();
-var blobProvider = new S3BlobProvider(s3Client, "my-files", "uploads");
-
-// Save (async methods required for blob operations)
-var item = await FileMetadata.ToDynamoDbAsync(file, blobProvider);
-
-// Load
-var loaded = await FileMetadata.FromDynamoDbAsync<FileMetadata>(item, blobProvider);
-```
-
-### Package Requirements
-
-Must reference a blob provider package:
-- `Oproto.FluentDynamoDb.BlobStorage.S3`
-
-### Important Notes
-
-- Requires blob provider package reference (DYNDB103 error if missing)
-- Generates async `ToDynamoDbAsync` and `FromDynamoDbAsync` methods
-- Can be combined with `[JsonBlob]` to serialize then store externally
-- Cannot be combined with `[TimeToLive]` (DYNDB104 error)
-- Blob provider must be passed to async methods
-
-### See Also
-
-- [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#external-blob-storage)
-- [Advanced Types Examples](../examples/AdvancedTypesExamples.md#blob-reference-examples)
 
 ---
 
@@ -1683,23 +2123,24 @@ These attributes work together to define your DynamoDB entity schema:
 
 ### Composite Key Attributes
 5. **[Computed]** and **[Extracted]**: Handle composite keys
-6. **[RelatedEntity]**: Enable composite entity patterns
+6. **[RelatedEntity]**: Enable composite entity patterns (supports bare inference or explicit patterns)
 
 ### Advanced Type Attributes
 7. **[TimeToLive]**: Automatic item expiration
 8. **[DynamoDbMap]**: Nested object mapping
 9. **[JsonBlob]**: JSON serialization (configured via `FluentDynamoDbOptions`)
-10. **[BlobReference]**: External blob storage
+10. **[BlobStorage]**: External blob storage with `BlobData<T>` (see the [Advanced Types Guide](../advanced-topics/AdvancedTypes.md#external-blob-storage))
 
 ### Behavior Attributes
 11. **[Sensitive]**: Mark properties for log redaction
 12. **[RequireWriteTransaction]**: Enforce transactional writes for entity types
+13. **[BlindIndex]**: Declare a blind index of an `[Encrypted]` property (the mapper writes it on a put, an update of the source keeps it, and `x.Ssn == value` searches it)
 
 ### Metadata Attributes
-13. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*
+14. **[Queryable]**: Document query capabilities ⚠️ *Deprecated in v0.9.0 - query capabilities now derived from key attributes*
 
 ### Assembly-Level Attributes
-14. **[FluentDynamoDbSchemaVersion]**: Declares the target schema version for generated code
+15. **[FluentDynamoDbSchemaVersion]**: Declares the target schema version for generated code
 
 The source generator reads these attributes at compile time and generates type-safe code for working with DynamoDB.
 

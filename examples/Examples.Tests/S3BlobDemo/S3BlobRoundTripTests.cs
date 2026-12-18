@@ -25,7 +25,7 @@ public class S3BlobRoundTripTests
     /// **Feature: v0.9.0-enhancements, Property 2: S3 Blob Round-Trip Consistency**
     /// **Validates: Requirements 3.3, 3.4**
     /// 
-    /// For any valid binary data stored via BlobReference, uploading to S3 and then
+    /// For any valid binary data stored via an S3 blob provider, uploading to S3 and then
     /// downloading should return identical data.
     /// </summary>
     [Property(MaxTest = 100)]

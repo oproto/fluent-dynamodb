@@ -1,0 +1,1136 @@
+{
+  "version": 1,
+  "kind": "snippets",
+  "entries": [
+    {
+      "key": ".kiro/steering/entity-patterns.md|3b93a9b31340",
+      "line": 129,
+      "detail": "CS7014: Attributes are not valid in this context."
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|6e384fb669db",
+      "line": 32,
+      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|711cee345add",
+      "line": 70,
+      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|7bd6db965b81",
+      "line": 53,
+      "detail": "DYNDB001: Entity 'Customer' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|b323f6049f52",
+      "line": 195,
+      "detail": "CS0117: 'Event.Keys' does not contain a definition for 'BuildPk'"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|e302bf14cb56",
+      "line": 91,
+      "detail": "FDDB001: Table 'Orders' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
+    },
+    {
+      "key": ".kiro/steering/entity-patterns.md|f8154d5fd57c",
+      "line": 207,
+      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|00018f71e828",
+      "line": 1452,
+      "detail": "CS0103: The name 'node' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|089a62fcfa34",
+      "line": 1398,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|0e668f16ee36",
+      "line": 341,
+      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|21224da544a3",
+      "line": 942,
+      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Accounts' and no accessible extension method 'Accounts' accepting a first argument of type 'DocsTable' could be found (are you missing a using di..."
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|2a3795aba1fb",
+      "line": 423,
+      "detail": "CS1002: ; expected"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|3fa7940dc240",
+      "line": 1432,
+      "detail": "CS1061: 'DocsTable' does not contain a definition for 'Nodes' and no accessible extension method 'Nodes' accepting a first argument of type 'DocsTable' could be found (are you missing a using directiv..."
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|44a191eb1241",
+      "line": 1159,
+      "detail": "CS0103: The name 'status' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|5774284452cc",
+      "line": 981,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|690e08ce2ba1",
+      "line": 1337,
+      "detail": "CS1023: Embedded statement cannot be a declaration or labeled statement"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|6a8b8fe29987",
+      "line": 729,
+      "detail": "CS0128: A local variable or function named 'logs' is already defined in this scope"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|766760d5938d",
+      "line": 1409,
+      "detail": "CS0103: The name 'UsersTable' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|76d81173144e",
+      "line": 378,
+      "detail": "CS1002: ; expected"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|821b301ccf70",
+      "line": 99,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|83ce37afe154",
+      "line": 514,
+      "detail": "CS0103: The name 'lineId' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|8877c9384eda",
+      "line": 327,
+      "detail": "CS7036: There is no argument given that corresponds to the required parameter 'sk' of 'DocsTable.OrderAccessor.Get(string, string, KeyInputMode)'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|8fe2f5cbc1c1",
+      "line": 1027,
+      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|a05e678bbacd",
+      "line": 1280,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|a59583e444c6",
+      "line": 314,
+      "detail": "CS1002: ; expected"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|c2be3bd05e23",
+      "line": 20,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|da3a56b6f431",
+      "line": 1476,
+      "detail": "CS0103: The name 'node' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|ddbb397e493f",
+      "line": 1143,
+      "detail": "CS0103: The name 'status' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|e1563d88c403",
+      "line": 617,
+      "detail": "CS0103: The name 'shouldUpdate' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|e63afe2fe613",
+      "line": 1495,
+      "detail": "CS0103: The name 'node' does not exist in the current context"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|e9c7bdd6d5c4",
+      "line": 688,
+      "detail": "CS1503: Argument 1: cannot convert from 'int' to 'string'"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|f3bafa1f6bd3",
+      "line": 469,
+      "detail": "CS1002: ; expected"
+    },
+    {
+      "key": ".kiro/steering/fluentdynamodb.md|f9d79b0a9d43",
+      "line": 638,
+      "detail": "CS1022: Type or namespace definition, or end-of-file expected"
+    },
+    {
+      "key": ".kiro/steering/structure.md|2cdd930a582b",
+      "line": 52,
+      "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
+    },
+    {
+      "key": "README.md|df804a9df95a",
+      "line": 291,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    },
+    {
+      "key": "docs/CodeExamples.md|35b109171ea2",
+      "line": 673,
+      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/CodeExamples.md|5d2420c06201",
+      "line": 41,
+      "detail": "FDDB001: Table 'ecommerce' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|69e372debf6d",
+      "line": 151,
+      "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/CodeExamples.md|97dd4723a3d4",
+      "line": 621,
+      "detail": "CS0616: 'GlobalSecondaryIndex' is not an attribute class"
+    },
+    {
+      "key": "docs/DeveloperGuide.md|09619fe0ce10",
+      "line": 599,
+      "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
+    },
+    {
+      "key": "docs/DeveloperGuide.md|d649fbffef48",
+      "line": 515,
+      "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
+    },
+    {
+      "key": "docs/SourceGeneratorGuide.md|f8efee09e619",
+      "line": 410,
+      "detail": "CS0617: 'SortKeyPattern' is not a valid named attribute argument. Named attribute arguments must be fields which are not readonly, static, or const, or read-write properties which are public and not s..."
+    },
+    {
+      "key": "docs/advanced-topics/AdvancedTypes.md|4eff469b9f5d",
+      "line": 97,
+      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/advanced-topics/AdvancedTypes.md|79b25fd0e626",
+      "line": 1012,
+      "detail": "CS0246: The type or namespace name 'DocumentContent' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/AdvancedTypes.md|bdd8a587389a",
+      "line": 607,
+      "detail": "CS0246: The type or namespace name 'DocumentContent' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/AdvancedTypes.md|bfceeccb2989",
+      "line": 137,
+      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/advanced-topics/CompositeEntities.md|5d9d08a8ccf7",
+      "line": 557,
+      "detail": "CS0246: The type or namespace name 'TransactionSummary' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/CompositeEntities.md|60e58f06a0e9",
+      "line": 860,
+      "detail": "DYNDB034: Computed property 'OrderId' cannot reference itself as a source property"
+    },
+    {
+      "key": "docs/advanced-topics/CompositeEntities.md|9fecc6c8b578",
+      "line": 514,
+      "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
+    },
+    {
+      "key": "docs/advanced-topics/CompositeEntities.md|e0a2ad4acfd4",
+      "line": 1020,
+      "detail": "CS0103: The name 'CustomerFields' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/CompositeEntities.md|e6d40dabbb65",
+      "line": 960,
+      "detail": "DYNDB034: Computed property 'CustomerId' cannot reference itself as a source property"
+    },
+    {
+      "key": "docs/advanced-topics/ComputedFieldFormatNormalization.md|829f576e755c",
+      "line": 130,
+      "detail": "CS0103: The name 'cf' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/ComputedFieldFormatNormalization.md|cc203cb03ccc",
+      "line": 53,
+      "detail": "CS0103: The name 'cf' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/ComputedFieldFormatNormalization.md|daa6e052c657",
+      "line": 119,
+      "detail": "CS0103: The name 'cf' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/Discriminators.md|338cb6b4f1b5",
+      "line": 1545,
+      "detail": "CS7014: Attributes are not valid in this context."
+    },
+    {
+      "key": "docs/advanced-topics/Discriminators.md|44339205a846",
+      "line": 720,
+      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/Discriminators.md|5d993192da65",
+      "line": 1021,
+      "detail": "CS0103: The name 'UserFields' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|2e13315889a1",
+      "line": 52,
+      "detail": "DYNDB007: Property 'UserId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|300d377bd930",
+      "line": 385,
+      "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|32165d631add",
+      "line": 439,
+      "detail": "CS1002: ; expected"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|3bc5693ca260",
+      "line": 504,
+      "detail": "CS0246: The type or namespace name 'IKeyRepository' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|451d02bfcbfc",
+      "line": 836,
+      "detail": "CS0128: A local variable or function named 'keyResolver' is already defined in this scope"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|655053b0ff8f",
+      "line": 146,
+      "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|6fa30062ad76",
+      "line": 767,
+      "detail": "CS0103: The name 'configuration' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|8cac9805a854",
+      "line": 207,
+      "detail": "CS0246: The type or namespace name 'CustomerDataTable' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|8d57d6712b57",
+      "line": 1063,
+      "detail": "CS0246: The type or namespace name 'SecretsTable' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|99de55cdae91",
+      "line": 469,
+      "detail": "DYNDB007: Property 'CustomerId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|b4affb84c6aa",
+      "line": 169,
+      "detail": "CS0103: The name 'configuration' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|b50ecbb8b31a",
+      "line": 224,
+      "detail": "CS0103: The name 'configuration' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|c079a327e155",
+      "line": 98,
+      "detail": "CS1061: 'User' does not contain a definition for 'PartitionKey' and no accessible extension method 'PartitionKey' accepting a first argument of type 'User' could be found (are you missing a using dire..."
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|e0d5843d154c",
+      "line": 1046,
+      "detail": "CS0246: The type or namespace name 'UsersTable' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|eb9961adc849",
+      "line": 196,
+      "detail": "CS0103: The name 'keyResolver' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/FieldLevelSecurity.md|fd5554579a8a",
+      "line": 686,
+      "detail": "DYNDB007: Property 'EntityId' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
+    },
+    {
+      "key": "docs/advanced-topics/PerformanceOptimization.md|6edf400ddd45",
+      "line": 786,
+      "detail": "CS0246: The type or namespace name 'DaxClientConfig' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/SchemaVersioning.md|1acc820bb4ed",
+      "line": 227,
+      "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
+    },
+    {
+      "key": "docs/advanced-topics/SchemaVersioning.md|1ba638f8e1a5",
+      "line": 318,
+      "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
+    },
+    {
+      "key": "docs/advanced-topics/SchemaVersioning.md|9edec283b253",
+      "line": 250,
+      "detail": "CS0579: Duplicate 'FluentDynamoDbSchemaVersion' attribute"
+    },
+    {
+      "key": "docs/advanced-topics/ScopedSecurity.md|c70f277dd6fc",
+      "line": 232,
+      "detail": "CS0246: The type or namespace name 'ApiControllerAttribute' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/advanced-topics/runtime-logging-configuration.md|07cba4fc548b",
+      "line": 84,
+      "detail": "CS0103: The name 'configuration' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/runtime-logging-configuration.md|9a6750ba4711",
+      "line": 126,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/advanced-topics/runtime-logging-configuration.md|f51536390486",
+      "line": 118,
+      "detail": "CS0103: The name 'environment' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/EntityDefinition.md|68b00afdd875",
+      "line": 501,
+      "detail": "CS0246: The type or namespace name 'MyEnum' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|0039e61d011f",
+      "line": 305,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|15fe3bb15554",
+      "line": 391,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|19aab4135f66",
+      "line": 213,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|4f7f0eb04ae8",
+      "line": 249,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|6735223c702a",
+      "line": 236,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|8dc80c7bb3b8",
+      "line": 268,
+      "detail": "CS0103: The name 'Log' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|8f5852b7324b",
+      "line": 400,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|9209653c2e19",
+      "line": 408,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|930363da54ce",
+      "line": 192,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|96a7833e2a89",
+      "line": 349,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|9acde232d9a0",
+      "line": 327,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|b74f45bd3bb3",
+      "line": 165,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/LogLevelsAndEventIds.md|d37a7d129b34",
+      "line": 371,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|26ffb95b3135",
+      "line": 171,
+      "detail": "CS0234: The type or namespace name 'Core' does not exist in the namespace 'Amazon.Lambda' (are you missing an assembly reference?)"
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|4322365f8601",
+      "line": 226,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddConsole' and no accessible extension method 'AddConsole' accepting a first argument of type 'ILoggingBuilder' could be found (are you mi..."
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|4a0d7337acde",
+      "line": 370,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|7177fbd73500",
+      "line": 148,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/LoggingConfiguration.md|b52c84e22f03",
+      "line": 358,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|176891de4a53",
+      "line": 661,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|6f2e62583c77",
+      "line": 238,
+      "detail": "CS0246: The type or namespace name 'NLog' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|da8bd6ede7ee",
+      "line": 388,
+      "detail": "CS0103: The name 'Log' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|e2de5372b2be",
+      "line": 153,
+      "detail": "CS0246: The type or namespace name 'Serilog' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|efe704281397",
+      "line": 261,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/core-features/StructuredLogging.md|f7cd58eb6c8e",
+      "line": 309,
+      "detail": "CS0234: The type or namespace name 'Core' does not exist in the namespace 'Amazon.Lambda' (are you missing an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DISC/DISC002.md|e926e0726e44",
+      "line": 32,
+      "detail": "DISC002: Entity 'GSI 'gsi1'' has DiscriminatorValue or DiscriminatorPattern specified but DiscriminatorProperty is missing. Specify DiscriminatorProperty to indicate which attribute contains the discr..."
+    },
+    {
+      "key": "docs/diagnostics/DISC/DISC004.md|08f3e5e5f20e",
+      "line": 32,
+      "detail": "DISC003: Entity 'GSI 'gsi1'' has invalid discriminator pattern 'ORD*A': Single wildcard must be at the start or end of the pattern. Patterns should use '*' as a wildcard (e.g., 'USER#*', '*#USER', '*U..."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB001.md|8f77c7ef0cea",
+      "line": 24,
+      "detail": "DYNDB001: Entity 'Order' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB002.md|8a05bebda068",
+      "line": 24,
+      "detail": "DYNDB002: Entity 'Order' has multiple properties marked with [PartitionKey]. Only one is allowed."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB003.md|e828672dfb57",
+      "line": 24,
+      "detail": "DYNDB003: Entity 'Order' has multiple properties marked with [SortKey]. Only one is allowed."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB006.md|90d50db600e8",
+      "line": 32,
+      "detail": "DYNDB120: GSI 'status-index' on entity 'Order' has a sort key but no partition key. Add [GsiPartitionKey(\"status-index\")] to a property."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB007.md|87d35c9cad9b",
+      "line": 27,
+      "detail": "DYNDB007: Property 'Pk' has DynamoDB key attributes but is missing [DynamoDbAttribute]"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB009.md|a52162af596d",
+      "line": 33,
+      "detail": "DYNDB009: Property 'Callback' has type 'System.Action<string>' which is not supported for DynamoDB mapping"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB010.md|43b954dfc9e7",
+      "line": 24,
+      "detail": "DYNDB010: Entity class 'Order' must be declared as 'partial' to support source generation"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB011.md|601a68deccb6",
+      "line": 24,
+      "detail": "DYNDB001: Entity 'Invoice' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB013.md|56f660650ca4",
+      "line": 28,
+      "detail": "DYNDB013: Collection property 'Pk' in entity 'Entity' cannot be marked as partition key or sort key"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB015.md|2a0c14fc8497",
+      "line": 46,
+      "detail": "FDDB001: Table 'Invoices' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB017.md|743987639b42",
+      "line": 24,
+      "detail": "DYNDB015: Related entity property 'Notes' references unknown type 'InvoiceNote'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB017.md|c862fbcf63e9",
+      "line": 48,
+      "detail": "DYNDB015: Related entity property 'Notes' references unknown type 'InvoiceNote'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB018.md|88d0b534f51c",
+      "line": 28,
+      "detail": "FDDB091: [Computed] on property 'Pk' has multiple positional arguments containing '{'. Use a single format string with {PropertyName} placeholders, or use property names without braces as separate pos..."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB026.md|370473f69fb7",
+      "line": 48,
+      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB026.md|c68d665d3c0a",
+      "line": 30,
+      "detail": "CS0104: 'ProjectionType' is an ambiguous reference between 'Amazon.DynamoDBv2.ProjectionType' and 'Oproto.FluentDynamoDb.Metadata.ProjectionType'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB027.md|8e1f1bc41a60",
+      "line": 48,
+      "detail": "FDDB125: Property 'Pk' is a computed key with Prefix = \"EVENT\" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if t..."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB028.md|20f08d8af3be",
+      "line": 31,
+      "detail": "DYNDB009: Property 'Handler' has type 'System.Func<string, System.Threading.Tasks.Task>' which is not supported for DynamoDB mapping"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB029.md|2eeba75a7437",
+      "line": 57,
+      "detail": "CS0246: The type or namespace name 'ProductDetails' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB031.md|567159940268",
+      "line": 29,
+      "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'MonthDay'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB032.md|13a1377969e1",
+      "line": 32,
+      "detail": "DYNDB032: Extracted property 'Year' references non-existent source property 'CompositeKey'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB034.md|7050cc0b1b1a",
+      "line": 29,
+      "detail": "DYNDB034: Computed property 'Pk' cannot reference itself as a source property"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB1001.md|1d0808169809",
+      "line": 26,
+      "detail": "CS0246: The type or namespace name 'IWithAttributes<>' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB1001.md|c73cdc644bb8",
+      "line": 41,
+      "detail": "CS0246: The type or namespace name 'IWithAttributes<>' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB1003.md|8fb2e1fb038b",
+      "line": 26,
+      "detail": "CS0246: The type or namespace name 'ICustomInterface' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB101.md|b0c3b1eb64c8",
+      "line": 32,
+      "detail": "DYNDB101: [TimeToLive] can only be used on DateTime or DateTimeOffset properties, but property 'ExpiresAt' is type 'string'"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB102.md|3d6b8cc45cd9",
+      "line": 56,
+      "detail": "CS0246: The type or namespace name 'ProductMetadata' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB102.md|d93b6c00b130",
+      "line": 33,
+      "detail": "CS0246: The type or namespace name 'ProductMetadata' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB105.md|f8698f3754d9",
+      "line": 24,
+      "detail": "DYNDB105: Entity 'Session' has multiple [TimeToLive] properties, but only one TTL field is allowed per entity"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB106.md|b9e3128db597",
+      "line": 31,
+      "detail": "DYNDB009: Property 'Roles' has type 'System.Collections.Generic.LinkedList<string>' which is not supported for DynamoDB mapping"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB107.md|2865f73fc42f",
+      "line": 41,
+      "detail": "DYNDB107: Property 'ShippingAddress' with [DynamoDbMap] has type 'DocSnippets.Address' which must be marked with [DynamoDbEntity] to generate mapping code"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB108.md|4bd8936644de",
+      "line": 48,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB108.md|fe020602735f",
+      "line": 30,
+      "detail": "CS0246: The type or namespace name 'S2Level' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB109.md|2063c491b504",
+      "line": 30,
+      "detail": "CS0246: The type or namespace name 'H3Resolution' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB109.md|e01f9e4fa02a",
+      "line": 48,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB110.md|6631cea6b0c2",
+      "line": 48,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB110.md|7683ad6c12bf",
+      "line": 30,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB111.md|6d66cafd3392",
+      "line": 30,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB111.md|cb58a0e4222f",
+      "line": 48,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB112.md|7e7f4b3949b8",
+      "line": 31,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB112.md|d005ee37dc97",
+      "line": 54,
+      "detail": "CS0246: The type or namespace name 'SpatialIndexType' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB113.md|adb4b5fb1714",
+      "line": 27,
+      "detail": "CS0616: 'Queryable' is not an attribute class"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB115.md|6a059f4f6363",
+      "line": 32,
+      "detail": "DYNDB115: Property 'Content' is marked with [BlobStorage] but is not of type BlobData<T>. Change the property type to BlobData<byte[]> to use blob storage."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB120.md|bdb747eff0e4",
+      "line": 32,
+      "detail": "DYNDB120: GSI 'status-date-index' on entity 'Order' has a sort key but no partition key. Add [GsiPartitionKey(\"status-date-index\")] to a property."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB121.md|122eb02e2f22",
+      "line": 32,
+      "detail": "DYNDB121: GSI 'status-index' on entity 'Order' has multiple partition keys: properties 'Status' and 'Category'. Only one is allowed."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB122.md|8a39837792df",
+      "line": 36,
+      "detail": "DYNDB122: GSI 'status-index' on entity 'Order' has multiple sort keys: properties 'CreatedAt' and 'UpdatedAt'. Only one is allowed."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB123.md|916fa74cd7dd",
+      "line": 36,
+      "detail": "DYNDB123: LSI 'lsi-dates' on entity 'Order' has multiple sort keys: properties 'CreatedAt' and 'UpdatedAt'. Only one is allowed."
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB124.md|1404651f9c4e",
+      "line": 32,
+      "detail": "DYNDB124: [GsiPartitionKey] on property 'Status' has an empty or whitespace index name"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB125.md|ef0f4f083bc9",
+      "line": 36,
+      "detail": "DYNDB125: [GsiSortKey] on property 'CreatedAt' has an empty or whitespace index name"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB126.md|fd705f1052f5",
+      "line": 36,
+      "detail": "DYNDB126: [LsiSortKey] on property 'CreatedAt' has an empty or whitespace index name"
+    },
+    {
+      "key": "docs/diagnostics/DYNDB/DYNDB127.md|7ad4f9e503ef",
+      "line": 36,
+      "detail": "DYNDB127: Index name 'date-index' on entity 'Order' is used as both a GSI and an LSI. An index name must be exclusively GSI or LSI."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB001.md|71b5aad46b3a",
+      "line": 26,
+      "detail": "FDDB001: Table 'shared-table' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB002.md|41c0cf49d8eb",
+      "line": 34,
+      "detail": "FDDB002: Table 'shared-table' has multiple entities marked as default, but only one entity can be marked with IsDefault = true"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB0020.md|823932f230f3",
+      "line": 27,
+      "detail": "DYNDB010: Entity class 'TreeNode' must be declared as 'partial' to support source generation"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB0021.md|c39341040d0a",
+      "line": 25,
+      "detail": "CS0102: [TreeNode.g.cs] The type 'TreeNode' already contains a definition for 'DynamicFields'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB004.md|d3111d1f42eb",
+      "line": 27,
+      "detail": "FDDB004: Entity 'Order' has [GenerateEntityProperty] with empty Name; provide a valid name or omit the Name property to use default naming"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB005.md|6f742457022d",
+      "line": 27,
+      "detail": "CS0592: Attribute 'GsiPartitionKey' is not valid on this declaration type. It is only valid on 'property, indexer' declarations."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB005.md|9ae80640b343",
+      "line": 59,
+      "detail": "CS0592: Attribute 'GsiPartitionKey' is not valid on this declaration type. It is only valid on 'property, indexer' declarations."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB006.md|5393af77f712",
+      "line": 49,
+      "detail": "CS0104: [SharedTableTable.g.cs] 'Order' is an ambiguous reference between 'DocSnippets.Order' and 'DocsHarness.Order'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB006.md|c4f2f0513fff",
+      "line": 36,
+      "detail": "FDDB006: Table 'shared-table' has entities with different custom namespaces specified (MyApp.Orders, MyApp.Customers); all entities sharing a table must use the same namespace or leave it unspecified"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB050.md|1bcf2ad5520d",
+      "line": 26,
+      "detail": "FDDB050: Index 'gsi1' has conflicting Name values: 'StatusIndex' and 'TypeIndex'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB051.md|3c89014d3e2e",
+      "line": 28,
+      "detail": "FDDB051: Type 'OrdersTable' must be declared as partial when used in [DynamoDbTable(typeof(OrdersTable))]"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB053.md|916869c4d2ec",
+      "line": 26,
+      "detail": "FDDB053: Index 'status-index' has conflicting partition key attributes: 'status' on entity 'Order' vs 'category' on entity 'Customer'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB054.md|4c1403dc07ca",
+      "line": 26,
+      "detail": "FDDB054: Index 'gsi1' has conflicting sort key attributes: 'createdAt' on entity 'Order' vs 'updatedAt' on entity 'Customer'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB055.md|f3b0e6b9da9c",
+      "line": 26,
+      "detail": "FDDB053: Index 'date-index' has conflicting partition key attributes: 'createdAt' on entity 'Order' vs 'pk' on entity 'Customer'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB080.md|df56699261b7",
+      "line": 31,
+      "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'Moth'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB090.md|18921a500b3c",
+      "line": 32,
+      "detail": "FDDB090: Computed property 'Pk' has format '{0}#{1}' with 2 placeholders but 3 source properties"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB091.md|6bdb470cd6de",
+      "line": 34,
+      "detail": "FDDB091: [Computed] on property 'Sk' has multiple positional arguments containing '{'. Use a single format string with {PropertyName} placeholders, or use property names without braces as separate pos..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB092.md|3ba24884a5f4",
+      "line": 34,
+      "detail": "FDDB092: Named placeholder '{InvoiceNubmer}' in [Computed] on property 'Sk' does not match any property on entity 'Invoice' (available properties: Pk, Sk, InvoiceNumber)"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB093.md|1b0d2cad2958",
+      "line": 30,
+      "detail": "FDDB093: Format string on property 'Pk' mixes named placeholders (e.g., {Year}) with positional placeholders (e.g., {0}). Use all named or all positional placeholders."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB094.md|61c7dc9adcd8",
+      "line": 32,
+      "detail": "FDDB094: Format string on property 'Sk' has an unclosed brace at character offset 8: '{InvoiceNumber'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB095.md|f063fbde9575",
+      "line": 32,
+      "detail": "FDDB095: Format string on property 'Sk' has an empty placeholder '{}' at character offset 8"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB096.md|7b49e2ed976f",
+      "line": 37,
+      "detail": "CS1519: Invalid token '@' in class, record, struct, or interface member declaration"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB100.md|afbe7e45eef9",
+      "line": 50,
+      "detail": "FDDB125: Property 'Pk' is a computed key with Prefix = \"ORDER\" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if t..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB100.md|e97848d5c821",
+      "line": 28,
+      "detail": "FDDB125: Property 'Pk' is a computed key with Prefix = \"ORDER\" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if t..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB101.md|4b72d5e4ee51",
+      "line": 25,
+      "detail": "DISC002: Entity 'Order' has DiscriminatorValue or DiscriminatorPattern specified but DiscriminatorProperty is missing. Specify DiscriminatorProperty to indicate which attribute contains the discrimina..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB103.md|bddd2f93744a",
+      "line": 25,
+      "detail": "DISC002: Entity 'Order' has DiscriminatorValue or DiscriminatorPattern specified but DiscriminatorProperty is missing. Specify DiscriminatorProperty to indicate which attribute contains the discrimina..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB104.md|022608ca281e",
+      "line": 91,
+      "detail": "DYNDB001: Entity 'PlatformCapability' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB112.md|d8616cd6b0d3",
+      "line": 28,
+      "detail": "FDDB112: Declared schema version 2.0 is not recognized. Maximum supported version is 1.0. Update the Oproto.FluentDynamoDb package to a version that supports schema 2.0."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB114.md|bffa1b517a33",
+      "line": 28,
+      "detail": "FDDB114: FluentDynamoDbSchemaVersion major version must be at least 1, but was 0"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB115.md|3281557b5f4a",
+      "line": 28,
+      "detail": "FDDB115: FluentDynamoDbSchemaVersion minor version must be at least 0, but was -1"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB116.md|02efc95de31e",
+      "line": 26,
+      "detail": "FDDB116: Multiple [FluentDynamoDbSchemaVersion] attributes detected. Remove duplicate declarations."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB120.md|1d17bc7840bf",
+      "line": 32,
+      "detail": "FDDB120: Property 'Sk' is a constant key but also has [Computed] — these are mutually exclusive"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB120.md|7cdbe74c2452",
+      "line": 53,
+      "detail": "CS0102: The type '__Members' already contains a definition for 'Sk'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB121.md|bcfd5ec9b858",
+      "line": 28,
+      "detail": "FDDB121: Property 'Pk' is a constant key but has Prefix configured — prefix is meaningless on a constant value"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB122.md|ff1bf80fa8d2",
+      "line": 38,
+      "detail": "FDDB124: Property 'SkPart' has both [Extracted] and [DynamoDbAttribute]. Extracted properties derive their value from a composite key and must not have independent DynamoDB attribute mapping. Remove o..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB123.md|70e6f0d024cb",
+      "line": 28,
+      "detail": "FDDB123: Property 'Pk' has an empty or whitespace-only constant key value — keys must contain at least one non-whitespace character"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB124.md|4ceae57d2e39",
+      "line": 31,
+      "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'Month'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB124.md|acca227966ec",
+      "line": 50,
+      "detail": "DYNDB031: Computed property 'Pk' references non-existent source property 'Month'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB125.md|eddbff432591",
+      "line": 28,
+      "detail": "FDDB125: Property 'Pk' is a computed key with Prefix = \"EVT\" configured on its key attribute. Prefixes are not applied to computed keys — remove the Prefix and embed it in the [Computed] Format if the..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB126.md|6f1122703b9a",
+      "line": 79,
+      "detail": "CS0102: The type '__Members' already contains a definition for 'Sk'"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB126.md|b48c00e9f448",
+      "line": 51,
+      "detail": "CS0103: The name 'StaticFields' does not exist in the current context"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB126.md|ecf876949ec0",
+      "line": 41,
+      "detail": "FDDB126: Property 'Sk' uses expression-body or read-only auto-property syntax but its value is not a compile-time constant — use a string literal or a 'const' field instead"
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB130.md|786998c95548",
+      "line": 52,
+      "detail": "CS1061: [OrderLine.g.cs] 'OrderLine' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'OrderLine' could be found (are you missing a usi..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB130.md|a870029fa568",
+      "line": 28,
+      "detail": "FDDB130: [RelatedEntity] on property 'Lines' in entity 'Order' references type 'OrderLine' which is not a known [DynamoDbTable] entity. Specify EntityType explicitly or provide an explicit pattern str..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB131.md|c4b5b967ef13",
+      "line": 25,
+      "detail": "FDDB131: [RelatedEntity] on property 'Lines' in entity 'Order' cannot infer a matching pattern because child entity 'OrderLine' has a bare sort key with no distinguishing structure (NormalizedKeyForma..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB132.md|acea001cd32f",
+      "line": 54,
+      "detail": "CS1061: [Payment.g.cs] 'Payment' does not contain a definition for 'Pk' and no accessible extension method 'Pk' accepting a first argument of type 'Payment' could be found (are you missing a using dir..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB132.md|c89dbde68670",
+      "line": 25,
+      "detail": "FDDB132: [RelatedEntity] on property 'Payments' in entity 'Order' (table 'orders') references child entity 'Payment' which is on table 'payments'. Related entities must share the same DynamoDB table."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB133.md|02a52bda334d",
+      "line": 25,
+      "detail": "FDDB130: [RelatedEntity] on property 'Lines' in entity 'Order' references type 'ArrayList' which is not a known [DynamoDbTable] entity. Specify EntityType explicitly or provide an explicit pattern str..."
+    },
+    {
+      "key": "docs/diagnostics/FDDB/FDDB133.md|0d54653521a0",
+      "line": 54,
+      "detail": "CS0246: The type or namespace name 'ArrayList' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/examples/AdvancedTypesExamples.md|881a3d8676a3",
+      "line": 365,
+      "detail": "DYNDB001: Entity 'Workflow' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/examples/AdvancedTypesExamples.md|933ed5cd10cd",
+      "line": 81,
+      "detail": "DYNDB001: Entity 'Customer' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/examples/AdvancedTypesExamples.md|9d66faa31cbe",
+      "line": 135,
+      "detail": "DYNDB001: Entity 'Product' must have exactly one property marked with [PartitionKey]"
+    },
+    {
+      "key": "docs/reference/AdvancedTypesQuickReference.md|3a0c1fe0316c",
+      "line": 142,
+      "detail": "CS0128: A local variable or function named 'options' is already defined in this scope"
+    },
+    {
+      "key": "docs/reference/AttributeReference.md|06a8fa5afc8f",
+      "line": 1251,
+      "detail": "CS0246: The type or namespace name 'OrderItem' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "key": "docs/reference/AttributeReference.md|84f4c00a5276",
+      "line": 1621,
+      "detail": "CS0616: 'Queryable' is not an attribute class"
+    },
+    {
+      "key": "docs/reference/AttributeReference.md|98b0574aa1cb",
+      "line": 1267,
+      "detail": "FDDB001: Table 'orders' has multiple entities but no default specified; mark one entity with IsDefault = true in [DynamoDbTable] attribute"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|2acb2bbf5ebc",
+      "line": 114,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|2d3ef7634a37",
+      "line": 605,
+      "detail": "CS1061: 'ILoggingBuilder' does not contain a definition for 'AddFilter' and no accessible extension method 'AddFilter' accepting a first argument of type 'ILoggingBuilder' could be found (are you miss..."
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|526cb756a4b5",
+      "line": 52,
+      "detail": "CS0103: The name 'Log' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|5efd8b613129",
+      "line": 136,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|7859ae64d967",
+      "line": 147,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|a8f8eaeb2e45",
+      "line": 31,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|e48110ac04e6",
+      "line": 124,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|eb32a17fb186",
+      "line": 254,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/LoggingTroubleshooting.md|f594a3f9ef1d",
+      "line": 41,
+      "detail": "CS0103: The name 'builder' does not exist in the current context"
+    },
+    {
+      "key": "docs/reference/Troubleshooting.md|41c8c75d6e11",
+      "line": 1288,
+      "detail": "CS0122: 'DynamoDbOperationContextDiagnostics' is inaccessible due to its protection level"
+    },
+    {
+      "key": "docs/templates/code-example-template.md|96bdaf792d6c",
+      "line": 244,
+      "detail": "CS0411: The type arguments for method 'DocsTable.Update<TEntity>()' cannot be inferred from the usage. Try specifying the type arguments explicitly."
+    },
+    {
+      "key": "docs/templates/code-example-template.md|c77c9d822a7d",
+      "line": 237,
+      "detail": "CS8635: Unexpected character sequence '...'"
+    }
+  ]
+}

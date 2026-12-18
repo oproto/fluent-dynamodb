@@ -9,6 +9,8 @@ The FluentDynamoDb library provides two approaches for specifying update express
 
 **Important**: These two approaches cannot be mixed within the same `UpdateItemRequestBuilder` or `TransactUpdateBuilder` instance.
 
+The examples on this page use a `User` entity with the properties `Name`, `Status`, `LoginCount`, `Description` and `UpdatedAt`, stored in a `users` table. `builder` is the update builder that `usersTable.Update(userId)` returns.
+
 ## Why Mixing is Not Allowed
 
 Mixing string-based and expression-based approaches in the same builder can lead to:
@@ -23,7 +25,9 @@ To prevent these issues, the library explicitly detects and prevents mixing by t
 
 If you attempt to mix approaches, you'll receive an error like this:
 
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 // This will throw InvalidOperationException
 builder
     .Set("SET #name = :name")  // String-based
@@ -48,14 +52,16 @@ within a single expression-based Set() call, or combine all operations in a sing
 
 The expression-based approach provides type safety, IntelliSense support, and compile-time validation:
 
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 builder.Set<User, UserUpdateExpressions, UserUpdateModel>(
     x => new UserUpdateModel 
     {
         Name = "John Doe",
         Status = "Active",
         LoginCount = x.LoginCount.Add(1),
-        LastLogin = DateTime.UtcNow
+        UpdatedAt = DateTime.UtcNow
     });
 ```
 
@@ -63,33 +69,35 @@ builder.Set<User, UserUpdateExpressions, UserUpdateModel>(
 
 If you prefer string-based expressions or need features not yet supported by expression-based approach:
 
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 builder
-    .Set("SET #name = :name, #status = :status, #loginCount = #loginCount + :inc, #lastLogin = :lastLogin")
+    .Set("SET #name = :name, #status = :status, #loginCount = #loginCount + :inc, #updatedAt = :updatedAt")
     .WithAttribute("#name", "name")
     .WithAttribute("#status", "status")
     .WithAttribute("#loginCount", "login_count")
-    .WithAttribute("#lastLogin", "last_login")
+    .WithAttribute("#updatedAt", "updated_at")
     .WithValue(":name", "John Doe")
     .WithValue(":status", "Active")
     .WithValue(":inc", 1)
-    .WithValue(":lastLogin", DateTime.UtcNow);
+    .WithValue(":updatedAt", DateTime.UtcNow.ToString("o"));  // WithValue has no DateTime overload
 ```
 
 ### Option 3: Use Separate Builders
 
 If you absolutely need both approaches, create separate builder instances:
 
-```csharp
+```csharp fixture=expression-updates
 // First update using string-based
-await table.Users.Update(userId)
+await usersTable.Update(userId)
     .Set("SET #name = :name")
     .WithAttribute("#name", "name")
     .WithValue(":name", "John")
     .UpdateAsync();
 
 // Second update using expression-based
-await table.Users.Update(userId)
+await usersTable.Update(userId)
     .Set<User, UserUpdateExpressions, UserUpdateModel>(
         x => new UserUpdateModel { Status = "Active" })
     .UpdateAsync();
@@ -101,7 +109,9 @@ await table.Users.Update(userId)
 
 You can call `Set()` multiple times using the **same** approach, and the last call will replace the previous expression:
 
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 // This is allowed - both calls use expression-based approach
 builder
     .Set<User, UserUpdateExpressions, UserUpdateModel>(
@@ -112,7 +122,9 @@ builder
 // Result: Only Status = "Active" will be updated
 ```
 
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 // This is also allowed - both calls use string-based approach
 builder
     .Set("SET #name = :name")
@@ -133,34 +145,40 @@ builder
 If you have existing code that mixes approaches, here's how to migrate:
 
 ### Before (Mixing - Will Throw)
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 builder
-    .Set("SET #customField = :customValue")
-    .WithAttribute("#customField", "custom_field")
-    .WithValue(":customValue", "custom")
+    .Set("SET #description = :descriptionValue")
+    .WithAttribute("#description", "description")
+    .WithValue(":descriptionValue", "custom")
     .Set<User, UserUpdateExpressions, UserUpdateModel>(
         x => new UserUpdateModel { Name = "John" });  // THROWS!
 ```
 
 ### After (Expression-Based Only)
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 // If expression-based supports all your needs:
 builder.Set<User, UserUpdateExpressions, UserUpdateModel>(
     x => new UserUpdateModel 
     {
-        CustomField = "custom",  // Assuming this property exists
+        Description = "custom",
         Name = "John"
     });
 ```
 
 ### After (String-Based Only)
-```csharp
+```csharp fixture=expression-updates
+var builder = usersTable.Update(userId);
+
 // If you need to stick with string-based:
 builder
-    .Set("SET #customField = :customValue, #name = :name")
-    .WithAttribute("#customField", "custom_field")
+    .Set("SET #description = :descriptionValue, #name = :name")
+    .WithAttribute("#description", "description")
     .WithAttribute("#name", "name")
-    .WithValue(":customValue", "custom")
+    .WithValue(":descriptionValue", "custom")
     .WithValue(":name", "John");
 ```
 

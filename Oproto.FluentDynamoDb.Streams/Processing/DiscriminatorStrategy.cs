@@ -50,6 +50,18 @@ public enum DiscriminatorStrategy
     /// Used when the discriminator pattern has wildcards at both ends.
     /// Example: "*#USER#*" matches "ADMIN#USER#123", "GUEST#USER#456", etc.
     /// </remarks>
-    Contains
+    Contains,
+
+    /// <summary>
+    /// Multi-segment match - the pattern has a wildcard between two parts of the text.
+    /// </summary>
+    /// <remarks>
+    /// Used when the discriminator pattern has an inner wildcard, for example "INVOICE#*#LINE#*". The value must start
+    /// with the first part unless the pattern starts with a wildcard, end with the last part unless the pattern ends with a
+    /// wildcard, and contain every other part in the order of the pattern without overlap. A part that is also written inside the first
+    /// part has text on both sides. This is the match that the generated stream mapper and MatchesEntity apply to the item
+    /// (docs/reference/DiscriminatorPatternMatching.md).
+    /// </remarks>
+    Complex
 }
 

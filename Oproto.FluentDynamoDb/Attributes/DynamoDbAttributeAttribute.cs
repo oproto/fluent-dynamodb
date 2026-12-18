@@ -122,6 +122,31 @@ public class DynamoDbAttributeAttribute : Attribute
     /// </example>
     public DateTimeKind DateTimeKind { get; set; } = DateTimeKind.Unspecified;
 
+    /// <summary>
+    /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> of this property. It overrides the default of the entity
+    /// (<see cref="DynamoDbTableAttribute.DateTimeEnforcement"/> or <see cref="DynamoDbEntityAttribute.DateTimeEnforcement"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Writing the argument is what sets the mode: a property that does not write it uses the default of its entity, and an entity
+    /// that does not write one uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>. Writing <c>Lenient</c> on a property
+    /// therefore overrides a <c>Declared</c> or <c>Strict</c> entity.
+    /// </para>
+    /// <para>
+    /// The argument is valid on a <see cref="DateTime"/>, a <c>DateTime?</c>, a list of <see cref="DateTime"/> and a
+    /// <c>Dictionary&lt;string, DateTime&gt;</c>. On any other type it is the build error DYNDB157, and a value that is not a
+    /// member of the enum is DYNDB156.
+    /// </para>
+    /// <para>
+    /// <see cref="Attributes.DateTimeEnforcement.Lenient"/> and <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the
+    /// same code and store the same text. <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks at run time that the
+    /// <see cref="DateTime.Kind"/> of a value that the mapper or a lambda condition, filter, key condition or update writes for
+    /// the property is the declared <see cref="DateTimeKind"/>. An assignment into a nested map in an update is not checked; see
+    /// <see cref="Attributes.DateTimeEnforcement"/> for the paths that are checked.
+    /// </para>
+    /// </remarks>
+    public DateTimeEnforcement DateTimeEnforcement { get; set; }
+
     private int _geoHashPrecision = 0;
 
     /// <summary>

@@ -201,7 +201,7 @@ public class PutPrefixNonStringKeyTypeBugConditionTests
 
         // Assert — generated code must convert DateTime with ISO format before passing to ApplyKeyPrefix
         generatedSource.Should().Contain(
-            "ApplyKeyPrefix(typedEntity.CreatedAt.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")",
+            "ApplyKeyPrefix(typedEntity.CreatedAt.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\", System.Globalization.CultureInfo.InvariantCulture)",
             "Generated code should convert DateTime value using .ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\") before passing to ApplyKeyPrefix. " +
             "Without conversion, the code passes a DateTime directly to ApplyKeyPrefix(string, ...) causing a compilation error.");
     }
@@ -252,8 +252,8 @@ public class PutPrefixNonStringKeyTypeBugConditionTests
         // Assert — generated code must convert int to string before passing to ApplyKeyPrefix
         // Note: "Sequence" is a DynamoDB reserved word so the source generator escapes it with @
         generatedSource.Should().Contain(
-            "ApplyKeyPrefix(typedEntity.@Sequence.ToString()",
-            "Generated code should convert numeric value to string via .ToString() before passing to ApplyKeyPrefix. " +
+            "ApplyKeyPrefix(typedEntity.@Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture)",
+            "Generated code should convert numeric value to string via .ToString(InvariantCulture) before passing to ApplyKeyPrefix. " +
             "Without conversion, the code passes an int directly to ApplyKeyPrefix(string, ...) causing a compilation error.");
     }
 }

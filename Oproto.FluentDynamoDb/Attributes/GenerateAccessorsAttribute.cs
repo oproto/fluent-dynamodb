@@ -130,10 +130,20 @@ public class GenerateAccessorsAttribute : Attribute
     /// Default is <see cref="AccessModifier.Public"/>.
     /// </summary>
     /// <remarks>
-    /// Use <see cref="AccessModifier.Internal"/> or <see cref="AccessModifier.Private"/>
-    /// to hide implementation details and expose custom public methods through partial classes.
-    /// This enables you to add validation, logging, or other business logic before calling
-    /// the generated DynamoDB operations.
+    /// <para>
+    /// Use <see cref="AccessModifier.Internal"/> to hide implementation details and expose custom
+    /// public methods through partial classes. This enables you to add validation, logging, or other
+    /// business logic before calling the generated DynamoDB operations.
+    /// </para>
+    /// <para>
+    /// Only <see cref="AccessModifier.Public"/> and <see cref="AccessModifier.Internal"/> are supported.
+    /// The operation methods are members of an accessor class nested in the generated table class, and
+    /// C# does not let the table class call private or protected members of a nested class.
+    /// <see cref="AccessModifier.Private"/> and <see cref="AccessModifier.Protected"/> are reported as
+    /// error FDDB007. To hide the accessor property itself (for example <c>table.Users</c>) from other
+    /// code while the table's partial class can still use it, set
+    /// <see cref="GenerateEntityPropertyAttribute.Modifier"/> instead.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code>

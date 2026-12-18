@@ -15,9 +15,12 @@ namespace Oproto.FluentDynamoDb.Attributes;
 /// Can be combined with:
 /// <list type="bullet">
 /// <item><description><c>[JsonBlob]</c> - Serialize objects to JSON before storing</description></item>
-/// <item><description><c>[Encrypted]</c> - Encrypt data before storing</description></item>
 /// <item><description><c>[Sensitive]</c> - Redact reference keys and values in logs</description></item>
 /// </list>
+/// </para>
+/// <para>
+/// Cannot be combined with <c>[Encrypted]</c> on the same property: the source generator reports error DYNDB140.
+/// <c>[Encrypted]</c> encrypts the value in the DynamoDB item and does not encrypt the blob content.
 /// </para>
 /// </remarks>
 /// <example>

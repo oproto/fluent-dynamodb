@@ -10,7 +10,7 @@ related: ["CompositeEntities.md", "../core-features/EntityDefinition.md", "../re
 
 # Discriminators
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
 
 ---
 
@@ -36,7 +36,7 @@ The discriminator system provides compile-time configuration and runtime validat
 Store entity type in a dedicated attribute (traditional approach).
 
 ```csharp
-[DynamoDbTable("entities",
+[DynamoDbTable("entities", IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
 public partial class User
@@ -65,21 +65,23 @@ public partial class Order
 
 **DynamoDB Items:**
 ```json
-// User item
-{
-  "pk": "USER#user123",
-  "sk": "METADATA",
-  "entity_type": "USER",
-  "name": "John Doe"
-}
+[
+  // User item
+  {
+    "pk": "USER#user123",
+    "sk": "METADATA",
+    "entity_type": "USER",
+    "name": "John Doe"
+  },
 
-// Order item
-{
-  "pk": "ORDER#order456",
-  "sk": "METADATA",
-  "entity_type": "ORDER",
-  "total": 99.99
-}
+  // Order item
+  {
+    "pk": "ORDER#order456",
+    "sk": "METADATA",
+    "entity_type": "ORDER",
+    "total": 99.99
+  }
+]
 ```
 
 **Use Case:** Simple, explicit entity type identification. Good for tables with many entity types.
@@ -89,7 +91,7 @@ public partial class Order
 Encode entity type in the sort key prefix.
 
 ```csharp
-[DynamoDbTable("entities",
+[DynamoDbTable("entities", IsDefault = true,
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
 public partial class User
@@ -126,19 +128,21 @@ public partial class Order
 
 **DynamoDB Items:**
 ```json
-// User item
-{
-  "pk": "TENANT#abc",
-  "sk": "USER#user123",
-  "name": "John Doe"
-}
+[
+  // User item
+  {
+    "pk": "TENANT#abc",
+    "sk": "USER#user123",
+    "name": "John Doe"
+  },
 
-// Order item
-{
-  "pk": "TENANT#abc",
-  "sk": "ORDER#order456",
-  "total": 99.99
-}
+  // Order item
+  {
+    "pk": "TENANT#abc",
+    "sk": "ORDER#order456",
+    "total": 99.99
+  }
+]
 ```
 
 **Use Case:** Efficient for hierarchical data where entity type is naturally part of the sort key. Saves storage by not requiring a separate attribute.
@@ -218,6 +222,8 @@ Discriminator patterns support wildcard matching for flexible entity identificat
 | `*#USER#*` | Contains | Contains substring | `TENANT#abc#USER#123`, `A#USER#B` |
 | `USER` | ExactMatch | Exact match only | `USER` (no other values) |
 
+A pattern with literal parts around an inner wildcard (`INVOICE#*#LINE#*`) follows one set of rules in the generated `MatchesEntity` of the entity, the stream mapper, the projection mapper and `table.OnStream(record).For<T>()` (`DiscriminatorStreamProcessorBuilder`). The literal parts appear in the order of the pattern and do not overlap, the first part is a prefix unless the pattern starts with `*`, and a pattern that ends with a literal needs a key that ends with that literal. A wildcard may match no text (`INVOICE##LINE#1` matches `INVOICE#*#LINE#*`), except next to a part that is also written inside the first part: `EMPLOYEE#*#` matches `EMPLOYEE#abc#` and does not match `EMPLOYEE##`, and `A*A` does not match `AA`. `INVOICE#LINE#2` does not match `INVOICE#*#LINE#*`, because `#LINE#` would reuse the `#` of `INVOICE#`. All comparisons are ordinal, so the stored text is compared by its characters in every culture. The specification page [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md) defines every rule and lists pattern and key examples, each of them a test.
+
 ### Pattern Examples
 
 ```csharp
@@ -225,28 +231,70 @@ Discriminator patterns support wildcard matching for flexible entity identificat
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
-public partial class User { }
-// Matches: USER#123, USER#abc, USER#2024-01-15
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
+// Matches: USER#123, USER#abc, USER#2024-01-15
+```
+
+```csharp
 // EndsWith pattern
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "*#USER")]
-public partial class User { }
-// Matches: TENANT#abc#USER, ORG#xyz#USER
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
+// Matches: TENANT#abc#USER, ORG#xyz#USER
+```
+
+```csharp
 // Contains pattern
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "*#USER#*")]
-public partial class User { }
-// Matches: TENANT#abc#USER#123, PREFIX#USER#SUFFIX
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
+// Matches: TENANT#abc#USER#123, PREFIX#USER#SUFFIX
+```
+
+```csharp
 // Exact match
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorValue = "METADATA")]
-public partial class Metadata { }
+public partial class Metadata
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 // Matches: METADATA only
 ```
 
@@ -254,7 +302,7 @@ public partial class Metadata { }
 
 Pattern matching is optimized at compile-time:
 - Patterns are analyzed during source generation
-- Optimal string comparison methods are generated (StartsWith, EndsWith, Contains, Equals)
+- Optimal string comparison methods are generated (StartsWith, EndsWith, Contains, Equals), all with `StringComparison.Ordinal`
 - No regular expressions or runtime parsing
 - Zero allocations during matching
 
@@ -286,7 +334,9 @@ public partial class Order
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // AFTER: Auto-derived — no manual discriminator needed
 [DynamoDbTable("orders")]
 public partial class Order
@@ -398,25 +448,49 @@ The source generator emits diagnostics when key format and discriminator configu
 
 Emitted when a key property has both a `Prefix` on its key attribute and an explicit `Format` on `[Computed]` that doesn't start with the expected prefix+separator.
 
-```csharp
+```csharp skip
 // ❌ FDDB100: Property 'Pk' has Prefix='ORDER' (expecting format to start with 'ORDER#')
 //            but ComputedAttribute.Format='TENANT#{0}#{1}' does not match
 [PartitionKey(Prefix = "ORDER")]
 [DynamoDbAttribute("pk")]
 [Computed("CustomerId", "OrderId", Format = "TENANT#{0}#{1}")]
 public string Pk { get; set; } = string.Empty;
+```
 
-// ✅ Fix: Align the format with the prefix
-[PartitionKey(Prefix = "ORDER")]
-[DynamoDbAttribute("pk")]
-[Computed("CustomerId", "OrderId", Format = "ORDER#{0}#{1}")]
-public string Pk { get; set; } = string.Empty;
+```csharp
+// ✅ Fix: Remove the Prefix and put it in the format
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CustomerId", "OrderId", Format = "ORDER#{0}#{1}")]
+    public string Pk { get; set; } = string.Empty;
 
+    [Extracted("Pk", 0)]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [Extracted("Pk", 1)]
+    public string OrderId { get; set; } = string.Empty;
+}
+```
+
+```csharp
 // ✅ Or remove the prefix (let the format be the sole definition)
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-[Computed("CustomerId", "OrderId", Format = "TENANT#{0}#{1}")]
-public string Pk { get; set; } = string.Empty;
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("CustomerId", "OrderId", Format = "TENANT#{0}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+
+    [Extracted("Pk", 0)]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [Extracted("Pk", 1)]
+    public string OrderId { get; set; } = string.Empty;
+}
 ```
 
 **Not emitted when:**
@@ -424,34 +498,52 @@ public string Pk { get; set; } = string.Empty;
 - No explicit `Format` on `[Computed]` (separator-based concatenation is fine)
 - Format starts with the expected `"{Prefix}{Separator}"` string
 
+> **Note:** Computed keys ignore the `Prefix` on their key attribute, so any `Prefix` on a `[Computed]` key is also reported as error FDDB125 ("Computed key property has redundant Prefix"), even when the format starts with the prefix. The fix is to remove the `Prefix` and put the prefix in the `Format`.
+
 ### FDDB101 — Explicit Discriminator Conflicts with Key Format (Error)
 
 Emitted when an explicit `DiscriminatorPattern` on `[DynamoDbTable]` references a key property whose derived pattern is different.
 
-```csharp
+```csharp skip
 // ❌ FDDB101: Entity 'Order' specifies DiscriminatorPattern on attribute 'sk' as 'USER#*'
 //            but the key format derives pattern 'ORDER#*'
 [DynamoDbTable("orders", DiscriminatorProperty = "sk", DiscriminatorPattern = "USER#*")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Fix: Remove explicit discriminator (let it auto-derive)
 [DynamoDbTable("orders")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Or align the explicit pattern with the key format
 [DynamoDbTable("orders", DiscriminatorProperty = "sk", DiscriminatorPattern = "ORDER#*")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
@@ -469,12 +561,16 @@ public partial class Order
 Emitted when two entities on the same table both have auto-derived discriminator patterns that overlap with different specificity. This is advisory — exclusion guards are still generated.
 
 ```csharp
-// ⚠️ FDDB102: Entities 'Order' and 'OrderLine' have overlapping auto-derived patterns
+// ⚠ FDDB102: Entities 'Order' and 'OrderLine' have overlapping auto-derived patterns
 //            'ORDER#*' and 'ORDER#*#LINE#*' on attribute 'sk' — consider adding more
 //            specificity to key formats
-[DynamoDbTable("shared")]
+[DynamoDbTable("shared", IsDefault = true)]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
@@ -484,11 +580,21 @@ public partial class Order
 [DynamoDbTable("shared")]
 public partial class OrderLine
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     [Computed("OrderId", "LineId", Format = "ORDER#{0}#LINE#{1}")]
     public string Sk { get; set; } = string.Empty;
     // Auto-derived: "ORDER#*#LINE#*"
+
+    [Extracted("Sk", 0)]
+    public string OrderId { get; set; } = string.Empty;
+
+    [Extracted("Sk", 1)]
+    public string LineId { get; set; } = string.Empty;
 }
 ```
 
@@ -503,21 +609,31 @@ The generator still produces correct exclusion guards (see [Overlapping Pattern 
 Emitted when an explicit `DiscriminatorPattern` exactly matches what would be auto-derived from the key format. The explicit specification can be safely removed.
 
 ```csharp
-// ℹ️ FDDB103: Entity 'Order' specifies DiscriminatorPattern='ORDER#*' which is
+// ℹ FDDB103: Entity 'Order' specifies DiscriminatorPattern='ORDER#*' which is
 //            automatically derivable from the key format — the explicit specification
 //            can be removed
 [DynamoDbTable("orders", DiscriminatorProperty = "sk", DiscriminatorPattern = "ORDER#*")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Simplified: remove redundant explicit discriminator
 [DynamoDbTable("orders")]
 public partial class Order
 {
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
     [SortKey(Prefix = "ORDER")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
@@ -581,10 +697,10 @@ public partial class User
 
 Discriminator validation occurs automatically during entity hydration:
 
-```csharp
+```csharp fixture=discriminators
 // Query returns items from multi-entity table
-var users = await table.Query<User>()
-    .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
+var users = await table.Users
+    .Query(x => x.TenantId == "TENANT#abc")
     .ToListAsync();
 
 // Each item is validated:
@@ -612,18 +728,99 @@ catch (DiscriminatorMismatchException ex)
 }
 ```
 
-### Projection Expressions
+### Projections
 
-Discriminator properties are automatically included in projection expressions:
+A [projection model](../core-features/ProjectionModels.md#discriminator-support) of a discriminated entity implements `IDiscriminatedProjection<T>`, which exposes `DiscriminatorProperty` and `DiscriminatorValue`. Its mapper checks the discriminator before it reads a property:
+
+- **Requested names**: `ProjectedAttributeNames` contains the discriminator attribute, whether or not the projection declares a property for it.
+- **`ToListAsync<TEntity, TProjection>()` is strict**: the first item whose discriminator is missing or different fails the call with a `DynamoDbMappingException`. The innermost exception is a `DiscriminatorMismatchException`.
+- **`ToDiscriminatedListAsync<TEntity, TProjection>()` skips**: it drops the items whose discriminator attribute is missing or differs from `DiscriminatorValue` and maps the rest. Only an exact value (`DiscriminatorValue`) filters. For a pattern discriminator, including one derived from a key format, `DiscriminatorValue` is `null`, nothing is skipped, and the mapper throws at the first item that does not match the pattern.
+- **Keys-only records**: the record generated for a `ProjectionType.KeysOnly` index implements `IProjectionModel<T>` only. It does not validate a discriminator, whether or not the discriminator attribute is projected. The record adds the index and base table keys only, so a discriminator that is not one of those keys is not requested.
 
 ```csharp
-// Generated projection expression includes discriminator
-var users = await table.Query<User>()
-    .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
-    .WithProjectionExpression($"{UserFields.Name}, {UserFields.Email}")
-    .ToListAsync();
+public partial class LedgerTable;
 
-// Actual projection: "name, email, sk" (sk is discriminator property)
+[DynamoDbTable(typeof(LedgerTable), IsDefault = true, DiscriminatorProperty = "type", DiscriminatorValue = "ORDER")]
+public partial class LedgerOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "ORDER";
+
+    [DynamoDbAttribute("status")]
+    public string? Status { get; set; }
+}
+
+[DynamoDbTable(typeof(LedgerTable), DiscriminatorProperty = "type", DiscriminatorValue = "CUSTOMER")]
+public partial class LedgerCustomer
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "CUSTOMER";
+}
+
+[DynamoDbProjection(typeof(LedgerOrder))]
+public partial class LedgerOrderView
+{
+    public string Pk { get; set; } = string.Empty;
+    public string Sk { get; set; } = string.Empty;
+    public string? Status { get; set; }
+}
+
+// The projection requests pk, sk, status and type (the discriminator).
+// Items of other entity types in the partition are skipped.
+var orders = await table.LedgerOrders.Query(x => x.Pk == customerId)
+    .ToDiscriminatedListAsync<LedgerOrder, LedgerOrderView>();
+```
+
+### Manual Projections
+
+`WithProjection(...)` sends its string as written. It never adds the discriminator attribute or the key attributes, and `status` and `type` are DynamoDB reserved words, so they are written as aliases. Two cases need the attributes in the string:
+
+- **Projection result type**: a string without the discriminator attribute is handled by the terminal. `ToListAsync<TEntity, TProjection>()` throws a `DynamoDbMappingException`, because the mapper finds no discriminator. `ToDiscriminatedListAsync<TEntity, TProjection>()` with an exact-value discriminator skips every item, so the list is empty and there is no error. With a pattern discriminator it installs no filter, and the mapper throws.
+- **Entity result type** (`ToListAsync()`): the entity keeps an item only when its `MatchesEntity` is true. That check needs the key attributes and the discriminator attribute in the item, so a string that leaves them out returns an empty list and no error.
+
+```csharp
+public partial class LedgerTable;
+
+[DynamoDbTable(typeof(LedgerTable), DiscriminatorProperty = "type", DiscriminatorValue = "ORDER")]
+public partial class LedgerOrder
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("type")]
+    public string Kind { get; set; } = "ORDER";
+
+    [DynamoDbAttribute("status")]
+    public string? Status { get; set; }
+}
+
+var manual = await table.LedgerOrders.Query(x => x.Pk == customerId)
+    .WithProjection("pk, sk, #s, #t")
+    .WithAttribute("#s", "status")
+    .WithAttribute("#t", "type")
+    .ToListAsync();
+// Requests pk, sk, status and type. Items of other entity types are filtered out by MatchesEntity.
 ```
 
 ## Migration from Legacy Discriminator
@@ -632,7 +829,12 @@ var users = await table.Query<User>()
 
 ```csharp
 [DynamoDbTable("entities", EntityDiscriminator = "USER")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 ```
 
 ### New Syntax (Recommended)
@@ -641,7 +843,12 @@ public partial class User { }
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 ```
 
 ### Migration Steps
@@ -650,6 +857,12 @@ public partial class User { }
    ```csharp
    // Old
    [DynamoDbTable("entities", EntityDiscriminator = "USER")]
+   public partial class User
+   {
+       [PartitionKey]
+       [DynamoDbAttribute("pk")]
+       public string Pk { get; set; } = string.Empty;
+   }
    ```
 
 2. **Update to new syntax:**
@@ -658,6 +871,12 @@ public partial class User { }
    [DynamoDbTable("entities",
        DiscriminatorProperty = "entity_type",
        DiscriminatorValue = "USER")]
+   public partial class User
+   {
+       [PartitionKey]
+       [DynamoDbAttribute("pk")]
+       public string Pk { get; set; } = string.Empty;
+   }
    ```
 
 3. **Rebuild project** - source generator will create updated code
@@ -680,36 +899,93 @@ public partial class User { }
 [DynamoDbTable("entities",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
+```
 
+```csharp
 // ✅ Good - sort key pattern for hierarchical data
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
+```
+
+```csharp
 // ❌ Avoid - overly complex patterns
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "*#*#*#USER#*#*#*")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 ```
 
 ### 2. Use Consistent Patterns
 
 ```csharp
 // ✅ Good - consistent prefix pattern across entities
-[DynamoDbTable("entities",
+[DynamoDbTable("entities", IsDefault = true,
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "ORDER#*")]
-public partial class Order { }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "PRODUCT#*")]
-public partial class Product { }
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 ```
 
 ### 3. Document Discriminator Strategy
@@ -723,7 +999,16 @@ public partial class Product { }
 [DynamoDbTable("entities",
     DiscriminatorProperty = "SK",
     DiscriminatorPattern = "USER#*")]
-public partial class User { }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 ```
 
 ### 4. Handle Validation Errors
@@ -747,7 +1032,9 @@ catch (DiscriminatorMismatchException ex)
 
 ### 5. Test Discriminator Patterns
 
-```csharp
+```csharp fixture=discriminators
+using Xunit;
+
 [Fact]
 public async Task Query_WithDiscriminator_ReturnsOnlyMatchingEntities()
 {
@@ -756,8 +1043,8 @@ public async Task Query_WithDiscriminator_ReturnsOnlyMatchingEntities()
     await table.Orders.PutAsync(new Order { TenantId = "TENANT#abc", SortKey = "ORDER#order1" });
     
     // Act - query for users only
-    var users = await table.Query<User>()
-        .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
+    var users = await table.Users.Query()
+        .Where($"{User.Fields.TenantId} = {{0}}", "TENANT#abc")
         .ToListAsync();
     
     // Assert - only users returned
@@ -772,7 +1059,7 @@ public async Task Query_WithDiscriminator_ReturnsOnlyMatchingEntities()
 
 Without a discriminator, queries may return items from the wrong entity type, leading to hydration errors or incorrect data. Always configure a discriminator when multiple entities share a table:
 
-```csharp
+```csharp skip
 // ❌ RISKY: No discriminator on a multi-entity table
 // Items from Order, Invoice, or any other entity with the same key structure
 // will all pass the MatchesEntity check for User
@@ -781,28 +1068,60 @@ public partial class User { ... }
 
 [DynamoDbTable("shared-table")]
 public partial class Order { ... }
+```
 
+```csharp
 // ✅ CORRECT: Explicit discriminator prevents cross-type contamination
-[DynamoDbTable("shared-table",
+[DynamoDbTable("shared-table", IsDefault = true,
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "USER")]
-public partial class User { ... }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("shared-table",
     DiscriminatorProperty = "entity_type",
     DiscriminatorValue = "ORDER")]
-public partial class Order { ... }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
+```
 
+```csharp
 // ✅ ALSO CORRECT: Sort key pattern as discriminator
-[DynamoDbTable("shared-table",
+[DynamoDbTable("shared-table", IsDefault = true,
     DiscriminatorProperty = "sk",
     DiscriminatorPattern = "USER#*")]
-public partial class User { ... }
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 
 [DynamoDbTable("shared-table",
     DiscriminatorProperty = "sk",
     DiscriminatorPattern = "ORDER#*")]
-public partial class Order { ... }
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
 ```
 
 Single-entity tables (only one entity class references the table name) do not need a discriminator — key attribute presence is sufficient for type identification.
@@ -827,8 +1146,8 @@ public partial class User
 }
 
 // Query: All users for tenant
-var users = await table.Query<User>()
-    .Where($"{UserFields.TenantId} = {{0}}", "TENANT#abc")
+var users = await table
+    .Query(x => x.TenantId == "TENANT#abc")
     .ToListAsync();
 ```
 
@@ -855,7 +1174,7 @@ public partial class User
 ### Composite Entity with Metadata
 
 ```csharp
-[DynamoDbTable("orders",
+[DynamoDbTable("orders", IsDefault = true,
     DiscriminatorProperty = "SK",
     DiscriminatorValue = "METADATA")]
 public partial class OrderMetadata
@@ -910,7 +1229,7 @@ The source generator computes a specificity score for each discriminator pattern
 Consider a table with invoices and their line items, using hierarchical sort keys:
 
 ```csharp
-[DynamoDbTable("invoices",
+[DynamoDbTable("invoices", IsDefault = true,
     DiscriminatorProperty = "sk",
     DiscriminatorPattern = "INVOICE#*")]
 public partial class Invoice
@@ -947,9 +1266,11 @@ public partial class InvoiceLine
 
 **DynamoDB Items:**
 ```json
-{ "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001", "invoiceNumber": "INV-001" }
-{ "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001#LINE#1", "amount": 50.00 }
-{ "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001#LINE#2", "amount": 75.00 }
+[
+  { "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001", "invoiceNumber": "INV-001" },
+  { "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001#LINE#1", "amount": 50.00 },
+  { "pk": "CUSTOMER#C1", "sk": "INVOICE#INV-001#LINE#2", "amount": 75.00 }
+]
 ```
 
 Both patterns start with `INVOICE#`, so the sort key `INVOICE#INV-001#LINE#1` would match both `INVOICE#*` (StartsWith "INVOICE#") and `INVOICE#*#LINE#*` (StartsWith "INVOICE#" + Contains "#LINE#"). The source generator resolves this:
@@ -974,8 +1295,9 @@ public static bool MatchesEntity(Dictionary<string, AttributeValue> item)
     if (!discriminatorValue.S.StartsWith("INVOICE#"))
         return false;
 
-    // Exclusion: more-specific pattern from InvoiceLine (INVOICE#*#LINE#*)
-    if (discriminatorValue.S.Contains("#LINE#"))
+    // Exclusion: the item matches the more-specific pattern of InvoiceLine (INVOICE#*#LINE#*).
+    // The generated guard evaluates that whole pattern, so #LINE# has to start after the end of INVOICE#.
+    if (discriminatorValue.S.StartsWith("INVOICE#") && discriminatorValue.S.Contains("#LINE#"))
         return false;
 
     return true;
@@ -989,11 +1311,12 @@ public static bool MatchesEntity(Dictionary<string, AttributeValue> item)
     if (!item.TryGetValue("sk", out var discriminatorValue) || discriminatorValue.S == null)
         return false;
 
+    // The generated check also tests that #LINE# starts after the end of INVOICE#
     return discriminatorValue.S.StartsWith("INVOICE#") && discriminatorValue.S.Contains("#LINE#");
 }
 ```
 
-The exclusion guard ensures that each DynamoDB item is claimed by exactly one entity type. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
+The exclusion guard keeps an item out of the less specific entity when it belongs to a more specific one. The guard fires exactly when the item matches the more-specific pattern under the rules of [Discriminator Pattern Matching](../reference/DiscriminatorPatternMatching.md). `INVOICE#LINE#1` does not match `INVOICE#*#LINE#*`, so `Invoice` claims it, and `INVOICE#INV-001#LINE#1` is claimed by `InvoiceLine` only. The less-specific entity excludes values that match more-specific patterns, while the most-specific entity requires no exclusion logic.
 
 For multi-level hierarchies (three or more overlapping patterns), each entity excludes all patterns with a higher specificity score than its own.
 
@@ -1008,7 +1331,7 @@ The source generator emits diagnostics to keep you informed about overlap resolu
 | `DISC006` | Error | A computed exclusion guard is **tautological** — it uses the same strategy and literal as the entity's own positive match. The generated `MatchesEntity` would always return `false`. Redesign your discriminator patterns. |
 
 **Example DISC004 error:**
-```csharp
+```csharp skip
 // ❌ AMBIGUOUS: both patterns have score 1
 [DynamoDbTable("entities", DiscriminatorProperty = "sk", DiscriminatorPattern = "INVOICE#*")]
 public partial class Invoice { ... }
@@ -1024,7 +1347,7 @@ public partial class PendingItem { ... }
 - Use different `DiscriminatorProperty` values so patterns don't overlap
 
 **Example DISC006 error:**
-```csharp
+```csharp skip
 // ❌ TAUTOLOGICAL: exclusion guard would contradict positive match
 [DynamoDbTable("entities", DiscriminatorProperty = "sk", DiscriminatorPattern = "*#ROLE#*")]
 public partial class RoleItem { ... }
@@ -1181,13 +1504,14 @@ The exclusion guard uses pass-through semantics for missing/null cross-key value
 | One entity has pattern, other has null (bare key) | Pattern entity gets positive check; bare-key entity gets exclusion guard |
 | Both entities have null patterns (both bare keys) | **Not resolvable** — FDDB102/DISC004 emitted |
 | Both entities have identical patterns | **Not resolvable** — FDDB102/DISC004 emitted |
+| Both entities have different patterns that both match one item | Both entities claim the item. They have the same specificity, so neither has a guard against the other. Write cross-key patterns that no item matches together, or tell the two apart in the data |
 | Cross-key pattern has Complex strategy (multi-wildcard) | Treated as null — cannot be used for compound promotion |
 
 ### Multi-Entity Groups
 
 When three or more entities share the same discriminator pattern, compound promotion evaluates all unique pairs independently:
 
-```csharp
+```
 // All three share SK "CAP#*" but have different PK prefixes
 PlatformCapability: PK = "PLATFORM#*"
 TenantCapability:   PK = "TENANT#*"
@@ -1251,7 +1575,7 @@ catch (DiscriminatorMismatchException ex)
 3. Case sensitivity issues
 
 **Solutions:**
-```csharp
+```csharp skip
 // ❌ Wrong - missing wildcard
 DiscriminatorPattern = "USER#"  // Matches exactly "USER#"
 
@@ -1272,16 +1596,26 @@ DiscriminatorPattern = "USER#*"  // Matches "USER#123"
 **Causes:**
 1. Property name typo
 2. Items don't have discriminator attribute
-3. Projection expression excludes discriminator
+3. A manual `WithProjection(...)` leaves out the discriminator attribute (see [Manual Projections](#manual-projections))
 
 **Solutions:**
 ```csharp
 // Verify property name matches DynamoDB attribute
 [DynamoDbTable("entities",
     DiscriminatorProperty = "sk")]  // Must match actual attribute name
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
 
-// Discriminator automatically included in projections
-// No manual action needed
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string Sk { get; set; } = string.Empty;
+}
+
+// A generated projection type requests the discriminator attribute.
+// A manual WithProjection(...) must list it.
 ```
 
 ## Next Steps
@@ -1293,7 +1627,7 @@ DiscriminatorPattern = "USER#*"  // Matches "USER#123"
 
 ---
 
-[Previous: STS Integration](STSIntegration.md) | [Next: Performance Optimization](PerformanceOptimization.md)
+[Previous: Scoped Security](ScopedSecurity.md) | [Next: Performance Optimization](PerformanceOptimization.md)
 
 **See Also:**
 - [Entity Definition](../core-features/EntityDefinition.md)

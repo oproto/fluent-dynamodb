@@ -11,10 +11,10 @@ Type-safe approach with full IntelliSense support. Always show this first.
 
 ```csharp
 // PREFERRED: Lambda expression - type-safe with IntelliSense
-var users = await table.Users.Query()
-    .Where(x => x.PartitionKey == tenantId && x.SortKey.StartsWith("USER#"))
-    .WithFilter(x => x.Status == "active")
-    .ExecuteAsync();
+var orders = await table.Orders.Query()
+    .Where(x => x.CustomerId == customerId && x.OrderId.StartsWith("2024"))
+    .WithFilter(x => x.Category == "books")
+    .ToListAsync();
 ```
 
 ### 2. Format Strings (ALTERNATIVE)
@@ -22,10 +22,10 @@ Concise approach using placeholders. Show second as an alternative.
 
 ```csharp
 // ALTERNATIVE: Format string - concise with placeholders
-var users = await table.Users.Query()
-    .Where($"{UserFields.PartitionKey} = {0} AND begins_with({UserFields.SortKey}, {1})", tenantId, "USER#")
-    .WithFilter($"{UserFields.Status} = {0}", "active")
-    .ExecuteAsync();
+var orders = await table.Orders.Query()
+    .Where("pk = {0} AND begins_with(sk, {1})", Order.Keys.Pk(customerId), "ORDER#2024")
+    .WithFilter("category = {0}", "books")
+    .ToListAsync();
 ```
 
 ### 3. Manual WithValue (EXPLICIT CONTROL)
@@ -33,13 +33,13 @@ Low-level approach for complex scenarios requiring explicit control. Show third.
 
 ```csharp
 // EXPLICIT CONTROL: Manual - for complex scenarios
-var users = await table.Users.Query()
+var orders = await table.Orders.Query()
     .Where("#pk = :pk AND begins_with(#sk, :skPrefix)")
     .WithAttribute("#pk", "pk")
     .WithAttribute("#sk", "sk")
-    .WithValue(":pk", tenantId)
-    .WithValue(":skPrefix", "USER#")
-    .ExecuteAsync();
+    .WithValue(":pk", Order.Keys.Pk(customerId))
+    .WithValue(":skPrefix", "ORDER#2024")
+    .ToListAsync();
 ```
 
 ## Method Verification Rules
@@ -110,13 +110,13 @@ a company building modern SaaS solutions for small business finance and accounti
 // Brief comment explaining what this example demonstrates
 using Oproto.FluentDynamoDb;
 
-// Setup code if needed
-var table = new MyTable(dynamoDbClient);
+// Setup code if needed: create the generated table class once and reuse it
+// var table = new OrdersTable(dynamoDbClient);
 
 // The actual operation being demonstrated
-var result = await table.Entity.Query()
-    .Where(x => x.PartitionKey == "value")
-    .ExecuteAsync();
+var result = await table.Orders.Query()
+    .Where(x => x.CustomerId == "value")
+    .ToListAsync();
 ```
 
 ### Code Block Formatting
@@ -155,50 +155,93 @@ The `CHANGELOG.md` file MUST be updated as part of every pull request that inclu
 
 In addition to the repository `CHANGELOG.md`, a separate **Documentation Changelog** is maintained at `docs/DOCUMENTATION_CHANGELOG.md`. This file is distinct from the repository changelog and serves a specific purpose:
 
-**Purpose**: The documentation changelog tracks corrections and updates to documentation content, enabling teams maintaining derived documentation (e.g., website at fluentdynamodb.dev) to synchronize their content.
+**Purpose**: The documentation changelog records concept-level changes, enabling teams maintaining derived documentation (e.g., website at fluentdynamodb.dev) to synchronize their content. Derived documentation uses its own sample entities and page layout, so entries describe what changed, not the exact wording or code of each example in this repository.
 
-**When to Update**: The documentation changelog MUST be updated when:
-- Correcting incorrect API method names or signatures in documentation
-- Fixing outdated code patterns or examples
-- Correcting return value access patterns
-- Updating XML documentation comments in source code
-- Any change that affects how users should write code based on documentation
+**When to Update**: Add an entry when a documentation change is one of these:
+- A method, attribute, type or pattern was removed or renamed: give the old and new form once and list the affected pages
+- A documented behavior was wrong and is now corrected: state the correct behavior. This includes an XML documentation comment in source code that was changed to correct a behavior or contract
+- Functionality is newly documented: describe it and point to the page that covers it
 
-**Entry Format**: Each entry MUST include:
-1. **Date**: The date of the correction (YYYY-MM-DD format)
-2. **File Path**: The path to the file that was corrected
-3. **Before Pattern**: The incorrect code or text that was changed
-4. **After Pattern**: The corrected code or text
-5. **Reason**: Brief explanation of why the change was necessary
+**When NOT to Update**: Do not add an entry for:
+- Sample entity renames or other changes to example data
+- Making examples self-contained (declaring entities, adding usings, renaming locals)
+- Adding `skip` fences, harness fixtures or allowlist changes
+- Link or anchor fixes
+- Prose polish, including wording-only changes to XML documentation comments
+- Per-snippet changes that do not change a concept
+
+**Entry Format**: Group entries per concept, not per file or per snippet. Each entry MUST include:
+1. **Date**: The date of the change (YYYY-MM-DD format) as the `## [date]` heading
+2. **Concept**: A heading naming the concept (for example "Removed or Renamed: ..." or "Corrected Behavior: ...")
+3. **Affected pages**: The pages where the concept appears
+4. **Change**: One bullet per change. Show a compact old and new pattern only where a method or pattern changed
 
 **Example Entry**:
-```markdown
+````markdown skip
 ## [2024-12-01]
 
-### File: docs/core-features/BasicOperations.md
+### Removed or Renamed: `ExecuteAsync()` on Get builders
 
-**Before:**
-```csharp
-var response = await table.Users.Get(userId).ExecuteAsync();
-```
+**Affected pages:** `docs/core-features/BasicOperations.md`, `docs/QUICK_REFERENCE.md`
 
-**After:**
-```csharp
-var user = await table.Users.Get(userId).GetItemAsync();
-```
-
-**Reason:** ExecuteAsync() does not exist on GetItemRequestBuilder. The correct method is GetItemAsync().
-```
+- `Get(...).ExecuteAsync()` is now `Get(...).GetItemAsync()`, which returns the entity or `null`. `ExecuteAsync()` does not exist on `GetItemRequestBuilder`.
+````
 
 **Important Distinction**: 
 - `CHANGELOG.md` (repository root): Tracks code changes, features, bug fixes
-- `docs/DOCUMENTATION_CHANGELOG.md`: Tracks documentation corrections only
+- `docs/DOCUMENTATION_CHANGELOG.md`: Tracks concept-level documentation changes for derived documentation
 
 ### Documentation Review Checkpoints
 - Before each release, review documentation accuracy
 - After significant feature additions
 - When user feedback indicates confusion
 - Quarterly documentation audits
+
+## Documentation Validation
+
+`tools/docs-validate` compiles the C# snippets in `docs/**`, `README.md` and `.kiro/steering/*.md` against the real library and source generator, checks the documentation for banned (removed) API patterns, and checks internal links. See [tools/docs-validate/README.md](../../tools/docs-validate/README.md) for the full reference.
+
+```bash
+dotnet run --project tools/docs-validate -c Release -- all
+```
+
+The run takes about 40 seconds. It MUST pass before a change is merged when the change touches:
+
+- `docs/**`, `README.md` or `.kiro/steering/**`
+- the public API, or generator output, that the documentation shows
+
+### Fence Flags
+
+A `csharp` fence compiles against the standard harness by default. Two flags change that:
+
+````markdown skip
+```csharp skip
+// Not compiled
+```
+```csharp fixture=computed-keys
+// Compiled against tools/docs-validate/Fixtures/computed-keys
+```
+````
+
+- `skip` is legitimate for deliberately wrong (❌) examples, abridged generated listings and pseudo-code.
+- `skip` is not a way to hide a snippet that is meant to be valid. Fix that snippet.
+- `fixture=<name>` selects a shared harness from `tools/docs-validate/Fixtures`.
+
+### Allowlists
+
+Known failures are recorded in `tools/docs-validate/allowlist/*.json`, and only new failures fail the run.
+
+- Never edit the allowlist files by hand. Regenerate them with `--update-allowlist`, as described in the tool README.
+- Allowlists never grow. A pull request MUST NOT add allowlist keys.
+- If a snippet fails because of a library bug, do not rewrite it to work around the bug. File a GitHub issue, leave the snippet on the allowlist, and mention the issue number in the pull request.
+
+### Writing Examples
+
+- Follow the API Style Priority above: lambda expression first, then format string, then manual.
+- Do not add a sentence saying that a setting or API does not exist, except in troubleshooting entries and migration pages.
+- Do not invent helper classes only to wrap a trivial call.
+- The concept-level changelog policy in "Documentation Changelog Requirements" applies to these changes.
+- New public API or changed behavior also needs the documentation, `fluentdynamodb.md` and `ApiConsistencyTests` updates described in "Steering Document Synchronization" below.
 
 ## Agent Hook Decision
 

@@ -89,7 +89,23 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             }));
     }
 
-    private static (EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics) GetEntityModel(GeneratorSyntaxContext context)
+    /// <summary>
+    /// The name of an entity type and the names of the entity types that its generated code calls into.
+    /// </summary>
+    private sealed class EntityReferences
+    {
+        public EntityReferences(string typeName, string[] references)
+        {
+            TypeName = typeName;
+            References = references;
+        }
+
+        public string TypeName { get; }
+
+        public string[] References { get; }
+    }
+
+    private static (EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics, EntityReferences? References) GetEntityModel(GeneratorSyntaxContext context)
     {
         // Support both class and record declarations
         TypeDeclarationSyntax? typeDecl = context.Node switch
@@ -100,14 +116,21 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         };
 
         if (typeDecl == null)
-            return (null, Array.Empty<Diagnostic>());
+            return (null, Array.Empty<Diagnostic>(), null);
 
         try
         {
             var analyzer = new EntityAnalyzer();
             var entityModel = analyzer.AnalyzeEntity(typeDecl, context.SemanticModel);
 
-            return (entityModel, analyzer.Diagnostics);
+            EntityReferences? references = null;
+            if (context.SemanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol typeSymbol)
+            {
+                references = new EntityReferences(
+                    typeSymbol.ToDisplayString(),
+                    PropertyTypeShapes.CollectReferencedEntityTypes(typeSymbol));
+            }
+            return (entityModel, analyzer.Diagnostics, references);
         }
         catch (Exception ex)
         {
@@ -124,13 +147,13 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 typeDecl.Identifier.ValueText,
                 ex.Message);
 
-            return (null, new[] { diagnostic });
+            return (null, new[] { diagnostic }, null);
         }
     }
 
     private static void Execute(
         SourceProductionContext context,
-        ((ImmutableArray<(EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics)> Entities,
+        ((ImmutableArray<(EntityModel? Model, IReadOnlyList<Diagnostic> Diagnostics, EntityReferences? References)> Entities,
          ImmutableArray<GeneratorSyntaxContext> ProjectionContexts) Left,
          Compilation Compilation) input)
     {
@@ -161,8 +184,11 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
         // First pass: collect all valid entity models and report diagnostics
         var validEntityModels = new List<EntityModel>();
-
-        foreach (var (entity, diagnostics) in entities)
+        var entityReferences = new Dictionary<EntityModel, EntityReferences>();
+        // The entity types that get no generated code: the generated code of an entity that uses one of them calls
+        // methods that do not exist
+        var rejectedTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (entity, diagnostics, references) in entities)
         {
             // Report diagnostics
             foreach (var diagnostic in diagnostics)
@@ -170,10 +196,18 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 context.ReportDiagnostic(diagnostic);
             }
 
-            if (entity == null) continue;
-
+            if (entity == null)
+            {
+                if (references != null)
+                    rejectedTypes.Add(references.TypeName);
+                continue;
+            }
             validEntityModels.Add(entity);
+            if (references != null)
+                entityReferences[entity] = references;
         }
+
+        ExcludeEntitiesThatUseRejectedEntities(validEntityModels, entityReferences, rejectedTypes, context);
 
         // Pre-pass: count entities per table for MatchesEntity tier determination
         var entityCountByTable = validEntityModels
@@ -198,6 +232,28 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             ValidateDefaultEntity(tableGroup.Value, context);
             ValidateTableNamespaceConsistency(tableGroup.Value, context);
         }
+
+        // Pattern Resolution Pass: resolve bare [RelatedEntity] patterns by looking up
+        // child entity metadata within each table group. Must run AFTER all entities are
+        // analyzed and grouped, but BEFORE overlap analysis and code generation.
+        var patternResolutionDiagnostics = PatternResolutionPass.Resolve(entitiesByTable);
+        foreach (var diagnostic in patternResolutionDiagnostics)
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+
+        // Exclude failed relationships: remove relationships where SortKeyPattern is still
+        // null after resolution. This prevents MapperGenerator from generating code for
+        // unresolvable bare [RelatedEntity] relationships (Requirement 5.4).
+        ExcludeFailedRelationships(entitiesByTable);
+        // Related child sort keys: the mapper of a parent reads the sort key of its children, so a key that a child hides
+        // (issue #349) is hidden in the parent's logs and exception items too.
+        RelatedKeySensitivityPass.Resolve(entitiesByTable);
+
+        // Re-validate resolved relationships: for entities that had bare [RelatedEntity]
+        // patterns resolved, run validation to catch ambiguous or conflicting patterns
+        // introduced by the inferred values (Requirements 8.1, 8.2, 8.3).
+        RevalidateResolvedRelationships(entitiesByTable, context);
 
         // Overlap analysis pass: detect discriminator pattern overlaps within each table group
         // IMPORTANT: This must run BEFORE entity code generation so that OverlappingPatterns
@@ -237,32 +293,39 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         {
             // Generate optimized entity implementation with mapping methods, Keys, and Fields
             var sourceCode = GenerateOptimizedEntityImplementation(entity);
-            context.AddSource($"{entity.ClassName}.g.cs", sourceCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}.g.cs", sourceCode);
 
             // Generate security metadata if entity has sensitive fields
             var securityMetadata = SecurityMetadataGenerator.GenerateSecurityMetadata(entity);
             if (!string.IsNullOrEmpty(securityMetadata))
             {
-                context.AddSource($"{entity.ClassName}SecurityMetadata.g.cs", securityMetadata);
+                context.AddSource($"{entity.ClassName.TrimStart('@')}SecurityMetadata.g.cs", securityMetadata);
             }
 
             // Generate stream conversion methods if requested
             if (entity.GenerateStreamConversion)
             {
-                var streamCode = StreamMapperGenerator.GenerateStreamConversion(entity);
+                var streamDiagnostics = new List<Diagnostic>();
+                var streamCode = StreamMapperGenerator.GenerateStreamConversion(entity, streamDiagnostics);
                 if (!string.IsNullOrEmpty(streamCode))
                 {
-                    context.AddSource($"{entity.ClassName}StreamMapper.g.cs", streamCode);
+                    context.AddSource($"{entity.ClassName.TrimStart('@')}StreamMapper.g.cs", streamCode);
+                }
+
+                // DYNDB131: a property that the stream mapper does not read
+                foreach (var diagnostic in streamDiagnostics)
+                {
+                    context.ReportDiagnostic(diagnostic);
                 }
             }
 
             // Generate UpdateExpressions and UpdateModel classes for type-safe update operations
             var updateExpressionsCode = UpdateExpressionsGenerator.GenerateUpdateExpressionsClass(entity);
-            context.AddSource($"{entity.ClassName}UpdateExpressions.g.cs", updateExpressionsCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateExpressions.g.cs", updateExpressionsCode);
 
             var updateModelDiagnostics = new List<Diagnostic>();
             var updateModelCode = UpdateExpressionsGenerator.GenerateUpdateModelClass(entity, updateModelDiagnostics);
-            context.AddSource($"{entity.ClassName}UpdateModel.g.cs", updateModelCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateModel.g.cs", updateModelCode);
             foreach (var diagnostic in updateModelDiagnostics)
             {
                 context.ReportDiagnostic(diagnostic);
@@ -298,7 +361,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
             // Generate entity-specific update builder with extension method wrappers
             var updateBuilderCode = EntitySpecificUpdateBuilderGenerator.GenerateUpdateBuilder(entity, extensionMethods);
-            context.AddSource($"{entity.ClassName}UpdateBuilder.g.cs", updateBuilderCode);
+            context.AddSource($"{entity.ClassName.TrimStart('@')}UpdateBuilder.g.cs", updateBuilderCode);
 
             // Generate IAsyncEntityHydrator implementation for entities with blob references
             if (HydratorGenerator.RequiresHydrator(entity))
@@ -306,10 +369,16 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                 var hydratorCode = HydratorGenerator.GenerateHydrator(entity);
                 if (hydratorCode != null)
                 {
-                    context.AddSource($"{entity.ClassName}Hydrator.g.cs", hydratorCode);
+                    context.AddSource($"{entity.ClassName.TrimStart('@')}Hydrator.g.cs", hydratorCode);
                 }
             }
         }
+
+        // Analyze the projections before the table classes are generated: the index of a table class that has
+        // [UseProjection(typeof(T))] names T, so a projection that has errors (and gets no code) must be known first
+        // (GitHub issue #366). The diagnostics are reported, and the code is generated, in the loop further down.
+        var projectionResults = AnalyzeProjections(projectionContexts, validEntityModels, rejectedTypes);
+        var rejectedIndexProjectionDiagnostics = MarkRejectedIndexProjections(validEntityModels, projectionResults);
 
         // Group entities by table name for table class generation (already done in pre-pass)
         // entitiesByTable was populated before entity generation
@@ -328,15 +397,21 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             if (!string.IsNullOrEmpty(tableCode.Code))
             {
                 // Use the determined table class name for the file name
-                context.AddSource($"{tableClassName}.g.cs", tableCode.Code);
-                
-                // Report any diagnostics from index aggregation
-                foreach (var diagnostic in tableCode.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
+                context.AddSource($"{tableClassName.TrimStart('@')}.g.cs", tableCode.Code);
             }
-            
+
+            // Report any diagnostics from index aggregation and from the member names of the table class
+            foreach (var diagnostic in tableCode.Diagnostics)
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
+
+            // A table class that was rejected (DYNDB146) is not extended either
+            if (tableCode.IsRejected)
+            {
+                continue;
+            }
+
             // Generate OnStream method and registry if any entities have stream conversion enabled
             var streamCode = StreamRegistryGenerator.GenerateOnStreamMethod(
                 tableName,
@@ -346,7 +421,7 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
             
             if (!string.IsNullOrEmpty(streamCode))
             {
-                context.AddSource($"{tableClassName}StreamProcessor.g.cs", streamCode);
+                context.AddSource($"{tableClassName.TrimStart('@')}StreamProcessor.g.cs", streamCode);
                 
                 // Validate consistent discriminator properties
                 if (!StreamRegistryGenerator.ValidateConsistentDiscriminatorProperty(tableEntities))
@@ -364,41 +439,73 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
 
         // Now process projection models and collect them
         var validProjectionModels = new List<ProjectionModel>();
-        
-        foreach (var projectionContext in projectionContexts)
+
+        foreach (var result in projectionResults)
         {
-            if (projectionContext.Node is not ClassDeclarationSyntax classDecl)
+            foreach (var diagnostic in result.Diagnostics)
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
+
+            if (result.Model == null)
                 continue;
 
+            // Generate FromDynamoDb method for projection model
+            var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(result.Model);
+            context.AddSource($"{result.Model.ClassName.TrimStart('@')}.g.cs", fromDynamoDbCode);
+
+            validProjectionModels.Add(result.Model);
+        }
+
+        // The error of the projection is reported first, then the index that is generated without it
+        foreach (var diagnostic in rejectedIndexProjectionDiagnostics)
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>The analysis of one projection class: its model (null when it is rejected) and its diagnostics.</summary>
+    private sealed class ProjectionAnalysisResult
+    {
+        public ProjectionAnalysisResult(string? typeName, ProjectionModel? model, IReadOnlyList<Diagnostic> diagnostics)
+        {
+            TypeName = typeName;
+            Model = model;
+            Diagnostics = diagnostics;
+        }
+
+        /// <summary>The full name of the projection class.</summary>
+        public string? TypeName { get; }
+
+        /// <summary>The model, or null when the projection has an error and gets no generated code.</summary>
+        public ProjectionModel? Model { get; }
+
+        public IReadOnlyList<Diagnostic> Diagnostics { get; }
+    }
+
+    private static List<ProjectionAnalysisResult> AnalyzeProjections(
+        ImmutableArray<GeneratorSyntaxContext> projectionContexts,
+        List<EntityModel> validEntityModels,
+        HashSet<string> rejectedEntityTypes)
+    {
+        var results = new List<ProjectionAnalysisResult>();
+        foreach (var projectionContext in projectionContexts)
+        {
+            // A record is analyzed too, so that it is reported (PROJ007) and not skipped silently
+            if (projectionContext.Node is not TypeDeclarationSyntax classDecl)
+                continue;
+
+            var typeName = (projectionContext.SemanticModel.GetDeclaredSymbol(classDecl) as INamedTypeSymbol)?.ToDisplayString();
             try
             {
                 var analyzer = new ProjectionModelAnalyzer();
                 var projectionModel = analyzer.AnalyzeProjection(
                     classDecl,
                     projectionContext.SemanticModel,
-                    validEntityModels);
+                    validEntityModels,
+                    rejectedEntityTypes);
 
-                // Report diagnostics
-                foreach (var diagnostic in analyzer.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
-
-                if (projectionModel == null)
-                    continue;
-
-                // Generate projection expression
-                projectionModel.ProjectionExpression = ProjectionExpressionGenerator.GenerateProjectionExpression(projectionModel);
-
-                // Generate projection metadata class
-                var metadataCode = ProjectionExpressionGenerator.GenerateProjectionMetadata(projectionModel);
-                context.AddSource($"{projectionModel.ClassName}Metadata.g.cs", metadataCode);
-                
-                // Generate FromDynamoDb method for projection model
-                var fromDynamoDbCode = ProjectionExpressionGenerator.GenerateFromDynamoDbMethod(projectionModel);
-                context.AddSource($"{projectionModel.ClassName}.g.cs", fromDynamoDbCode);
-                
-                validProjectionModels.Add(projectionModel);
+                results.Add(new ProjectionAnalysisResult(typeName, projectionModel, analyzer.Diagnostics.ToArray()));
             }
             catch (Exception ex)
             {
@@ -415,9 +522,58 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
                     classDecl.Identifier.ValueText,
                     ex.Message);
 
-                context.ReportDiagnostic(diagnostic);
+                results.Add(new ProjectionAnalysisResult(typeName, null, new[] { diagnostic }));
             }
         }
+        return results;
+    }
+
+    /// <summary>
+    /// Marks the <c>[UseProjection(typeof(T))]</c> of an index whose projection <c>T</c> has errors, so that the table
+    /// class is generated without it, and reports each of them once (DYNDB161). The query methods of the index name
+    /// <c>T</c>, which has no generated code, so the table class would report errors of its own.
+    /// </summary>
+    private static List<Diagnostic> MarkRejectedIndexProjections(
+        List<EntityModel> validEntityModels,
+        List<ProjectionAnalysisResult> projectionResults)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var rejectedProjections = new HashSet<string>(
+            projectionResults.Where(r => r.Model == null && r.TypeName != null).Select(r => r.TypeName!),
+            StringComparer.Ordinal);
+        if (rejectedProjections.Count == 0)
+            return diagnostics;
+
+        foreach (var entity in validEntityModels)
+        {
+            if (entity.SemanticModel == null)
+                continue;
+            foreach (var property in entity.Properties)
+            {
+                if (property.PropertyDeclaration == null)
+                    continue;
+                foreach (var attribute in property.PropertyDeclaration.AttributeLists.SelectMany(l => l.Attributes))
+                {
+                    if (!attribute.Name.ToString().Contains("UseProjection")
+                        || attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not TypeOfExpressionSyntax typeOf)
+                    {
+                        continue;
+                    }
+                    var projectionType = entity.SemanticModel.GetTypeInfo(typeOf.Type).Type;
+                    if (projectionType == null || !rejectedProjections.Contains(projectionType.ToDisplayString()))
+                        continue;
+
+                    property.UseProjectionIsRejected = true;
+                    diagnostics.Add(Diagnostic.Create(
+                        DiagnosticDescriptors.IndexUsesRejectedProjection,
+                        attribute.GetLocation(),
+                        property.GsiPartitionKeys.FirstOrDefault()?.IndexName ?? property.PropertyName,
+                        entity.ClassName,
+                        projectionType.Name));
+                }
+            }
+        }
+        return diagnostics;
     }
 
     /// <summary>
@@ -648,6 +804,142 @@ public class DynamoDbSourceGenerator : IIncrementalGenerator
         return string.Compare(nameA, nameB, StringComparison.Ordinal) <= 0
             ? (nameA, nameB)
             : (nameB, nameA);
+    }
+
+    /// <summary>
+    /// Removes the entities whose generated code calls an entity that is not generated (it has an error), and reports
+    /// each of them once (DYNDB139). The removal repeats until no remaining entity uses a removed one.
+    /// </summary>
+    private static void ExcludeEntitiesThatUseRejectedEntities(
+        List<EntityModel> validEntityModels,
+        Dictionary<EntityModel, EntityReferences> entityReferences,
+        HashSet<string> rejectedTypes,
+        SourceProductionContext context)
+    {
+        if (rejectedTypes.Count == 0)
+            return;
+
+        bool removed;
+        do
+        {
+            removed = false;
+            foreach (var entity in validEntityModels.ToArray())
+            {
+                if (!entityReferences.TryGetValue(entity, out var references))
+                    continue;
+                var used = references.References.FirstOrDefault(r => r != references.TypeName && rejectedTypes.Contains(r));
+                if (used == null)
+                    continue;
+
+                validEntityModels.Remove(entity);
+                rejectedTypes.Add(references.TypeName);
+                var location = entity.TypeDeclaration?.Identifier.GetLocation();
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.EntityUsesRejectedEntity,
+                    location,
+                    entity.ClassName,
+                    used.Substring(used.LastIndexOf('.') + 1)));
+                removed = true;
+            }
+        } while (removed);
+    }
+
+    /// <summary>
+    /// Removes relationships from entity models where <see cref="RelationshipModel.SortKeyPattern"/>
+    /// is still null after the Pattern Resolution Pass. This prevents MapperGenerator from
+    /// attempting to generate code for unresolvable bare [RelatedEntity] relationships.
+    /// </summary>
+    private static void ExcludeFailedRelationships(Dictionary<string, List<EntityModel>> entitiesByTable)
+    {
+        foreach (var tableGroup in entitiesByTable)
+        {
+            foreach (var entity in tableGroup.Value)
+            {
+                if (entity.Relationships.Length == 0)
+                    continue;
+
+                var validRelationships = entity.Relationships
+                    .Where(r => !string.IsNullOrEmpty(r.SortKeyPattern))
+                    .ToArray();
+
+                if (validRelationships.Length != entity.Relationships.Length)
+                {
+                    entity.Relationships = validRelationships;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Re-validates relationships on entities that had bare [RelatedEntity] patterns resolved
+    /// by the Pattern Resolution Pass. This catches ambiguous or conflicting patterns
+    /// introduced by the inferred values (Requirements 8.1, 8.2, 8.3).
+    /// </summary>
+    private static void RevalidateResolvedRelationships(
+        Dictionary<string, List<EntityModel>> entitiesByTable,
+        SourceProductionContext context)
+    {
+        foreach (var tableGroup in entitiesByTable)
+        {
+            foreach (var entity in tableGroup.Value)
+            {
+                // Only re-validate entities that had at least one bare pattern resolved
+                if (entity.Relationships.Length == 0 ||
+                    !entity.Relationships.Any(r => r.IsPatternInferred))
+                    continue;
+
+                // Check for ambiguous patterns (Requirement 8.2)
+                foreach (var relationship in entity.Relationships)
+                {
+                    if (relationship.SortKeyPattern == "*" ||
+                        string.IsNullOrWhiteSpace(relationship.SortKeyPattern))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            DiagnosticDescriptors.AmbiguousRelatedEntityPattern,
+                            entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None,
+                            relationship.SortKeyPattern ?? "(null)",
+                            relationship.PropertyName));
+                    }
+                }
+
+                // Check for conflicting patterns between all relationship pairs (Requirement 8.3)
+                var patterns = entity.Relationships
+                    .Select(r => r.SortKeyPattern)
+                    .ToArray();
+
+                for (int i = 0; i < patterns.Length; i++)
+                {
+                    for (int j = i + 1; j < patterns.Length; j++)
+                    {
+                        if (patterns[i] != null && patterns[j] != null &&
+                            PatternsConflict(patterns[i]!, patterns[j]!))
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(
+                                DiagnosticDescriptors.ConflictingRelatedEntityPatterns,
+                                entity.ClassDeclaration?.Identifier.GetLocation() ?? Location.None,
+                                patterns[i],
+                                patterns[j],
+                                entity.ClassName));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Determines whether two sort key patterns conflict.
+    /// Patterns conflict if one is a prefix of another (after removing wildcards).
+    /// </summary>
+    private static bool PatternsConflict(string pattern1, string pattern2)
+    {
+        if (pattern1 == pattern2)
+            return true;
+
+        var prefix1 = pattern1.Replace("*", "");
+        var prefix2 = pattern2.Replace("*", "");
+
+        return prefix1.StartsWith(prefix2, StringComparison.Ordinal) || prefix2.StartsWith(prefix1, StringComparison.Ordinal);
     }
 
 }

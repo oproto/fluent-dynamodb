@@ -21,6 +21,11 @@ public class BatchPartiQLApiSurface
         // === Result access patterns ===
         var item1 = result.GetItem<BasicPkEntity>(0);
         var item2 = result.GetItem<BasicPkEntity>(1);
+        // === Result access: async twins (for entities with [Encrypted] or [BlobStorage] properties) ===
+        var asyncItem = await result.GetItemAsync<BasicPkEntity>(0);
+        asyncItem = await result.GetItemAsync<BasicPkEntity>(0, CancellationToken.None);
+        var asyncItems = await result.GetItemsAsync<BasicPkEntity>(0);
+        asyncItems = await result.GetItemsAsync<BasicPkEntity>(0, CancellationToken.None);
     }
 
     [Fact(Skip = "API Surface Validation")]
