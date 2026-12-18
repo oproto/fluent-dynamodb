@@ -173,34 +173,10 @@ jobs:
       - name: Validate package dependencies
         run: |
           VERSION="${{ needs.validate-tag.outputs.version }}"
-          echo "📦 Validating package dependencies for version: $VERSION"
-          
-          # Check packages with dependencies on Oproto.FluentDynamoDb
-          for pkg in BlobStorage.S3 Encryption.Kms FluentResults Logging.Extensions; do
-            PACKAGE_FILE="./packages/Oproto.FluentDynamoDb.${pkg}.${VERSION}.nupkg"
-            if [ -f "$PACKAGE_FILE" ]; then
-              echo "Checking $pkg package..."
-              unzip -q -o "$PACKAGE_FILE" -d "./temp-${pkg}"
-              
-              # Extract and check the nuspec file for dependency version
-              NUSPEC_FILE="./temp-${pkg}/Oproto.FluentDynamoDb.${pkg}.nuspec"
-              if [ -f "$NUSPEC_FILE" ] && grep -q "Oproto.FluentDynamoDb" "$NUSPEC_FILE"; then
-                DEP_VERSION=$(grep 'id="Oproto.FluentDynamoDb"' "$NUSPEC_FILE" | sed 's/.*version="\([^"]*\)".*/\1/' || echo "not-found")
-                echo "  Found dependency: Oproto.FluentDynamoDb version $DEP_VERSION"
-                
-                if [ "$DEP_VERSION" != "$VERSION" ] && [ "$DEP_VERSION" != "not-found" ]; then
-                  echo "  ❌ ERROR: Dependency version mismatch! Expected $VERSION but got $DEP_VERSION"
-                  exit 1
-                elif [ "$DEP_VERSION" = "$VERSION" ]; then
-                  echo "  ✅ Dependency version matches: $VERSION"
-                fi
-              fi
-              
-              rm -rf "./temp-${pkg}"
-            fi
-          done
-          
-          echo "✅ All package dependencies validated"
+          # A package has one dependency group per target framework (net8.0 and
+          # net10.0): every Oproto.FluentDynamoDb dependency in the nuspec must be
+          # the released version. Tested by scripts/test-package-dependency-check.sh.
+          sh .github/scripts/check-package-dependencies.sh ./packages "$VERSION"
       
       - name: Validate package contents
         run: |
