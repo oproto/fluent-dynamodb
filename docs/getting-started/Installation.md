@@ -20,7 +20,7 @@ This guide walks you through installing and configuring Oproto.FluentDynamoDb in
 
 ### .NET Requirements
 
-- **.NET 8.0 SDK or later** (required)
+- **.NET 8.0 SDK or later** (required). The packages target .NET 8 and .NET 10.
 - **C# 12** language features (required for source generation)
 - **Nullable reference types** enabled (recommended)
 
@@ -227,7 +227,7 @@ Alternatively, add package references directly to your `.csproj` file:
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>  <!-- net8.0 or later -->
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

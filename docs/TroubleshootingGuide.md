@@ -575,7 +575,7 @@ Source generators require .NET 5.0 or later
 Update target framework in `.csproj`:
 ```xml
 <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>  <!-- ✅ .NET 8 -->
+    <TargetFramework>net8.0</TargetFramework>  <!-- ✅ .NET 8 or later -->
     <!-- <TargetFramework>netstandard2.1</TargetFramework>  ❌ Too old -->
 </PropertyGroup>
 ```

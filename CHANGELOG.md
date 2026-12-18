@@ -240,6 +240,8 @@ The stored-data, key-text, read and request-text changes above were **not** in 1
 - Analyzer DYNDB147 warns about a sync read of an `[Encrypted]` or `[BlobStorage]` entity through the batch, transaction, PartiQL, compound-result and operation-context readers, and names the async twin (#306).
 - `PropertyMetadata.IsBlobStored` is `true` for a `[JsonBlob]` or `[BlobStorage]` property of an entity and of its projections. A lambda condition on a `[JsonBlob]` `List<DateTime>` or `Dictionary<string, DateTime>` uses it to keep its translation on a builder typed on a projection (#378).
 
+#### Target frameworks
+- All nine packages include a `net10.0` build next to `net8.0`. The API is identical. Building the solution requires the .NET 10 SDK (#306).
 #### Documentation and tooling
 
 - New pages: [Data Migration](docs/reference/DataMigration.md) (what to detect and rewrite when you upgrade from 1.1.1), [Stored Formats](docs/reference/StoredFormats.md), [Searchable Encryption](docs/core-features/searchable-encryption.md), the [Blind Index Specification](docs/reference/BlindIndexSpecification.md), [Stream Conversion](docs/advanced-topics/StreamConversion.md) and [Discriminator Pattern Matching](docs/reference/DiscriminatorPatternMatching.md). The projection pages describe the current design (#264).

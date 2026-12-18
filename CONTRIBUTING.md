@@ -16,7 +16,8 @@ Thank you for your interest in contributing to Oproto.FluentDynamoDb! This docum
 
 Before you begin, ensure you have the following installed:
 
-- **.NET 8 SDK** or later
+- **.NET 10 SDK** or later (required: the library projects target `net8.0` and `net10.0`, and the .NET 8 SDK fails with NETSDK1045)
+  - The **.NET 8 runtime** is also needed to run the net8.0 test hosts
   - Download from [dotnet.microsoft.com](https://dotnet.microsoft.com/download)
   - Verify installation: `dotnet --version`
 
@@ -785,7 +786,7 @@ tree Oproto.FluentDynamoDb
 
 **Verify the following**:
 
-- ✅ **DLL files** in `lib/net8.0/` directory
+- ✅ **DLL files** in the `lib/net8.0/` and `lib/net10.0/` directories
 - ✅ **XML documentation** files (`.xml`) alongside DLLs
 - ✅ **README.md** in the package root
 - ✅ **LICENSE** file in the package root
@@ -816,7 +817,7 @@ cat Oproto.FluentDynamoDb/Oproto.FluentDynamoDb.nuspec
 - License information is present
 - Tags are relevant and helpful
 - Dependencies list correct versions
-- Target framework is `net8.0`
+- Target frameworks are `net8.0` and `net10.0`
 
 #### 4. Test Package Locally
 
@@ -1114,7 +1115,7 @@ Error: Build failed with exit code 1
    dotnet test
    ```
 4. Check for missing dependencies or version conflicts
-5. Verify .NET 8 SDK is available in the workflow
+5. Verify the .NET 10 SDK and the .NET 8 runtime are installed in the workflow
 
 **Problem**: Package build fails
 ```
@@ -1290,7 +1291,7 @@ Error: Test execution timeout after 30 seconds
    - Check for environment-specific issues
 
 3. **Verify prerequisites**:
-   - .NET 8 SDK installed
+   - .NET 10 SDK installed (and the .NET 8 runtime for the net8.0 tests)
    - Java 17+ for integration tests
    - Git configured correctly
    - All dependencies restored

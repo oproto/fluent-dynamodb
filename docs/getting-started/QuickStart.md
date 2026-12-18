@@ -20,7 +20,7 @@ Get up and running with Oproto.FluentDynamoDb in 5 minutes. This guide shows you
 
 Before you begin, ensure you have:
 
-- **.NET 8.0 SDK or later** installed
+- **.NET 8.0 SDK or later** installed (the packages target .NET 8 and .NET 10)
 - **AWS credentials** configured (via AWS CLI, environment variables, or IAM role)
 - **A DynamoDB table** created in AWS (or use DynamoDB Local for development)
 - **Visual Studio 2022**, **JetBrains Rider**, or **VS Code** with C# extension

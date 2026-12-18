@@ -9,7 +9,6 @@ on:
   workflow_call:
 
 env:
-  DOTNET_VERSION: '8.0.x'
   JAVA_VERSION: '17'
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
@@ -29,10 +28,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
       
+      # SDK 10 builds every project. The 8.0 runtime runs the net8.0 test hosts.
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            10.0.x
+            8.0.x
       
       - name: Cache NuGet packages
         uses: actions/cache@v6
@@ -69,6 +71,14 @@ jobs:
             echo "::error::No test projects found in the solution"
             exit 1
           fi
+          # Linux runs net10.0 and net8.0, Windows and macOS run net10.0 only (job time, see #306).
+          # `-f` is needed per run: a bare multi-target `dotnet test` writes one trx file name for both target frameworks
+          # and the second run replaces the first. The trx file name carries the target framework for the same reason.
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            tfms="net10.0 net8.0"
+          else
+            tfms="net10.0"
+          fi
           for proj in $projects; do
             name=$(basename "$proj" .csproj)
             filter=()
@@ -77,14 +87,16 @@ jobs:
             if [ "$name" = "Oproto.FluentDynamoDb.SourceGenerator.UnitTests" ] && [ "$RUNNER_OS" != "Linux" ]; then
               filter=(--filter "Category=Unit")
             fi
-            echo "::group::$name"
-            # Keep going after a failing project so one run reports every failure.
-            # --blame-hang-timeout: one test that runs 10 min (longest passing test: 96 s on macOS) fails the run and is named in the log.
-            dotnet test "$proj" --configuration Release --no-build ${filter[@]+"${filter[@]}"} \
-              --blame-hang-timeout 10m --blame-hang-dump-type none \
-              --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
-              --logger "trx;LogFileName=$name.trx" --results-directory ./TestResults/Unit || failed=1
-            echo "::endgroup::"
+            for tfm in $tfms; do
+              echo "::group::$name ($tfm)"
+              # Keep going after a failing project so one run reports every failure.
+              # --blame-hang-timeout: one test that runs 10 min (longest passing test: 96 s on macOS) fails the run and is named in the log.
+              dotnet test "$proj" --configuration Release --framework "$tfm" --no-build ${filter[@]+"${filter[@]}"} \
+                --blame-hang-timeout 10m --blame-hang-dump-type none \
+                --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
+                --logger "trx;LogFileName=$name-$tfm.trx" --results-directory ./TestResults/Unit || failed=1
+              echo "::endgroup::"
+            done
           done
           exit $failed
       # Optional, not enabled: run the AOT smoke program (passes locally, no workflow runs it today)
@@ -124,10 +136,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
       
+      # SDK 10 builds every project. The 8.0 runtime runs the net8.0 test hosts.
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            10.0.x
+            8.0.x
       
       - name: Setup Java (for DynamoDB Local)
         uses: actions/setup-java@v5
@@ -189,14 +204,29 @@ jobs:
         run: dotnet build Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --no-restore /maxcpucount:1
       
       - name: Run Integration Tests with Coverage
-        run: dotnet test Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 10m --blame-hang-dump-type none --logger "trx;LogFileName=integration-test-results.trx" --results-directory ./TestResults/Integration --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings
+        shell: bash
+        # Linux runs net10.0 and then net8.0, one after the other: two test hosts at the same time would share
+        # one DynamoDB Local port and the first host to finish stops the instance of the other.
+        # Windows and macOS run net10.0 only (job time, see #306).
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            tfms="net10.0 net8.0"
+          else
+            tfms="net10.0"
+          fi
+          failed=0
+          for tfm in $tfms; do
+            echo "::group::IntegrationTests ($tfm)"
+            TEST_METRICS_EXPORT_PATH="./TestResults/test-metrics-${{ matrix.os }}-$tfm.json" \
+            TEST_FAILURES_EXPORT_PATH="./TestResults/test-failures-${{ matrix.os }}-$tfm.json" \
+            dotnet test Oproto.FluentDynamoDb.IntegrationTests/Oproto.FluentDynamoDb.IntegrationTests.csproj --configuration Release --framework "$tfm" --no-build --blame-hang-timeout 10m --blame-hang-dump-type none --logger "trx;LogFileName=integration-test-results-$tfm.trx" --results-directory ./TestResults/Integration --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
         env:
           DYNAMODB_LOCAL_PATH: ${{ github.workspace }}/dynamodb-local
-          TEST_METRICS_EXPORT_PATH: ./TestResults/test-metrics-${{ matrix.os }}.json
           TEST_METRICS_FORMAT: json
-          TEST_FAILURES_EXPORT_PATH: ./TestResults/test-failures-${{ matrix.os }}.json
         continue-on-error: false
-      
       - name: Upload Integration Test Results
         if: always()
         uses: actions/upload-artifact@v7

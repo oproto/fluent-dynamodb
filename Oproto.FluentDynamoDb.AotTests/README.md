@@ -19,6 +19,8 @@ dotnet run --project Oproto.FluentDynamoDb.AotTests
 ```
 
 ### AOT Publish and Run
+The project targets `net8.0`. It references the library projects, so building it needs the .NET 10 SDK.
+
 ```bash
 # Publish as Native AOT
 dotnet publish Oproto.FluentDynamoDb.AotTests -c Release

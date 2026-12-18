@@ -172,7 +172,7 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests
 
 ### Prerequisites
 
-1. **.NET 8 SDK**: Required for building and running tests
+1. **.NET 10 SDK**: Required for building. The .NET 8 runtime is also needed to run the net8.0 tests
 2. **Java 17+**: Required for DynamoDB Local
    - Check: `java -version`
    - Install: See [Java Installation](#java-installation)

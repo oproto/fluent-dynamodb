@@ -71,7 +71,7 @@ public class MyIntegrationTests : IntegrationTestBase
 
 ### Prerequisites
 
-- .NET 8 SDK
+- .NET 10 SDK (and the .NET 8 runtime to run the net8.0 target)
 - Java 17+ (for DynamoDB Local)
 
 ### Local Execution

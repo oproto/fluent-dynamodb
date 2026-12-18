@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
         <!--
             Deliberately no implicit usings and no global usings anywhere in this project.
             The samples play an ordinary consumer project that has no ambient
