@@ -1,5 +1,5 @@
 // S3BlobDemo example application - demonstrates S3 blob storage integration with FluentDynamoDb
-// This example shows how to use [BlobReference] properties to store large data in S3
+// This example shows how to use [BlobStorage] properties to store large data in S3
 
 using Amazon.Runtime;
 using Amazon.Runtime.CredentialManagement;
@@ -21,7 +21,7 @@ Console.WriteLine("╔═══════════════════�
 Console.WriteLine("║          S3BlobDemo - FluentDynamoDb Example               ║");
 Console.WriteLine("║                                                            ║");
 Console.WriteLine("║  Demonstrates: S3 blob storage for large data with         ║");
-Console.WriteLine("║  [BlobReference] attribute                                 ║");
+Console.WriteLine("║  [BlobStorage] attribute                                   ║");
 Console.WriteLine("╚════════════════════════════════════════════════════════════╝");
 Console.WriteLine();
 

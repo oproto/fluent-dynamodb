@@ -274,10 +274,20 @@ public static class DynamoDbBatch
     /// }
     /// </code>
     /// </example>
-    public static async Task<BatchWriteItemResponse> WriteAsync(
+    public static Task<BatchWriteItemResponse> WriteAsync(
         IAmazonDynamoDB client,
         BatchWriteItemRequest request,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return WriteCoreAsync(client, request, DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private static async Task<BatchWriteItemResponse> WriteCoreAsync(
+        IAmazonDynamoDB client,
+        BatchWriteItemRequest request,
+        OperationContextData context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -285,13 +295,14 @@ public static class DynamoDbBatch
         var response = await client.BatchWriteItemAsync(request, cancellationToken).ConfigureAwait(false);
 
         // Populate operation context
-        DynamoDbOperationContext.Current = new OperationContextData
+        context.Complete(new OperationContextData
         {
             OperationType = "BatchWriteItem",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
-        };
-        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+        });
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
         return response;
     }
@@ -337,10 +348,20 @@ public static class DynamoDbBatch
     /// var users = response.Responses["Users"];
     /// </code>
     /// </example>
-    public static async Task<BatchGetItemResponse> GetAsync(
+    public static Task<BatchGetItemResponse> GetAsync(
         IAmazonDynamoDB client,
         BatchGetItemRequest request,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return GetCoreAsync(client, request, DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private static async Task<BatchGetItemResponse> GetCoreAsync(
+        IAmazonDynamoDB client,
+        BatchGetItemRequest request,
+        OperationContextData context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -348,13 +369,14 @@ public static class DynamoDbBatch
         var response = await client.BatchGetItemAsync(request, cancellationToken).ConfigureAwait(false);
 
         // Populate operation context
-        DynamoDbOperationContext.Current = new OperationContextData
+        context.Complete(new OperationContextData
         {
             OperationType = "BatchGetItem",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
-        };
-        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+        });
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
         return response;
     }

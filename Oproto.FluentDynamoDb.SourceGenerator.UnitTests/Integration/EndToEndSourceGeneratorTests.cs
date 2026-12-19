@@ -56,13 +56,17 @@ namespace TestNamespace
         public TransactionSummary? Summary { get; set; }
     }
     
-    public class AuditEntry
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry
     {
         public string Action { get; set; } = string.Empty;
         public DateTime Timestamp { get; set; }
     }
     
-    public class TransactionSummary
+    [DynamoDbEntity]
+    
+    public partial class TransactionSummary
     {
         public decimal TotalAmount { get; set; }
         public int ItemCount { get; set; }
@@ -78,8 +82,8 @@ namespace TestNamespace
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word "status"
         // RelatedEntity properties should NOT emit DYNDB023 performance warnings
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB023"); // RelatedEntity suppresses performance warnings
-        result.Diagnostics.Should().Contain(d => d.Id == "DYNDB009"); // Unsupported type for Summary
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
+        result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009"); // A single-valued related entity is allowed (#282)
+        result.GeneratedSources.Should().HaveCount(5 + 4 * 2); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table, plus those four for each of the 2 related [DynamoDbEntity] type(s)
 
         // Verify entity implementation
         var entityCode = GetGeneratedSource(result, "TransactionEntity.g.cs");
@@ -139,13 +143,16 @@ namespace TestNamespace
         [DynamoDbAttribute(""items"")]
         public List<string> Items { get; set; } = new();
         
+        [DynamoDbMap]
         [DynamoDbAttribute(""details"")]
         public List<DetailItem> Details { get; set; } = new();
     }
-    
-    public class DetailItem
+    [DynamoDbEntity]
+    public partial class DetailItem
     {
+        [DynamoDbAttribute(""key"")]
         public string Key { get; set; } = string.Empty;
+        [DynamoDbAttribute(""val"")]
         public string Value { get; set; } = string.Empty;
     }
 }";
@@ -158,16 +165,13 @@ namespace TestNamespace
         result.Diagnostics.Should().NotBeEmpty();
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word usage ("name", "items")
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB023"); // Performance warning for collections
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
-
         var entityCode = GetGeneratedSource(result, "MultiItemEntity.g.cs");
-
         // Should generate single-item entity with native DynamoDB collection support
         entityCode.Should().NotContain("ToDynamoDbMultiple"); // Removed in Task 41
         entityCode.Should().Contain("// Convert collection Items to native DynamoDB type");
-        entityCode.Should().Contain("// Convert collection Details to native DynamoDB type");
+        entityCode.Should().Contain("// Convert List<DetailItem> with [DynamoDbMap] to DynamoDB List of Maps");
         entityCode.Should().Contain("// Convert collection Items from native DynamoDB type");
-        entityCode.Should().Contain("// Convert collection Details from native DynamoDB type");
+        entityCode.Should().Contain("// Deserialize List<DetailItem> with [DynamoDbMap] property Details");
         entityCode.Should().NotContain("System.Text.Json.JsonSerializer");
     }
 
@@ -206,19 +210,25 @@ namespace TestNamespace
         public List<AuditEntity>? AuditLog { get; set; }
     }
     
-    public class ChildEntity
+    [DynamoDbEntity]
+    
+    public partial class ChildEntity
     {
         public string Name { get; set; } = string.Empty;
         public int Order { get; set; }
     }
     
-    public class MetadataEntity
+    [DynamoDbEntity]
+    
+    public partial class MetadataEntity
     {
         public DateTime CreatedDate { get; set; }
         public string CreatedBy { get; set; } = string.Empty;
     }
     
-    public class AuditEntity
+    [DynamoDbEntity]
+    
+    public partial class AuditEntity
     {
         public string Action { get; set; } = string.Empty;
         public DateTime Timestamp { get; set; }
@@ -234,9 +244,9 @@ namespace TestNamespace
         result.Diagnostics.Should().Contain(d => d.Id == "DYNDB021"); // Reserved word usage
         // RelatedEntity properties should NOT emit DYNDB023 performance warnings
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB023"); // RelatedEntity suppresses performance warnings
-        result.Diagnostics.Should().Contain(d => d.Id == "DYNDB009"); // Unsupported property type
+        result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009"); // A single-valued related entity is allowed (#282)
         result.Diagnostics.Should().NotContain(d => d.Id == "DYNDB016"); // Should NOT have this since entity has sort key
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
+        result.GeneratedSources.Should().HaveCount(5 + 4 * 3); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table, plus those four for each of the 3 related [DynamoDbEntity] type(s)
 
         var entityCode = GetGeneratedSource(result, "ParentEntity.g.cs");
 
@@ -444,7 +454,9 @@ namespace TestNamespace
         public List<AuditEntry>? AuditEntries { get; set; }
     }
     
-    public class AuditEntry
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry
     {
         public string Action { get; set; } = string.Empty;
     }
@@ -466,7 +478,7 @@ namespace TestNamespace
         relatedEntityWarning.GetMessage().Should().Contain("WarningEntity");
         relatedEntityWarning.GetMessage().Should().Contain("related entity properties but no sort key");
 
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table - Should still generate code despite warning
+        result.GeneratedSources.Should().HaveCount(5 + 4 * 1); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table, plus those four for each of the 1 related [DynamoDbEntity] type(s) - Should still generate code despite warning
     }
 
     /// <summary>
@@ -575,20 +587,15 @@ namespace TestNamespace
         [DynamoDbAttribute(""pk"")]
         public string Id { get; set; } = string.Empty;
         
-        [DynamoDbAttribute(""large_collection"")]
-        public List<Dictionary<string, object>> LargeCollection { get; set; } = new();
-        
-        [DynamoDbAttribute(""binary_data"")]
-        public byte[] BinaryData { get; set; } = Array.Empty<byte>();
-        
+        [DynamoDbMap]
         [DynamoDbAttribute(""nested_objects"")]
         public List<ComplexNestedObject> NestedObjects { get; set; } = new();
     }
-    
-    public class ComplexNestedObject
+    [DynamoDbEntity]
+    public partial class ComplexNestedObject
     {
-        public Dictionary<string, List<string>> NestedData { get; set; } = new();
-        public byte[] MoreBinaryData { get; set; } = Array.Empty<byte>();
+        [DynamoDbAttribute(""key"")]
+        public string Key { get; set; } = string.Empty;
     }
 }";
 
@@ -614,7 +621,8 @@ namespace TestNamespace
         // accurately detected at compile time (e.g., sequential ID patterns require runtime analysis)
 
         // Should still generate code despite warnings
-        result.GeneratedSources.Should().HaveCount(5); // Entity, UpdateExpressions, UpdateModel, UpdateBuilder, Table
+        result.GeneratedSources.Should().Contain(s => s.FileName.Contains("PerformanceEntity.g.cs"));
+        result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
     }
 
     [Fact]

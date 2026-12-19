@@ -4,12 +4,12 @@
     <DataCollectors>
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
-          <Format>json,cobertura,lcov,opencover</Format>
+          <Format>json,cobertura</Format>
           <Exclude>[*.Tests]*,[*.UnitTests]*,[*.IntegrationTests]*,[xunit.*]*</Exclude>
           <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
           <ExcludeByFile>**/Migrations/**/*.cs,**/obj/**/*.cs,**/generated/**/*.cs</ExcludeByFile>
           <IncludeDirectory>../Oproto.FluentDynamoDb/bin/**,../Oproto.FluentDynamoDb.SourceGenerator/bin/**</IncludeDirectory>
-          <SingleHit>false</SingleHit>
+          <SingleHit>true</SingleHit>
           <UseSourceLink>true</UseSourceLink>
           <IncludeTestAssembly>false</IncludeTestAssembly>
           <SkipAutoProps>true</SkipAutoProps>

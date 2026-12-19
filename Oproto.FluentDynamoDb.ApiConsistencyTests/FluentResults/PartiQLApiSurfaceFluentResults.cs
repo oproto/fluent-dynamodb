@@ -20,7 +20,7 @@ public class PartiQLApiSurfaceFluentResults
 
         // === ToListAsyncResult for SELECT queries ===
         var result = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT * FROM basicPk WHERE pk = ?", "1234")
+            "SELECT * FROM basicPk WHERE pk = {0}", "1234")
             .ToListAsyncResult();
 
         // === Result access patterns ===
@@ -40,12 +40,12 @@ public class PartiQLApiSurfaceFluentResults
 
         // === Multiple parameters ===
         result = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT * FROM basicPk WHERE pk = ? AND age > ?", "1234", 21)
+            "SELECT * FROM basicPk WHERE pk = {0} AND age > {1}", "1234", 21)
             .ToListAsyncResult();
 
         // === With projection ===
         result = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT pk, name FROM basicPk WHERE pk = ?", "1234")
+            "SELECT pk, name FROM basicPk WHERE pk = {0}", "1234")
             .ToListAsyncResult();
     }
 
@@ -57,7 +57,7 @@ public class PartiQLApiSurfaceFluentResults
 
         // === ExecuteAsyncResult for INSERT ===
         var result = await table.ExecutePartiQL<BasicPkEntity>(
-            "INSERT INTO basicPk VALUE {'pk': ?, 'name': ?, 'age': ?}", "1234", "John", 25)
+            "INSERT INTO basicPk VALUE {'pk': {0}, 'name': {1}, 'age': {2}}", "1234", "John", 25)
             .ExecuteAsyncResult();
 
         // === Result access patterns ===
@@ -73,12 +73,12 @@ public class PartiQLApiSurfaceFluentResults
 
         // === ExecuteAsyncResult for UPDATE ===
         result = await table.ExecutePartiQL<BasicPkEntity>(
-            "UPDATE basicPk SET name = ? WHERE pk = ?", "Jane", "1234")
+            "UPDATE basicPk SET name = {0} WHERE pk = {1}", "Jane", "1234")
             .ExecuteAsyncResult();
 
         // === ExecuteAsyncResult for DELETE ===
         result = await table.ExecutePartiQL<BasicPkEntity>(
-            "DELETE FROM basicPk WHERE pk = ?", "1234")
+            "DELETE FROM basicPk WHERE pk = {0}", "1234")
             .ExecuteAsyncResult();
     }
 
@@ -91,12 +91,12 @@ public class PartiQLApiSurfaceFluentResults
 
         // === ToListAsyncResult with cancellation token ===
         var listResult = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT * FROM basicPk WHERE pk = ?", "1234")
+            "SELECT * FROM basicPk WHERE pk = {0}", "1234")
             .ToListAsyncResult(cancellationToken);
 
         // === ExecuteAsyncResult with cancellation token ===
         var executeResult = await table.ExecutePartiQL<BasicPkEntity>(
-            "UPDATE basicPk SET name = ? WHERE pk = ?", "Jane", "1234")
+            "UPDATE basicPk SET name = {0} WHERE pk = {1}", "Jane", "1234")
             .ExecuteAsyncResult(cancellationToken);
     }
 
@@ -108,12 +108,12 @@ public class PartiQLApiSurfaceFluentResults
 
         // === ToListAsyncResult with PK+SK entity ===
         var result = await table.ExecutePartiQL<BasicPkSkEntity>(
-            "SELECT * FROM basicPkSk WHERE pk = ? AND sk = ?", "pk1", "sk1")
+            "SELECT * FROM basicPkSk WHERE pk = {0} AND sk = {1}", "pk1", "sk1")
             .ToListAsyncResult();
 
         // === ExecuteAsyncResult with PK+SK entity ===
         var executeResult = await table.ExecutePartiQL<BasicPkSkEntity>(
-            "UPDATE basicPkSk SET totalCount = ? WHERE pk = ? AND sk = ?", 100, "pk1", "sk1")
+            "UPDATE basicPkSk SET totalCount = {0} WHERE pk = {1} AND sk = {2}", 100, "pk1", "sk1")
             .ExecuteAsyncResult();
     }
 }

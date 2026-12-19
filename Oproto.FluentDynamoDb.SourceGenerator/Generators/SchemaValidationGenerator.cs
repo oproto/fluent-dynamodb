@@ -59,7 +59,7 @@ internal static class SchemaValidationGenerator
         sb.AppendLine($"        return await validator.ValidateAsync(");
         sb.AppendLine($"            client,");
         sb.AppendLine($"            \"{tableName}\",");
-        sb.AppendLine($"            {entity.ClassName}.GetEntityMetadata(),");
+        sb.AppendLine($"            {TableGenerator.EntityTypeReference(entity)}.GetEntityMetadata(),");
         sb.AppendLine($"            options ?? new Oproto.FluentDynamoDb.Validation.SchemaValidationOptions()).ConfigureAwait(false);");
         sb.AppendLine("    }");
     }

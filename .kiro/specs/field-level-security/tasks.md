@@ -3,7 +3,6 @@
 - [x] 1. Add security attributes to Attributes assembly
   - Create SensitiveAttribute as marker attribute
   - Create EncryptedAttribute with CacheTtlSeconds property (default 300)
-  - Note: External blob storage is handled by existing BlobReferenceAttribute
   - _Requirements: 1.5, 6.1, 6.2, 6.3_
 
 - [x] 2. Implement core encryption interfaces in main library
@@ -70,7 +69,7 @@
   - Add AWS.EncryptionSDK package reference (3.0.0+)
   - Add project reference to Oproto.FluentDynamoDb
   - Configure for .NET 8.0 target
-  - _Requirements: 2.1, 8.3_
+  - _Requirements: 2.1_
 
 - [x] 6. Implement KMS key resolution
   - [x] 6.1 Create IKmsKeyResolver interface
@@ -91,10 +90,7 @@
     - Add MaxMessagesPerDataKey property (default 100)
     - Add MaxBytesPerDataKey property (default 100MB)
     - Add Algorithm property (default AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384)
-    - Add ExternalBlobBucket property
-    - Add ExternalBlobKeyPrefix property
-    - Add AutoExternalBlobThreshold property (default 350KB)
-    - _Requirements: 3.4, 6.2, 8.5_
+    - _Requirements: 3.4, 6.2_
 
 - [x] 7. Configure AWS Encryption SDK caching
   - [x] 7.1 Create CachingCryptoMaterialsManager factory method
@@ -115,7 +111,7 @@
     - _Requirements: 5.1, 5.2, 5.3_
   
   - [x] 8.2 Implement AwsEncryptionSdkFieldEncryptor class
-    - Accept IKmsKeyResolver, AwsEncryptionSdkOptions, optional IBlobStorageProvider, and optional logger in constructor
+    - Accept IKmsKeyResolver, AwsEncryptionSdkOptions, and optional logger in constructor
     - Initialize AWS Encryption SDK (ESDK) instance
     - Setup CachingCryptoMaterialsManager if caching enabled
     - _Requirements: 2.1, 2.2, 2.3_
@@ -128,7 +124,6 @@
     - Return AWS Encryption SDK message format (binary)
     - Log encryption operation at Debug level
     - Handle errors with FieldEncryptionException
-    - Note: External blob storage is handled by existing BlobReferenceAttribute infrastructure
     - _Requirements: 2.2, 2.4, 2.5, 5.1, 5.2, 5.4_
   
   - [x] 8.4 Implement DecryptAsync method
@@ -139,7 +134,6 @@
     - Return plaintext
     - Log decryption operation at Debug level
     - Handle errors with FieldEncryptionException
-    - Note: External blob storage is handled by existing BlobReferenceAttribute infrastructure
     - _Requirements: 2.3, 2.4, 5.3, 5.4_
   
   - [x] 8.5 Create helper method for building encryption context
@@ -269,16 +263,6 @@
     - Verify context isolation between async flows
     - _Requirements: 3.6_
   
-  - [x] 14.6 Test encrypted field with BlobReferenceAttribute
-    - Create entity with both [Encrypted] and [BlobReference] attributes
-    - Put to DynamoDB
-    - Verify blob reference stored in DynamoDB
-    - Verify encrypted data stored via IBlobStorageProvider
-    - Get from DynamoDB
-    - Verify transparent decryption from blob storage
-    - Note: Tests integration with existing BlobReferenceAttribute infrastructure
-    - _Requirements: 8.1, 8.2, 8.6_
-
 - [x] 15. Update core project documentation
   - [x] 15.1 Add field-level security guide to docs/
     - Document SensitiveAttribute usage and logging redaction
@@ -287,8 +271,7 @@
     - Document IKmsKeyResolver interface and DefaultKmsKeyResolver
     - Document AwsEncryptionSdkOptions configuration
     - Include examples of combined Sensitive + Encrypted attributes
-    - Document integration with BlobReferenceAttribute for large encrypted fields
-    - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, 3.4, 4.5, 6.1, 6.2, 8.1, 8.2_
+    - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, 3.4, 4.5, 6.1, 6.2_
   
   - [x] 15.2 Update main README.md
     - Add field-level security to key features list

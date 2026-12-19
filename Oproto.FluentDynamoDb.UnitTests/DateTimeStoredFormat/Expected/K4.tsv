@@ -1,0 +1,9 @@
+UTC	Utc	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T09:30:00.123Z	same
+UTC	Local	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T09:30:00.123Z	same
+UTC	Unspecified	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant: not defined (Unspecified)	
+America/Chicago	Utc	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T09:30:00.123Z	same
+America/Chicago	Local	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T15:30:00.123Z	DIFFERENT by -06:00:00
+America/Chicago	Unspecified	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant: not defined (Unspecified)	
+Asia/Tokyo	Utc	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T09:30:00.123Z	same
+Asia/Tokyo	Local	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant 2025-03-04T00:30:00.123Z	DIFFERENT by 09:00:00
+Asia/Tokyo	Unspecified	2025-03-04T09:30:00.123Z	claimed instant 2025-03-04T09:30:00.123Z	real instant: not defined (Unspecified)	

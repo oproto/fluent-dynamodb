@@ -17,7 +17,7 @@ public class PartiQLApiSurface
         // === SELECT with typed entity ===
         // ToListAsync terminal
         var results = await table.ExecutePartiQL<BasicPkEntity>(
-            "SELECT * FROM basicPk WHERE pk = ?", "1234")
+            "SELECT * FROM basicPk WHERE pk = {0}", "1234")
             .ToListAsync();
         
         // With format string placeholders
@@ -88,6 +88,13 @@ public class PartiQLApiSurface
         
         // Access entities by type from compound result
         var entities = result.GetEntities<BasicPkSkEntity>();
+        var firstEntity = result.GetFirstEntity<BasicPkSkEntity>();
+
+        // Async twins (for entities with [Encrypted] or [BlobStorage] properties)
+        var asyncEntities = await result.GetEntitiesAsync<BasicPkSkEntity>();
+        asyncEntities = await result.GetEntitiesAsync<BasicPkSkEntity>(CancellationToken.None);
+        var asyncFirst = await result.GetFirstEntityAsync<BasicPkSkEntity>();
+        asyncFirst = await result.GetFirstEntityAsync<BasicPkSkEntity>(CancellationToken.None);
     }
     
     [Fact(Skip = "API Surface Validation")]

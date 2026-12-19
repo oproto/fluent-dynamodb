@@ -26,6 +26,7 @@ Both features use simple attributes and integrate seamlessly with the source gen
 - [Field Encryption](#field-encryption)
 - [Multi-Context Encryption](#multi-context-encryption)
 - [Per-Property Key Aliases](#per-property-key-aliases)
+- [Projections](#encrypted-and-sensitive-properties-in-projections)
 - [Combined Security Features](#combined-security-features)
 - [Integration with Blob Storage](#integration-with-blob-storage)
 - [Best Practices](#best-practices)
@@ -78,9 +79,11 @@ The `[Sensitive]` attribute affects:
 - String-based expression logging
 - Query parameter logging
 - Query results logging
+- Lambda expressions on a projection type (a projection takes the `[Sensitive]` flag of its source property)
 - Put operation logging
 - Update operation logging
 - Error messages containing entity data
+- The exception of a failed read: for a `[Sensitive]` or `[Encrypted]` property, the message, `Context`, `ToString()` and the inner exceptions of the `DynamoDbMappingException` hold neither the stored nor the decrypted value. The inner exception is a `FormatException` that names the property and the expected type. A failed decrypt names the property and the type of the encryptor's exception, not its message. The reference key of a `[Sensitive]` `[BlobStorage]` property, the text of the components of a `[Sensitive]` key (`Keys.Extract*Components`, `[Extracted]`, the failure of a computed key, the warnings of a constant key and of a related child item) and the attribute values of a composite entity that failed to assemble (only the key attributes are kept) are not shown either. The same holds for a cancelled decrypt, a property setter that throws while a decrypted value is assigned, a failed `IFieldEncryptor.EncryptAsync` (a `FieldEncryptionException` that names the property and the type of the cause) and the sort key of a related child item whose own sort key is `[Sensitive]` while the parent's is not. For a `[Sensitive]` or `[Encrypted]` blob, the upload, cleanup and delete paths of `BestEffortCleanupStrategy` and `NoCleanupStrategy` and the generated write log `[redacted]` in place of the reference key and the type name of the provider's or serializer's exception in place of its message; the `BlobStorageException` has a null `ReferenceKey`
 - All diagnostic output from `IDynamoDbLogger`
 
 ### Redaction in LINQ Expressions
@@ -252,12 +255,12 @@ Encrypted fields use the AWS Encryption SDK message format, which includes:
 - Initialization vector (IV)
 - Encrypted content
 - Authentication tag
-- Digital signature (for key commitment)
+- Digital signature (only with the signed default suite; see `AwsEncryptionSdkOptions.Algorithm`)
 
 This format is:
 - Industry-standard and interoperable with other AWS services
 - Includes built-in integrity checking
-- Supports algorithm agility
+- Stores the algorithm suite in each message, so decryption does not depend on the configured suite
 - Prevents key substitution attacks (key commitment)
 
 ---
@@ -277,154 +280,49 @@ Multi-context encryption allows different encryption keys for different contexts
 The encryption context is passed at runtime, not hardcoded in attributes:
 
 ```csharp
-// Option 1: Per-operation context (recommended - most explicit)
-await customerTable.Put(customerData)
-    .WithEncryptionContext("tenant-123")
-    .PutAsync();
-
-// Option 2: Ambient context (for middleware scenarios)
-EncryptionContext.Current = "tenant-123";
-await customerTable.Put(customerData).PutAsync();
+// The ambient context of the calling async flow (set it in middleware, or before the operation).
+// It reaches the encryptor as FieldEncryptionContext.ContextId on writes and on reads.
+DynamoDbOperationContext.EncryptionContextId = "tenant-123";
+await table.Customers.Put(customer).PutAsync();
+var found = await table.Customers.Query(x => x.CustomerId == customerId).ToListAsync();
 ```
 
-### Manual Encryption in Queries
+### Encrypted Properties in Expressions
 
-For querying encrypted fields, you must manually encrypt the query parameters. This is necessary because automatic encryption would break non-equality operations like range queries and `begins_with`.
-
-#### When to Use Manual Encryption
-
-**Use manual encryption for:**
-- ✅ Equality comparisons (`==`)
-- ✅ IN queries
-
-**Do NOT use manual encryption for:**
-- ❌ Range queries (`>`, `<`, `>=`, `<=`, `BETWEEN`)
-- ❌ String operations (`begins_with`, `contains`)
-- ❌ Numeric operations
-
-**Why?** Encrypted values are opaque ciphertext - they don't preserve ordering or string relationships.
-
-#### Encrypt Method (LINQ Expressions)
-
-Use `table.Encrypt()` directly in LINQ expressions:
+An `[Encrypted]` property can only be used in a key condition, a filter or a condition expression with `AttributeExists()`, `AttributeNotExists()` and a comparison with `null`, on the property itself. The stored attribute is ciphertext that changes with every write, so a comparison could never match, and the plaintext would be sent to DynamoDB. A lambda that compares the property with a value throws `UnsupportedExpressionException` when the expression is built, unless the property is the source of a `[BlindIndex]` and the comparison is `==` (see [Searchable Encryption](../core-features/searchable-encryption.md)):
 
 ```csharp
-[DynamoDbTable("Users")]
-public partial class User
+[DynamoDbTable("patients")]
+public partial class Patient
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("ssn")]
+    public string PatientId { get; set; } = string.Empty;
+
     [Encrypted]
     [Sensitive]
-    public string SocialSecurityNumber { get; set; } = string.Empty;
+    [DynamoDbAttribute("ssn")]
+    public string? Ssn { get; set; }
 }
 
-// Set ambient encryption context (same pattern as Put/Get operations)
-EncryptionContext.Current = "tenant-123";
-
-// Encrypt value in LINQ expression
+var patientId = "patient-1";
 var ssn = "123-45-6789";
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ToListAsync();
-```
-
-#### EncryptValue Helper (Pre-Encryption)
-
-Use `table.EncryptValue()` to encrypt values before the query:
-
-```csharp
-// Set ambient encryption context
-EncryptionContext.Current = "tenant-123";
-
-// Pre-encrypt the value
-var ssn = "123-45-6789";
-var encryptedSsn = table.EncryptValue(ssn, "SocialSecurityNumber");
-
-// Use encrypted value in query
-var users = await table.Query<User>()
-    .Where(x => x.UserId == userId)
-    .WithFilter<User>(x => x.SocialSecurityNumber == encryptedSsn)
-    .ToListAsync();
-```
-
-#### String-Based Expressions
-
-Manual encryption also works with string-based expressions:
-
-```csharp
-// With format strings
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = {0}", userId)
-    .WithFilter("ssn = {0}", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-
-// With named parameters
-EncryptionContext.Current = "tenant-123";
-await table.Query()
-    .Where("pk = :pk")
-    .WithValue(":pk", userId)
-    .WithFilter("ssn = :ssn")
-    .WithValue(":ssn", table.Encrypt(ssn, "SocialSecurityNumber"))
-    .ExecuteAsync();
-```
-
-#### Encryption Context
-
-Manual encryption uses the same ambient `EncryptionContext.Current` pattern as Put/Get operations:
-
-```csharp
-// Set context before encryption
-EncryptionContext.Current = "tenant-123";
-
-// All encryption operations in this async flow use the context
-var encryptedValue = table.Encrypt(value, fieldName);
-await table.Put(entity).PutAsync();
-await table.Query<User>()
-    .WithFilter<User>(x => x.EncryptedField == table.Encrypt(value, "EncryptedField"))
-    .ToListAsync();
-
-// Context automatically cleared when async flow completes
-```
-
-#### Error Handling
-
-If encryption is not configured, a clear error is thrown:
-
-```csharp
 try
 {
-    var encrypted = table.Encrypt(value, "FieldName");
+    table.Patients.Query(x => x.PatientId == patientId).WithFilter(x => x.Ssn == ssn);
 }
-catch (InvalidOperationException ex)
+catch (UnsupportedExpressionException ex)
 {
-    // "Cannot encrypt value: IFieldEncryptor not configured. 
-    //  Call options.WithEncryption(encryptor) when creating your table."
+    // "Property 'Ssn' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. ..."
+    Console.WriteLine(ex.Message);
 }
 ```
 
-**Solution**: Configure encryption using `FluentDynamoDbOptions`:
-
-```csharp
-var encryptor = new AwsEncryptionSdkFieldEncryptor(keyResolver);
-var options = new FluentDynamoDbOptions()
-    .WithEncryption(encryptor);
-var table = new SecretsTable(client, "secrets", options);
-```
-
-#### Important Notes
-
-- Manual encryption is explicit - you control when encryption happens
-- Use ambient `EncryptionContext.Current` for context (same as Put/Get)
-- Only use for equality comparisons
-- Encrypted values cannot be used in range queries or string operations
-- Combine with `[Sensitive]` to redact encrypted values from logs
-- The `Encrypt()` and `EncryptValue()` methods are equivalent (EncryptValue is an alias for clarity)
+- `AttributeExists()` and `AttributeNotExists()` send no value and keep working on the encrypted property itself (`x.Ssn`, `x.Profile.TaxId`). A comparison with `null` is not rejected either. A member or element of the property (`x.Ssn.Length.AttributeNotExists()`) is rejected: the attribute is stored as one block of ciphertext, so the check would give the same answer for every item.
+- The same applies to `!=`, `<`, `>`, `Between`, `StartsWith`, `Contains`, `CompareTo` and `Size()` (also with a `null` argument), to another property on the other side (`x.Ssn == x.Name`), and to a member or element of the property, on entities, projections, KeysOnly records and nested map members.
+- In an update expression, a collection assigned to an `[Encrypted]` property (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`), and `Append`, `Prepend`, `AppendRange`, `PrependRange` and `SetAt`, throw, because only a single value (a string, a number, a `bool` or a `byte[]`) is encrypted. A `byte[]` assigned to an `[Encrypted]` `byte[]` property is encrypted as its raw bytes. Keep sensitive values in `[Encrypted]` string properties, or in one encrypted string such as serialized JSON.
+- Format strings and `WithValue()` are not checked, because a placeholder does not say which attribute it is compared with. Do not pass the plaintext of an encrypted attribute there.
+- To find items by an exact encrypted value, declare a `[BlindIndex]` on a `string` property and search `x.Ssn == value` (see [Searchable Encryption](../core-features/searchable-encryption.md)). Without one, compare after the read or keep a separate lookup attribute that is not encrypted: see [Encrypted Properties in Expressions](../core-features/encryption-guide.md#encrypted-properties-in-expressions) in the Encryption Guide.
 
 ### Key Resolution
 
@@ -441,7 +339,7 @@ public interface IKmsKeyResolver
 ```
 
 The resolver receives:
-- `contextId` — A runtime value (e.g., tenant ID) set via `EncryptionContext.Current` or `WithEncryptionContext()`
+- `contextId` — A runtime value (e.g., tenant ID) set via `DynamoDbOperationContext.EncryptionContextId`
 - `keyAlias` — An optional data classification alias from `[Encrypted(KeyAlias = "...")]` on the property
 - `cancellationToken` — For cooperative cancellation of async operations
 
@@ -516,20 +414,21 @@ For middleware scenarios, use the ambient context:
 
 ```csharp
 // In middleware or request handler
-// AsyncLocal ensures thread-safety and prevents cross-request leakage
-EncryptionContext.Current = httpContext.GetTenantId();
+// AsyncLocal keeps the id per async flow, so concurrent requests do not share it
+DynamoDbOperationContext.EncryptionContextId = tenantId;
 
 // All operations in this async flow use the context
-await customerTable.Put(data).PutAsync();
-await customerTable.Get("key").GetItemAsync();
+await table.Customers.Put(customer).PutAsync();
+await table.Customers.Get("key").GetItemAsync();
 
 // Context automatically cleared when request completes
 ```
 
-**Thread Safety:** `EncryptionContext.Current` uses `AsyncLocal<string?>`, which:
-- Flows through async/await calls
-- Does NOT leak across threads or requests
-- Is isolated per async execution context
+**Thread Safety:** `DynamoDbOperationContext.EncryptionContextId` flows through an `AsyncLocal`, which:
+- Flows through async/await calls and into child tasks (`Task.Run`), which start with the id of the flow that created them
+- Is isolated per async flow: setting the id in a child task or an awaited async method replaces the value for that flow only, so the parent and sibling flows keep their own ids (the setter stores a copy, it does not write into a shared object)
+- Is not visible to the caller when it is set inside an awaited async method, so set it in the request-level code that starts the work
+- Does not protect an `OperationContextData` object that you modify yourself: do not change properties of `DynamoDbOperationContext.Current`
 
 ### Encryption Context in AWS Encryption SDK
 
@@ -728,6 +627,51 @@ When both `contextId` and `keyAlias` are available, `DefaultKmsKeyResolver` foll
 
 ---
 
+## Encrypted and Sensitive Properties in Projections
+
+A [projection model](../core-features/ProjectionModels.md) can include properties that its source entity marks `[Encrypted]` or `[Sensitive]`. The settings stay on the source property. An attribute written on the projection property is ignored and reported as [PROJ008](../diagnostics/PROJ/PROJ008.md).
+
+```csharp
+[DynamoDbTable("Employees")]
+public partial class Employee
+{
+    [PartitionKey]
+    [DynamoDbAttribute("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [Encrypted]
+    [Sensitive]
+    [DynamoDbAttribute("ssn")]
+    public string? SocialSecurityNumber { get; set; }
+}
+
+[DynamoDbProjection(typeof(Employee))]
+public partial class EmployeeProfile
+{
+    public string Id { get; set; } = string.Empty;
+    public string? SocialSecurityNumber { get; set; }   // Decrypted by the projection's mapper
+}
+
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var employees = new EmployeesTable(client, "Employees", options);
+
+// A context-bound encryptor reads the ambient id when the query runs
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+
+var profiles = await employees.Employees.Query(x => x.Id == "emp-123")
+    .ToListAsync<Employee, EmployeeProfile>();
+```
+
+- **Decryption**: the query terminals map each item through the projection's async mapper, which calls `IFieldEncryptor.DecryptAsync()` with the source property name as the field name. The projection does not need to include the partition key.
+- **Sync mapper**: `FromDynamoDb()` of a projection with an encrypted property throws `NotSupportedException`. Use a query terminal or `FromDynamoDbAsync()`.
+- **No encryptor configured**: the query fails with a `DynamoDbMappingException` whose inner `InvalidOperationException` names `IFieldEncryptor`. The property is never left `null` silently.
+- **Encryption context**: the context id is the ambient `DynamoDbOperationContext.EncryptionContextId` at the time the query runs.
+- **Redaction**: a lambda expression on a projection type redacts the values of a `[Sensitive]` source property in the logs, as it does on the entity.
+- **Cost**: decrypts run one after the other, per row and per field. For list views, leave encrypted properties out of the projection.
+
 ## Combined Security Features
 
 ### Using Both Attributes
@@ -776,9 +720,9 @@ public partial class SecureEntity
 
 ### Overview
 
-For large encrypted fields that might exceed DynamoDB's 400KB item size limit, combine encryption with external blob storage.
+For large fields that might exceed DynamoDB's 400KB item size limit, use external blob storage.
 
-### Using BlobReferenceAttribute
+### Large Fields with BlobStorage
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
@@ -787,44 +731,24 @@ using Oproto.FluentDynamoDb.Attributes;
 public partial class Document
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string DocumentId { get; set; } = string.Empty;
     
     public string Title { get; set; } = string.Empty;
     
-    // Encrypted AND stored in S3
-    [Encrypted]
-    [BlobReference(BlobProvider.S3, BucketName = "my-encrypted-blobs", KeyPrefix = "documents/")]
+    // Stored in S3 through the registered blob provider
+    [BlobStorage]
     [Sensitive]
-    public byte[] LargeEncryptedContent { get; set; } = Array.Empty<byte>();
+    [DynamoDbAttribute("content")]
+    public BlobData<byte[]> LargeContent { get; set; } = default!;
 }
 ```
 
-### How It Works
-
-1. **Encryption First**: Data is encrypted using AWS Encryption SDK
-2. **Blob Storage**: Encrypted data is stored in S3 via `IBlobStorageProvider`
-3. **DynamoDB Reference**: DynamoDB stores the S3 URI (e.g., `s3://bucket/key`)
-4. **Transparent Retrieval**: On read, the library fetches from S3 and decrypts automatically
-
-### Automatic External Storage
-
-Configure automatic external storage for large encrypted fields:
-
-```csharp
-var options = new AwsEncryptionSdkOptions
-{
-    DefaultKeyId = configuration["Kms:DefaultKeyArn"],
-    AutoExternalBlobThreshold = 350 * 1024,  // 350KB
-    ExternalBlobBucket = "my-encrypted-blobs",
-    ExternalBlobKeyPrefix = "auto/"
-};
-```
-
-When encrypted data exceeds the threshold, it's automatically stored externally even without `[BlobReference]`.
+`[BlobStorage]` and `[Encrypted]` on the same property are the error [DYNDB140](../diagnostics/DYNDB/DYNDB140.md): `[Encrypted]` encrypts the value in the DynamoDB item, not the blob content. Let the blob provider encrypt the content (for example S3 server-side encryption), or use `[Encrypted]` on an inline property.
 
 ### S3 Blob Storage Setup
 
-When combining encryption with blob storage, configure both in `FluentDynamoDbOptions`:
+An entity with `[Encrypted]` properties and, on other properties, `[BlobStorage]` properties needs both configured in `FluentDynamoDbOptions`:
 
 ```csharp
 using Amazon.S3;
@@ -882,13 +806,22 @@ public class AwsEncryptionSdkOptions
     public bool EnableCaching { get; set; } = true;
     
     /// <summary>
-    /// Algorithm suite to use (default: AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
-    /// AWS Encryption SDK 3.x uses key commitment by default.
+    /// Algorithm suite used to encrypt new values (default: ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384).
+    /// Any value other than the two names below makes the encryptor constructor throw ArgumentException.
     /// </summary>
     public string Algorithm { get; set; } = 
-        "AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
+        "ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384";
 }
 ```
+
+Accepted `Algorithm` values. They are the AWS Encryption SDK suite names (the `ESDKAlgorithmSuiteId` members) and need the `ALG_` prefix: the same names without it are rejected. Both use AES-256-GCM, HKDF-SHA512 and key commitment:
+
+| Value | Meaning |
+|-------|---------|
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY_ECDSA_P384` (default) | Signed: each message also carries an ECDSA P-384 signature, a public-key algorithm. |
+| `ALG_AES_256_GCM_HKDF_SHA512_COMMIT_KEY` | Unsigned: the message has no signature. |
+
+The setting applies to encryption. The suite is stored in each message, so values written with either suite still decrypt, whichever one is configured. Suites without key commitment are not accepted, because the encryptor uses the AWS Encryption SDK default commitment policy, which refuses them.
 
 ### DefaultKmsKeyResolver
 
@@ -996,7 +929,7 @@ public string CreditCardNumber { get; set; } = string.Empty;
 ### Multi-Tenancy
 
 1. **Per-Tenant Keys**: Use separate KMS keys per tenant for isolation
-2. **Ambient Context**: Use `EncryptionContext.Current` in middleware for automatic context flow
+2. **Ambient Context**: Use `DynamoDbOperationContext.EncryptionContextId` in middleware for automatic context flow
 3. **Validate Context**: Ensure context is set before operations
 4. **Test Isolation**: Verify data encrypted with one tenant's key cannot be decrypted with another's
 
@@ -1019,16 +952,18 @@ var options = new FluentDynamoDbOptions()
 
 ### FieldEncryptionException
 
-All encryption errors throw `FieldEncryptionException`:
+`AwsEncryptionSdkFieldEncryptor` throws `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException`. Your code sees it where it calls the encryptor itself:
 
 ```csharp
+using Oproto.FluentDynamoDb.Providers.Encryption;
+IFieldEncryptor encryptor = null!;  // your AwsEncryptionSdkFieldEncryptor
+var context = new FieldEncryptionContext { ContextId = "tenant-123" };
+var plaintext = System.Text.Encoding.UTF8.GetBytes("123-45-6789");
 try
 {
-    await table.Put(data)
-        .WithEncryptionContext("tenant-123")
-        .PutAsync();
+    var encrypted = await encryptor.EncryptAsync(plaintext, "SensitiveData", context);
 }
-catch (FieldEncryptionException ex)
+catch (Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException ex)
 {
     Console.WriteLine($"Field: {ex.FieldName}");
     Console.WriteLine($"Context: {ex.ContextId}");
@@ -1038,6 +973,8 @@ catch (FieldEncryptionException ex)
     Console.WriteLine($"Inner: {ex.InnerException?.Message}");
 }
 ```
+
+The entity mapper does not keep the exception of the encryptor, because it can hold the plaintext of the property. A failed encrypt in `Put`, in a transaction or batch, or in `ToDynamoDbAsync` is an `Oproto.FluentDynamoDb.Mapping.FieldEncryptionException` (`Encryption of 'SensitiveData' failed (AmazonKeyManagementServiceException). The cause message is not shown because the property is [Encrypted].`) with no inner exception and no `Data`; `PutAsync` puts it in a `DynamoDbMappingException` as the inner exception. A failed decrypt on a read is a `DynamoDbMappingException` that ends in a `FormatException` with the same kind of message. Neither is the Kms type, so a `catch` of `Oproto.FluentDynamoDb.Encryption.Kms.FieldEncryptionException` around `PutAsync` or a read does not match. To see the KMS error, log it in an `IFieldEncryptor` wrapper. A cancellation is an `OperationCanceledException` that names the property.
 
 ### Common Errors
 
@@ -1137,10 +1074,11 @@ var table = new SecretsTable(client, "secrets", options);
 **Problem**: Wrong encryption key used
 
 **Solutions**:
-1. Verify `WithEncryptionContext()` is called
-2. Check `EncryptionContext.Current` is set
+1. Verify `DynamoDbOperationContext.EncryptionContextId` is set in the calling flow before the operation (`WithEncryptionContext()` was removed; it never had an effect)
+2. Check the value is still set where the operation runs (it flows through an `AsyncLocal`)
 3. Verify `IKmsKeyResolver` is configured correctly
 4. Test key resolution logic
+5. Entity reads and projection reads read the same ambient `DynamoDbOperationContext.EncryptionContextId`
 
 ### Performance Issues
 

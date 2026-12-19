@@ -74,7 +74,7 @@ public class ExtractedPropertyTypeConversionBugExplorationTests
         var result = MapperGenerator.GenerateEntityImplementation(entity);
 
         // Assert - the generated FromDynamoDb should use int.Parse for numeric extraction
-        result.Should().Contain("int.Parse(pkParts[0])",
+        result.Should().Contain("int.Parse(pkParts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Generated FromDynamoDb should convert string to int using int.Parse, " +
             "but the bug causes it to emit bare 'pkParts[0]' which is a string-to-int assignment (CS0029)");
     }
@@ -93,7 +93,7 @@ public class ExtractedPropertyTypeConversionBugExplorationTests
         var result = KeysGenerator.GenerateKeysClass(entity);
 
         // Assert - the generated ExtractPkComponents should use int.Parse for numeric extraction
-        result.Should().Contain("int.Parse(parts[0])",
+        result.Should().Contain("int.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Generated ExtractPkComponents should convert string to int using int.Parse, " +
             "but the bug causes it to emit bare 'parts[0]' which doesn't match the int return type");
     }
@@ -113,9 +113,9 @@ public class ExtractedPropertyTypeConversionBugExplorationTests
         var result = KeysGenerator.GenerateKeysClass(entity);
 
         // Assert - verify each component in the extraction helper has correct conversion
-        result.Should().Contain("int.Parse(parts[0])",
+        result.Should().Contain("int.Parse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Year (int at index 0) should use int.Parse conversion");
-        result.Should().Contain("int.Parse(parts[1])",
+        result.Should().Contain("int.Parse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)",
             "Month (int at index 1) should use int.Parse conversion");
         result.Should().Contain("parts[2]",
             "Label (string at index 2) should use direct assignment without conversion");

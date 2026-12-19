@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kind": "banned",
+  "entries": [
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|1382171b9ff1",
+      "line": 101,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|57a6f9f4b1b7",
+      "line": 63,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|b6bc2cddc342",
+      "line": 620,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|c9a1e6e9316d",
+      "line": 96,
+      "detail": "global-secondary-index-attribute"
+    },
+    {
+      "key": "docs/CodeExamples.md|global-secondary-index-attribute|f83d67ef53a7",
+      "line": 625,
+      "detail": "global-secondary-index-attribute"
+    }
+  ]
+}

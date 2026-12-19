@@ -43,7 +43,7 @@ public class TypedAsyncConveniencePropertyTests
                 $"{p.Type}{(p.IsNullable ? "?" : "")} {p.Name}"));
 
             // Assert: GetAsync method exists with correct return type Task<EntityName?>
-            var expectedGetAsyncSignature = $"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({expectedParamList}";
+            var expectedGetAsyncSignature = $"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync({expectedParamList}";
             var hasGetAsync = generatedCode.Contains(expectedGetAsyncSignature);
 
             // Assert: GetAsync includes CancellationToken parameter
@@ -80,7 +80,7 @@ public class TypedAsyncConveniencePropertyTests
                 $"{p.Type}{(p.IsNullable ? "?" : "")} {p.Name}"));
 
             // Assert: DeleteAsync method exists with correct return type Task
-            var expectedDeleteAsyncSignature = $"async System.Threading.Tasks.Task DeleteAsync({expectedParamList}";
+            var expectedDeleteAsyncSignature = $"System.Threading.Tasks.Task DeleteAsync({expectedParamList}";
             var hasDeleteAsync = generatedCode.Contains(expectedDeleteAsyncSignature);
 
             // Assert: DeleteAsync includes KeyCondition and CancellationToken parameters
@@ -433,7 +433,7 @@ public class TypedAsyncConveniencePropertyTests
             var hasWithKeyCondition = generatedCode.Contains("builder.WithKeyCondition(keyCondition);");
 
             // Assert: terminal DeleteAsync call
-            var hasDeleteAsync = generatedCode.Contains("await builder.DeleteAsync(cancellationToken);");
+            var hasDeleteAsync = generatedCode.Contains("return builder.DeleteAsync(cancellationToken);");
 
             return (hasDeleteCall && hasKeyConditionCheck && hasWithKeyCondition && hasDeleteAsync)
                 .Label($"DeleteAsync delegation: Delete({delegationArgs})={hasDeleteCall}, " +
@@ -574,12 +574,12 @@ public class TypedAsyncConveniencePropertyTests
                 // For ineligible entities: verify no typed GetAsync exists
                 // The standard GetAsync uses string params (pK, sK). Any GetAsync with
                 // non-standard params would be a typed GetAsync.
-                var hasTypedGetAsync = generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(int ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(long ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(DateTime ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(Guid ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(decimal ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(DateOnly ");
+                var hasTypedGetAsync = generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(int ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(long ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(DateTime ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(Guid ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(decimal ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task<{entity.ClassName}?> GetAsync(DateOnly ");
 
                 return (!hasTypedGetAsync)
                     .Label($"Ineligible entity '{entity.ClassName}': should have no typed GetAsync, " +
@@ -637,12 +637,12 @@ public class TypedAsyncConveniencePropertyTests
                 hasTypedBuilderOverload = false;
 
                 // For ineligible entities: verify no typed DeleteAsync exists with non-string first param
-                var hasTypedDeleteAsync = generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(int ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(long ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(DateTime ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(Guid ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(decimal ")
-                    || generatedCode.Contains($"async System.Threading.Tasks.Task DeleteAsync(DateOnly ");
+                var hasTypedDeleteAsync = generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(int ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(long ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(DateTime ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(Guid ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(decimal ")
+                    || generatedCode.Contains($"System.Threading.Tasks.Task DeleteAsync(DateOnly ");
 
                 return (!hasTypedDeleteAsync)
                     .Label($"Ineligible entity '{entity.ClassName}': should have no typed DeleteAsync, " +

@@ -51,8 +51,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 var output = sb.ToString();
 
                 // Expected: positional IndexOf("#", 5) >= 0 (prefixLength + 1 for one-plus wildcard semantics)
-                var hasStartsWith = output.Contains("StartsWith(\"CAP#\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 5) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal) >= 0");
 
                 return (hasStartsWith && hasPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\", prefix length 4. " +
@@ -80,8 +80,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 7) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"ORDER#\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 7, global::System.StringComparison.Ordinal) >= 0");
 
                 return (hasStartsWith && hasPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\", prefix length 6. " +
@@ -109,8 +109,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"NS:\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\":\", 4) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"NS:\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\":\", 4, global::System.StringComparison.Ordinal) >= 0");
 
                 return (hasStartsWith && hasPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\", prefix length 3. " +
@@ -138,8 +138,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "return");
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"X_\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\"_\", 3) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"X_\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\"_\", 3, global::System.StringComparison.Ordinal) >= 0");
 
                 return (hasStartsWith && hasPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\", prefix length 2. " +
@@ -171,8 +171,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
                 var output = sb.ToString();
 
-                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"CAP#\")");
-                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\"#\", 5) < 0");
+                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)");
+                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal) < 0");
 
                 return (hasNegatedStartsWith && hasNegatedPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\" negated mode, prefix length 4. " +
@@ -201,8 +201,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
                 var output = sb.ToString();
 
-                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"NS:\")");
-                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\":\", 4) < 0");
+                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"NS:\", global::System.StringComparison.Ordinal)");
+                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\":\", 4, global::System.StringComparison.Ordinal) < 0");
 
                 return (hasNegatedStartsWith && hasNegatedPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\" negated mode, prefix length 3. " +
@@ -231,8 +231,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexPatternCheck(sb, pattern, "negated");
                 var output = sb.ToString();
 
-                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"X_\")");
-                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\"_\", 3) < 0");
+                var hasNegatedStartsWith = output.Contains("!discriminatorValue.S.StartsWith(\"X_\", global::System.StringComparison.Ordinal)");
+                var hasNegatedPositionalIndexOf = output.Contains("IndexOf(\"_\", 3, global::System.StringComparison.Ordinal) < 0");
 
                 return (hasNegatedStartsWith && hasNegatedPositionalIndexOf)
                     .Label($"Pattern: \"{pattern}\" negated mode, prefix length 2. " +
@@ -264,8 +264,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexExclusionCheck(sb, pattern);
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"CAP#\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 5) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\"#\", 5, global::System.StringComparison.Ordinal) >= 0");
                 var hasTautologicalContains = output.Contains("Contains(\"#\")");
 
                 return (hasStartsWith && hasPositionalIndexOf && !hasTautologicalContains)
@@ -295,8 +295,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexExclusionCheck(sb, pattern);
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"NS:\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\":\", 4) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"NS:\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\":\", 4, global::System.StringComparison.Ordinal) >= 0");
                 var hasTautologicalContains = output.Contains("Contains(\":\")");
 
                 return (hasStartsWith && hasPositionalIndexOf && !hasTautologicalContains)
@@ -326,8 +326,8 @@ public class ComplexPatternDiscriminationPositiveBugConditionTests
                 InvokeGenerateComplexExclusionCheck(sb, pattern);
                 var output = sb.ToString();
 
-                var hasStartsWith = output.Contains("StartsWith(\"X_\")");
-                var hasPositionalIndexOf = output.Contains("IndexOf(\"_\", 3) >= 0");
+                var hasStartsWith = output.Contains("StartsWith(\"X_\", global::System.StringComparison.Ordinal)");
+                var hasPositionalIndexOf = output.Contains("IndexOf(\"_\", 3, global::System.StringComparison.Ordinal) >= 0");
                 var hasTautologicalContains = output.Contains("Contains(\"_\")");
 
                 return (hasStartsWith && hasPositionalIndexOf && !hasTautologicalContains)

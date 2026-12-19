@@ -203,10 +203,20 @@ public static class DynamoDbTransactions
     /// var response = await DynamoDbTransactions.WriteAsync(client, request);
     /// </code>
     /// </example>
-    public static async Task<TransactWriteItemsResponse> WriteAsync(
+    public static Task<TransactWriteItemsResponse> WriteAsync(
         IAmazonDynamoDB client,
         TransactWriteItemsRequest request,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return WriteCoreAsync(client, request, DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private static async Task<TransactWriteItemsResponse> WriteCoreAsync(
+        IAmazonDynamoDB client,
+        TransactWriteItemsRequest request,
+        OperationContextData context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -214,13 +224,14 @@ public static class DynamoDbTransactions
         var response = await client.TransactWriteItemsAsync(request, cancellationToken).ConfigureAwait(false);
 
         // Populate operation context
-        DynamoDbOperationContext.Current = new OperationContextData
+        context.Complete(new OperationContextData
         {
             OperationType = "TransactWriteItems",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
-        };
-        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+        });
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
         return response;
     }
@@ -260,10 +271,20 @@ public static class DynamoDbTransactions
     /// var userItem = response.Responses[0].Item;
     /// </code>
     /// </example>
-    public static async Task<TransactGetItemsResponse> GetAsync(
+    public static Task<TransactGetItemsResponse> GetAsync(
         IAmazonDynamoDB client,
         TransactGetItemsRequest request,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return GetCoreAsync(client, request, DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private static async Task<TransactGetItemsResponse> GetCoreAsync(
+        IAmazonDynamoDB client,
+        TransactGetItemsRequest request,
+        OperationContextData context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -271,13 +292,14 @@ public static class DynamoDbTransactions
         var response = await client.TransactGetItemsAsync(request, cancellationToken).ConfigureAwait(false);
 
         // Populate operation context
-        DynamoDbOperationContext.Current = new OperationContextData
+        context.Complete(new OperationContextData
         {
             OperationType = "TransactGetItems",
+            EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
             ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
             ResponseMetadata = response.ResponseMetadata
-        };
-        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+        });
+        DynamoDbOperationContextDiagnostics.RaiseContextAssigned(context);
 
         return response;
     }

@@ -58,6 +58,29 @@ public static class SensitiveDataRedactor
     }
 
     /// <summary>
+    /// Creates a copy of the item dictionary in which the value of every field except the named ones is replaced by a
+    /// redaction placeholder. Field names are always preserved. Use it for an item whose sensitive fields are not all known,
+    /// such as one item of a composite entity that can be a related child item (issue #344).
+    /// </summary>
+    /// <param name="item">The DynamoDB item to redact. Can be null.</param>
+    /// <param name="keptFieldNames">Set of field names whose values are kept. Can be null or empty, which redacts every value.</param>
+    /// <returns>A new dictionary with every other value redacted, or null if the input item is null.</returns>
+    public static Dictionary<string, AttributeValue>? RedactAllExcept(
+        Dictionary<string, AttributeValue>? item,
+        HashSet<string>? keptFieldNames)
+    {
+        if (item == null || item.Count == 0)
+            return item;
+        var redactedItem = new Dictionary<string, AttributeValue>(item.Count);
+        foreach (var kvp in item)
+        {
+            redactedItem[kvp.Key] = keptFieldNames != null && keptFieldNames.Contains(kvp.Key)
+                ? kvp.Value
+                : new AttributeValue { S = RedactedPlaceholder };
+        }
+        return redactedItem;
+    }
+    /// <summary>
     /// Returns either the redaction placeholder or the original value based on whether
     /// the field is marked as sensitive.
     /// </summary>

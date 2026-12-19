@@ -135,9 +135,20 @@ internal class GenericTable : IDynamoDbTable
     /// <param name="request">The pre-built GetItemRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The hydrated entity or null if not found.</returns>
-    public async Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, CancellationToken cancellationToken = default)
+    public Task<TEntity?> GetAsync<TEntity>(GetItemRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity
-        => await EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return EntityExecuteAsyncExtensions.GetItemAsync(Get<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From<TEntity?>(taskFault);
+        }
+    }
 
     #endregion
 
@@ -166,9 +177,20 @@ internal class GenericTable : IDynamoDbTable
     /// <typeparam name="TEntity">The entity type to put.</typeparam>
     /// <param name="request">The pre-built PutItemRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task PutAsync<TEntity>(PutItemRequest request, CancellationToken cancellationToken = default)
+    public Task PutAsync<TEntity>(PutItemRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity, new()
-        => await EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From(taskFault);
+        }
+    }
 
     /// <summary>
     /// Puts an entity into the table.
@@ -176,9 +198,20 @@ internal class GenericTable : IDynamoDbTable
     /// <typeparam name="TEntity">The entity type to put.</typeparam>
     /// <param name="entity">The entity to put.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task PutAsync<TEntity>(TEntity entity, CancellationToken cancellationToken = default)
+    public Task PutAsync<TEntity>(TEntity entity, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity, new()
-        => await EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>().WithItem(entity), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return EntityExecuteAsyncExtensions.PutAsync(Put<TEntity>().WithItem(entity), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From(taskFault);
+        }
+    }
 
     #endregion
 
@@ -207,9 +240,20 @@ internal class GenericTable : IDynamoDbTable
     /// <typeparam name="TEntity">The entity type to update.</typeparam>
     /// <param name="request">The pre-built UpdateItemRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task UpdateAsync<TEntity>(UpdateItemRequest request, CancellationToken cancellationToken = default)
+    public Task UpdateAsync<TEntity>(UpdateItemRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity, new()
-        => await EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return EntityExecuteAsyncExtensions.UpdateAsync(Update<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From(taskFault);
+        }
+    }
 
     #endregion
 
@@ -238,9 +282,20 @@ internal class GenericTable : IDynamoDbTable
     /// <typeparam name="TEntity">The entity type to delete.</typeparam>
     /// <param name="request">The pre-built DeleteItemRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task DeleteAsync<TEntity>(DeleteItemRequest request, CancellationToken cancellationToken = default)
+    public Task DeleteAsync<TEntity>(DeleteItemRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity, new()
-        => await EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return EntityExecuteAsyncExtensions.DeleteAsync(Delete<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From(taskFault);
+        }
+    }
 
     #endregion
 
@@ -299,9 +354,20 @@ internal class GenericTable : IDynamoDbTable
     /// <param name="request">The pre-built QueryRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>A list of hydrated entities.</returns>
-    public async Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, CancellationToken cancellationToken = default)
+    public Task<List<TEntity>> QueryAsync<TEntity>(QueryRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity
-        => await Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Query<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);
+        }
+    }
 
     /// <summary>
     /// Creates a Scan operation builder configured with a pre-built SDK request.
@@ -319,9 +385,20 @@ internal class GenericTable : IDynamoDbTable
     /// <param name="request">The pre-built ScanRequest.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>A list of hydrated entities.</returns>
-    public async Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, CancellationToken cancellationToken = default)
+    public Task<List<TEntity>> ScanAsync<TEntity>(ScanRequest request, CancellationToken cancellationToken = default)
         where TEntity : class, IDynamoDbEntity
-        => await Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken).ConfigureAwait(false);
+    {
+        // Not async on purpose: the terminal installs the operation context holder in the caller's flow (#421).
+        // A failure while the builder is configured is still reported through the task.
+        try
+        {
+            return Requests.Extensions.EntityExecuteAsyncExtensions.ToListAsync(Scan<TEntity>(request), cancellationToken);
+        }
+        catch (Exception taskFault)
+        {
+            return Utility.ConvenienceTaskFault.From<List<TEntity>>(taskFault);
+        }
+    }
 
     #endregion
 }

@@ -13,44 +13,29 @@
 
 ## Description
 
-Projections with many properties may not provide significant performance benefits. The primary advantage of projections is reducing read capacity consumption by fetching fewer attributes from DynamoDB.
+This warning is emitted when a projection declares more than 20 mapped properties. A projection that large is close to the entity it is taken from, and it requests most of the attributes. A projection does not lower the read capacity that a query consumes, because DynamoDB bills by the size of the items it reads (see [Projection expressions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ProjectionExpressions.html)). What it saves is the data that is returned and mapped.
 
-When a projection contains a large number of properties, the performance benefit diminishes compared to reading the full entity. Consider whether all the projected properties are truly needed for the use case, and reduce the property count to only what is required.
+Check whether every property is needed for the use case, and split a large projection into smaller ones, one per use case. The first placeholder is the projection name and the second is the number of properties.
 
 ## Example
 
-The following code triggers this diagnostic:
+The following code triggers this diagnostic. The projection is abridged to keep the example short; PROJ102 needs 21 or more properties on the projection, so the source entity has at least that many:
 
-```csharp
-[DynamoDbTable("Products")]
-public partial class Product
-{
-    [PartitionKey] [DynamoDbAttribute("pk")]
-    public string Pk { get; set; } = string.Empty;
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
-    [DynamoDbAttribute("desc")] public string Description { get; set; } = string.Empty;
-    [DynamoDbAttribute("price")] public decimal Price { get; set; }
-    [DynamoDbAttribute("sku")] public string Sku { get; set; } = string.Empty;
-    [DynamoDbAttribute("cat")] public string Category { get; set; } = string.Empty;
-    [DynamoDbAttribute("brand")] public string Brand { get; set; } = string.Empty;
-    [DynamoDbAttribute("weight")] public decimal Weight { get; set; }
-    [DynamoDbAttribute("color")] public string Color { get; set; } = string.Empty;
-    [DynamoDbAttribute("size")] public string Size { get; set; } = string.Empty;
-    [DynamoDbAttribute("stock")] public int Stock { get; set; }
-}
-// PROJ102: Projection has many properties - may impact performance
+```csharp skip
 [DynamoDbProjection(typeof(Product))]
 public partial class ProductListing
 {
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
-    [DynamoDbAttribute("desc")] public string Description { get; set; } = string.Empty;
-    [DynamoDbAttribute("price")] public decimal Price { get; set; }
-    [DynamoDbAttribute("sku")] public string Sku { get; set; } = string.Empty;
-    [DynamoDbAttribute("cat")] public string Category { get; set; } = string.Empty;
-    [DynamoDbAttribute("brand")] public string Brand { get; set; } = string.Empty;
-    [DynamoDbAttribute("weight")] public decimal Weight { get; set; }
-    [DynamoDbAttribute("color")] public string Color { get; set; } = string.Empty;
-    [DynamoDbAttribute("stock")] public int Stock { get; set; }
+    // PROJ102: 21 properties
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string Sku { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Brand { get; set; } = string.Empty;
+    public decimal Weight { get; set; }
+    public string Color { get; set; } = string.Empty;
+    public int Stock { get; set; }
+    // ... 12 more properties, each with a matching property on Product
 }
 ```
 
@@ -66,24 +51,25 @@ public partial class Product
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
-    [DynamoDbAttribute("desc")] public string Description { get; set; } = string.Empty;
-    [DynamoDbAttribute("price")] public decimal Price { get; set; }
-    [DynamoDbAttribute("sku")] public string Sku { get; set; } = string.Empty;
-    [DynamoDbAttribute("cat")] public string Category { get; set; } = string.Empty;
-    [DynamoDbAttribute("brand")] public string Brand { get; set; } = string.Empty;
-    [DynamoDbAttribute("weight")] public decimal Weight { get; set; }
-    [DynamoDbAttribute("color")] public string Color { get; set; } = string.Empty;
-    [DynamoDbAttribute("size")] public string Size { get; set; } = string.Empty;
-    [DynamoDbAttribute("stock")] public int Stock { get; set; }
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("price")]
+    public decimal Price { get; set; }
+
+    [DynamoDbAttribute("cat")]
+    public string Category { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("stock")]
+    public int Stock { get; set; }
 }
 
-// Reduced to only the properties needed for a listing page
+// Only the properties a listing page needs
 [DynamoDbProjection(typeof(Product))]
 public partial class ProductListing
 {
-    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
-    [DynamoDbAttribute("price")] public decimal Price { get; set; }
-    [DynamoDbAttribute("cat")] public string Category { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string Category { get; set; } = string.Empty;
 }
 ```

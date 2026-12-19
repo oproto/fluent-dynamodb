@@ -263,7 +263,7 @@ public class ComplexPatternExclusionFixTests
         InvokeGenerateComplexPatternCheck(sb, "CAP#*#*", "return");
         var output = sb.ToString();
 
-        output.Should().Contain("StartsWith(\"CAP#\")", "should have StartsWith for prefix");
+        output.Should().Contain("StartsWith(\"CAP#\", global::System.StringComparison.Ordinal)", "should have StartsWith for prefix");
         output.Should().NotContain("Contains(\"#\")", "bare separator Contains should be omitted");
     }
 
@@ -275,7 +275,7 @@ public class ComplexPatternExclusionFixTests
         InvokeGenerateComplexPatternCheck(sb, "NS:*:*", "return");
         var output = sb.ToString();
 
-        output.Should().Contain("StartsWith(\"NS:\")", "should have StartsWith for prefix");
+        output.Should().Contain("StartsWith(\"NS:\", global::System.StringComparison.Ordinal)", "should have StartsWith for prefix");
         output.Should().NotContain("Contains(\":\")", "bare separator Contains should be omitted");
     }
 
@@ -287,7 +287,7 @@ public class ComplexPatternExclusionFixTests
         InvokeGenerateComplexPatternCheck(sb, "INVOICE#*#LINE#*", "return");
         var output = sb.ToString();
 
-        output.Should().Contain("StartsWith(\"INVOICE#\")", "should have StartsWith for prefix");
+        output.Should().Contain("StartsWith(\"INVOICE#\", global::System.StringComparison.Ordinal)", "should have StartsWith for prefix");
         output.Should().Contain("Contains(\"#LINE#\")", "meaningful Contains should be preserved");
     }
 
@@ -299,7 +299,7 @@ public class ComplexPatternExclusionFixTests
         InvokeGenerateComplexPatternCheck(sb, "USER#*#ROLE#*", "return");
         var output = sb.ToString();
 
-        output.Should().Contain("StartsWith(\"USER#\")", "should have StartsWith for prefix");
+        output.Should().Contain("StartsWith(\"USER#\", global::System.StringComparison.Ordinal)", "should have StartsWith for prefix");
         output.Should().Contain("Contains(\"#ROLE#\")", "meaningful Contains should be preserved");
     }
 
@@ -318,7 +318,7 @@ public class ComplexPatternExclusionFixTests
 
         var generatedSource = MapperGenerator.GenerateEntityImplementation(lessSpecific);
 
-        generatedSource.Should().Contain("IndexOf(\"#\", 4)", "should use positional IndexOf with offset 4");
+        generatedSource.Should().Contain("IndexOf(\"#\", 4, global::System.StringComparison.Ordinal)", "should use positional IndexOf with offset 4");
         generatedSource.Should().NotContain("Contains(\"#\")", "should NOT use bare Contains for separator");
     }
 

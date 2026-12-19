@@ -27,3 +27,4 @@ This section covers the essential features of Oproto.FluentDynamoDb.
 12. [Log Levels and Event IDs](LogLevelsAndEventIds.md) - Understand and filter logs
 13. [Structured Logging](StructuredLogging.md) - Query and analyze structured logs
 14. [Put Key Prefix Behavior](PutKeyPrefixBehavior.md) - Automatic key prefix application during Put operations
+15. [Searchable Encryption](searchable-encryption.md) - Search an `[Encrypted]` property by equality with a blind index (hashers, tenants, backfill, key rotation)

@@ -108,6 +108,33 @@ public class ExpressionContext
     /// </list>
     /// </remarks>
     public List<ParameterMetadata> ParameterMetadata { get; } = new List<ParameterMetadata>();
+
+    /// <summary>
+    /// Set by <see cref="ExpressionTranslator"/> while it visits a property that may be <c>[Encrypted]</c> in a place where
+    /// no value of the property reaches the expression (an existence check or a comparison with null on the encrypted property
+    /// itself, never on a member or element below it).
+    /// Everywhere else a reference to an encrypted property throws.
+    /// </summary>
+    internal bool AllowEncryptedPropertyRead { get; set; }
+
+    /// <summary>
+    /// True for the condition of a write (Put, Update, Delete, ConditionCheck): a property that has a blind index, or that is a
+    /// blind index, cannot be compared there (decision 14). Only the existence checks of the properties are supported.
+    /// </summary>
+    internal bool RejectBlindIndexedProperties { get; set; }
+
+    /// <summary>
+    /// Greater than zero while the translator visits an operand of <c>||</c> or <c>!</c>. A blind index equality there is rejected:
+    /// the re-check of one branch cannot be applied without dropping valid items (decision 27).
+    /// </summary>
+    internal int BlindIndexUnsafeDepth { get; set; }
+
+    /// <summary>
+    /// The simple name of the type that the lambda being translated is written on (the entity, or the projection of a builder typed
+    /// on one), set by the translators at the start of a translation. The <c>DateTimeEnforcement.Strict</c> check of a condition or
+    /// update value names it in its message; it is null for a context that no translator has used.
+    /// </summary>
+    internal string? EntityTypeName { get; set; }
     
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionContext"/> class.

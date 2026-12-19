@@ -209,7 +209,7 @@ await table.Users.Query().Where(...).ToListAsync();
 | `.NoUpdate()` | No operation | Skip updating this property conditionally |
 | `.Remove()` | REMOVE attr | Delete the attribute entirely |
 
-See [Breaking Changes v1.0](docs/BREAKING_CHANGES_v1.0.md) for detailed migration guidance.
+See [Breaking Changes v1.0](https://github.com/oproto/fluent-dynamodb/blob/v1.0.0/docs/BREAKING_CHANGES_v1.0.md) for detailed migration guidance.
 
 ---
 

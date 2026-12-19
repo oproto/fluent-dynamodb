@@ -11,6 +11,7 @@ This directory contains the CI/CD workflows and configuration for the Oproto.Flu
 - **`release.yml`** - Automated package building and GitHub release creation
 - **`pr-validation.yml`** - Comprehensive PR validation including changelog checks
 - **`failure-notification.yml`** - Automatic issue creation for workflow failures
+- **`docs-validation.yml`** - Compiles the C# snippets in the documentation, checks for banned API patterns and checks internal links
 
 ### Manual Configuration Required
 
@@ -56,6 +57,11 @@ Quick link: Navigate to **Settings → Branches** in your repository.
 - Pull request opened, synchronized, or reopened
 - Targets `main` or `develop`
 
+### Docs Validation Workflow
+- Pull requests to `main`, `develop`, `release/**` or `hotfix/**` that change `docs/**`, `README.md`, `.kiro/steering/**`, `tools/docs-validate/**`, this workflow, `Directory.Build.props`, `Directory.Packages.props` or any library project folder (not the `*.UnitTests` projects)
+- Manual dispatch
+- Not called by the PR validation workflow
+
 ### Failure Notification Workflow
 - Any workflow failure on `main` or `develop` branches
 
@@ -82,6 +88,25 @@ The following status checks are configured in the workflows:
 - `validate-pr`
 
 These status check names must be added to branch protection rules for enforcement.
+
+## Unit Tests
+
+The `unit-tests` job in `test.yml` runs on `ubuntu-latest`, `windows-latest` and `macos-latest`. It builds the solution in Release and then runs `dotnet test --no-build` once per test project.
+
+- **Selection:** every project of `Oproto.FluentDynamoDb.sln` whose file name ends in `Tests.csproj`, except `Oproto.FluentDynamoDb.IntegrationTests` (own job, needs DynamoDB Local), `examples/Examples.Tests` (22 of its tests need DynamoDB Local on `localhost:8000`, so it is not part of the unit-test job) and `Oproto.FluentDynamoDb.AotTests` (console app, not a test host). A new test project is picked up automatically. There is no `Category` filter.
+- **Exception:** `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` takes about 3.5 minutes. It runs in full on Linux. On Windows and macOS it keeps `--filter "Category=Unit"`.
+- **Results:** one trx file per project (`<project name>.trx`) in the `unit-test-results-<os>` artifact. The step runs every project even if one fails, then fails at the end. `test-summary` adds up all trx files.
+- **Coverage:** every project runs with `--collect:"XPlat Code Coverage" --settings coverlet.runsettings`. The settings write `json` and `cobertura` reports and use `SingleHit`, because the `lcov` and `opencover` reporters do not support deterministic reports and a run that lists them writes no report ([#273](https://github.com/oproto/fluent-dynamodb/issues/273)). The `unit-coverage-<os>` artifact holds one `coverage.cobertura.xml` per project. `Oproto.FluentDynamoDb.ConsumerCompilationTests` has no `coverlet.collector` package, so it logs a warning and writes no coverage.
+
+## Docs Validation
+
+`docs-validation.yml` runs `tools/docs-validate` on one `ubuntu-latest` job. See [tools/docs-validate/README.md](../tools/docs-validate/README.md).
+
+- **Checks:** `snippets` (every `csharp` fence is compiled against the repository's current library and source generator, `json` fences are syntax-checked), `banned` (removed or incorrect API patterns in fences) and `links` (internal files and anchors, with lychee).
+- **Ratchet:** failures that exist today are listed in `tools/docs-validate/allowlist/*.json`. Only a new failure fails the run. CI never writes those files; they are regenerated locally with `--update-allowlist`.
+- **External links:** a separate step with `continue-on-error: true` reports broken URLs without failing the run.
+- **Artifact:** `docs-validation-results` holds the JSON results of the run (`tools/docs-validate/out/`).
+- **Status check:** the job is named `docs-validation`. Do not add it to the branch protection rules as a required check. The workflow is path-filtered, and GitHub leaves a required check pending forever on pull requests that do not touch those paths.
 
 ## Release Process
 

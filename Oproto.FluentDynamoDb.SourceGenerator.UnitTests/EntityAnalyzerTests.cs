@@ -221,8 +221,11 @@ namespace TestNamespace
         public Summary? Summary { get; set; }
     }
     
-    public class AuditEntry { }
-    public class Summary { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
+    [DynamoDbEntity]
+    public partial class Summary { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -239,8 +242,8 @@ namespace TestNamespace
 
         analyzer.Diagnostics.Should().NotBeEmpty();
 
-        // Should report unsupported type error for Summary
-        analyzer.Diagnostics.Should().Contain(d => d.Id == "DYNDB009");
+        // A single-valued related entity is allowed (GitHub issue #282)
+        analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
 
         // RelatedEntity properties should NOT emit DYNDB023 performance warnings
         // This is intentional - RelatedEntity collections are designed for composite entity patterns
@@ -315,7 +318,9 @@ namespace TestNamespace
         public List<AuditEntry>? AuditEntries { get; set; }
     }
     
-    public class AuditEntry { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -368,8 +373,11 @@ namespace TestNamespace
         public AuditSummary? AuditSummary { get; set; }
     }
     
-    public class AuditEntry { }
-    public class AuditSummary { }
+    [DynamoDbEntity]
+    
+    public partial class AuditEntry { }
+    [DynamoDbEntity]
+    public partial class AuditSummary { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);
@@ -389,8 +397,8 @@ namespace TestNamespace
         // This is intentional - RelatedEntity collections are designed for composite entity patterns
         analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB023");
 
-        // Should report unsupported type error for AuditSummary
-        analyzer.Diagnostics.Should().Contain(d => d.Id == "DYNDB009");
+        // A single-valued related entity is allowed (GitHub issue #282)
+        analyzer.Diagnostics.Should().NotContain(d => d.Id == "DYNDB009");
     }
 
     [Fact]
@@ -415,8 +423,10 @@ namespace TestNamespace
         public string SortKey { get; set; } = string.Empty;
         
         [RelatedEntity(""*"")]
-        public List<object>? AllEntities { get; set; }
+        public List<AnyEntry>? AllEntities { get; set; }
     }
+    [DynamoDbEntity]
+    public partial class AnyEntry { }
 }";
 
         var (classDecl, semanticModel) = ParseSource(source);

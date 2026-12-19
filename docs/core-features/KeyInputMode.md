@@ -68,7 +68,7 @@ Use `Raw` mode to opt out of automatic prefix handling entirely.
 
 Configure the default key input mode on `FluentDynamoDbOptions` using the `UseKeyInputMode()` method:
 
-```csharp
+```csharp fixture=key-input-mode
 // Lambda-style configuration (preferred)
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Auto);
@@ -82,7 +82,7 @@ The `UseKeyInputMode()` method follows the same immutable clone pattern as other
 
 Chain `UseKeyInputMode()` with other configuration methods:
 
-```csharp
+```csharp fixture=key-input-mode
 var options = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<OrdersTable>())
     .UseKeyInputMode(KeyInputMode.Auto)
@@ -125,7 +125,7 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    [SortKey(Prefix = "META")]
+    [SortKey(Prefix = "LINE")]
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 
@@ -136,53 +136,53 @@ public partial class Order
 
 ### Auto Mode (Default)
 
-```csharp
+```csharp fixture=key-input-mode
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Auto);
 
 var table = new OrdersTable(client, "orders", options);
 
 // Already-prefixed values pass through unchanged
-var order = await table.Orders.Get("ORDER#12345").GetItemAsync();
-// DynamoDB receives pk = "ORDER#12345" ✓
+var prefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+// DynamoDB receives pk = "ORDER#12345", sk = "LINE#001" ✓
 
 // Raw values get the prefix prepended automatically
-var order = await table.Orders.Get("12345").GetItemAsync();
-// DynamoDB receives pk = "ORDER#12345" ✓
+var fromRaw = await table.Orders.Get("12345", "001").GetItemAsync();
+// DynamoDB receives pk = "ORDER#12345", sk = "LINE#001" ✓
 ```
 
 ### Value Mode
 
-```csharp
+```csharp fixture=key-input-mode
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Value);
 
 var table = new OrdersTable(client, "orders", options);
 
 // Always prepends — use only with raw component values
-var order = await table.Orders.Get("12345").GetItemAsync();
-// DynamoDB receives pk = "ORDER#12345" ✓
+var fromRaw = await table.Orders.Get("12345", "001").GetItemAsync();
+// DynamoDB receives pk = "ORDER#12345", sk = "LINE#001" ✓
 
 // ⚠️ Be careful: already-prefixed values get double-prefixed!
-var order = await table.Orders.Get("ORDER#12345").GetItemAsync();
-// DynamoDB receives pk = "ORDER#ORDER#12345" ✗
+var doublePrefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+// DynamoDB receives pk = "ORDER#ORDER#12345", sk = "LINE#LINE#001" ✗
 ```
 
 ### Raw Mode (Legacy)
 
-```csharp
+```csharp fixture=key-input-mode
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Raw);
 
 var table = new OrdersTable(client, "orders", options);
 
 // Values pass through unchanged — you're responsible for prefixing
-var order = await table.Orders.Get("ORDER#12345").GetItemAsync();
-// DynamoDB receives pk = "ORDER#12345" ✓
+var prefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+// DynamoDB receives pk = "ORDER#12345", sk = "LINE#001" ✓
 
 // Raw values are NOT prefixed
-var order = await table.Orders.Get("12345").GetItemAsync();
-// DynamoDB receives pk = "12345" — probably not what you want!
+var fromRaw = await table.Orders.Get("12345", "001").GetItemAsync();
+// DynamoDB receives pk = "12345", sk = "001" — probably not what you want!
 ```
 
 ### No Prefix Configured
@@ -197,9 +197,11 @@ public partial class SimpleEntity
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 }
+```
 
+```csharp fixture=key-input-mode
 // All modes produce the same result when no prefix is configured:
-var entity = await table.Simple.Get("my-id").GetItemAsync();
+var entity = await simpleTable.Get("my-id").GetItemAsync();
 // DynamoDB receives pk = "my-id" (unchanged, regardless of mode)
 ```
 
@@ -221,36 +223,36 @@ Note: Auto mode uses ordinal case-sensitive comparison, so `"order#12345"` (lowe
 
 If you're upgrading from a version without `KeyInputMode`, no changes are required. The default mode is `Auto`, which handles both prefixed and unprefixed values correctly:
 
-```csharp
+```csharp fixture=key-input-mode
 // Your existing code continues to work as-is
-var order = await table.Orders.Get(Order.Keys.Pk("12345")).GetItemAsync();
-// "ORDER#12345" is recognized as already prefixed → passes through unchanged ✓
+var order = await table.Orders.Get(Order.Keys.Pk("12345"), Order.Keys.Sk("001")).GetItemAsync();
+// "ORDER#12345" and "LINE#001" are recognized as already prefixed → pass through unchanged ✓
 ```
 
 ### Adopting Raw Value Convenience
 
 Once `KeyInputMode.Auto` is active (the default), you can gradually simplify your code:
 
-```csharp
-// Before: Always calling Entity.Keys.Pk() manually
-var order = await table.Orders.Get(Order.Keys.Pk(orderId)).GetItemAsync();
+```csharp fixture=key-input-mode
+// Before: Always calling Entity.Keys.Pk() and Entity.Keys.Sk() manually
+var before = await table.Orders.Get(Order.Keys.Pk(orderId), Order.Keys.Sk("001")).GetItemAsync();
 
-// After: Pass raw values directly (Auto mode prepends the prefix)
-var order = await table.Orders.Get(orderId).GetItemAsync();
+// After: Pass raw values directly (Auto mode prepends the prefixes)
+var after = await table.Orders.Get(orderId, "001").GetItemAsync();
 ```
 
 ### Switching to Raw Mode for Backward Compatibility
 
 If you prefer to opt out of automatic prefix handling entirely and maintain the exact pre-KeyInputMode behavior:
 
-```csharp
+```csharp fixture=key-input-mode
 var options = new FluentDynamoDbOptions()
     .UseKeyInputMode(KeyInputMode.Raw);
 
 var table = new OrdersTable(client, "orders", options);
 
 // No automatic prefix handling — you manage prefixes yourself
-var order = await table.Orders.Get(Order.Keys.Pk(orderId)).GetItemAsync();
+var order = await table.Orders.Get(Order.Keys.Pk(orderId), Order.Keys.Sk("001")).GetItemAsync();
 ```
 
 ### Custom Separator
@@ -287,17 +289,18 @@ The parameter is **not** generated when:
 
 The parameter is positioned after key parameters and before any `CancellationToken`. For `Update` methods which also accept `KeyCondition`, the order is `KeyCondition` first, then `KeyInputMode` (since `KeyCondition` was the pre-existing parameter):
 
-```csharp
+```csharp skip
+// Abridged generated signatures (parameter names follow the key attribute names, for example pk and sk)
 // Generated Get/Delete/ConditionCheck accessor signature
 public GetItemRequestBuilder<Order> Get(
-    string pK, 
-    string sK, 
+    string pk, 
+    string sk, 
     KeyInputMode mode = KeyInputMode.Default)
 
 // Generated Update accessor signature (KeyCondition before KeyInputMode)
 public OrderUpdateBuilder Update(
-    string pK,
-    string sK,
+    string pk,
+    string sk,
     KeyCondition keyCondition = KeyCondition.None,
     KeyInputMode mode = KeyInputMode.Default)
 ```
@@ -320,20 +323,20 @@ public partial class Order
 
 #### Auto Mode (Default)
 
-```csharp
+```csharp fixture=key-input-mode
 // Default — resolves to Auto from FluentDynamoDbOptions
 var order = await table.Orders.Get("12345", "001").GetItemAsync();
 // DynamoDB receives pk = "ORDER#12345", sk = "LINE#001"
 // (Auto detects missing prefix and prepends it)
 
 // Already-prefixed values pass through unchanged
-var order = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
+var alreadyPrefixed = await table.Orders.Get("ORDER#12345", "LINE#001").GetItemAsync();
 // DynamoDB receives pk = "ORDER#12345", sk = "LINE#001"
 ```
 
 #### Value Mode
 
-```csharp
+```csharp fixture=key-input-mode
 // Always prepend prefix — use when passing raw component values
 var order = await table.Orders.Get("12345", "001", KeyInputMode.Value).GetItemAsync();
 // DynamoDB receives pk = "ORDER#12345", sk = "LINE#001"
@@ -341,13 +344,13 @@ var order = await table.Orders.Get("12345", "001", KeyInputMode.Value).GetItemAs
 
 #### Raw Mode
 
-```csharp
+```csharp fixture=key-input-mode
 // Pass through unchanged — caller is responsible for correct key format
 var order = await table.Orders.Get("ORDER#12345", "LINE#001", KeyInputMode.Raw).GetItemAsync();
 // DynamoDB receives pk = "ORDER#12345", sk = "LINE#001"
 
 // ⚠️ Without prefix, the raw value goes to DynamoDB as-is
-var order = await table.Orders.Get("12345", "001", KeyInputMode.Raw).GetItemAsync();
+var unprefixed = await table.Orders.Get("12345", "001", KeyInputMode.Raw).GetItemAsync();
 // DynamoDB receives pk = "12345", sk = "001" — probably wrong!
 ```
 
@@ -355,7 +358,7 @@ var order = await table.Orders.Get("12345", "001", KeyInputMode.Raw).GetItemAsyn
 
 The same parameter propagates to `GetAsync`, `DeleteAsync`, and their FluentResults variants:
 
-```csharp
+```csharp fixture=key-input-mode
 // GetAsync convenience method
 var order = await table.Orders.GetAsync("12345", "001", mode: KeyInputMode.Value);
 // DynamoDB receives pk = "ORDER#12345", sk = "LINE#001"
@@ -368,7 +371,7 @@ await table.Orders.DeleteAsync("12345", "001", mode: KeyInputMode.Raw);
 
 Table-level methods also receive the `KeyInputMode` parameter and pass it through to the entity accessor:
 
-```csharp
+```csharp fixture=key-input-mode
 // Table-level Get
 var order = await table.Get("12345", "001", KeyInputMode.Value).GetItemAsync();
 ```
@@ -389,9 +392,11 @@ public partial class MixedEntity
     [DynamoDbAttribute("sk")]
     public string Sk { get; set; } = string.Empty;
 }
+```
 
+```csharp fixture=key-input-mode
 // The resolved mode applies to pk (which has prefix) but sk passes through unchanged
-var item = await table.Mixed.Get("123", "sort-value", KeyInputMode.Value).GetItemAsync();
+var item = await mixedTable.Get("123", "sort-value", KeyInputMode.Value).GetItemAsync();
 // pk: "PFX#123" (prefix applied via Value mode)
 // sk: "sort-value" (no prefix configured — unchanged regardless of mode)
 ```

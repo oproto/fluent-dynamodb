@@ -20,8 +20,7 @@ internal static class KeysGenerator
 
         // File header with auto-generated comment, nullable directive, timestamp, and version
         FileHeaderGenerator.GenerateFileHeader(sb);
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
         sb.AppendLine($"    /// <summary>");
         sb.AppendLine($"    /// Key builder methods for {entity.ClassName} DynamoDB keys.");
         sb.AppendLine($"    /// </summary>");
@@ -38,7 +37,7 @@ internal static class KeysGenerator
         GenerateGsiKeyBuilderClasses(sb, entity);
 
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }
@@ -129,6 +128,28 @@ internal static class KeysGenerator
     }
 
     /// <summary>
+    /// Emits the return statement of an extraction helper. For a sensitive key it is inside a <c>try</c> block whose
+    /// <c>catch</c> throws the sanitized exception, so that the text of the key is not in the exception (issue #344).
+    /// </summary>
+    private static void EmitExtractionReturn(StringBuilder sb, string indent, string returnStatement, bool hidesValue, string propertyName, string typeofExpression)
+    {
+        if (!hidesValue)
+        {
+            sb.AppendLine($"{indent}    {returnStatement}");
+            return;
+        }
+
+        sb.AppendLine($"{indent}    try");
+        sb.AppendLine($"{indent}    {{");
+        sb.AppendLine($"{indent}        {returnStatement}");
+        sb.AppendLine($"{indent}    }}");
+        sb.AppendLine($"{indent}    catch (System.Exception ex)");
+        sb.AppendLine($"{indent}    {{");
+        sb.AppendLine($"{indent}        throw Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{propertyName}\", {typeofExpression}, ex);");
+        sb.AppendLine($"{indent}    }}");
+    }
+
+    /// <summary>
     /// Generates an extraction helper method for a composite key.
     /// </summary>
     private static void GenerateExtractionHelper(StringBuilder sb, string sourcePropertyName, PropertyModel[] extractedProperties, EntityModel entity, int indentLevel = 2)
@@ -140,19 +161,21 @@ internal static class KeysGenerator
         var methodName = $"Extract{sourcePropertyName}Components";
         var separator = extractedProperties.First().ExtractedKey!.Separator;
         var indent = new string(' ', indentLevel * 4);
+        // The text of a component of a sensitive key is its value, and the parse exception of the BCL quotes it (issue #344)
+        var hidesValue = PropertyMappingEmitter.HidesValue(sourceProperty) || extractedProperties.Any(PropertyMappingEmitter.HidesValue);
 
         // Determine return type based on extracted properties
         var returnProperties = extractedProperties.OrderBy(p => p.ExtractedKey!.Index).ToArray();
         var returnType = returnProperties.Length == 1
             ? GetParameterType(returnProperties[0].PropertyType)
-            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {p.PropertyName}"))})";
+            : $"({string.Join(", ", returnProperties.Select(p => $"{GetParameterType(p.PropertyType)} {PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}"))})";
 
         sb.AppendLine();
         sb.AppendLine($"{indent}/// <summary>");
         sb.AppendLine($"{indent}/// Extracts component values from the {sourcePropertyName} composite key.");
         sb.AppendLine($"{indent}/// Separator: '{separator}'");
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName)}\">The composite key value to extract from.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{GetParameterName(sourcePropertyName).TrimStart('@')}\">The composite key value to extract from.</param>");
         sb.AppendLine($"{indent}/// <returns>The extracted component values.</returns>");
         sb.AppendLine($"{indent}public static {returnType} {methodName}(string {GetParameterName(sourcePropertyName)})");
         sb.AppendLine($"{indent}{{");
@@ -168,6 +191,9 @@ internal static class KeysGenerator
 
         // Build placeholder-to-split-index mapping for format-string computed keys
         Dictionary<int, int>? placeholderMapping = null;
+        // The placeholders that have a format specifier: their text was written by string.Format with the specifier,
+        // and a date or time type is read with ParseExact of that specifier in the invariant culture instead of
+        // ParseExact of the key text.
         if (sourceProperty.ComputedKey?.HasCustomFormat == true)
         {
             placeholderMapping = FormatPlaceholderMapper.BuildPlaceholderToSplitIndexMap(
@@ -185,7 +211,8 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    if (parts.Length <= {splitIndex})");
             sb.AppendLine($"{indent}        throw new System.ArgumentException($\"Composite key does not contain enough components. Expected at least {splitIndex + 1}, got {{parts.Length}}.\");");
             sb.AppendLine();
-            sb.AppendLine($"{indent}    return {GetExtractionExpression("parts[" + splitIndex + "]", extractedProperty.PropertyType, extractedProperty.IsEnum)};");
+            EmitExtractionReturn(sb, indent, $"return {ScalarConversionEmitter.KeyTextReadForKeysClass("parts[" + splitIndex + "]", GetBaseType(extractedProperty.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, placeholderIndex))};",
+                hidesValue, sourcePropertyName, $"typeof({GetParameterType(extractedProperty.PropertyType)})");
         }
         else
         {
@@ -202,43 +229,12 @@ internal static class KeysGenerator
             {
                 var pi = p.ExtractedKey!.Index;
                 var idx = placeholderMapping != null && placeholderMapping.TryGetValue(pi, out var m) ? m : pi;
-                return $"{p.PropertyName}: {GetExtractionExpression($"parts[{idx}]", p.PropertyType, p.IsEnum)}";
+                return $"{PropertyMappingEmitter.EscapePropertyName(p.PropertyName, includeDynamoDbReservedWords: false)}: {ScalarConversionEmitter.KeyTextReadForKeysClass($"parts[{idx}]", GetBaseType(p.PropertyType), FormatSpecifierHelper.GetSpecifierForIndex(sourceProperty.ComputedKey?.Format, pi))}";
             });
-            sb.AppendLine($"{indent}    return ({string.Join(", ", returnValues)});");
+            EmitExtractionReturn(sb, indent, $"return ({string.Join(", ", returnValues)});", hidesValue, sourcePropertyName, "typeof(System.ValueTuple)");
         }
 
         sb.AppendLine($"{indent}}}");
-    }
-
-    /// <summary>
-    /// Gets the expression to convert a string component to the target property type.
-    /// </summary>
-    /// <param name="valueExpression">The string expression to convert (e.g., "parts[0]").</param>
-    /// <param name="propertyType">The target property type name.</param>
-    /// <param name="isEnum">Whether the property type is an enum, as determined by Roslyn semantic analysis.</param>
-    private static string GetExtractionExpression(string valueExpression, string propertyType, bool isEnum)
-    {
-        var baseType = GetBaseType(propertyType);
-
-        return baseType switch
-        {
-            "string" or "String" or "System.String" => valueExpression,
-            "int" or "System.Int32" => $"int.Parse({valueExpression})",
-            "long" or "System.Int64" => $"long.Parse({valueExpression})",
-            "double" or "System.Double" => $"double.Parse({valueExpression})",
-            "float" or "System.Single" => $"float.Parse({valueExpression})",
-            "decimal" or "System.Decimal" => $"decimal.Parse({valueExpression})",
-            "bool" or "System.Boolean" => $"bool.Parse({valueExpression})",
-            "DateTime" or "System.DateTime" => $"DateTime.Parse({valueExpression})",
-            "DateTimeOffset" or "System.DateTimeOffset" => $"DateTimeOffset.Parse({valueExpression})",
-            "Guid" or "System.Guid" => $"Guid.Parse({valueExpression})",
-            "Ulid" or "System.Ulid" => $"Ulid.Parse({valueExpression})",
-            // Any non-primitive type in an extracted property context must be an enum —
-            // extracted properties can only be simple types parseable from string split parts.
-            // The isEnum flag is set from Roslyn semantic analysis; this fallback handles
-            // cases where the flag isn't explicitly set (e.g., programmatic model construction).
-            _ => $"Enum.Parse<{baseType}>({valueExpression})"
-        };
     }
 
     /// <summary>
@@ -368,7 +364,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
@@ -382,6 +378,7 @@ internal static class KeysGenerator
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
                 GenerateParameterValidation(sb, paramName, sourceProperty.PropertyType, indentLevel + 1);
+                GenerateDateTimeKindCheck(sb, entity, sourceProperty, paramName, indentLevel + 1);
             }
 
             // Generate key construction logic
@@ -390,38 +387,20 @@ internal static class KeysGenerator
 
             if (computedKey.HasCustomFormat)
             {
-                // Determine which indices have format specifiers
+                // ScalarConversionEmitter.KeyFormatArgument and KeyFormatCall choose the text of every component and
+                // the culture, the same code that the mapper uses (issue #326).
                 var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
-
+                var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
-                {
-                    if (specifierIndices.Contains(idx))
-                    {
-                        // Pass typed value cast to object — let string.Format apply the format specifier via IFormattable
-                        return $"(object){GetParameterName(p!.PropertyName)}";
-                    }
-                    else
-                    {
-                        // No format specifier at this index — use existing pre-stringification logic
-                        return GetValueExpression(GetParameterName(p!.PropertyName), p!.PropertyType);
-                    }
-                }));
-
-                if (specifierIndices.Count > 0)
-                {
-                    // Use CultureInfo.InvariantCulture when format specifiers are present
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{computedKey.Format}\", {formatArgs});");
-                }
-                else
-                {
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(\"{computedKey.Format}\", {formatArgs});");
-                }
+                    ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
+                        specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Keys)));
+                sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else
             {
                 // Use separator-based concatenation
                 var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ",
-                    sourceProperties.Select(p => GetValueExpression(GetParameterName(p!.PropertyName), p.PropertyType)));
+                    sourceProperties.Select(p => ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p.PropertyType)));
                 sb.AppendLine($"{indent}        var keyValue = {sourceValues};");
             }
 
@@ -447,9 +426,19 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
-            sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
-            sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            if (sourceProperties.Any(p => PropertyMappingEmitter.HidesValue(p!)))
+            {
+                // The parameters are the components of a sensitive key, and the cause can quote them (issue #344)
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            \"Failed to generate partition key {property.PropertyName}. The parameters and the cause are not shown because a component is marked [Sensitive] or [Encrypted].\",");
+                sb.AppendLine($"{indent}            Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof(string), ex));");
+            }
+            else
+            {
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            $\"Failed to generate partition key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            }
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine($"{indent}}}");
             return;
@@ -471,7 +460,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted partition key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");
@@ -538,7 +527,7 @@ internal static class KeysGenerator
             foreach (var sourceProperty in sourceProperties)
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
-                sb.AppendLine($"{indent}/// <param name=\"{paramName}\">The {sourceProperty.PropertyName} value.</param>");
+                sb.AppendLine($"{indent}/// <param name=\"{paramName.TrimStart('@')}\">The {sourceProperty.PropertyName} value.</param>");
             }
 
             sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
@@ -552,6 +541,7 @@ internal static class KeysGenerator
             {
                 var paramName = GetParameterName(sourceProperty!.PropertyName);
                 GenerateParameterValidation(sb, paramName, sourceProperty.PropertyType, indentLevel + 1);
+                GenerateDateTimeKindCheck(sb, entity, sourceProperty, paramName, indentLevel + 1);
             }
 
             // Generate key construction logic
@@ -560,38 +550,20 @@ internal static class KeysGenerator
 
             if (computedKey.HasCustomFormat)
             {
-                // Determine which indices have format specifiers
+                // ScalarConversionEmitter.KeyFormatArgument and KeyFormatCall choose the text of every component and
+                // the culture, the same code that the mapper uses (issue #326).
                 var specifierIndices = FormatSpecifierHelper.GetIndicesWithFormatSpecifiers(computedKey.Format);
-
+                var anySpecifier = specifierIndices.Count > 0;
                 var formatArgs = string.Join(", ", sourceProperties.Select((p, idx) =>
-                {
-                    if (specifierIndices.Contains(idx))
-                    {
-                        // Pass typed value cast to object — let string.Format apply the format specifier via IFormattable
-                        return $"(object){GetParameterName(p!.PropertyName)}";
-                    }
-                    else
-                    {
-                        // No format specifier at this index — use existing pre-stringification logic
-                        return GetValueExpression(GetParameterName(p!.PropertyName), p!.PropertyType);
-                    }
-                }));
-
-                if (specifierIndices.Count > 0)
-                {
-                    // Use CultureInfo.InvariantCulture when format specifiers are present
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(System.Globalization.CultureInfo.InvariantCulture, \"{computedKey.Format}\", {formatArgs});");
-                }
-                else
-                {
-                    sb.AppendLine($"{indent}        var keyValue = string.Format(\"{computedKey.Format}\", {formatArgs});");
-                }
+                    ScalarConversionEmitter.KeyFormatArgument(GetParameterName(p!.PropertyName), p.PropertyType,
+                        specifierIndices.Contains(idx), ScalarConversionEmitter.KeyFormatSide.Keys)));
+                sb.AppendLine($"{indent}        var keyValue = {ScalarConversionEmitter.KeyFormatCall(computedKey.Format!, formatArgs, anySpecifier)};");
             }
             else
             {
                 // Use separator-based concatenation
                 var sourceValues = string.Join($" + \"{computedKey.Separator}\" + ",
-                    sourceProperties.Select(p => GetValueExpression(GetParameterName(p!.PropertyName), p.PropertyType)));
+                    sourceProperties.Select(p => ScalarConversionEmitter.KeyTextWrite(GetParameterName(p!.PropertyName), p.PropertyType)));
                 sb.AppendLine($"{indent}        var keyValue = {sourceValues};");
             }
 
@@ -617,9 +589,19 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}    catch (System.Exception ex)");
             sb.AppendLine($"{indent}    {{");
 
-            var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName)}: {{{GetParameterName(p.PropertyName)}}}"));
-            sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
-            sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            if (sourceProperties.Any(p => PropertyMappingEmitter.HidesValue(p!)))
+            {
+                // The parameters are the components of a sensitive key, and the cause can quote them (issue #344)
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            \"Failed to generate sort key {property.PropertyName}. The parameters and the cause are not shown because a component is marked [Sensitive] or [Encrypted].\",");
+                sb.AppendLine($"{indent}            Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException.SanitizeSensitiveFailure(\"{property.PropertyName}\", typeof(string), ex));");
+            }
+            else
+            {
+                var parameterInfo = string.Join(", ", sourceProperties.Select(p => $"{GetParameterName(p!.PropertyName).TrimStart('@')}: {{{GetParameterName(p.PropertyName)}}}"));
+                sb.AppendLine($"{indent}        throw new System.InvalidOperationException(");
+                sb.AppendLine($"{indent}            $\"Failed to generate sort key {property.PropertyName} with parameters: {parameterInfo}. {{ex.Message}}\", ex);");
+            }
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine($"{indent}}}");
             return;
@@ -641,7 +623,7 @@ internal static class KeysGenerator
             sb.AppendLine($"{indent}/// Used for {index.IndexName} Global Secondary Index.");
         }
         sb.AppendLine($"{indent}/// </summary>");
-        sb.AppendLine($"{indent}/// <param name=\"{parameterName}\">The {property.PropertyName} value. Must not be null or empty.</param>");
+        sb.AppendLine($"{indent}/// <param name=\"{parameterName.TrimStart('@')}\">The {property.PropertyName} value. Must not be null or empty.</param>");
         sb.AppendLine($"{indent}/// <returns>The formatted sort key value ready for use in DynamoDB operations.</returns>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentNullException\">Thrown when {parameterName} is null.</exception>");
         sb.AppendLine($"{indent}/// <exception cref=\"System.ArgumentException\">Thrown when {parameterName} is invalid (empty, whitespace, or contains invalid characters).</exception>");
@@ -728,7 +710,7 @@ internal static class KeysGenerator
         if (parameters.Length == 1)
         {
             var (parameterName, propertyType) = parameters[0];
-            var valueExpression = GetValueExpression(parameterName, propertyType);
+            var valueExpression = ScalarConversionEmitter.KeyTextWrite(parameterName, propertyType);
 
             if (!string.IsNullOrEmpty(keyFormat.Prefix))
             {
@@ -744,7 +726,7 @@ internal static class KeysGenerator
         else
         {
             // Multiple parameters - build composite key
-            var valueExpressions = parameters.Select(p => GetValueExpression(p.parameterName, p.propertyType)).ToArray();
+            var valueExpressions = parameters.Select(p => ScalarConversionEmitter.KeyTextWrite(p.parameterName, p.propertyType)).ToArray();
             var separator = keyFormat.Separator;
 
             if (!string.IsNullOrEmpty(keyFormat.Prefix))
@@ -760,6 +742,23 @@ internal static class KeysGenerator
         }
     }
 
+    /// <summary>
+    /// Under <c>DateTimeEnforcement.Strict</c>, checks that a <c>DateTime</c> component of a computed key has the kind that it declares
+    /// (GitHub issue #330). The statement follows the check of <c>default</c> and is outside the <c>try</c> of the key construction. The
+    /// typed <c>Get</c>, <c>Delete</c> and <c>Update</c> overloads of a computed key call these builders, so they are checked too.
+    /// A component that is not <c>Strict</c> gets no statement.
+    /// </summary>
+    private static void GenerateDateTimeKindCheck(StringBuilder sb, EntityModel entity, PropertyModel component, string parameterName, int indentLevel)
+    {
+        var check = DateTimeKindCheck.ForKeyComponent(entity, component);
+        if (check == null)
+        {
+            return;
+        }
+        var indent = new string(' ', indentLevel * 4);
+        sb.AppendLine($"{indent}{check.RequireParameterStatement(parameterName)}");
+        sb.AppendLine();
+    }
     /// <summary>
     /// Generates comprehensive parameter validation for key builder methods.
     /// </summary>
@@ -834,7 +833,7 @@ internal static class KeysGenerator
     }
 
     /// <summary>
-    /// Gets a safe parameter name from a property name.
+    /// Gets a safe parameter name from a property name. A name that is a reserved C# keyword is escaped with @.
     /// </summary>
     private static string GetParameterName(string propertyName)
     {
@@ -842,52 +841,7 @@ internal static class KeysGenerator
         if (string.IsNullOrEmpty(propertyName))
             return "value";
 
-        return char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
-    }
-
-    /// <summary>
-    /// Gets the expression to convert a parameter to string for key building.
-    /// </summary>
-    internal static string GetValueExpression(string parameterName, string propertyType)
-    {
-        // Handle different types appropriately
-        if (propertyType == "string" || propertyType.EndsWith("?"))
-        {
-            return parameterName;
-        }
-
-        // Handle Guid types
-        if (propertyType.Contains("Guid"))
-        {
-            return $"{parameterName}.ToString()";
-        }
-
-        // Handle Ulid types (common in DynamoDB scenarios)
-        if (propertyType.Contains("Ulid"))
-        {
-            return $"{parameterName}.ToString()";
-        }
-
-        // Handle DateTime types
-        if (propertyType.Contains("DateTime"))
-        {
-            return $"{parameterName}.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
-        }
-
-        // Handle DateTimeOffset types
-        if (propertyType.Contains("DateTimeOffset"))
-        {
-            return $"{parameterName}.ToString(\"yyyy-MM-ddTHH:mm:ss.fffZ\")";
-        }
-
-        // Handle numeric types
-        if (IsNumericType(propertyType))
-        {
-            return $"{parameterName}.ToString()";
-        }
-
-        // Default to ToString() for other types (including enums)
-        return $"{parameterName}.ToString()";
+        return PropertyMappingEmitter.EscapePropertyName(char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1), includeDynamoDbReservedWords: false);
     }
 
     /// <summary>
@@ -974,7 +928,8 @@ internal static class KeysGenerator
             result = "_Keys";
         }
 
-        return result;
+        // An index named like a reserved keyword ("class") must still be a valid nested class name
+        return PropertyMappingEmitter.EscapePropertyName(result, includeDynamoDbReservedWords: false);
     }
 
     /// <summary>

@@ -28,8 +28,11 @@ public class OperationContextIntegrationTests : IntegrationTestBase
     
     /// <summary>
     /// Helper method to capture context from async operations.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static async Task<OperationContextData?> CaptureContextAsync(Func<Task> operation)
     {
@@ -887,6 +890,64 @@ public class OperationContextIntegrationTests : IntegrationTestBase
         context.RawItem.Should().BeNullOrEmpty();
     }
     
+    // Issue 418: the caller reads DynamoDbOperationContext.Current itself after the await, with no event subscription.
+    [Fact]
+    public async Task GetItemAsync_ContextIsReadableByTheCallerAfterAwait()
+    {
+        var entity = new ComplexEntity { Id = "caller-read-get", Type = "product", Name = "Readable" };
+        await DynamoDb.PutItemAsync(TableName, ComplexEntity.ToDynamoDb(entity));
+        DynamoDbOperationContext.Clear();
+        var result = await _table.Get<ComplexEntity>().WithKey("pk", entity.Id).WithKey("sk", entity.Type).GetItemAsync();
+        result.Should().NotBeNull();
+        var context = DynamoDbOperationContext.Current;
+        context.Should().NotBeNull();
+        context!.OperationType.Should().Be("GetItem");
+        context.TableName.Should().Be(TableName);
+        context.RawItem.Should().ContainKey("pk");
+        context.ResponseMetadata.Should().NotBeNull();
+        context.DeserializeRawItem<ComplexEntity>()!.Name.Should().Be("Readable");
+    }
+    [Fact]
+    public async Task QueryAndScanToListAsync_ContextIsReadableByTheCallerAfterAwait()
+    {
+        await DynamoDb.PutItemAsync(TableName, ComplexEntity.ToDynamoDb(new ComplexEntity { Id = "caller-read-query", Type = "a", Name = "A" }));
+        await DynamoDb.PutItemAsync(TableName, ComplexEntity.ToDynamoDb(new ComplexEntity { Id = "caller-read-query", Type = "b", Name = "B" }));
+        DynamoDbOperationContext.Clear();
+        var queried = await _table.Query<ComplexEntity>().Where("pk = :pk").WithValue(":pk", "caller-read-query").ToListAsync();
+        queried.Should().HaveCount(2);
+        var queryContext = DynamoDbOperationContext.Current;
+        queryContext.Should().NotBeNull();
+        queryContext!.OperationType.Should().Be("Query");
+        queryContext.ItemCount.Should().Be(2);
+        queryContext.ScannedCount.Should().Be(2);
+        queryContext.RawItems.Should().HaveCount(2);
+        var scanned = await _table.Scan<ComplexEntity>().ToListAsync();
+        var scanContext = DynamoDbOperationContext.Current;
+        scanContext.Should().NotBeNull().And.NotBeSameAs(queryContext);
+        scanContext!.OperationType.Should().Be("Scan");
+        scanContext.RawItems.Should().HaveCount(scanned.Count);
+        queryContext.OperationType.Should().Be("Query", "a later call fills its own object");
+    }
+    [Fact]
+    public async Task PutUpdateAndDeleteAsync_ContextIsReadableByTheCallerAfterAwait()
+    {
+        var original = new ComplexEntity { Id = "caller-read-write", Type = "product", Name = "Original" };
+        await DynamoDb.PutItemAsync(TableName, ComplexEntity.ToDynamoDb(original));
+        DynamoDbOperationContext.Clear();
+        await _table.Put<ComplexEntity>().WithItem(new ComplexEntity { Id = original.Id, Type = original.Type, Name = "Replaced" })
+            .ReturnValues(ReturnValue.ALL_OLD).PutAsync();
+        DynamoDbOperationContext.Current!.OperationType.Should().Be("PutItem");
+        DynamoDbOperationContext.Current.PreOperationValues!["name"].S.Should().Be("Original");
+        await _table.Update<ComplexEntity>().WithKey("pk", original.Id).WithKey("sk", original.Type)
+            .Set("SET #name = :name").WithAttribute("#name", "name").WithValue(":name", "Updated")
+            .ReturnValues(ReturnValue.ALL_NEW).UpdateAsync();
+        DynamoDbOperationContext.Current!.OperationType.Should().Be("UpdateItem");
+        DynamoDbOperationContext.Current.PostOperationValues!["name"].S.Should().Be("Updated");
+        await _table.Delete<ComplexEntity>().WithKey("pk", original.Id).WithKey("sk", original.Type)
+            .ReturnAllOldValues().DeleteAsync();
+        DynamoDbOperationContext.Current!.OperationType.Should().Be("DeleteItem");
+        DynamoDbOperationContext.Current.PreOperationValues!["name"].S.Should().Be("Updated");
+    }
     // Helper class to create a table instance
     private class TestTable : GenericTable
     {

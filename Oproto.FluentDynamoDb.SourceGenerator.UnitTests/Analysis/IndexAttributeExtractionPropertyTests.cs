@@ -1019,13 +1019,7 @@ namespace TestNamespace
     /// <summary>
     /// Sanitizes a string to be a valid C# property name.
     /// </summary>
-    private static string SanitizePropertyName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-            sanitized = "Idx" + sanitized;
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizePropertyName(string name) => ValidIdentifierGen.Sanitize(name, "Idx");
 
     /// <summary>
     /// Sanitizes a string to be a valid DynamoDB attribute name.

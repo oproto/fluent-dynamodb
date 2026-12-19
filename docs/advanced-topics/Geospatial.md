@@ -20,13 +20,13 @@ Or add to your `.csproj` file:
 
 Geospatial features require explicit configuration using `FluentDynamoDbOptions`. Use the `AddGeospatial()` extension method to enable geospatial support:
 
-```csharp
+```csharp fixture=geospatial
 using Oproto.FluentDynamoDb;
 
 var options = new FluentDynamoDbOptions()
     .AddGeospatial();
 
-var table = new LocationsTable(client, "locations", options);
+var table = new StoresTable(client, "stores", options);
 ```
 
 ### Error Without Configuration
@@ -44,18 +44,20 @@ This error indicates that:
 
 Chain `AddGeospatial()` with other configuration methods:
 
-```csharp
+```csharp fixture=geospatial
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
 
 var options = new FluentDynamoDbOptions()
-    .WithLogger(loggerFactory.ToDynamoDbLogger<LocationsTable>())
+    .WithLogger(loggerFactory.ToDynamoDbLogger<StoresTable>())
     .AddGeospatial();
 
-var table = new LocationsTable(client, "locations", options);
+var table = new StoresTable(client, "stores", options);
 ```
 
 ## Defining Geospatial Entities
+
+Proximity queries match the partition key exactly and range over the location, so the location property is the sort key (or the sort key of a GSI) and the partition key groups the items that are searched together, here a `Region`.
 
 ### GeoHash (Simple, Fast)
 
@@ -68,13 +70,17 @@ public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", GeoHashPrecision = 7)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
@@ -86,13 +92,17 @@ public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", SpatialIndexType = SpatialIndexType.S2, S2Level = 16)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
@@ -104,13 +114,17 @@ public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 9)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
@@ -118,22 +132,26 @@ public partial class Store
 
 ### Creating and Storing Locations
 
-```csharp
+```csharp fixture=geospatial
 using Oproto.FluentDynamoDb.Geospatial;
 
 var store = new Store
 {
+    Region = "west",
     StoreId = "STORE#123",
     Location = new GeoLocation(37.7749, -122.4194), // San Francisco
     Name = "Downtown Store"
 };
 
-await storeTable.PutAsync(store);
+await table.Stores.PutAsync(store);
 ```
 
 ### Working with GeoLocation
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+
 // Create a location from coordinates
 var sanFrancisco = new GeoLocation(37.7749, -122.4194);
 var newYork = new GeoLocation(40.7128, -74.0060);
@@ -146,22 +164,22 @@ double distanceMiles = sanFrancisco.DistanceToMiles(newYork);
 // Encode to GeoHash
 string hash = sanFrancisco.ToGeoHash(7); // "9q8yy9r"
 
-// Decode from GeoHash
-var location = GeoLocation.FromGeoHash("9q8yy9r");
+// Decode from GeoHash (center point of the cell)
+var location = GeoHashExtensions.FromGeoHash("9q8yy9r");
 ```
 
 ## Proximity Queries
 
 ### GeoHash Queries (Lambda Expression API)
 
-```csharp
+```csharp fixture=geospatial
 using Oproto.FluentDynamoDb.Geospatial.GeoHash;
 
 // Find stores within 5 kilometers
 var center = new GeoLocation(37.7749, -122.4194);
-var nearbyStores = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5))
-    .ExecuteAsync();
+var nearbyStores = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5))
+    .ToListAsync();
 
 // Sort by actual distance
 var sortedStores = nearbyStores
@@ -171,16 +189,18 @@ var sortedStores = nearbyStores
 
 ### S2 and H3 Queries (SpatialQueryAsync API)
 
-```csharp
+```csharp fixture=geospatial
 using Oproto.FluentDynamoDb.Geospatial;
 
 var center = new GeoLocation(37.7749, -122.4194);
-var result = await storeTable.SpatialQueryAsync(
-    spatialAttributeName: "location",
+var result = await table.SpatialQueryAsync<Store>(
+    locationSelector: store => store.Location,
+    spatialIndexType: SpatialIndexType.S2,
+    precision: 16,
     center: center,
     radiusKilometers: 5,
     queryBuilder: (query, cell, pagination) => query
-        .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+        .Where(x => x.Region == "west" && x.Location == cell)
         .Paginate(pagination),
     pageSize: null  // No pagination - queries all cells in parallel
 );
@@ -195,41 +215,42 @@ foreach (var store in result.Items)
 
 ### Distance Units
 
-```csharp
+```csharp fixture=geospatial
 var center = new GeoLocation(37.7749, -122.4194);
 
 // Query with meters
-var storesInMeters = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceMeters(center, 5000))
-    .ExecuteAsync();
+var storesInMeters = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceMeters(center, 5000))
+    .ToListAsync();
 
 // Query with kilometers
-var storesInKm = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5))
-    .ExecuteAsync();
+var storesInKm = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5))
+    .ToListAsync();
 
 // Query with miles
-var storesInMiles = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceMiles(center, 3.1))
-    .ExecuteAsync();
+var storesInMiles = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceMiles(center, 3.1))
+    .ToListAsync();
 ```
 
 ## Bounding Box Queries
 
-```csharp
+```csharp fixture=geospatial
 // Define a rectangular area
 var southwest = new GeoLocation(37.7, -122.5);
 var northeast = new GeoLocation(37.8, -122.4);
 
-var storesInArea = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinBoundingBox(southwest, northeast))
-    .ExecuteAsync();
+var storesInArea = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinBoundingBox(southwest, northeast))
+    .ToListAsync();
 
 // Or create from center and distance
+var center = new GeoLocation(37.7749, -122.4194);
 var bbox = GeoBoundingBox.FromCenterAndDistanceKilometers(center, 5);
-var storesInBbox = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinBoundingBox(bbox.Southwest, bbox.Northeast))
-    .ExecuteAsync();
+var storesInBbox = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinBoundingBox(bbox.Southwest, bbox.Northeast))
+    .ToListAsync();
 ```
 
 ## Choosing a Spatial Index Type
@@ -269,13 +290,16 @@ var storesInBbox = await storeTable.Query
 
 For large result sets, use pagination:
 
-```csharp
-var result = await storeTable.SpatialQueryAsync(
-    spatialAttributeName: "location",
+```csharp fixture=geospatial
+var center = new GeoLocation(37.7749, -122.4194);
+var result = await table.SpatialQueryAsync<Store>(
+    locationSelector: store => store.Location,
+    spatialIndexType: SpatialIndexType.S2,
+    precision: 16,
     center: center,
     radiusKilometers: 10,
     queryBuilder: (query, cell, pagination) => query
-        .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+        .Where(x => x.Region == "west" && x.Location == cell)
         .Paginate(pagination),
     pageSize: 50
 );
@@ -286,12 +310,14 @@ Console.WriteLine($"Has more: {result.ContinuationToken != null}");
 // Get next page
 if (result.ContinuationToken != null)
 {
-    var nextPage = await storeTable.SpatialQueryAsync(
-        spatialAttributeName: "location",
+    var nextPage = await table.SpatialQueryAsync<Store>(
+        locationSelector: store => store.Location,
+        spatialIndexType: SpatialIndexType.S2,
+        precision: 16,
         center: center,
         radiusKilometers: 10,
         queryBuilder: (query, cell, pagination) => query
-            .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+            .Where(x => x.Region == "west" && x.Location == cell)
             .Paginate(pagination),
         pageSize: 50,
         continuationToken: result.ContinuationToken
@@ -304,8 +330,45 @@ if (result.ContinuationToken != null)
 For testing or custom implementations, use a custom provider:
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial;
+
 var options = new FluentDynamoDbOptions()
     .AddGeospatial(new MyCustomGeospatialProvider());
+
+// Implement IGeospatialProvider; this one delegates to the default provider and counts bounding box requests
+public class MyCustomGeospatialProvider : IGeospatialProvider
+{
+    private readonly DefaultGeospatialProvider _default = new();
+
+    public int BoundingBoxRequests { get; private set; }
+
+    public GeoBoundingBoxResult CreateBoundingBox(double latitude, double longitude, double distanceMeters)
+    {
+        BoundingBoxRequests++;
+        return _default.CreateBoundingBox(latitude, longitude, distanceMeters);
+    }
+
+    public GeoBoundingBoxResult CreateBoundingBox(double swLatitude, double swLongitude, double neLatitude, double neLongitude)
+    {
+        BoundingBoxRequests++;
+        return _default.CreateBoundingBox(swLatitude, swLongitude, neLatitude, neLongitude);
+    }
+
+    public (string MinHash, string MaxHash) GetGeoHashRange(GeoBoundingBoxResult bbox, int precision)
+        => _default.GetGeoHashRange(bbox, precision);
+
+    public IReadOnlyList<string> GetS2CellCovering(GeoBoundingBoxResult bbox, int level, int maxCells)
+        => _default.GetS2CellCovering(bbox, level, maxCells);
+
+    public IReadOnlyList<string> GetH3CellCovering(GeoBoundingBoxResult bbox, int resolution, int maxCells)
+        => _default.GetH3CellCovering(bbox, resolution, maxCells);
+
+    public (double Latitude, double Longitude) ExtractGeoLocationCoordinates(object geoLocation)
+        => _default.ExtractGeoLocationCoordinates(geoLocation);
+
+    public (double SwLatitude, double SwLongitude, double NeLatitude, double NeLongitude) ExtractBoundingBoxCoordinates(object boundingBox)
+        => _default.ExtractBoundingBoxCoordinates(boundingBox);
+}
 ```
 
 ## Limitations

@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Mapping;
@@ -35,6 +36,8 @@ public class TransactionWriteBuilder
     private FluentDynamoDbOptions? _options;
     private readonly List<BlobWriteContext> _blobWriteContexts = new();
     private readonly List<BlobDeleteContext> _blobDeleteContexts = new();
+    // Set when an entity of the transaction declares a blind index: the error boundary of the SDK call (specification, 5.11)
+    private BlindIndexErrorScope? _blindIndexScope;
 
     /// <summary>
     /// Adds a put operation to the transaction.
@@ -52,6 +55,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var putBuilder = (ITransactablePutBuilder)builder;
         
@@ -120,6 +124,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         // Store builder reference for encryption handling before execution
         var updateInterface = (ITransactableUpdateBuilder)builder;
@@ -159,6 +164,7 @@ public class TransactionWriteBuilder
     {
         InferClientIfNeeded(builder);
         InferOptionsIfNeeded(builder);
+        BlindIndexErrorScope.Add<TEntity>(ref _blindIndexScope);
         
         var item = new TransactWriteItem
         {
@@ -371,9 +377,31 @@ public class TransactionWriteBuilder
     ///     .ExecuteAsync();
     /// </code>
     /// </example>
-    public async Task<TransactWriteItemsResponse> ExecuteAsync(
+    public Task<TransactWriteItemsResponse> ExecuteAsync(
         IAmazonDynamoDB? client = null,
         CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), client, cancellationToken);
+    }
+
+    private async Task<TransactWriteItemsResponse> ExecuteCoreAsync(
+        OperationContextData context,
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
+    {
+        var (response, result) = await SendAsync(client, cancellationToken).ConfigureAwait(false);
+        context.Publish(result);
+        return response;
+    }
+
+    /// <summary>
+    /// Sends the request and returns the response with the operation context data of the call. The caller makes the data
+    /// visible and completes its holder once its last fallible step has succeeded.
+    /// </summary>
+    private async Task<(TransactWriteItemsResponse Response, OperationContextData Result)> SendAsync(
+        IAmazonDynamoDB? client,
+        CancellationToken cancellationToken)
     {
         // Check for empty transaction first
         if (_items.Count == 0)
@@ -445,6 +473,12 @@ public class TransactionWriteBuilder
                             // Update the transaction item with encrypted values
                             _items[i].Update.ExpressionAttributeNames = builder.GetExpressionAttributeNames();
                             _items[i].Update.ExpressionAttributeValues = builder.GetExpressionAttributeValues();
+
+                            // The stored index texts that this update sends are recognized by the error boundary
+                            foreach (var (attribute, tag) in builder.GetBlindIndexSentTags())
+                            {
+                                _blindIndexScope?.RecordSentTag(tag, attribute);
+                            }
                             
                             updateBuilderIndex++;
                         }
@@ -506,6 +540,15 @@ public class TransactionWriteBuilder
             ReturnItemCollectionMetrics = _returnItemCollectionMetrics,
             ClientRequestToken = _clientRequestToken
         };
+
+        // The stored index texts that this transaction sends (a deferred item is resolved above, a raw item is read as it is)
+        if (_blindIndexScope != null)
+        {
+            foreach (var transactItem in _items)
+            {
+                _blindIndexScope.RecordSentTags(transactItem.Put?.Item);
+            }
+        }
 
         // Handle blob storage if configured
         var strategy = _options?.BlobStorageStrategy;
@@ -578,10 +621,23 @@ public class TransactionWriteBuilder
                 }
             }
             
-            return response;
+            var contextData = new OperationContextData
+            {
+                OperationType = "TransactWriteItems",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
+                ConsumedCapacity = response.ConsumedCapacity?.FirstOrDefault(),
+                ResponseMetadata = response.ResponseMetadata
+            };
+            return (response, contextData);
         }
         catch (Exception ex)
         {
+            // An entity with a blind index: item maps are redacted in place, the exception is replaced when it holds a sent tag
+            var replacement = _blindIndexScope != null && ex is not OperationCanceledException
+                ? _blindIndexScope.Process(ex, "TransactWriteItems")
+                : null;
+            var reported = replacement ?? ex;
+
             // Handle blob storage cleanup on failure
             if (strategy != null && uploadedContexts.Count > 0)
             {
@@ -589,7 +645,7 @@ public class TransactionWriteBuilder
                 {
                     try
                     {
-                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, ex, cancellationToken).ConfigureAwait(false);
+                        await strategy.OnAfterDynamoDbWriteFailureAsync(blobContext, reported, cancellationToken).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -599,7 +655,16 @@ public class TransactionWriteBuilder
             }
 
             // Log error with operation details
-            if (_logger.IsEnabled(LogLevel.Error))
+            if (_blindIndexScope != null)
+            {
+                // Neither the exception object nor its message: a cancellation reason holds the stored item with its index text
+                var tables = _items
+                    .Select(i => i.Put?.TableName ?? i.Update?.TableName ?? i.Delete?.TableName ?? i.ConditionCheck?.TableName)
+                    .Where(t => t != null)
+                    .Distinct();
+                _blindIndexScope.LogFailure(_logger, "TransactWriteItems", string.Join(",", tables), ex);
+            }
+            else if (_logger.IsEnabled(LogLevel.Error))
             {
                 var putCount = _items.Count(i => i.Put != null);
                 var updateCount = _items.Count(i => i.Update != null);
@@ -613,6 +678,10 @@ public class TransactionWriteBuilder
                     _items.Count, putCount, updateCount, deleteCount, checkCount, ex.Message);
             }
             
+            if (replacement != null)
+            {
+                throw replacement;
+            }
             throw;
         }
         finally

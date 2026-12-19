@@ -22,7 +22,7 @@ This guide helps you diagnose and resolve common issues when using the DynamoDB 
 **Causes and Solutions:**
 
 #### 1. Missing `partial` Keyword
-```csharp
+```csharp skip
 // ❌ Wrong - missing partial keyword
 [DynamoDbTable("users")]
 public class User
@@ -31,7 +31,9 @@ public class User
     [DynamoDbAttribute("pk")]
     public string Id { get; set; }
 }
+```
 
+```csharp
 // ✅ Correct - class marked as partial
 [DynamoDbTable("users")]
 public partial class User
@@ -43,14 +45,16 @@ public partial class User
 ```
 
 #### 2. Missing DynamoDbTable Attribute
-```csharp
+```csharp skip
 // ❌ Wrong - no table attribute
 public partial class User
 {
     [PartitionKey]
     public string Id { get; set; }
 }
+```
 
+```csharp
 // ✅ Correct - table attribute present
 [DynamoDbTable("users")]
 public partial class User
@@ -126,7 +130,7 @@ If this works, gradually add complexity to identify the problematic configuratio
 CS0246: The type or namespace name 'UserFields' could not be found
 ```
 
-**Cause:** Source generator didn't run or generated code wasn't included in compilation.
+**Cause:** There is no top-level `UserFields` type. The generator emits the nested classes `User.Fields` and `User.Keys` inside the entity, so write `User.Fields.Id`. If `User.Fields` is missing too, the source generator didn't run or the generated code wasn't included in the compilation.
 
 **Solutions:**
 
@@ -164,26 +168,26 @@ dotnet build
 CS0103: The name 'UserKeys' does not exist in the current context
 ```
 
-**Cause:** Generated key builder class not found.
+**Cause:** There is no top-level `UserKeys` class. The generator emits the key builder as the nested class `User.Keys`, and only creates `Pk()` and `Sk()` for keys that have a `Prefix` or are `[Computed]`.
 
 **Solution:**
-Verify the entity has proper key attributes:
+Use `User.Keys` and verify the entity has prefixed key attributes:
 ```csharp
 [DynamoDbTable("users")]
 public partial class User
 {
-    [PartitionKey]  // ✅ This generates UserKeys.Pk() method
+    [PartitionKey(Prefix = "USER")]  // ✅ This generates User.Keys.Pk() method
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
 
-    [SortKey]       // ✅ This generates UserKeys.Sk() method
+    [SortKey(Prefix = "PROFILE")]    // ✅ This generates User.Keys.Sk() method
     [DynamoDbAttribute("sk")]
     public string SortKey { get; set; } = string.Empty;
 }
 
-// Generated UserKeys class will be available
-var pk = UserKeys.Pk("user123");
-var sk = UserKeys.Sk("profile");
+// Generated User.Keys class will be available
+var pk = User.Keys.Pk("user123");   // "USER#user123"
+var sk = User.Keys.Sk("main");      // "PROFILE#main"
 ```
 
 ### CS0534: Does Not Implement Interface Member
@@ -215,39 +219,79 @@ public partial class User  // ✅ Must be partial for interface implementation
 
 **Error Message:**
 ```
-DynamoDbMappingException: Failed to map DynamoDB item to User. Property 'Name' not found in item.
+DynamoDbMappingException: Failed to execute Query operation and map to User. Error: Failed to convert DynamoDB attribute 'LoginCount' to Int32. Attribute type: String, Attribute value: "abc"
 ```
 
 **Causes and Solutions:**
 
-#### 1. Missing Property in DynamoDB Item
-```csharp
-// ❌ Problem: Property marked as required but missing from DynamoDB
-[DynamoDbAttribute("name")]
-public string Name { get; set; } = string.Empty;
+#### 1. Required Attribute Missing in a Projection
 
-// ✅ Solution: Make property nullable if it might be missing
-[DynamoDbAttribute("name")]
-public string? Name { get; set; }
+An entity read leaves a property at its initial value when the item has no such attribute. A projection property whose type is a non-nullable value-type scalar or enum (for example `int`) throws instead, because a missing attribute would look like a stored `0`:
+
+```
+DynamoDbMappingException: Failed to execute Query operation and map to UserLogins. Error: Required attribute 'loginCount' is missing from DynamoDB item. Property 'LoginCount' on type UserLogins is not nullable and requires this attribute.
 ```
 
+```csharp skip
+// ❌ Problem: an item without "loginCount" throws
+[DynamoDbProjection(typeof(User))]
+public partial class UserLogins
+{
+    public string UserId { get; set; } = string.Empty;
+    public int LoginCount { get; set; }
+}
+```
+
+```csharp
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("loginCount")]
+    public int LoginCount { get; set; }
+}
+
+// ✅ Solution: make the projection property nullable if the attribute might be missing
+[DynamoDbProjection(typeof(User))]
+public partial class UserLogins
+{
+    public string UserId { get; set; } = string.Empty;
+    public int? LoginCount { get; set; }
+}
+```
+
+A manual `.WithProjection(...)` that leaves out the attribute causes the same error. Include the attribute in the string. See [Projection Models](core-features/ProjectionModels.md#nullable-properties-and-required-attributes) for the types that this applies to.
+
 #### 2. Attribute Name Mismatch
+
+A name that matches no attribute of the item does not throw on read: the property keeps its initial value. Compare the `[DynamoDbAttribute]` names with the stored names when a property comes back empty.
+
 ```csharp
 // ❌ Problem: Attribute name doesn't match DynamoDB
 [DynamoDbAttribute("user_name")]  // DynamoDB has "name"
 public string Name { get; set; } = string.Empty;
+```
 
+```csharp
 // ✅ Solution: Use correct attribute name
 [DynamoDbAttribute("name")]       // Matches DynamoDB attribute
 public string Name { get; set; } = string.Empty;
 ```
 
 #### 3. Type Conversion Issues
+
+The stored attribute type differs from the property type, for example a string stored where the property is an `int`. Fix the stored data or the property type.
+
 ```csharp
 // ❌ Problem: Type mismatch
 [DynamoDbAttribute("created_at")]
 public DateTime CreatedAt { get; set; }  // DynamoDB stores as string
+```
 
+```csharp
 // ✅ Solution: Handle type conversion properly
 [DynamoDbAttribute("created_at")]
 public DateTime CreatedAt { get; set; }  // Generator handles ISO string conversion
@@ -263,7 +307,7 @@ InvalidOperationException: Entity 'User' has multiple partition keys defined
 **Cause:** More than one property marked with `[PartitionKey]`.
 
 **Solution:**
-```csharp
+```csharp skip
 // ❌ Wrong - multiple partition keys
 public partial class User
 {
@@ -273,8 +317,11 @@ public partial class User
     [PartitionKey]  // ❌ Second partition key
     public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // ✅ Correct - use computed composite key
+[DynamoDbTable("users")]
 public partial class User
 {
     public string TenantId { get; set; } = string.Empty;
@@ -324,13 +371,12 @@ ConditionalCheckFailedException: The conditional request failed
 **Common Scenarios and Solutions:**
 
 #### 1. Item Already Exists
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Put
-        .WithItem(user)
-        .WithConditionExpression($"attribute_not_exists({UserFields.Id})")
-        .ExecuteAsync();
+    await _table.Users.Put(user)
+        .Where(x => x.Id.AttributeNotExists())
+        .PutAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -339,14 +385,13 @@ catch (ConditionalCheckFailedException)
 ```
 
 #### 2. Item Doesn't Exist for Update
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Update
-        .WithKey(UserFields.Id, UserKeys.Pk(userId))
-        .Set(UserFields.Name, newName)
-        .WithConditionExpression($"attribute_exists({UserFields.Id})")
-        .ExecuteAsync();
+    await _table.Users.Update(User.Keys.Pk(userId))
+        .Set(x => new UserUpdateModel { Name = newName })
+        .Where(x => x.Id.AttributeExists())
+        .UpdateAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -355,14 +400,13 @@ catch (ConditionalCheckFailedException)
 ```
 
 #### 3. Version Conflict (Optimistic Locking)
-```csharp
+```csharp fixture=troubleshooting-guide
 try
 {
-    await _table.Update
-        .WithKey(UserFields.Id, UserKeys.Pk(userId))
-        .Set($"SET {UserFields.Name} = {{0}}, {UserFields.Version} = {{1}}", newName, currentVersion + 1)
-        .Where($"{UserFields.Version} = {{0}}", currentVersion)
-        .ExecuteAsync();
+    await _table.Users.Update(User.Keys.Pk(userId))
+        .Set(x => new UserUpdateModel { Name = newName, Version = currentVersion + 1 })
+        .Where(x => x.Version == currentVersion)
+        .UpdateAsync();
 }
 catch (ConditionalCheckFailedException)
 {
@@ -381,12 +425,11 @@ catch (ConditionalCheckFailedException)
 **Diagnostic Steps:**
 
 #### 1. Enable Capacity Monitoring
-```csharp
-var query = _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+```csharp fixture=troubleshooting-guide
+var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .ReturnTotalConsumedCapacity();
 
-var users = await query.ToListAsync<User>();
+var users = await query.ToListAsync();
 
 // Access capacity via builder.Response
 Console.WriteLine($"Consumed RCU: {query.Response?.ConsumedCapacity?.ReadCapacityUnits}");
@@ -394,32 +437,39 @@ Console.WriteLine($"Items returned: {users.Count}");
 ```
 
 #### 2. Check Query Patterns
-```csharp
+```csharp fixture=troubleshooting-guide
 // ❌ Inefficient - scan operation (requires [Scannable] attribute)
-var users = await _table.Scan()
-    .WithFilter($"{UserFields.Status} = {{0}}", "active")
-    .ToListAsync<User>();
+var scannedUsers = await _table.Users.Scan()
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
 
 // ✅ Efficient - query with GSI
-var users = await _table.Query<User>()
-    .UsingIndex("StatusIndex")
-    .Where($"{User.Fields.Status} = {{0}}", "active")
+var activeUsers = await _table.StatusIndex.Query<User>(x => x.Status == "active")
     .ToListAsync();
 ```
 
 #### 3. Optimize Projections
-```csharp
-// ❌ Inefficient - returns all attributes
-var users = await _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .ToListAsync<User>();
 
-// ✅ Efficient - project only needed attributes
-var userSummaries = await _table.Query
-    .Where($"{UserFields.TenantId} = {{0}}", tenantId)
-    .WithProjectionExpression($"{UserFields.Id}, {UserFields.Name}, {UserFields.Email}")
-    .ExecuteAsync();
+```csharp fixture=troubleshooting-guide
+// ❌ Inefficient - returns all attributes
+var users = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .ToListAsync();
+
+// ✅ Efficient - a projection model requests only the attributes it reads
+var userSummaries = await _table.TenantIndex.Query<UserSummary>(x => x.TenantId == tenantId)
+    .ToListAsync();
 ```
+
+A manual projection is the alternative. The string is sent as written, so alias reserved words such as `name` and include the key attributes (without them an entity query returns an empty list):
+
+```csharp fixture=troubleshooting-guide
+var manualSummaries = await _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
+    .WithProjection("pk, #n, email")
+    .WithAttribute("#n", "name")
+    .ToListAsync();
+```
+
+See [Projection Models](core-features/ProjectionModels.md) and [Troubleshooting: Projection Errors](reference/Troubleshooting.md#projection-errors).
 
 ### Memory Usage Issues
 
@@ -430,7 +480,7 @@ var userSummaries = await _table.Query
 **Solutions:**
 
 #### 1. Use Pagination
-```csharp
+```csharp fixture=troubleshooting-guide
 public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 {
     var allUsers = new List<User>();
@@ -438,13 +488,12 @@ public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 
     do
     {
-        var query = _table.Query<User>()
-            .Where($"{User.Fields.TenantId} = {{0}}", tenantId)
+        var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
             .Take(100); // Process in batches
 
         if (lastEvaluatedKey != null)
         {
-            query = query.WithExclusiveStartKey(lastEvaluatedKey);
+            query = query.StartAt(lastEvaluatedKey);
         }
 
         var users = await query.ToListAsync();
@@ -460,20 +509,19 @@ public async Task<List<User>> GetAllUsersPagedAsync(string tenantId)
 ```
 
 #### 2. Stream Processing
-```csharp
+```csharp fixture=troubleshooting-guide
 public async IAsyncEnumerable<User> GetUsersStreamAsync(string tenantId)
 {
     Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
 
     do
     {
-        var query = _table.Query<User>()
-            .Where($"{User.Fields.TenantId} = {{0}}", tenantId)
+        var query = _table.TenantIndex.Query<User>(x => x.TenantId == tenantId)
             .Take(50);
 
         if (lastEvaluatedKey != null)
         {
-            query = query.WithExclusiveStartKey(lastEvaluatedKey);
+            query = query.StartAt(lastEvaluatedKey);
         }
 
         var users = await query.ToListAsync();
@@ -489,11 +537,15 @@ public async IAsyncEnumerable<User> GetUsersStreamAsync(string tenantId)
     } while (lastEvaluatedKey?.Count > 0);
 }
 
+
 // Usage
-await foreach (var user in GetUsersStreamAsync(tenantId))
+public async Task PrintUsersAsync(string tenantId)
 {
-    // Process one user at a time
-    ProcessUser(user);
+    await foreach (var user in GetUsersStreamAsync(tenantId))
+    {
+        // Process one user at a time
+        Console.WriteLine($"Processing {user.Name}");
+    }
 }
 ```
 
@@ -523,7 +575,7 @@ Source generators require .NET 5.0 or later
 Update target framework in `.csproj`:
 ```xml
 <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>  <!-- ✅ .NET 8 -->
+    <TargetFramework>net8.0</TargetFramework>  <!-- ✅ .NET 8 or later -->
     <!-- <TargetFramework>netstandard2.1</TargetFramework>  ❌ Too old -->
 </PropertyGroup>
 ```
@@ -609,12 +661,21 @@ public string Status { get; set; } = string.Empty;
 [PartitionKey]
 [DynamoDbAttribute("pk")]
 public string Status { get; set; } = string.Empty;  // All items have same PK
+```
 
+```csharp
 // ✅ Better distribution
-[PartitionKey]
-[DynamoDbAttribute("pk")]
-[Computed(nameof(TenantId), nameof(Status))]
-public string Pk { get; set; } = string.Empty;  // Distributed across tenants
+[DynamoDbTable("users")]
+public partial class User
+{
+    public string TenantId { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed(nameof(TenantId), nameof(Status))]
+    public string Pk { get; set; } = string.Empty;  // Distributed across tenants
+}
 ```
 
 ### DYNDB010: Non-Partial Class
@@ -622,16 +683,60 @@ public string Pk { get; set; } = string.Empty;  // Distributed across tenants
 **Message:** `Class 'User' must be marked as partial for source generation`
 
 **Solution:**
-```csharp
+```csharp skip
 // ❌ Missing partial keyword
 [DynamoDbTable("users")]
-public class User { }
-
-// ✅ Add partial keyword
-[DynamoDbTable("users")]
-public partial class User { }
+public class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
 ```
 
+```csharp
+// ✅ Add partial keyword
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+}
+```
+
+### PROJ001, PROJ002, PROJ004, PROJ007, PROJ008: Projection Declarations
+
+A class marked `[DynamoDbProjection(typeof(Source))]` is checked against its source entity at compile time:
+
+| Code | Message | Fix |
+|------|---------|-----|
+| [PROJ001](diagnostics/PROJ/PROJ001.md) | `Property 'Nope' on projection 'UserSummary' does not exist on source entity 'User'` | Rename the property to match a property of the source entity (case-sensitive). |
+| [PROJ002](diagnostics/PROJ/PROJ002.md) | `Property 'Name' type 'int' on projection 'UserSummary' does not match source entity type 'string'` | Use the source property's type. Only nullability may differ. |
+| [PROJ004](diagnostics/PROJ/PROJ004.md) | `Projection class 'UserSummary' must be declared as 'partial' to support source generation` | Add `partial`. |
+| [PROJ007](diagnostics/PROJ/PROJ007.md) | `Property 'UserId' on projection 'UserSummary' cannot be mapped: its setter is 'init', which the generated mapper cannot call. Declare it with '{ get; set; }'` | Use `{ get; set; }`. The same code reports a `record` projection: declare a `partial class`. |
+| [PROJ008](diagnostics/PROJ/PROJ008.md) (warning) | `Attribute 'DynamoDbAttribute' on projection property 'Name' is ignored. Mapping settings come from source property 'Name'.` | Remove the attribute from the projection property. Change the source property instead. |
+
+See [Projection Models](core-features/ProjectionModels.md#mapping-rules) for all mapping rules.
+
+### DYNDB133: [Encrypted] on a Collection, Map or Nested Entity
+`[Encrypted]` encrypts one value per property. On a `List<T>`, `HashSet<T>`, array, dictionary, nested entity, `GeoLocation` or `[JsonBlob]` property the generator reports [DYNDB133](diagnostics/DYNDB/DYNDB133.md) and generates no code for the entity. Before this diagnostic existed the build failed with `CS0117` (`Parse`) or `CS1525` in a generated file.
+**Fix:** mark one property per value with `[Encrypted]`, or serialize the value to one string and encrypt that string. A `byte[]` can be encrypted as it is.
+### DYNDB134 to DYNDB141, DYNDB160 and DYNDB161: Property and Entity Shapes
+Each of these shapes failed with errors in a generated file (`CS0117`, `CS1503`, `CS8852`, `CS0029`). The generator now reports one error that names the property or the type, and generates no code for the entity:
+| Code | Shape | Fix |
+|------|-------|-----|
+| [DYNDB134](diagnostics/DYNDB/DYNDB134.md) | A map key that is not a string, a map value or list element that is a nested entity, list, dictionary or nullable value (`Dictionary<int, string>`, `List<int?>`) | Use a `string` key and a supported value or element type, a `[DynamoDbMap]` nested type, or `[JsonBlob]`. |
+| [DYNDB135](diagnostics/DYNDB/DYNDB135.md) | A nested entity, or a `List<T>` of nested entities, without `[DynamoDbMap]` | Add `[DynamoDbMap]` to the property. |
+| [DYNDB136](diagnostics/DYNDB/DYNDB136.md) | A mapped property with an `init` accessor, without a setter, or with `required` | Declare it with `{ get; set; }` and without `required`. |
+| [DYNDB137](diagnostics/DYNDB/DYNDB137.md) | A struct, an abstract class, or a positional record or class whose constructors all need arguments | Declare a class or record class with the properties in its body. |
+| [DYNDB138](diagnostics/DYNDB/DYNDB138.md) | An enum with a `Format` other than `G`, `F` or `D` | Use `D`, `G` or `F`, or remove the `Format`. |
+| [DYNDB139](diagnostics/DYNDB/DYNDB139.md) | An entity that uses (`[DynamoDbMap]` or `[RelatedEntity]`) an entity that has one of these errors | Fix the error of the used entity. |
+| [DYNDB140](diagnostics/DYNDB/DYNDB140.md) | `[BlobStorage]` and `[Encrypted]` on one property | Keep `[BlobStorage]` with `[Sensitive]` and encrypt the content in the blob provider (for example S3 server-side encryption), or use `[Encrypted]` on an inline property. |
+| [DYNDB141](diagnostics/DYNDB/DYNDB141.md) | A `[RelatedEntity]` with a sort key pattern whose type (the property type, the element of the collection or `EntityType`) is not an entity, such as a plain class | Mark the type with `[DynamoDbTable]` for the same table, or remove `[RelatedEntity]`. |
+| [DYNDB160](diagnostics/DYNDB/DYNDB160.md) | A projection of an entity that has one of these errors | Fix the error of the source entity. |
+| [DYNDB161](diagnostics/DYNDB/DYNDB161.md) | An index with `[UseProjection]` of a projection that has an error (PROJ001, PROJ002 and others) | Fix the error of the projection. |
+A mapped property of an unknown type (`string[]`, `Uri`, `object`, a class that is not a `[DynamoDbEntity]`) is [DYNDB009](diagnostics/DYNDB/DYNDB009.md) and also stops generation for the entity. A property without `[DynamoDbAttribute]` is not checked.
 ## Getting Help
 
 ### Enable Verbose Logging
@@ -658,7 +763,11 @@ When reporting issues, include:
 [DynamoDbTable("table-name")]
 public partial class YourEntity
 {
-    // All properties with attributes
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Id { get; set; } = string.Empty;
+
+    // All other properties with attributes
 }
 ```
 

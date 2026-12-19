@@ -28,6 +28,7 @@ Learn the essential features you'll use every day.
 - **[Batch Operations](core-features/BatchOperations.md)** - Batch get and write operations
 - **[Transactions](core-features/Transactions.md)** - DynamoDB transactions
 - **[Projection Models](core-features/ProjectionModels.md)** - Optimize queries with automatic projections
+- **[Searchable Encryption](core-features/searchable-encryption.md)** - Search an encrypted property by equality with a blind index
 - **[Logging Configuration](core-features/LoggingConfiguration.md)** - Configure logging and diagnostics
 - **[Log Levels and Event IDs](core-features/LogLevelsAndEventIds.md)** - Understand and filter logs
 - **[Structured Logging](core-features/StructuredLogging.md)** - Query and analyze structured logs
@@ -43,7 +44,8 @@ Explore advanced patterns and optimizations.
 - **[Field-Level Security](advanced-topics/FieldLevelSecurity.md)** - Logging redaction and KMS-based encryption
 - **[Geospatial Support](advanced-topics/Geospatial.md)** - Location-based queries with GeoHash, S2, and H3
 - **[Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md)** - GSI configuration and querying
-- **[STS Integration](advanced-topics/STSIntegration.md)** - Custom client support for multi-tenancy
+- **[Client Configuration](advanced-topics/ClientConfiguration.md)** - DynamoDB Local, timeouts, retries, multi-region and proxy setup
+- **[Scoped Security](advanced-topics/ScopedSecurity.md)** - Per-request clients and STS-scoped credentials for multi-tenancy
 - **[Performance Optimization](advanced-topics/PerformanceOptimization.md)** - Performance tuning guide
 - **[Manual Patterns](advanced-topics/ManualPatterns.md)** - Lower-level manual approaches
 
@@ -53,10 +55,12 @@ Detailed reference documentation for attributes, format specifiers, and troubles
 - **[API Reference](reference/ApiReference.md)** - Quick reference for all builder methods and generated code
 - **[Attribute Reference](reference/AttributeReference.md)** - Complete attribute documentation
 - **[Format Specifiers](reference/FormatSpecifiers.md)** - Format specifier reference
+- **[Stored Formats](reference/StoredFormats.md)** - The text and type stored for date and time values, for clients that are not .NET
 - **[Error Handling](reference/ErrorHandling.md)** - Exception handling patterns
 - **[Troubleshooting](reference/Troubleshooting.md)** - Common issues and solutions
 - **[Logging Troubleshooting](reference/LoggingTroubleshooting.md)** - Logging issues and debugging
 - **[Advanced Types Migration](reference/AdvancedTypesMigration.md)** - Migrate to advanced types
+- **[Blind Index Specification](reference/BlindIndexSpecification.md)** - Stored-format rules and test vectors of the blind index
 
 ### 💡 Examples
 Practical code examples for common scenarios.
@@ -145,7 +149,7 @@ Complete, runnable applications demonstrating real-world patterns.
 → [Geospatial Support](advanced-topics/Geospatial.md)
 
 **Implement multi-tenancy**
-→ [STS Integration](advanced-topics/STSIntegration.md)
+→ [Scoped Security](advanced-topics/ScopedSecurity.md)
 
 **Optimize performance**
 → [Performance Optimization](advanced-topics/PerformanceOptimization.md)
@@ -174,7 +178,9 @@ The source generator eliminates boilerplate by automatically creating:
 ### Expression Formatting
 Write concise, readable expressions using string.Format-style syntax:
 ```csharp
-.Where($"{UserFields.Status} = {0} AND {UserFields.CreatedAt} > {1:o}", "active", DateTime.UtcNow.AddDays(-30))
+var recentActive = await table.Users.Query(x => x.UserId == userId)
+    .WithFilter($"{User.Fields.Status} = {{0}} AND {User.Fields.CreatedAt} > {{1:o}}", "active", DateTime.UtcNow.AddDays(-30))
+    .ToListAsync();
 ```
 
 ### Advanced Entity Patterns
@@ -208,7 +214,7 @@ The source generator is automatically included and runs during compilation.
 1. **[Composite Entities](advanced-topics/CompositeEntities.md)** - Work with complex data patterns
 2. **[Global Secondary Indexes](advanced-topics/GlobalSecondaryIndexes.md)** - Optimize access patterns
 3. **[Performance Optimization](advanced-topics/PerformanceOptimization.md)** - Tune for production
-4. **[STS Integration](advanced-topics/STSIntegration.md)** - Implement secure multi-tenancy
+4. **[Scoped Security](advanced-topics/ScopedSecurity.md)** - Implement secure multi-tenancy
 
 ### For Troubleshooting
 1. **[Troubleshooting Guide](reference/Troubleshooting.md)** - Common issues and solutions

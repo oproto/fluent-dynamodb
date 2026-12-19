@@ -301,3 +301,6 @@ dynamodb-local/
 
 # Scratch/prototype files
 temp/
+
+# Docs validation tool output (results JSON, logs)
+tools/docs-validate/out/

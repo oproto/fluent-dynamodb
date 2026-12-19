@@ -6,7 +6,7 @@ namespace S3BlobDemo.Entities;
 /// <summary>
 /// Represents a media item with binary data stored in S3.
 /// 
-/// This entity demonstrates the [BlobReference] attribute for storing large data
+/// This entity demonstrates [BlobStorage] with BlobData&lt;T&gt; for storing large data
 /// externally in S3 while keeping only a reference key in DynamoDB.
 /// </summary>
 /// <remarks>
@@ -26,7 +26,7 @@ namespace S3BlobDemo.Entities;
 /// </item>
 /// <item>
 /// <description>
-/// <see cref="BlobReferenceAttribute"/> - Marks the DataReference property for S3 storage.
+/// <see cref="BlobStorageAttribute"/> - Marks the Thumbnail and Attachment properties for S3 storage.
 /// The actual binary data is stored in S3, and only the S3 key is stored in DynamoDB.
 /// </description>
 /// </item>

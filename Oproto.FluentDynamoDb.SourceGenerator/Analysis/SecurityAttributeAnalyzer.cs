@@ -9,6 +9,14 @@ namespace Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 /// </summary>
 internal class SecurityAttributeAnalyzer
 {
+    private readonly List<Diagnostic> _diagnostics;
+
+    /// <param name="diagnostics">Receives DYNDB159 for an attribute argument that cannot be read; a throwaway list when omitted.</param>
+    public SecurityAttributeAnalyzer(List<Diagnostic>? diagnostics = null)
+    {
+        _diagnostics = diagnostics ?? new List<Diagnostic>();
+    }
+
     /// <summary>
     /// Analyzes a property for security attributes.
     /// </summary>
@@ -33,7 +41,7 @@ internal class SecurityAttributeAnalyzer
         if (encryptedAttr != null)
         {
             securityInfo.IsEncrypted = true;
-            securityInfo.EncryptionConfig = ExtractEncryptionConfig(encryptedAttr);
+            securityInfo.EncryptionConfig = ExtractEncryptionConfig(encryptedAttr, semanticModel);
             
             // Encrypted properties are automatically treated as sensitive
             // This ensures encrypted data is redacted in logs without requiring both attributes
@@ -43,7 +51,7 @@ internal class SecurityAttributeAnalyzer
         return securityInfo;
     }
 
-    private EncryptionConfig ExtractEncryptionConfig(AttributeSyntax encryptedAttr)
+    private EncryptionConfig ExtractEncryptionConfig(AttributeSyntax encryptedAttr, SemanticModel semanticModel)
     {
         var config = new EncryptionConfig
         {
@@ -53,20 +61,17 @@ internal class SecurityAttributeAnalyzer
         // Extract named arguments
         if (encryptedAttr.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, _diagnostics);
             foreach (var arg in encryptedAttr.ArgumentList.Arguments)
             {
-                if (arg.NameEquals?.Name.Identifier.ValueText == "CacheTtlSeconds" &&
-                    arg.Expression is LiteralExpressionSyntax cacheTtlLiteral &&
-                    int.TryParse(cacheTtlLiteral.Token.ValueText, out var cacheTtl))
+                switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    config.CacheTtlSeconds = cacheTtl;
-                }
-
-                if (arg.NameEquals?.Name.Identifier.ValueText == "KeyAlias" &&
-                    arg.Expression is LiteralExpressionSyntax keyAliasLiteral &&
-                    keyAliasLiteral.Token.Value is string keyAliasValue)
-                {
-                    config.KeyAlias = keyAliasValue;
+                    case "CacheTtlSeconds":
+                        config.CacheTtlSeconds = reader.ReadInt(arg, "Encrypted") ?? config.CacheTtlSeconds;
+                        break;
+                    case "KeyAlias":
+                        config.KeyAlias = reader.ReadString(arg, "Encrypted");
+                        break;
                 }
             }
         }

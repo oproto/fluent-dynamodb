@@ -257,7 +257,19 @@ public class ScanRequestBuilder<TEntity> :
     /// <returns>The builder instance for method chaining.</returns>
     public ScanRequestBuilder<TEntity> UsingConsistentRead()
     {
-        _req.ConsistentRead = true;
+        return UsingConsistentRead(true);
+    }
+
+    /// <summary>
+    /// Explicitly sets whether this operation uses strongly consistent reads, overriding any
+    /// default configured through <see cref="FluentDynamoDbOptions.UseConsistentRead(bool)"/>.
+    /// Pass <c>false</c> to use an eventually consistent read when the options-level default is consistent.
+    /// </summary>
+    /// <param name="consistentRead"><c>true</c> for a strongly consistent read; <c>false</c> for an eventually consistent read.</param>
+    /// <returns>The builder instance for method chaining.</returns>
+    public ScanRequestBuilder<TEntity> UsingConsistentRead(bool consistentRead)
+    {
+        _req.ConsistentRead = consistentRead;
         return this;
     }
 
@@ -334,6 +346,48 @@ public class ScanRequestBuilder<TEntity> :
     /// <returns>A configured ScanRequest ready for execution.</returns>
     public ScanRequest ToScanRequest()
     {
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw BlindIndexSearch.Unsupported(
+                "ToScanRequest()", "the hash of the search is computed when a terminal runs, so no request exists before it.");
+        }
+        return BuildRequest();
+    }
+
+    /// <summary>
+    /// Builds the request of one terminal call that searches by a blind index: the builder's request with each placeholder value
+    /// replaced by the stored text of this call. The builder's own values stay untouched.
+    /// </summary>
+    internal ScanRequest ToScanRequest(ResolvedBlindIndexSearch resolved)
+    {
+        var request = BuildRequest();
+        request.ExpressionAttributeValues = resolved.Substitute(_attrV.AttributeValues);
+        return request;
+    }
+
+    /// <summary>Puts the builder's own values back into the request after a terminal call that used resolved values.</summary>
+    internal void ReleaseResolvedRequest()
+    {
+        if (_attrV.AttributeValues.Count > 0)
+        {
+            _req.ExpressionAttributeValues = _attrV.AttributeValues;
+        }
+    }
+
+    /// <summary>Whether the expressions of this builder hold a blind index equality.</summary>
+    internal bool HasBlindIndexSearch => _attrV.BlindIndexPredicates.Count > 0;
+
+    /// <summary>The name of the index that the request scans, or <c>null</c> for the table.</summary>
+    internal string? RequestIndexName => _req.IndexName;
+
+    /// <summary>Whether the request counts items instead of returning them.</summary>
+    internal bool IsCountScan => _req.Select == Select.COUNT;
+
+    /// <summary>Whether a projection expression was set by the caller.</summary>
+    internal bool HasManualProjection => !string.IsNullOrEmpty(_req.ProjectionExpression);
+
+    private ScanRequest BuildRequest()
+    {
         if (_attrN.AttributeNames.Count > 0)
         {
             _req.ExpressionAttributeNames = _attrN.AttributeNames;
@@ -343,9 +397,13 @@ public class ScanRequestBuilder<TEntity> :
         {
             _req.ExpressionAttributeValues = _attrV.AttributeValues;
         }
-        else if (_req.ExpressionAttributeValues == null)
+        else if (_req.ExpressionAttributeValues is { Count: 0 })
         {
-            _req.ExpressionAttributeValues = new Dictionary<string, AttributeValue>();
+            // Do NOT emit an empty ExpressionAttributeValues dictionary.
+            // DynamoDB rejects requests with an empty ExpressionAttributeValues map,
+            // so normalize an empty caller-supplied map (WithRequest / raw SDK access) to null.
+            // This mutates the caller's ScanRequest, as ToScanRequest() already does for other properties.
+            _req.ExpressionAttributeValues = null;
         }
         return _req;
     }
@@ -367,6 +425,10 @@ public class ScanRequestBuilder<TEntity> :
     /// <exception cref="ResourceNotFoundException">Thrown when the specified table or index doesn't exist.</exception>
     public async Task<ScanResponse> ToDynamoDbResponseAsync(CancellationToken cancellationToken = default)
     {
+        if (_attrV.BlindIndexPredicates.Count > 0)
+        {
+            throw BlindIndexSearch.Unsupported("ToDynamoDbResponseAsync()", "it returns the unchecked response of the server.");
+        }
         var request = ToScanRequest();
         
         if (_logger?.IsEnabled(LogLevel.Information) == true)

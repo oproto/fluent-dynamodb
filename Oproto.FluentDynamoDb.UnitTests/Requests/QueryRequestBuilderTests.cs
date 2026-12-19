@@ -13,6 +13,7 @@ using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Trait("Category", "Unit")]
@@ -390,6 +391,38 @@ public class QueryRequestBuilderTests
         var req = builder.ToQueryRequest();
         req.Should().NotBeNull();
         req.ConsistentRead.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UsingConsistentReadWithValueSetsRequestValue(bool consistentRead)
+    {
+        var builder = new QueryRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>());
+        builder.UsingConsistentRead(consistentRead);
+        var req = builder.ToQueryRequest();
+        req.ConsistentRead.Should().Be(consistentRead);
+    }
+
+    [Fact]
+    public void UsingConsistentReadFalseOverridesOptionsDefault()
+    {
+        var options = new FluentDynamoDbOptions().UseConsistentRead(true);
+        var builder = new QueryRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>(), options);
+        builder.ToQueryRequest().ConsistentRead.Should().BeTrue("the options default should be applied to new builders");
+
+        builder.UsingConsistentRead(false);
+        builder.ToQueryRequest().ConsistentRead.Should().BeFalse();
+    }
+
+    [Fact]
+    public void UsingConsistentReadTrueOverridesOptionsDefaultOfFalse()
+    {
+        var options = new FluentDynamoDbOptions().UseConsistentRead(false);
+        var builder = new QueryRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>(), options);
+
+        builder.UsingConsistentRead(true);
+        builder.ToQueryRequest().ConsistentRead.Should().BeTrue();
     }
 
     [Fact]
@@ -783,25 +816,16 @@ public class QueryRequestBuilderTests
 
     /// <summary>
     /// Helper method to execute ToListAsync and return the context from within the async flow.
-    /// This is necessary because xUnit's synchronization context prevents AsyncLocal values
-    /// from flowing back to the test method after await.
+    /// This reads the context through the internal ContextAssigned event, at the moment the terminal assigns it.
+    /// Before issue 418 this was the only way to see it: a terminal assigned Current inside its async method, and an
+    /// AsyncLocal assigned inside an async method does not flow back to the caller (xUnit's synchronization context is
+    /// not the cause). The terminals now install the holder in the caller's flow, so Current is readable after the await
+    /// too. The event still returns the object of one call when several calls run in parallel from one flow.
     /// </summary>
     private static async Task<OperationContextData?> ExecuteQueryAndGetContextAsync<T>(QueryRequestBuilder<T> builder)
         where T : class, IDynamoDbEntity
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.ToListAsync<T>();
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.ToListAsync<T>());
     }
 
     #endregion Helper Methods

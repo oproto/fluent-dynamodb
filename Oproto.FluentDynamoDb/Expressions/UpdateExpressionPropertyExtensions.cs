@@ -608,8 +608,8 @@ public static class UpdateExpressionPropertyExtensions
     /// // Append single tag
     /// .Set(x => new ItemUpdateModel { Tags = x.Tags.Append("new-tag") })
     /// 
-    /// // Append to nested list
-    /// .Set(x => new OrderUpdateModel { Metadata = new MetadataUpdateModel { Keywords = x.Metadata.Keywords.Append("sale") } })
+    /// // The operation can also be the whole body of Set (updates this one property)
+    /// .Set(x => x.Tags.Append("new-tag"))
     /// </code>
     /// </example>
     [ExpressionOnly]
@@ -639,8 +639,8 @@ public static class UpdateExpressionPropertyExtensions
     /// // Prepend single priority tag
     /// .Set(x => new ItemUpdateModel { Tags = x.Tags.Prepend("priority-tag") })
     /// 
-    /// // Prepend to nested list
-    /// .Set(x => new OrderUpdateModel { Metadata = new MetadataUpdateModel { Keywords = x.Metadata.Keywords.Prepend("urgent") } })
+    /// // The operation can also be the whole body of Set (updates this one property)
+    /// .Set(x => x.Tags.Prepend("priority-tag"))
     /// </code>
     /// </example>
     [ExpressionOnly]

@@ -46,11 +46,11 @@ var sdkRequest = new GetItemRequest
 };
 
 // Simple inline usage - no need to capture the builder
-var user = await table.Users.Get().WithRequest(sdkRequest).GetItemAsync();
+var user = await table.Get<User>().WithRequest(sdkRequest).GetItemAsync();
 
 // If you need response metadata, capture the builder first
-var builder = table.Users.Get().WithRequest(sdkRequest);
-var user = await builder.GetItemAsync();
+var builder = table.Get<User>().WithRequest(sdkRequest);
+var sameUser = await builder.GetItemAsync();
 var capacity = builder.Response?.ConsumedCapacity;
 ```
 
@@ -75,7 +75,7 @@ var orders = await table.Orders.Query().WithRequest(sdkRequest).ToListAsync();
 
 // If you need response metadata (pagination, counts), capture the builder first
 var builder = table.Orders.Query().WithRequest(sdkRequest);
-var orders = await builder.ToListAsync();
+var sameOrders = await builder.ToListAsync();
 var lastKey = builder.Response?.LastEvaluatedKey;
 var scannedCount = builder.Response?.ScannedCount;
 ```
@@ -127,7 +127,7 @@ var sdkRequest = new UpdateItemRequest
 };
 
 // Simple inline usage
-await table.Users.Update().WithRequest(sdkRequest).UpdateAsync();
+await table.Update<User>().WithRequest(sdkRequest).UpdateAsync();
 ```
 
 ### Delete Operations
@@ -153,7 +153,7 @@ var sdkRequest = new DeleteItemRequest
 };
 
 // Simple inline usage
-await table.Users.Delete().WithRequest(sdkRequest).DeleteAsync();
+await table.Delete<User>().WithRequest(sdkRequest).DeleteAsync();
 ```
 
 ### Scan Operations
@@ -177,6 +177,19 @@ var sdkRequest = new ScanRequest
 
 // Simple inline usage
 var users = await table.Users.Scan().WithRequest(sdkRequest).ToListAsync();
+
+// Scan() is generated for entities marked [Scannable]
+[DynamoDbTable("users")]
+[Scannable]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("status")]
+    public string Status { get; set; } = string.Empty;
+}
 ```
 
 ## Table-Level Convenience Methods
@@ -186,22 +199,63 @@ For simpler scenarios, table classes provide convenience methods that accept SDK
 ### Synchronous Builder Methods
 
 ```csharp
+// Pre-built SDK requests
+var getRequest = new GetItemRequest
+{
+    TableName = "users",
+    Key = new Dictionary<string, AttributeValue> { ["pk"] = new AttributeValue { S = "USER#123" } }
+};
+var queryRequest = new QueryRequest
+{
+    TableName = "orders",
+    KeyConditionExpression = "pk = :pk",
+    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":pk"] = new AttributeValue { S = "CUSTOMER#123" } }
+};
+var scanRequest = new ScanRequest { TableName = "users", Limit = 100 };
+var putRequest = new PutItemRequest { TableName = "users", Item = User.ToDynamoDb(user) };
+var updateRequest = new UpdateItemRequest
+{
+    TableName = "users",
+    Key = new Dictionary<string, AttributeValue> { ["pk"] = new AttributeValue { S = "USER#123" } },
+    UpdateExpression = "SET #name = :name",
+    ExpressionAttributeNames = new Dictionary<string, string> { ["#name"] = "name" },
+    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":name"] = new AttributeValue { S = "Jane Doe" } }
+};
+var deleteRequest = new DeleteItemRequest
+{
+    TableName = "users",
+    Key = new Dictionary<string, AttributeValue> { ["pk"] = new AttributeValue { S = "USER#123" } }
+};
+
 // Returns a builder for further configuration or execution
-var builder = table.Users.Get(sdkRequest);
-var builder = table.Users.Query(sdkRequest);
-var builder = table.Users.Scan(sdkRequest);
-var builder = table.Users.Put(sdkRequest);
-var builder = table.Users.Update(sdkRequest);
-var builder = table.Users.Delete(sdkRequest);
+var getBuilder = table.Get<User>(getRequest);
+var queryBuilder = table.Query<Order>(queryRequest);
+var scanBuilder = table.Scan<User>(scanRequest);
+var putBuilder = table.Put<User>(putRequest);
+var updateBuilder = table.Update<User>(updateRequest);
+var deleteBuilder = table.Delete<User>(deleteRequest);
 ```
 
 ### Async Convenience Methods
 
 ```csharp
+var getRequest = new GetItemRequest
+{
+    TableName = "users",
+    Key = new Dictionary<string, AttributeValue> { ["pk"] = new AttributeValue { S = "USER#123" } }
+};
+var queryRequest = new QueryRequest
+{
+    TableName = "orders",
+    KeyConditionExpression = "pk = :pk",
+    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":pk"] = new AttributeValue { S = "CUSTOMER#123" } }
+};
+var scanRequest = new ScanRequest { TableName = "users", Limit = 100 };
+
 // Execute directly and return hydrated entity/entities
-var user = await table.Users.GetAsync(sdkRequest);
-var orders = await table.Users.QueryAsync(sdkRequest);
-var users = await table.Users.ScanAsync(sdkRequest);
+var user = await table.GetAsync<User>(getRequest);
+var orders = await table.QueryAsync<Order>(queryRequest);
+var users = await table.ScanAsync<User>(scanRequest);
 ```
 
 ## Direct Transaction Execution
@@ -363,7 +417,7 @@ public async Task<User?> GetUserAsync(string userId)
 {
     var request = new GetItemRequest
     {
-        TableName = _tableName,
+        TableName = "users",
         Key = new Dictionary<string, AttributeValue>
         {
             ["pk"] = new AttributeValue { S = $"USER#{userId}" }
@@ -393,7 +447,7 @@ public async Task<User?> GetUserAsync(string userId)
     // Keep existing request construction
     var request = new GetItemRequest
     {
-        TableName = _tableName,
+        TableName = "users",
         Key = new Dictionary<string, AttributeValue>
         {
             ["pk"] = new AttributeValue { S = $"USER#{userId}" }
@@ -401,7 +455,7 @@ public async Task<User?> GetUserAsync(string userId)
     };
     
     // Use FluentDynamoDb for entity hydration
-    return await _table.Users.GetAsync(request);
+    return await _table.GetAsync<User>(request);
 }
 ```
 
@@ -418,7 +472,7 @@ public async Task<User?> GetUserAsync(string userId)
 
 1. **Use for Migration**: Direct SDK Request Passing is ideal for gradual migration, not as a primary API
 2. **Prefer Builders**: For new code, use FluentDynamoDb builders for type safety and cleaner syntax
-3. **Inline When Possible**: If you don't need response metadata, call the async method inline (e.g., `await table.Users.Get().WithRequest(req).GetItemAsync()`)
+3. **Inline When Possible**: If you don't need response metadata, call the async method inline (e.g., `await table.Get<User>().WithRequest(req).GetItemAsync()`)
 4. **Capture Builder for Metadata**: Only capture the builder to a variable when you need to access `builder.Response` after execution
 5. **Table Name Consistency**: Ensure SDK request table names match your FluentDynamoDb table configuration
 

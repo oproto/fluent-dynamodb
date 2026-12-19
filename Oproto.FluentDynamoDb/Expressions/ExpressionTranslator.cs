@@ -5,6 +5,7 @@ using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
+using Oproto.FluentDynamoDb.Utility;
 
 namespace Oproto.FluentDynamoDb.Expressions;
 
@@ -121,7 +122,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// // Subsequent calls: returns cached result
 /// </code>
 /// </example>
-public class ExpressionTranslator
+public partial class ExpressionTranslator
 {
     private static readonly ExpressionCache _cache = new();
     private readonly IDynamoDbLogger? _logger;
@@ -193,6 +194,42 @@ public class ExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
+        // The context writes into the dictionaries of the request builder. A translation that throws half way (for example
+        // plaintext == x.Ssn, where the left value is captured before the encrypted right side is rejected) must not leave
+        // the values it already captured behind: a caller that catches the exception and reuses the builder would send them.
+        var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
+        var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
+        var metadataCount = context.ParameterMetadata.Count;
+        var blindIndexCount = context.AttributeValues.BlindIndexPredicates.Count;
+        // The DateTimeEnforcement.Strict check of a value names the type that the lambda is written on
+        context.EntityTypeName = typeof(TEntity).Name;
+        try
+        {
+            return TranslateCore(expression, context);
+        }
+        catch
+        {
+            context.AttributeValues.BlindIndexPredicates.RemoveRange(
+                blindIndexCount, context.AttributeValues.BlindIndexPredicates.Count - blindIndexCount);
+            foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
+            {
+                context.AttributeValues.AttributeValues.Remove(key);
+            }
+
+            foreach (var key in context.AttributeNames.AttributeNames.Keys.Where(k => !nameKeys.Contains(k)).ToList())
+            {
+                context.AttributeNames.AttributeNames.Remove(key);
+            }
+
+            context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
+            throw;
+        }
+    }
+
+    private string TranslateCore<TEntity>(
+        Expression<Func<TEntity, bool>> expression,
+        ExpressionContext context)
+    {
         // Get the entity parameter (the 'x' in 'x => x.Id == value')
         var entityParameter = expression.Parameters[0];
 
@@ -264,6 +301,14 @@ public class ExpressionTranslator
     /// </summary>
     private string Visit(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        // An [Encrypted] property is stored as ciphertext. Reading it in a key, filter or condition expression can never
+        // match and would send the plaintext, so every reference throws unless the caller allowed it (an existence check
+        // or a comparison with null, see VisitAllowingEncrypted).
+        if (!context.AllowEncryptedPropertyRead)
+        {
+            RejectIfEncrypted(node, entityParameter, context);
+        }
+
         // Check for dynamic field indexer access: x.DynamicFields["fieldName"]
         if (IsDynamicFieldIndexerAccess(node, entityParameter, out var dynamicFieldName))
         {
@@ -290,6 +335,41 @@ public class ExpressionTranslator
                 $"Supported types: Binary, Member, Constant, Unary, MethodCall, Index, Conditional.",
                 node)
         };
+    }
+
+    /// <summary>
+    /// Visits the operand of <c>AttributeExists()</c> or <c>AttributeNotExists()</c>. The operand may be an <c>[Encrypted]</c>
+    /// property itself. A path below it (<c>x.Ssn.Length</c>) is rejected: the attribute is stored as ciphertext, so a child
+    /// path never exists in DynamoDB and the check would give the same answer whatever the item holds.
+    /// </summary>
+    private string VisitExistenceOperand(Expression operand, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var encryptedProperty = GetEncryptedPropertyPath(operand, entityParameter, context, out var endsAtEncryptedMember);
+        if (encryptedProperty != null && !endsAtEncryptedMember)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, operand);
+        }
+
+        return VisitAllowingEncrypted(operand, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Visits a property path that may be an <c>[Encrypted]</c> property. Used where the translation puts no value
+    /// of the property in the expression: <c>AttributeExists()</c>, <c>AttributeNotExists()</c> and a comparison with null.
+    /// The caller has checked that the path ends at the encrypted member.
+    /// </summary>
+    private string VisitAllowingEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var previous = context.AllowEncryptedPropertyRead;
+        context.AllowEncryptedPropertyRead = true;
+        try
+        {
+            return Visit(node, entityParameter, context);
+        }
+        finally
+        {
+            context.AllowEncryptedPropertyRead = previous;
+        }
     }
 
     /// <summary>
@@ -346,8 +426,26 @@ public class ExpressionTranslator
             
             // AND/OR between entity conditions or with ternary expressions - visit both sides
             // Check if either operand is a bare boolean member expression
-            var left = VisitBinaryOperandWithBooleanCheck(node.Left, entityParameter, context);
-            var right = VisitBinaryOperandWithBooleanCheck(node.Right, entityParameter, context);
+            // A blind index equality under || cannot be re-checked without dropping valid items (decision 27)
+            var underOr = node.NodeType == ExpressionType.OrElse;
+            string left;
+            string right;
+            if (underOr)
+            {
+                context.BlindIndexUnsafeDepth++;
+            }
+            try
+            {
+                left = VisitBinaryOperandWithBooleanCheck(node.Left, entityParameter, context);
+                right = VisitBinaryOperandWithBooleanCheck(node.Right, entityParameter, context);
+            }
+            finally
+            {
+                if (underOr)
+                {
+                    context.BlindIndexUnsafeDepth--;
+                }
+            }
             var op = node.NodeType == ExpressionType.AndAlso ? "AND" : "OR";
             
             // Handle sentinel values from conditional expressions
@@ -408,6 +506,50 @@ public class ExpressionTranslator
             return sb.ToString();
         }
 
+        // A comparison of an [Encrypted] property with null sends no data about the value, so it is allowed.
+        // Any other reference to an encrypted property in the comparison (a value, another property, a range operator) throws in Visit.
+        // The non-entity operand is evaluated once here and replaced by a null constant, so the translation below
+        // cannot evaluate it again (a stateful operand could return null first and the plaintext second).
+        var previousAllow = context.AllowEncryptedPropertyRead;
+        if (TryTranslateBlindIndexSearch(ref node, entityParameter, context, out var searchTranslation, out var nullComparison))
+        {
+            return searchTranslation;
+        }
+
+        if (nullComparison)
+        {
+            // x.Ssn == null and x.SsnIndex == null test the attribute itself: nothing of a value reaches the expression
+            context.AllowEncryptedPropertyRead = true;
+        }
+        else if (TryFreezeNullComparisonOfEncryptedProperty(node, entityParameter, context, out var frozenNode))
+        {
+            node = frozenNode;
+            context.AllowEncryptedPropertyRead = true;
+        }
+
+        try
+        {
+            return VisitComparison(node, entityParameter, context);
+        }
+        finally
+        {
+            context.AllowEncryptedPropertyRead = previousAllow;
+        }
+    }
+
+    /// <summary>
+    /// Visits a comparison (==, !=, <, >, <=, >=), including the GeoLocation and string comparison patterns.
+    /// </summary>
+    private string VisitComparison(BinaryExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        // Reject before either operand is visited: visiting captures (and may log) the value of the other operand,
+        // which for plaintext == x.Ssn would be the plaintext.
+        if (!context.AllowEncryptedPropertyRead)
+        {
+            RejectIfEncrypted(node.Left, entityParameter, context);
+            RejectIfEncrypted(node.Right, entityParameter, context);
+        }
+
         // Special handling for GeoLocation comparisons
         // Detects patterns like: x.Location == cell or x.Location.SpatialIndex == cell
         // These use the implicit cast operator or explicit SpatialIndex property access
@@ -458,7 +600,9 @@ public class ExpressionTranslator
         // More intuitive syntax: x.SortKey.CompareTo("2024-01-01") >= 0
         if (node.Left is MethodCallExpression compareToCall &&
             compareToCall.Method.Name == "CompareTo" &&
-            compareToCall.Method.DeclaringType == typeof(string) &&
+            (compareToCall.Method.DeclaringType == typeof(string) ||
+             compareToCall.Method.DeclaringType == typeof(char) ||
+             compareToCall.Method.DeclaringType == typeof(TimeSpan)) &&
             compareToCall.Arguments.Count == 1 &&
             compareToCall.Object != null &&
             IsEntityPropertyAccess(compareToCall.Object, entityParameter))
@@ -494,23 +638,36 @@ public class ExpressionTranslator
         // to apply formatting correctly
         PropertyMetadata? propertyMetadata = null;
         
-        // Check if left side is entity property access
-        if (IsEntityPropertyAccess(node.Left, entityParameter) && context.EntityMetadata != null)
+        // Check if left side is entity property access (a property of a value type T compared with a T? value is lifted by
+        // the compiler to Convert(x.Prop, T?), so that wrapper is looked through, issues #378 and #394)
+        // A short, byte, sbyte or ushort property with a Format that the compiler promoted to int is looked through as well, so its
+        // Format is applied to the value (issue #436)
+        var leftProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Left, node.Right), entityParameter, context);
+        var rightProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Right, node.Left), entityParameter, context);
+        if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Left).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(leftProperty, entityParameter, context);
         }
         // Check if right side is entity property access
-        else if (IsEntityPropertyAccess(node.Right, entityParameter) && context.EntityMetadata != null)
+        else if (IsEntityPropertyAccess(rightProperty, entityParameter) && context.EntityMetadata != null)
         {
-            var propertyName = ((MemberExpression)node.Right).Member.Name;
-            propertyMetadata = context.EntityMetadata.Properties
-                .FirstOrDefault(p => p.PropertyName == propertyName);
+            propertyMetadata = GetPropertyMetadata(rightProperty, entityParameter, context);
         }
         
-        var leftSide = VisitWithPropertyMetadata(node.Left, entityParameter, context, propertyMetadata);
-        var rightSide = VisitWithPropertyMetadata(node.Right, entityParameter, context, propertyMetadata);
+        // A whole List<DateTime> or Dictionary<string, DateTime> is compared as the list or map that a Put writes, and an empty one
+        // as the absent attribute or NULL that a Put and a whole-value update write (issues #378, #380, #385)
+        if (TryTranslateWholeDateTimeCollectionComparison(ref node, entityParameter, context, propertyMetadata, out var collectionComparison))
+        {
+            return collectionComparison;
+        }
+
+        // The compiler widens char to int in expression trees (x.C == 'z' is Convert(x.C, int) == 122).
+        // A char property is stored as a string, so the value side must be converted back to a char.
+        var leftIsCharProperty = IsCharPropertyOperand(node.Left, entityParameter);
+        var rightIsCharProperty = IsCharPropertyOperand(node.Right, entityParameter);
+
+        var leftSide = VisitComparisonOperand(node.Left, entityParameter, context, propertyMetadata, rightIsCharProperty && !leftIsCharProperty);
+        var rightSide = VisitComparisonOperand(node.Right, entityParameter, context, propertyMetadata, leftIsCharProperty && !rightIsCharProperty);
 
         var dynamoDbOperator = node.NodeType switch
         {
@@ -707,6 +864,15 @@ public class ExpressionTranslator
             return Visit(node, entityParameter, context);
         }
         
+        // A value that is compared with a short, byte, sbyte or ushort property that has a Format is evaluated as written, so an explicit cast
+        // on the value side ((byte)raw with raw = 257 is 1) keeps its C# meaning before the value is converted to the property type (issue #436)
+        if (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } valueConversion
+            && propertyMetadata?.Format != null
+            && FormattedNumberValue.IsSmallIntegerType(propertyMetadata.PropertyType)
+            && !ReferencesEntityParameter(valueConversion, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(valueConversion), context, propertyMetadata);
+        }
         // Handle type conversions (like nullable to non-nullable) by unwrapping and continuing
         if (node is UnaryExpression unary && (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
         {
@@ -731,8 +897,74 @@ public class ExpressionTranslator
             return CaptureValue(value, context, propertyMetadata);
         }
         
+        // A conditional value (flag ? a : b) compared with a short, byte, sbyte or ushort property that has a Format is evaluated and formatted as the property is
+        // written, like any other value (issue #436)
+        if (node is ConditionalExpression numberConditional
+            && propertyMetadata?.Format != null
+            && FormattedNumberValue.IsSmallIntegerType(propertyMetadata.PropertyType)
+            && !ReferencesEntityParameter(numberConditional, entityParameter))
+        {
+            return CaptureValue(EvaluateExpression(numberConditional), context, propertyMetadata);
+        }
+        // DateTimeEnforcement.Strict: a conditional value (flag ? a : b) has the raw Kind of its chosen branch checked. What is written
+        // afterwards is what Lenient writes for the same lambda (the branch is visited with no property metadata), see VisitStrictConditionalValue.
+        if (node is ConditionalExpression conditional
+            && propertyMetadata is { DateTimeEnforcement: DateTimeEnforcement.Strict }
+            && !ReferencesEntityParameter(conditional, entityParameter))
+        {
+            return VisitStrictConditionalValue(conditional, entityParameter, context, propertyMetadata);
+        }
         // For other expressions, use standard visit
         return Visit(node, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Translates a conditional value (<c>flag ? a : b</c>) that is compared with a <c>Strict</c> property: the test is evaluated once, the raw
+    /// <c>Kind</c> of the chosen branch is checked, and the branch is then translated as <see cref="VisitConditional"/> translates it in every mode
+    /// (captured with no property metadata, so the text and the accepted shapes are those of <c>Lenient</c>).
+    /// </summary>
+    private string VisitStrictConditionalValue(ConditionalExpression node, ParameterExpression entityParameter, ExpressionContext context, PropertyMetadata propertyMetadata)
+    {
+        bool testResult;
+        try
+        {
+            var testValue = EvaluateExpression(node.Test);
+            testResult = testValue is bool b ? b : Convert.ToBoolean(testValue);
+        }
+        catch (Exception ex)
+        {
+            throw new ExpressionTranslationException(
+                $"Failed to evaluate conditional test expression: {ex.Message}",
+                node);
+        }
+        var branch = testResult ? node.IfTrue : node.IfFalse;
+        // VisitUnary translates a cast as its operand, so the cast is skipped here as well (flag ? Make() : (DateTime?)null)
+        while (branch is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } cast)
+        {
+            branch = cast.Operand;
+        }
+        switch (branch)
+        {
+            case ConditionalExpression nested:
+                return VisitStrictConditionalValue(nested, entityParameter, context, propertyMetadata);
+            case ConstantExpression or MemberExpression or MethodCallExpression:
+            {
+                // The branch is evaluated exactly once, as Lenient evaluates it (VisitConstant, VisitMember and VisitMethodCall). The value that
+                // is checked is the value that is captured: a second evaluation of a method call could return another value or Kind.
+                var value = EvaluateExpression(branch);
+                value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+                // No metadata for the conversion (the text of Lenient), the compared property for the redaction of the log.
+                return CaptureValue(value, context, propertyMetadata: null, redactionMetadata: propertyMetadata);
+            }
+            default:
+                // Any other shape (new, invoke, arithmetic, coalesce) would have to be evaluated once to be checked and translated again to be
+                // written. Lenient does not translate these shapes, and the message gives the way out; it names no value.
+                throw new UnsupportedExpressionException(
+                    $"A conditional value compared with the DateTimeEnforcement.Strict property '{propertyMetadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} " +
+                    "must be a constant, a variable or a method call in each branch. Compute the value into a local variable first " +
+                    "and use the variable in the conditional.",
+                    branch.NodeType);
+        }
     }
 
     /// <summary>
@@ -743,6 +975,8 @@ public class ExpressionTranslator
         // Check if this is entity property access (x.PropertyName or x.Address.City)
         if (IsEntityPropertyAccess(node, entityParameter))
         {
+            // x.ShortN.Value and x.ShortN.HasValue of a nullable short, byte, sbyte or ushort property with a Format are not children of the stored text (issue #436)
+            ThrowForNullableValueOfFormattedNumber(node, entityParameter, context);
             // Check if this is nested property access (x.Address.City)
             if (IsNestedPropertyAccess(node, entityParameter))
             {
@@ -821,6 +1055,60 @@ public class ExpressionTranslator
         return CaptureValue(value, context, propertyMetadata: null);
     }
 
+    /// <summary>
+    /// Rejects <c>x.Prop.Value</c> and <c>x.Prop.HasValue</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c>
+    /// (issue #436). Both would be rendered as the document path of a child of the stored text (<c>#prop.#Value</c>, <c>#prop.#HasValue</c>) although the attribute is a scalar text,
+    /// so the request would be wrong without a failure. The property itself (<c>x.Prop == 7</c>), <c>AttributeExists()</c> and <c>== null</c> are supported.
+    /// </summary>
+    private void ThrowForNullableValueOfFormattedNumber(MemberExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null
+            || node.Member.Name is not ("Value" or "HasValue")
+            || node.Expression is not MemberExpression property
+            || Nullable.GetUnderlyingType(property.Type) is not { } underlying
+            || !FormattedNumberValue.IsSmallIntegerType(underlying)
+            || !IsEntityPropertyAccess(property, entityParameter))
+        {
+            return;
+        }
+        var metadata = GetPropertyMetadata(property, entityParameter, context);
+        if (metadata?.Format != null)
+        {
+            var advice = node.Member.Name == "Value"
+                ? $"Use the property itself, for example x.{metadata.PropertyName} == value."
+                : $"Use x.{metadata.PropertyName}.AttributeExists() or x.{metadata.PropertyName} == null to test for the attribute, or the property itself, for example x.{metadata.PropertyName} == value.";
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                $"so its {node.Member.Name} member cannot be used in an expression: it would be read as a child of the stored attribute and compared without the Format. " +
+                advice,
+                node);
+        }
+    }
+    /// <summary>
+    /// Rejects <c>x.Prop.GetValueOrDefault()</c> (with or without a default argument) where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property
+    /// that declares a <c>Format</c> (issue #436), with the property and the <c>Format</c> named like <see cref="ThrowForNullableValueOfFormattedNumber"/>.
+    /// </summary>
+    private void ThrowForGetValueOrDefaultOfFormattedNumber(MethodCallExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null
+            || node.Method.Name != "GetValueOrDefault"
+            || node.Object is not MemberExpression property
+            || Nullable.GetUnderlyingType(property.Type) is not { } underlying
+            || !FormattedNumberValue.IsSmallIntegerType(underlying)
+            || !IsEntityPropertyAccess(property, entityParameter))
+        {
+            return;
+        }
+        var metadata = GetPropertyMetadata(property, entityParameter, context);
+        if (metadata?.Format != null)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                "so its GetValueOrDefault method cannot be used in an expression: the stored attribute would be compared without the Format. " +
+                $"Use the property itself, for example x.{metadata.PropertyName} == value.",
+                node);
+        }
+    }
     /// <summary>
     /// Gets a human-readable path string for a nested property access (for error messages).
     /// </summary>
@@ -957,7 +1245,16 @@ public class ExpressionTranslator
             }
 
             // Non-boolean operands (comparisons, method calls) get NOT(...) wrapping
-            var operand = Visit(node.Operand, entityParameter, context);
+            string operand;
+            context.BlindIndexUnsafeDepth++;
+            try
+            {
+                operand = Visit(node.Operand, entityParameter, context);
+            }
+            finally
+            {
+                context.BlindIndexUnsafeDepth--;
+            }
             
             // Use StringBuilder to minimize allocations
             var sb = new StringBuilder(operand.Length + 6);
@@ -1230,6 +1527,30 @@ public class ExpressionTranslator
             return dynamoDbFunction!;
         }
 
+        // A short, byte, sbyte or ushort property with a Format is stored as text: CompareTo on it cannot be translated (issue #436)
+        if (node.Method.Name == "CompareTo" && node.Object != null && context.EntityMetadata != null)
+        {
+            var compared = StripConvert(node.Object);
+            if (compared is MemberExpression { Member.Name: "Value", Expression: MemberExpression nullableProperty }
+                && Nullable.GetUnderlyingType(nullableProperty.Type) != null)
+            {
+                compared = nullableProperty;
+            }
+            if (IsEntityPropertyAccess(compared, entityParameter) && FormattedNumberValue.IsSmallIntegerType(compared.Type))
+            {
+                var comparedMetadata = GetPropertyMetadata(compared, entityParameter, context);
+                if (comparedMetadata?.Format != null)
+                {
+                    throw new UnsupportedExpressionException(
+                        $"Property '{comparedMetadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{comparedMetadata.Format}' and is stored as text, " +
+                        "so CompareTo cannot be translated: it would compare the number where the stored text is compared as text. " +
+                        "Use ==, !=, <, <=, > or >= with a number, or Between with bounds of the property type.",
+                        node);
+                }
+            }
+        }
+        // x.ShortN.GetValueOrDefault() of a nullable short, byte, sbyte or ushort property with a Format is not a function of the stored text (issue #436)
+        ThrowForGetValueOrDefaultOfFormattedNumber(node, entityParameter, context);
         // Reject method calls that reference the entity parameter
         if (ReferencesEntityParameter(node, entityParameter))
         {
@@ -1342,10 +1663,13 @@ public class ExpressionTranslator
         {
             // First argument is the value (x.Age)
             // Second and third arguments are low and high bounds
-            if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
+            // A short, byte, sbyte or ushort property with a Format that Between promoted to int (x.Short.Between(1, 9)) is looked through,
+            // so both bounds are converted to the property type and formatted (issue #436)
+            var betweenValue = UnwrapFormattedNumberWidening(node.Arguments[0], entityParameter, context);
+            if (IsEntityPropertyAccess(betweenValue, entityParameter))
             {
-                var propertyMetadata = GetPropertyMetadata(node.Arguments[0], entityParameter, context);
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                var propertyMetadata = GetPropertyMetadata(betweenValue, entityParameter, context);
+                var attributeName = Visit(betweenValue, entityParameter, context);
                 var low = VisitWithPropertyMetadata(node.Arguments[1], entityParameter, context, propertyMetadata);
                 var high = VisitWithPropertyMetadata(node.Arguments[2], entityParameter, context, propertyMetadata);
                 
@@ -1365,7 +1689,9 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                // An existence check sends no value, so it is allowed on an [Encrypted] property itself,
+                // and throws for a path below it (x.Ssn.Length)
+                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 19);
@@ -1383,7 +1709,7 @@ public class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = Visit(node.Arguments[0], entityParameter, context);
+                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
                 
                 // Use StringBuilder to minimize allocations
                 var sb = new StringBuilder(attributeName.Length + 23);
@@ -1415,6 +1741,228 @@ public class ExpressionTranslator
     }
     
     /// <summary>
+    /// Returns the path (for example <c>Ssn</c> or <c>Profile.TaxId</c>) of the <c>[Encrypted]</c> property that an
+    /// expression reads, or null when the expression is not an entity property or the property is not encrypted.
+    /// A top-level property is encrypted when its entity metadata says so (so a projection follows its source entity).
+    /// A member of a nested map is encrypted when it carries <see cref="EncryptedAttribute"/>.
+    /// </summary>
+    private string? GetEncryptedPropertyPath(Expression node, ParameterExpression entityParameter, ExpressionContext context) =>
+        GetEncryptedPropertyPath(node, entityParameter, context, out _);
+
+    /// <summary>
+    /// Same as above. <paramref name="endsAtEncryptedMember"/> is true when the operand IS the first encrypted member
+    /// (<c>x.Ssn</c>, <c>x.Profile.TaxId</c>, possibly under a Convert) and false when something sits below it
+    /// (<c>x.Ssn.Length</c>, <c>x.Where.SpatialIndex</c>, <c>x.Tags[0]</c>, <c>x.Ssn.Trim()</c>). The stored attribute
+    /// is one binary ciphertext, so a path below it addresses nothing that DynamoDB can see.
+    /// </summary>
+    private string? GetEncryptedPropertyPath(
+        Expression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        out bool endsAtEncryptedMember)
+    {
+        endsAtEncryptedMember = false;
+        // A property path: x.Prop, x.Map.Member, x.List[0], x.Prop.Length
+        var inner = StripConvert(node);
+        if (inner is not (MemberExpression or IndexExpression) &&
+            inner is not MethodCallExpression { Method.Name: "get_Item" })
+        {
+            return null;
+        }
+
+        var members = new List<MemberExpression>();
+        Expression? current = inner;
+        while (current != null && current != entityParameter)
+        {
+            if (current is MemberExpression member)
+            {
+                members.Add(member);
+                current = member.Expression;
+            }
+            else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
+            {
+                current = indexerCall.Object;
+            }
+            else if (current is IndexExpression indexExpression)
+            {
+                current = indexExpression.Object;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // The path must start at the entity parameter: a captured variable or a call is a value, not a property
+        if (current != entityParameter)
+        {
+            return null;
+        }
+
+        // The members are collected from the leaf to the root. The path ends at the first encrypted member
+        // (x.Profile.TaxId, and Ssn for x.Ssn.Length), so the message names the property that is encrypted.
+        var names = new List<string>(members.Count);
+        for (var i = members.Count - 1; i >= 0; i--)
+        {
+            var member = members[i];
+            names.Add(member.Member.Name);
+            bool encrypted;
+            if (member.Expression == entityParameter)
+            {
+                var propertyMetadata = context.EntityMetadata?.Properties
+                    .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+                encrypted = propertyMetadata != null
+                    ? propertyMetadata.IsEncrypted
+                    : member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+            else
+            {
+                encrypted = member.Member.IsDefined(typeof(EncryptedAttribute), inherit: true);
+            }
+
+            if (encrypted)
+            {
+                // members[0] is the leaf: the operand ends at this member only when it is the leaf itself
+                // (an indexer, a call or a Convert above it is not a MemberExpression, so it is not the leaf).
+                endsAtEncryptedMember = i == 0 && ReferenceEquals(inner, member);
+                return string.Join(".", names);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Throws when the expression reads an <c>[Encrypted]</c> property (see <see cref="GetEncryptedPropertyPath"/>).
+    /// </summary>
+    private void RejectIfEncrypted(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (!context.RejectBlindIndexedProperties)
+        {
+            // A blind index and its source can only be compared for equality (the search path translates that before it gets here)
+            var searched = GetBlindIndexedRootProperty(node, entityParameter, context);
+            if (searched != null)
+            {
+                throw BlindIndexEqualityOnly(searched, node);
+            }
+        }
+
+        if (context.RejectBlindIndexedProperties)
+        {
+            var blindIndexed = GetBlindIndexedRootProperty(node, entityParameter, context);
+            if (blindIndexed != null)
+            {
+                throw new UnsupportedExpressionException(
+                    $"Property '{blindIndexed}' has a blind index (or is one). Conditions on a blind-indexed property are not supported in a " +
+                    "write (Put, Update, Delete or ConditionCheck), because the condition would compare the stored index text or the encrypted " +
+                    "source. AttributeExists() and AttributeNotExists() are supported on the property itself.");
+            }
+        }
+
+        var encryptedProperty = GetEncryptedPropertyPath(node, entityParameter, context);
+        if (encryptedProperty != null)
+        {
+            throw EncryptedPropertyInExpression(encryptedProperty, node);
+        }
+    }
+
+    /// <summary>
+    /// The name of the entity property that an operand reads (the first member below the entity parameter) when that property is
+    /// a blind index or the source of one, otherwise null.
+    /// </summary>
+    private static string? GetBlindIndexedRootProperty(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null)
+        {
+            return null;
+        }
+
+        var current = StripConvert(node);
+        string? root = null;
+        while (current != null && current != entityParameter)
+        {
+            if (current is MemberExpression member)
+            {
+                root = member.Member.Name;
+                current = member.Expression;
+            }
+            else if (current is MethodCallExpression { Method.Name: "get_Item" } indexerCall)
+            {
+                current = indexerCall.Object;
+            }
+            else if (current is IndexExpression indexExpression)
+            {
+                current = indexExpression.Object;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (current != entityParameter || root == null)
+        {
+            return null;
+        }
+
+        var property = context.EntityMetadata.Properties.FirstOrDefault(p => p.PropertyName == root);
+        return property is { BlindIndex: not null } or { BoundBlindIndexes.Count: > 0 } ? root : null;
+    }
+
+    /// <summary>
+    /// For <c>x.Secret == null</c> and <c>x.Secret != null</c> (either operand order, the null can be a captured variable)
+    /// returns true and a copy of the comparison whose non-entity operand is the null constant that was evaluated once.
+    /// The translation sends no data about the property, so an <c>[Encrypted]</c> property is allowed there.
+    /// </summary>
+    private bool TryFreezeNullComparisonOfEncryptedProperty(
+        BinaryExpression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        out BinaryExpression frozenNode)
+    {
+        frozenNode = node;
+        if (node.NodeType != ExpressionType.Equal && node.NodeType != ExpressionType.NotEqual)
+        {
+            return false;
+        }
+        // Only the encrypted property itself is allowed. A path below it (x.Ssn.Length == null) is left to
+        // VisitComparison, which rejects it.
+        if (GetEncryptedPropertyPath(node.Left, entityParameter, context, out var leftIsTheProperty) != null)
+        {
+            if (!leftIsTheProperty || ReferencesEntityParameter(node.Right, entityParameter) || EvaluateExpression(node.Right) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(node.Left, node.Conversion, Expression.Constant(null, node.Right.Type));
+            return true;
+        }
+        if (GetEncryptedPropertyPath(node.Right, entityParameter, context, out var rightIsTheProperty) != null)
+        {
+            if (!rightIsTheProperty || ReferencesEntityParameter(node.Left, entityParameter) || EvaluateExpression(node.Left) != null)
+            {
+                return false;
+            }
+            frozenNode = node.Update(Expression.Constant(null, node.Left.Type), node.Conversion, node.Right);
+            return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// Builds the exception for an <c>[Encrypted]</c> property used in a comparison. The message names the property and never contains the value.
+    /// </summary>
+    private static UnsupportedExpressionException EncryptedPropertyInExpression(string propertyPath, Expression? expression)
+    {
+        return new UnsupportedExpressionException(
+            $"Property '{propertyPath}' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. " +
+            "The stored attribute is ciphertext that is different on every write, so the comparison can never match, " +
+            "and the plaintext value would be sent to DynamoDB. Encrypted attributes cannot be searched or measured on the server " +
+            "(Size() would see the ciphertext length). Read the items and compare the decrypted values in application code, " +
+            "or filter on a separate attribute that is not encrypted. AttributeExists(), AttributeNotExists() and a comparison with null " +
+            "are supported on the encrypted property itself, not on a member or element of it.",
+            expression);
+    }
+
+    /// <summary>
     /// Gets property metadata for an entity property access expression.
     /// </summary>
     private PropertyMetadata? GetPropertyMetadata(Expression node, ParameterExpression entityParameter, ExpressionContext context)
@@ -1424,9 +1972,24 @@ public class ExpressionTranslator
             return null;
         }
         
-        var propertyName = ((MemberExpression)node).Member.Name;
-        return context.EntityMetadata.Properties
-            .FirstOrDefault(p => p.PropertyName == propertyName);
+        var member = (MemberExpression)node;
+        if (member.Expression == entityParameter)
+        {
+            return context.EntityMetadata.Properties
+                .FirstOrDefault(p => p.PropertyName == member.Member.Name);
+        }
+
+        // A property of a nested map (x.Inner.AtUtc): the generated nested metadata describes it (issue #382). A path that
+        // goes through a list index, or a nested type without generated metadata, has none.
+        var path = new List<string>();
+        Expression? current = member;
+        while (current is MemberExpression segment)
+        {
+            path.Insert(0, segment.Member.Name);
+            current = segment.Expression;
+        }
+
+        return current == entityParameter ? NestedPropertyMetadata.Resolve(context.EntityMetadata, path) : null;
     }
 
     /// <summary>
@@ -1718,17 +2281,47 @@ public class ExpressionTranslator
     /// <param name="value">The value to capture.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="propertyMetadata">Optional property metadata for format application.</param>
-    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    /// <param name="redactionMetadata">The property whose sensitivity redacts the debug log when <paramref name="propertyMetadata"/> is
+    /// <see langword="null"/> (a value that is converted with no metadata but is compared with a property). It never changes the conversion.</param>
+    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata, PropertyMetadata? redactionMetadata = null)
     {
+        // DateTimeEnforcement.Strict: the Kind of the raw value must be the declared kind. This is the first statement, because
+        // the conversion of the declared kind below would turn a Local value into a Utc one and a check after it would pass every caller.
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and a condition has to compare with the stored number (issue #391)
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
+        {
+            return AddCapturedValue(new AttributeValue { N = ttlSeconds.ToString(CultureInfo.InvariantCulture) }, value, context, propertyMetadata ?? redactionMetadata);
+        }
+        // The declared DateTimeKind first, then the format: the order of a Put (issue #378)
+        value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+        // A short, byte, sbyte or ushort with a Format is formatted as a value of the property type: the compiler promotes the operands of a
+        // comparison to int and the value can be of another number type (issue #436). A value that does not fit the property type throws.
+        value = FormattedNumberValue.ToPropertyType(value, propertyMetadata, context.EntityTypeName);
         // Apply format if specified
         if (propertyMetadata?.Format != null && value != null)
         {
             value = ApplyFormat(value, propertyMetadata.Format, propertyMetadata.PropertyName);
         }
-        
+
         // Convert the value to an AttributeValue
         var attributeValue = ConvertToAttributeValue(value);
 
+        return AddCapturedValue(attributeValue, value, context, propertyMetadata ?? redactionMetadata);
+    }
+
+    /// <summary>
+    /// Adds a converted value to the context under a new parameter name and logs it (the value of a sensitive property is redacted).
+    /// </summary>
+    /// <param name="attributeValue">The converted value.</param>
+    /// <param name="value">The value as it is logged.</param>
+    /// <param name="context">The expression context.</param>
+    /// <param name="propertyMetadata">Optional property metadata for the redaction of sensitive values.</param>
+    private string AddCapturedValue(AttributeValue attributeValue, object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    {
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
 
@@ -1744,9 +2337,8 @@ public class ExpressionTranslator
             {
                 isSensitive = _isSensitiveField(propertyMetadata.AttributeName);
             }
-            
+
             var valueToLog = isSensitive ? "[REDACTED]" : (value?.ToString() ?? "null");
-            
             _logger.LogDebug(
                 LogEventIds.ExpressionTranslation,
                 "Expression parameter {ParameterName} = {Value} (Property: {PropertyName})",
@@ -1757,7 +2349,163 @@ public class ExpressionTranslator
 
         return parameterName;
     }
-    
+
+    /// <summary>
+    /// Translates <c>x.Slots == whole</c> and <c>x.Slots != whole</c> (either operand order) when <c>Slots</c> is a native
+    /// <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> property and <c>whole</c> is such a value, to the
+    /// attribute that the generated mapper writes for the same value (issues #378, #380, #385):
+    /// <list type="bullet">
+    /// <item><description>A collection with elements is the list (<c>L</c>) or map (<c>M</c>) of the elements, each converted to the declared
+    /// <c>DateTimeKind</c> of the property and then formatted with its <c>Format</c> or <c>"O"</c>, in the invariant culture:
+    /// <c>attr = :p</c> or <c>attr &lt;&gt; :p</c>.</description></item>
+    /// <item><description>An empty collection has no stored form of its own: a Put omits the attribute (it omits a null collection as well)
+    /// and a whole-value update stores <c>NULL</c>. <c>== empty</c> is <c>(attribute_not_exists(attr) OR attr = :null)</c> and
+    /// <c>!= empty</c> is <c>(attribute_exists(attr) AND attr &lt;&gt; :null)</c>, so both stored forms of "no elements" equal an empty
+    /// collection and neither equals a stored list or map.</description></item>
+    /// </list>
+    /// Not handled here (the comparison keeps its translation from before): an <c>[Encrypted]</c> property, a property whose stored shape
+    /// is not a native list or map (<c>[JsonBlob]</c> is one JSON string, <c>[BlobStorage]</c> a reference), a scalar property, any other
+    /// value (null, one element) and any other operator. The non-property operand is evaluated once; when the comparison is not
+    /// handled here, <paramref name="node"/> carries that value as a constant, so the generic translation does not evaluate it again.
+    /// </summary>
+    private bool TryTranslateWholeDateTimeCollectionComparison(
+        ref BinaryExpression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        PropertyMetadata? propertyMetadata,
+        out string translated)
+    {
+        translated = string.Empty;
+        if (propertyMetadata == null
+            || propertyMetadata.IsEncrypted
+            || (node.NodeType != ExpressionType.Equal && node.NodeType != ExpressionType.NotEqual)
+            || !IsDateTimeCollectionType(propertyMetadata.PropertyType))
+        {
+            return false;
+        }
+
+        var left = StripConvert(node.Left);
+        var right = StripConvert(node.Right);
+        bool propertyOnLeft;
+        if (IsEntityPropertyAccess(left, entityParameter) && !ReferencesEntityParameter(node.Right, entityParameter))
+        {
+            propertyOnLeft = true;
+        }
+        else if (IsEntityPropertyAccess(right, entityParameter) && !ReferencesEntityParameter(node.Left, entityParameter))
+        {
+            propertyOnLeft = false;
+        }
+        else
+        {
+            return false;
+        }
+
+        var propertyOperand = (MemberExpression)(propertyOnLeft ? left : right);
+        if (!StoresNativeCollection(propertyOperand, entityParameter, propertyMetadata, context))
+        {
+            return false;
+        }
+
+        // Evaluate the value once and keep it in the node as a constant for the generic translation
+        var valueOperand = propertyOnLeft ? node.Right : node.Left;
+        var value = EvaluateExpression(valueOperand);
+        // DateTimeEnforcement.Strict: each element or value is checked before the conversion; a one-shot sequence is read once
+        // A [Sensitive] or [Encrypted] parent of a nested map hides the keys of the dictionary from the message
+        var parentHidesKeys = false;
+        if (propertyOperand.Expression != entityParameter)
+        {
+            var path = new List<string>();
+            Expression? segment = propertyOperand;
+            while (segment is MemberExpression segmentMember)
+            {
+                path.Insert(0, segmentMember.Member.Name);
+                segment = segmentMember.Expression;
+            }
+            parentHidesKeys = NestedPropertyMetadata.ParentHidesValues(context.EntityMetadata, path);
+        }
+        value = DateTimeKindChecks.ValidateConditionValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName, parentHidesKeys);
+        var frozen = Expression.Constant(value, valueOperand.Type);
+        node = propertyOnLeft
+            ? node.Update(node.Left, node.Conversion, frozen)
+            : node.Update(frozen, node.Conversion, node.Right);
+
+        AttributeValue? whole;
+        if (value is IDictionary<string, DateTime> dictionary)
+        {
+            whole = dictionary.Count == 0
+                ? null
+                : new AttributeValue { M = dictionary.ToDictionary(entry => entry.Key, entry => new AttributeValue { S = FormatDateTimeElement(entry.Value, propertyMetadata) }) };
+        }
+        else if (value is IEnumerable<DateTime> dateTimes)
+        {
+            var list = dateTimes.Select(dateTime => new AttributeValue { S = FormatDateTimeElement(dateTime, propertyMetadata) }).ToList();
+            whole = list.Count == 0 ? null : new AttributeValue { L = list };
+        }
+        else
+        {
+            return false;
+        }
+
+        var attributeName = Visit(propertyOperand, entityParameter, context);
+        var isEqual = node.NodeType == ExpressionType.Equal;
+        if (whole != null)
+        {
+            var parameter = AddCapturedValue(whole, value, context, propertyMetadata);
+            translated = attributeName + (isEqual ? " = " : " <> ") + parameter;
+            return true;
+        }
+
+        var nullParameter = AddCapturedValue(new AttributeValue { NULL = true }, value, context, propertyMetadata);
+        translated = isEqual
+            ? "(attribute_not_exists(" + attributeName + ") OR " + attributeName + " = " + nullParameter + ")"
+            : "(attribute_exists(" + attributeName + ") AND " + attributeName + " <> " + nullParameter + ")";
+        return true;
+    }
+
+    /// <summary>
+    /// Checks whether a property type is a list of <see cref="DateTime"/> (<c>List&lt;DateTime&gt;</c>, <c>IList&lt;DateTime&gt;</c>,
+    /// <c>IEnumerable&lt;DateTime&gt;</c> ...) or a <c>Dictionary&lt;string, DateTime&gt;</c>. A scalar <see cref="DateTime"/> and a set (stored as <c>SS</c>, rejected by the generator) are not.
+    /// </summary>
+    private static bool IsDateTimeCollectionType(Type propertyType) =>
+        propertyType != typeof(string)
+        && !typeof(ISet<DateTime>).IsAssignableFrom(propertyType)
+        && !typeof(IReadOnlySet<DateTime>).IsAssignableFrom(propertyType)
+        && (typeof(IEnumerable<DateTime>).IsAssignableFrom(propertyType)
+            || typeof(IDictionary<string, DateTime>).IsAssignableFrom(propertyType));
+
+    /// <summary>
+    /// A collection property is stored as a native list or map unless an attribute changes its stored shape: <c>[JsonBlob]</c> stores one
+    /// JSON string, <c>[BlobStorage]</c> a reference and <c>[TimeToLive]</c> a number. (The generator rejects <c>[BlobStorage]</c> and
+    /// <c>[TimeToLive]</c> on a collection, so those two are a guard. <c>[DynamoDbMap]</c> on a dictionary is the native map.)
+    /// A builder typed on a projection compares the property of the projection class, which carries none of these attributes (the source
+    /// property decides, PROJ008). So the stored shape is read from the metadata, which the generator emits from the source property:
+    /// <see cref="PropertyMetadata.IsBlobStored"/> for <c>[JsonBlob]</c> and <c>[BlobStorage]</c>, and <see cref="EntityMetadata.TtlAttributeName"/>
+    /// for <c>[TimeToLive]</c>. The attributes on the member of the lambda are still checked, for metadata that is built by hand.
+    /// </summary>
+    private static bool StoresNativeCollection(MemberExpression propertyOperand, ParameterExpression entityParameter, PropertyMetadata propertyMetadata, ExpressionContext context)
+    {
+        // The TTL attribute is a top-level attribute of the entity; a nested property may have the same attribute name
+        var isTopLevel = propertyOperand.Expression == entityParameter;
+        var member = propertyOperand.Member;
+        return !propertyMetadata.IsBlobStored
+            && !(isTopLevel && context.EntityMetadata?.TtlAttributeName is { } ttlAttributeName && ttlAttributeName == propertyMetadata.AttributeName)
+            && !member.IsDefined(typeof(JsonBlobAttribute), inherit: true)
+            && !member.IsDefined(typeof(BlobStorageAttribute), inherit: true)
+            && !member.IsDefined(typeof(TimeToLiveAttribute), inherit: true);
+    }
+    private string FormatDateTimeElement(DateTime value, PropertyMetadata propertyMetadata)
+    {
+        var dateTime = propertyMetadata.DateTimeKind switch
+        {
+            DateTimeKind.Utc => value.ToUniversalTime(),
+            DateTimeKind.Local => value.ToLocalTime(),
+            _ => value
+        };
+        return string.IsNullOrEmpty(propertyMetadata.Format)
+            ? dateTime.ToString("O", CultureInfo.InvariantCulture)
+            : (string)ApplyFormat(dateTime, propertyMetadata.Format, propertyMetadata.PropertyName);
+    }
+
     /// <summary>
     /// Applies a format string to a value.
     /// </summary>
@@ -1817,9 +2565,174 @@ public class ExpressionTranslator
             DateTimeOffset dto => new AttributeValue { S = dto.ToString("o", CultureInfo.InvariantCulture) },
             DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
             TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
+            // char is stored as a one-character string, TimeSpan as its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
+            // A byte array is a Binary (B) value, not the text "System.Byte[]" (issue #247)
+            byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             _ => new AttributeValue { S = value.ToString() ?? string.Empty }
+        };
+    }
+
+    /// <summary>
+    /// Removes Convert/ConvertChecked wrappers from an expression.
+    /// </summary>
+    private static Expression StripConvert(Expression node)
+    {
+        while (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            node = unary.Operand;
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Returns the property access under the Convert node that the compiler adds when a property of a value type <c>T</c> is compared
+    /// with a <c>T?</c> value (a lifted comparison: <c>Convert(x.Prop, T?)</c>, issues #378 and #394). The conversion is a lifting one when
+    /// its type is the <see cref="Nullable{T}"/> of the type of its operand. An enum is the one other shape: the compiler lifts a comparison
+    /// of an enum <c>E</c> or <c>E?</c> with an <c>E</c> or <c>E?</c> value to <c>Convert(x.Prop, U?)</c> against <c>Convert(value, U?)</c>
+    /// with <c>U</c> the underlying type of <c>E</c>, so the conversion is looked through when the other operand is the same conversion of a
+    /// value of the same enum. Any other operand is returned as it is: the promotion to <c>int</c> of a <c>short</c>, <c>byte</c>,
+    /// <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c> is looked through by <see cref="UnwrapFormattedNumberWidening"/>
+    /// (issue #436), and the widening conversions (int to long, char to int, an enum compared with an integer or with an enum value that is
+    /// not nullable) and the conversions of reference types keep their existing handling.
+    /// </summary>
+    /// <param name="node">The operand of the comparison.</param>
+    /// <param name="other">The other operand of the comparison.</param>
+    private static Expression UnwrapLiftedProperty(Expression node, Expression other)
+    {
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: MemberExpression member } unary)
+        {
+            return node;
+        }
+
+        var memberType = member.Type;
+        var underlyingOfConversion = Nullable.GetUnderlyingType(unary.Type);
+        if (underlyingOfConversion == null)
+        {
+            return node;
+        }
+
+        // T to T?
+        if (memberType.IsValueType && Nullable.GetUnderlyingType(memberType) == null && underlyingOfConversion == memberType)
+        {
+            return member;
+        }
+
+        // E or E? to U?, against the same conversion of an E or E? value
+        var enumType = Nullable.GetUnderlyingType(memberType) ?? memberType;
+        if (enumType.IsEnum
+            && underlyingOfConversion == Enum.GetUnderlyingType(enumType)
+            && other is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } otherUnary
+            && otherUnary.Type == unary.Type
+            && (Nullable.GetUnderlyingType(otherUnary.Operand.Type) ?? otherUnary.Operand.Type) == enumType)
+        {
+            return member;
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Returns the property access under the number conversions that the compiler adds to a comparison of a <c>short</c>, <c>byte</c>,
+    /// <c>sbyte</c> or <c>ushort</c> property with a value of another type (<c>Convert(x.Short, int)</c>, <c>Convert(Convert(x.Short, int), int?)</c>
+    /// for <c>short == short?</c>), when the property declares a <c>Format</c>. The property then has its metadata, and the value is
+    /// converted to the property type and formatted as a Put writes it (issue #436). A property without a <c>Format</c>, a property of any other
+    /// type (<c>int</c>, <c>uint</c>, <c>long</c>, <c>ulong</c>, <c>float</c>, <c>double</c>, <c>decimal</c>) and any other operand are returned as they are,
+    /// so their requests do not change.
+    /// </summary>
+    /// <exception cref="UnsupportedExpressionException">The operand is a number property with a <c>Format</c> under a conversion that is not
+    /// the lossless widening that the compiler adds (an explicit narrowing, a conversion to another type). The comparison would send the number where the property is stored as text, or compare
+    /// other values than the C# expression does.</exception>
+    private Expression UnwrapFormattedNumberWidening(Expression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } || context.EntityMetadata == null)
+        {
+            return node;
+        }
+
+        var current = node;
+        var onlyLosslessWidenings = true;
+        while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
+        {
+            if (!FormattedNumberValue.IsLosslessNumberConversion(conversion.Operand.Type, conversion.Type))
+            {
+                onlyLosslessWidenings = false;
+            }
+            current = conversion.Operand;
+        }
+        if (!IsEntityPropertyAccess(current, entityParameter) || !FormattedNumberValue.IsSmallIntegerType(current.Type))
+        {
+            return node;
+        }
+        var metadata = GetPropertyMetadata(current, entityParameter, context);
+        if (metadata?.Format == null)
+        {
+            return node;
+        }
+        if (!onlyLosslessWidenings)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
+                "but the comparison converts it with a conversion that is not a lossless widening of a number (a narrowing or lossy cast, a conversion to a type " +
+                "that is not a number, or a nullable value cast to its value type), so the value cannot be formatted like the stored text. " +
+                "Compare the property with a value of a number type, without a cast on the property.",
+                node);
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// Checks whether an operand of a comparison is an entity property of type char or char?.
+    /// The C# compiler widens char to int in expression trees, so the property side arrives
+    /// wrapped in a Convert node.
+    /// </summary>
+    private bool IsCharPropertyOperand(Expression node, ParameterExpression entityParameter)
+    {
+        var inner = StripConvert(node);
+        return IsEntityPropertyAccess(inner, entityParameter)
+            && (Nullable.GetUnderlyingType(inner.Type) ?? inner.Type) == typeof(char);
+    }
+
+    /// <summary>
+    /// Visits one operand of a comparison. When the other operand is a char property, a value operand
+    /// that the compiler widened to an integer (for example the constant 122 for 'z') is turned back into a char
+    /// so that it is compared against the stored one-character string.
+    /// </summary>
+    private string VisitComparisonOperand(
+        Expression node,
+        ParameterExpression entityParameter,
+        ExpressionContext context,
+        PropertyMetadata? propertyMetadata,
+        bool otherSideIsCharProperty)
+    {
+        if (otherSideIsCharProperty)
+        {
+            var inner = StripConvert(node);
+            if (!ReferencesEntityParameter(inner, entityParameter))
+            {
+                var value = inner is ConstantExpression constant ? constant.Value : EvaluateExpression(inner);
+                return CaptureValue(WidenedIntegerToChar(value), context, propertyMetadata);
+            }
+        }
+
+        return VisitWithPropertyMetadata(node, entityParameter, context, propertyMetadata);
+    }
+
+    private static object? WidenedIntegerToChar(object? value)
+    {
+        return value switch
+        {
+            int i when i >= char.MinValue && i <= char.MaxValue => (char)i,
+            ushort us => (char)us,
+            short s when s >= 0 => (char)s,
+            byte b => (char)b,
+            uint ui when ui <= char.MaxValue => (char)ui,
+            long l when l >= char.MinValue && l <= char.MaxValue => (char)l,
+            _ => value
         };
     }
 
@@ -1940,6 +2853,8 @@ public class ExpressionTranslator
                 node);
         }
 
+        RejectIfEncrypted(locationExpr, entityParameter, context);
+
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;
         if (geospatialProvider == null)
@@ -2051,6 +2966,8 @@ public class ExpressionTranslator
                 node.Method.Name,
                 node);
         }
+
+        RejectIfEncrypted(locationExpr, entityParameter, context);
 
         // Ensure geospatial provider is configured
         var geospatialProvider = _options?.GeospatialProvider;
@@ -2252,10 +3169,10 @@ public class ExpressionTranslator
     {
         if (index < 0)
         {
+            // No actual value: the BCL appends "Actual value was <n>." for it with the current culture
             throw new ArgumentOutOfRangeException(
                 "index",
-                index,
-                $"List index must be non-negative. Got: {index}");
+                $"List index must be non-negative. Got: {index.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
     }
 

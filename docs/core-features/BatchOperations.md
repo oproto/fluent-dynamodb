@@ -32,22 +32,78 @@ DynamoDB provides two batch operations:
 - Operations processed in parallel
 - No conditional expressions supported
 
+## Example Entities
+
+The examples on this page use the entities below. Each entity has its own table, so the source generator creates `UsersTable`, `OrdersTable`, `AccountsTable`, `ProductsTable` and `AuditTable`. The variables `userTable`, `orderTable`, `accountTable`, `productTable` and `auditTable` hold instances of these tables.
+
+```csharp fixture=batch-transactions
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("email")]
+    public string Email { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("orders")]
+public partial class Order
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string CustomerId { get; set; } = string.Empty;
+
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public string OrderId { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("accounts")]
+public partial class Account
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AccountId { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string ProductId { get; set; } = string.Empty;
+}
+
+[DynamoDbTable("audit")]
+public partial class AuditEntry
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string AuditId { get; set; } = Guid.NewGuid().ToString();
+}
+```
+
 ## Quick Start
 
 The new batch API uses static entry points and reuses existing request builders:
 
-```csharp
+```csharp fixture=batch-transactions
 // Batch write
 await DynamoDbBatch.Write
     .Add(userTable.Put(user1))
     .Add(userTable.Put(user2))
-    .Add(orderTable.Delete(orderId))
+    .Add(orderTable.Delete(customerId, orderId))
     .ExecuteAsync();
 
 // Batch get with deserialization
 var (user, order) = await DynamoDbBatch.Get
     .Add(userTable.Get(userId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Order>();
 ```
 
@@ -58,18 +114,7 @@ Batch get operations retrieve multiple items efficiently in a single request.
 
 ### Basic Batch Get
 
-```csharp
-[DynamoDbTable("users")]
-public partial class User
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public string UserId { get; set; } = string.Empty;
-    
-    [DynamoDbAttribute("name")]
-    public string Name { get; set; } = string.Empty;
-}
-
+```csharp fixture=batch-transactions
 // Get multiple users
 var response = await DynamoDbBatch.Get
     .Add(userTable.Get("user1"))
@@ -92,18 +137,18 @@ foreach (var user in users)
 
 For convenience with small numbers of items, use `ExecuteAndMapAsync`:
 
-```csharp
+```csharp fixture=batch-transactions
 // 2 items
 var (user, order) = await DynamoDbBatch.Get
     .Add(userTable.Get(userId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Order>();
 
 // 3 items
-var (user, account, order) = await DynamoDbBatch.Get
+var (owner, account, latestOrder) = await DynamoDbBatch.Get
     .Add(userTable.Get(userId))
     .Add(accountTable.Get(accountId))
-    .Add(orderTable.Get(orderId))
+    .Add(orderTable.Get(customerId, orderId))
     .ExecuteAndMapAsync<User, Account, Order>();
 
 // Up to 8 items supported
@@ -114,12 +159,12 @@ var (user, account, order) = await DynamoDbBatch.Get
 
 The `BatchGetResponse` provides multiple ways to deserialize items:
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbBatch.Get
     .Add(userTable.Get("user1"))
     .Add(userTable.Get("user2"))
     .Add(userTable.Get("user3"))
-    .Add(orderTable.Get("order1"))
+    .Add(orderTable.Get("customer123", "order1"))
     .ExecuteAsync();
 
 // Get single item by index
@@ -147,19 +192,7 @@ if (response.HasUnprocessedKeys)
 
 ### Batch Get with Composite Keys
 
-```csharp
-[DynamoDbTable("orders")]
-public partial class Order
-{
-    [PartitionKey]
-    [DynamoDbAttribute("pk")]
-    public string CustomerId { get; set; } = string.Empty;
-    
-    [SortKey]
-    [DynamoDbAttribute("sk")]
-    public string OrderId { get; set; } = string.Empty;
-}
-
+```csharp fixture=batch-transactions
 // Using source-generated methods (no generic parameters)
 var response = await DynamoDbBatch.Get
     .Add(orderTable.Get("customer123", "order1"))
@@ -175,11 +208,12 @@ var orders = response.GetItemsRange<Order>(0, 2);
 
 Retrieve only specific attributes to reduce data transfer:
 
-```csharp
+```csharp fixture=batch-transactions
+// "name" is a DynamoDB reserved word, so it is written as the alias "#name"
 var response = await DynamoDbBatch.Get
-    .Add(userTable.Get("user1").WithProjection("name, email"))
-    .Add(userTable.Get("user2").WithProjection("name, email"))
-    .Add(userTable.Get("user3").WithProjection("name, email"))
+    .Add(userTable.Get("user1").WithProjection("#name, email").WithAttribute("#name", "name"))
+    .Add(userTable.Get("user2").WithProjection("#name, email").WithAttribute("#name", "name"))
+    .Add(userTable.Get("user3").WithProjection("#name, email").WithAttribute("#name", "name"))
     .ExecuteAsync();
 
 var users = response.GetItemsRange<User>(0, 2);
@@ -187,7 +221,7 @@ var users = response.GetItemsRange<User>(0, 2);
 
 ### Batch Get with Consistent Reads
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbBatch.Get
     .Add(userTable.Get("user1").UsingConsistentRead())
     .Add(userTable.Get("user2").UsingConsistentRead())
@@ -200,7 +234,7 @@ var users = response.GetItemsRange<User>(0, 1);
 
 ### Batch Get from Multiple Tables
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbBatch.Get
     .Add(userTable.Get("user123"))
     .Add(userTable.Get("user456"))
@@ -222,7 +256,7 @@ Batch write operations put or delete multiple items in a single request.
 
 ### Basic Batch Put
 
-```csharp
+```csharp fixture=batch-transactions
 var users = new List<User>
 {
     new User { UserId = "user1", Name = "Alice", Email = "alice@example.com" },
@@ -239,7 +273,7 @@ await DynamoDbBatch.Write
 
 ### Basic Batch Delete
 
-```csharp
+```csharp fixture=batch-transactions
 await DynamoDbBatch.Write
     .Add(userTable.Delete("user1"))
     .Add(userTable.Delete("user2"))
@@ -249,11 +283,11 @@ await DynamoDbBatch.Write
 
 ### Mixed Put and Delete Operations
 
-```csharp
+```csharp fixture=batch-transactions
 await DynamoDbBatch.Write
     // Add new users
-    .Add(userTable.Put(newUser1))
-    .Add(userTable.Put(newUser2))
+    .Add(userTable.Put(user1))
+    .Add(userTable.Put(user2))
     
     // Delete old users
     .Add(userTable.Delete("oldUser1"))
@@ -263,7 +297,7 @@ await DynamoDbBatch.Write
 
 ### Batch Write to Multiple Tables
 
-```csharp
+```csharp fixture=batch-transactions
 await DynamoDbBatch.Write
     .Add(userTable.Put(user))
     .Add(orderTable.Put(order))
@@ -273,7 +307,7 @@ await DynamoDbBatch.Write
 
 ### Batch Delete with Composite Keys
 
-```csharp
+```csharp fixture=batch-transactions
 // Using source-generated methods
 await DynamoDbBatch.Write
     .Add(orderTable.Delete("customer123", "order1"))
@@ -289,7 +323,7 @@ DynamoDB may not process all items in a batch request due to capacity limits or 
 
 ### Checking for Unprocessed Items
 
-```csharp
+```csharp fixture=batch-transactions
 // Batch get
 var getResponse = await DynamoDbBatch.Get
     .Add(userTable.Get("user1"))
@@ -317,41 +351,67 @@ if (writeResponse.UnprocessedItems.Count > 0)
 
 ### Retry Logic with Exponential Backoff
 
-```csharp
-public async Task<BatchGetResponse> BatchGetWithRetry(
-    BatchGetBuilder builder,
+`BatchGetResponse` is index based and cannot be constructed outside the library, so a retry works on the raw SDK response. Resend the unprocessed keys with the DynamoDB client and collect the returned items:
+
+```csharp fixture=batch-transactions
+using Amazon.DynamoDBv2.Model;
+
+async Task<Dictionary<string, List<Dictionary<string, AttributeValue>>>> RetryUnprocessedKeys(
+    IAmazonDynamoDB dynamoDb,
+    BatchGetResponse response,
     int maxRetries = 3)
 {
-    var response = await builder.ExecuteAsync();
+    // Items of the first call, grouped by table name
+    var items = response.RawResponse.Responses
+        .ToDictionary(r => r.Key, r => new List<Dictionary<string, AttributeValue>>(r.Value));
+
+    var unprocessedKeys = response.UnprocessedKeys;
     var retryCount = 0;
-    
-    while (response.HasUnprocessedKeys && retryCount < maxRetries)
+
+    while (unprocessedKeys.Count > 0 && retryCount < maxRetries)
     {
         // Exponential backoff: 100ms, 200ms, 400ms
         var delayMs = 100 * (int)Math.Pow(2, retryCount);
         await Task.Delay(delayMs);
-        
+
         Console.WriteLine($"Retry {retryCount + 1}: unprocessed keys remaining");
-        
-        // Retry with unprocessed keys
-        var retryRequest = new BatchGetItemRequest
+
+        var retryResponse = await dynamoDb.BatchGetItemAsync(new BatchGetItemRequest
         {
-            RequestItems = response.UnprocessedKeys
-        };
-        
-        var retryResponse = await client.BatchGetItemAsync(retryRequest);
-        response = new BatchGetResponse(retryResponse, tableOrder);
+            RequestItems = unprocessedKeys
+        });
+
+        foreach (var (tableName, tableItems) in retryResponse.Responses)
+        {
+            if (!items.TryGetValue(tableName, out var existing))
+            {
+                items[tableName] = existing = new List<Dictionary<string, AttributeValue>>();
+            }
+            existing.AddRange(tableItems);
+        }
+
+        unprocessedKeys = retryResponse.UnprocessedKeys;
         retryCount++;
     }
-    
-    if (response.HasUnprocessedKeys)
+
+    if (unprocessedKeys.Count > 0)
     {
         Console.WriteLine($"Failed to process all items after {maxRetries} retries");
     }
-    
-    return response;
+
+    return items;
 }
+
+// Usage
+var response = await DynamoDbBatch.Get
+    .Add(userTable.Get("user1"))
+    .Add(userTable.Get("user2"))
+    .ExecuteAsync();
+
+var allItems = await RetryUnprocessedKeys(client, response);
 ```
+
+The retried items are raw attribute dictionaries. Convert them with the generated `User.FromDynamoDb<User>(item)` method when you need entities.
 
 
 ## Client Configuration
@@ -360,7 +420,7 @@ The batch builders automatically infer the DynamoDB client from the first reques
 
 ### Automatic Client Inference
 
-```csharp
+```csharp fixture=batch-transactions
 // Client is automatically extracted from userTable
 await DynamoDbBatch.Write
     .Add(userTable.Put(user))
@@ -370,8 +430,12 @@ await DynamoDbBatch.Write
 
 ### Explicit Client with WithClient()
 
-```csharp
-var scopedClient = GetScopedDynamoDbClient(); // e.g., with STS credentials
+```csharp fixture=batch-transactions
+using Amazon;
+
+// A client with narrower permissions, for example one created from STS credentials
+// (see [Scoped Security](../advanced-topics/ScopedSecurity.md))
+var scopedClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
 
 await DynamoDbBatch.Write
     .WithClient(scopedClient)
@@ -382,12 +446,12 @@ await DynamoDbBatch.Write
 
 ### Client as ExecuteAsync Parameter
 
-```csharp
-var client = GetDynamoDbClient();
+```csharp fixture=batch-transactions
+var otherClient = new AmazonDynamoDBClient();
 
 await DynamoDbBatch.Write
     .Add(userTable.Put(user))
-    .ExecuteAsync(client); // Highest precedence
+    .ExecuteAsync(otherClient); // Highest precedence
 ```
 
 ### Client Precedence
@@ -417,9 +481,9 @@ See [Transactions](Transactions.md#client-configuration) for more details on cli
 
 ### Validation Errors
 
-The batch builder validates operations before execution:
+The batch builder validates the operation count when `ExecuteAsync()` is called and throws an `InvalidOperationException` before it sends anything to DynamoDB:
 
-```csharp
+```csharp fixture=batch-transactions
 // Too many write operations
 try
 {
@@ -430,9 +494,9 @@ try
     }
     await batch.ExecuteAsync();
 }
-catch (ValidationException ex)
+catch (InvalidOperationException ex)
 {
-    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch write. Consider chunking your operations."
+    // "Batch contains 26 operations, but DynamoDB supports a maximum of 25 operations per batch. Consider splitting your operations into multiple batches or using chunking logic."
 }
 
 // Too many get operations
@@ -445,9 +509,9 @@ try
     }
     await batch.ExecuteAsync();
 }
-catch (ValidationException ex)
+catch (InvalidOperationException ex)
 {
-    // "Batch contains 101 operations, but DynamoDB supports a maximum of 100 operations per batch get. Consider chunking your operations."
+    // "Batch contains 101 operations, but DynamoDB supports a maximum of 100 operations per batch. Consider splitting your operations into multiple batches or using chunking logic."
 }
 ```
 
@@ -458,7 +522,7 @@ Configure batch-level settings that apply to the entire batch:
 
 ### Return Consumed Capacity
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbBatch.Write
     .Add(userTable.Put(user1))
     .Add(userTable.Put(user2))
@@ -478,7 +542,7 @@ if (response.ConsumedCapacity != null)
 
 ### Return Item Collection Metrics
 
-```csharp
+```csharp fixture=batch-transactions
 var response = await DynamoDbBatch.Write
     .Add(userTable.Put(user))
     .ReturnItemCollectionMetrics()
@@ -499,18 +563,23 @@ if (response.ItemCollectionMetrics != null)
 
 Field encryption works automatically in batch write operations when putting entities with encrypted fields:
 
-```csharp
+```csharp fixture=batch-transactions
 [DynamoDbTable("users")]
 public partial class User
 {
     [PartitionKey]
+    [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [Encrypted]
+    [DynamoDbAttribute("ssn")]
     public string SocialSecurityNumber { get; set; } = string.Empty;
 }
 
-// Encryption happens during Put(entity) call
+// Register the encryptor once, when the table is created
+var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
+var userTable = new UsersTable(client, "users", options);
+
 var user = new User
 {
     UserId = "user123",
@@ -518,18 +587,18 @@ var user = new User
 };
 
 await DynamoDbBatch.Write
-    .Add(userTable.Put(user)) // Encrypted during ToDynamoDb conversion
+    .Add(userTable.Put(user)) // The encrypted entity is serialized with the table's IFieldEncryptor
     .ExecuteAsync();
 ```
 
 **How it works:**
-1. When `Put(entity)` is called, the entity is converted to DynamoDB format using `ToDynamoDb()`
-2. During conversion, encrypted fields are automatically encrypted using the configured `IFieldEncryptor`
-3. The batch builder extracts the already-encrypted item
+1. `Put(entity)` records the entity on the put builder
+2. When the entity is serialized (while it is added to the batch, or at the start of `ExecuteAsync()` for entities that need asynchronous work such as blob storage), the `[Encrypted]` fields are encrypted with the table's `IFieldEncryptor`
+3. The batch sends the serialized item as is
 4. No additional encryption is needed during batch execution
 
 **Error handling:**
-```csharp
+```csharp fixture=batch-transactions
 try
 {
     await DynamoDbBatch.Write
@@ -538,34 +607,72 @@ try
 }
 catch (InvalidOperationException ex)
 {
-    // "Field encryption is required for property 'SocialSecurityNumber' but no IFieldEncryptor is configured."
+    // "Property SocialSecurityNumber is marked with [Encrypted] but no IFieldEncryptor is configured. ..."
 }
 ```
 
+
+### Reading Encrypted and Blob Entities
+
+An entity with `[Encrypted]` or `[BlobStorage]` properties is read with the async methods of the response. They decrypt with the table's `IFieldEncryptor` and load blobs with the table's blob storage provider. Each item is read with the options of the table whose `Get` requested it, so one call can mix tables that have different encryptors or blob providers. `ExecuteAndMapAsync` already uses them, so it needs no change.
+
+```csharp fixture=batch-transactions
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+    [Encrypted]
+    [DynamoDbAttribute("ssn")]
+    public string SocialSecurityNumber { get; set; } = string.Empty;
+}
+// ExecuteAndMapAsync decrypts the entity
+var (first, second) = await DynamoDbBatch.Get
+    .Add(userTable.Get("user123"))
+    .Add(userTable.Get("user456"))
+    .ExecuteAndMapAsync<User, User>();
+// Or read from the response by index
+var response = await DynamoDbBatch.Get
+    .Add(userTable.Get("user123"))
+    .Add(userTable.Get("user456"))
+    .ExecuteAsync();
+var decrypted = await response.GetItemAsync<User>(0);
+var range = await response.GetItemsRangeAsync<User>(0, 1);
+```
+
+| Sync method | Async twin |
+|-------------|------------|
+| `GetItem<T>(index)` | `GetItemAsync<T>(index, cancellationToken)` |
+| `GetItems<T>(params int[] indices)` | `GetItemsAsync<T>(indices, cancellationToken)` |
+| `GetItemsRange<T>(start, end)` | `GetItemsRangeAsync<T>(start, end, cancellationToken)` |
+
+The sync methods still serve entities without encrypted or blob properties. Called for an entity that needs the async twin, a sync method throws `DynamoDbMappingException` and its message names the twin to call. The ambient `DynamoDbOperationContext.EncryptionContextId` is read when the async method runs, so set it in the flow that calls `GetItemAsync`. The analyzer `DYNDB147` reports a call of a sync method with such an entity at build time and names the twin: see [DYNDB147](../diagnostics/DYNDB/DYNDB147.md).
 
 ## Performance Considerations
 
 ### Chunking Large Batches
 
-```csharp
-public async Task BatchWriteInChunks<T>(
+```csharp fixture=batch-transactions
+async Task BatchWriteInChunks<T>(
     List<T> items,
     Func<T, PutItemRequestBuilder<T>> putBuilder,
     int chunkSize = 25)
+    where T : class, IDynamoDbEntity
 {
     // Split into chunks of 25 (BatchWriteItem limit)
     for (int i = 0; i < items.Count; i += chunkSize)
     {
         var chunk = items.Skip(i).Take(chunkSize).ToList();
-        
+
         var batch = DynamoDbBatch.Write;
         foreach (var item in chunk)
         {
             batch.Add(putBuilder(item));
         }
-        
+
         var response = await batch.ExecuteAsync();
-        
+
         // Handle unprocessed items
         if (response.UnprocessedItems.Count > 0)
         {
@@ -576,19 +683,18 @@ public async Task BatchWriteInChunks<T>(
 }
 
 // Usage
-await BatchWriteInChunks(
-    allUsers,
-    user => userTable.Put(user)
-);
+var allUsers = new List<User>();
+await BatchWriteInChunks(allUsers, u => userTable.Put(u));
 ```
 
 ### Parallel Batch Operations
 
-```csharp
-public async Task ParallelBatchWrite<T>(
+```csharp fixture=batch-transactions
+async Task ParallelBatchWrite<T>(
     List<T> items,
     Func<T, PutItemRequestBuilder<T>> putBuilder,
     int maxParallel = 4)
+    where T : class, IDynamoDbEntity
 {
     // Split into chunks
     var chunks = items
@@ -596,7 +702,7 @@ public async Task ParallelBatchWrite<T>(
         .GroupBy(x => x.index / 25)
         .Select(g => g.Select(x => x.item).ToList())
         .ToList();
-    
+
     // Process chunks in parallel (with limit)
     var semaphore = new SemaphoreSlim(maxParallel);
     var tasks = chunks.Select(async chunk =>
@@ -616,9 +722,12 @@ public async Task ParallelBatchWrite<T>(
             semaphore.Release();
         }
     });
-    
+
     await Task.WhenAll(tasks);
 }
+
+// Usage
+await ParallelBatchWrite(new List<User>(), u => userTable.Put(u));
 ```
 
 
@@ -626,7 +735,7 @@ public async Task ParallelBatchWrite<T>(
 
 ### Common Exceptions
 
-```csharp
+```csharp fixture=batch-transactions
 using Amazon.DynamoDBv2.Model;
 
 try
@@ -651,9 +760,15 @@ catch (ItemCollectionSizeLimitExceededException ex)
     // Item collection too large (for tables with LSI)
     Console.WriteLine($"Item collection size limit exceeded: {ex.Message}");
 }
-catch (ValidationException ex)
+catch (InvalidOperationException ex)
 {
-    // Invalid request parameters (e.g., too many items)
+    // Raised by the batch builder before the request is sent (empty batch,
+    // more than 25 writes or 100 reads, no client, builders with different clients)
+    Console.WriteLine($"Invalid batch: {ex.Message}");
+}
+catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
+{
+    // DynamoDB rejected the request parameters
     Console.WriteLine($"Validation error: {ex.Message}");
 }
 ```
@@ -663,7 +778,7 @@ catch (ValidationException ex)
 
 ### 1. Always Handle Unprocessed Items
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - handles unprocessed items
 var response = await DynamoDbBatch.Write
     .Add(userTable.Put(user))
@@ -680,10 +795,10 @@ await DynamoDbBatch.Write.Add(userTable.Put(user)).ExecuteAsync();
 
 ### 2. Use Projection Expressions
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - only retrieve needed attributes
 await DynamoDbBatch.Get
-    .Add(userTable.Get("user123").WithProjection("name, email"))
+    .Add(userTable.Get("user123").WithProjection("#name, email").WithAttribute("#name", "name"))
     .ExecuteAsync();
 
 // ❌ Avoid - retrieves all attributes
@@ -694,22 +809,32 @@ await DynamoDbBatch.Get
 
 ### 3. Chunk Large Batches
 
-```csharp
+```csharp fixture=batch-transactions
+var allUsers = new List<User>(); // for example 500 users
+
 // ✅ Good - chunks into batches of 25
-await BatchWriteInChunks(allUsers, user => userTable.Put(user), 25);
+foreach (var chunk in allUsers.Chunk(25))
+{
+    var chunkBatch = DynamoDbBatch.Write;
+    foreach (var u in chunk)
+    {
+        chunkBatch.Add(userTable.Put(u));
+    }
+    await chunkBatch.ExecuteAsync();
+}
 
 // ❌ Avoid - trying to write more than 25 items
 var batch = DynamoDbBatch.Write;
-foreach (var user in allUsers) // Could be > 25 items
+foreach (var u in allUsers) // Could be > 25 items
 {
-    batch.Add(userTable.Put(user));
+    batch.Add(userTable.Put(u));
 }
-await batch.ExecuteAsync(); // Will throw ValidationException
+await batch.ExecuteAsync(); // Throws InvalidOperationException
 ```
 
 ### 4. Monitor Capacity Consumption
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - monitors capacity
 var response = await DynamoDbBatch.Write
     .Add(userTable.Put(user))
@@ -726,7 +851,7 @@ if (response.ConsumedCapacity != null)
 
 ### 5. Use Batch Operations for Bulk Reads/Writes
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - single batch request
 await DynamoDbBatch.Get
     .Add(userTable.Get("user1"))
@@ -735,16 +860,18 @@ await DynamoDbBatch.Get
     .ExecuteAsync();
 
 // ❌ Avoid - multiple individual requests
-foreach (var userId in userIds)
+var userIds = new[] { "user1", "user2", "user3" };
+foreach (var id in userIds)
 {
-    await userTable.Get(userId).GetItemAsync();
+    await userTable.Get(id).GetItemAsync();
 }
 ```
 
 ### 6. Implement Exponential Backoff
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - exponential backoff for retries
+var retryCount = 2;
 var delayMs = 100 * (int)Math.Pow(2, retryCount);
 await Task.Delay(delayMs);
 
@@ -754,7 +881,7 @@ await Task.Delay(100); // Same delay every time
 
 ### 7. Use Source-Generated Methods
 
-```csharp
+```csharp fixture=batch-transactions
 // ✅ Good - no generic parameters, cleaner code
 await DynamoDbBatch.Write
     .Add(userTable.Put(user))
@@ -789,13 +916,13 @@ See [Transactions](Transactions.md) for transactional operations.
 
 Here's a comprehensive example with retry logic and error handling:
 
-```csharp
+```csharp fixture=batch-transactions
 public class BatchOperationService
 {
-    private readonly UserTable _userTable;
+    private readonly UsersTable _userTable;
     private readonly int _maxRetries = 3;
     
-    public BatchOperationService(UserTable userTable)
+    public BatchOperationService(UsersTable userTable)
     {
         _userTable = userTable;
     }
@@ -805,7 +932,7 @@ public class BatchOperationService
         var batch = DynamoDbBatch.Get;
         foreach (var userId in userIds)
         {
-            batch.Add(_userTable.Get(userId).WithProjection("userId, name, email"));
+            batch.Add(_userTable.Get(userId).WithProjection("pk, #name, email").WithAttribute("#name", "name"));
         }
         
         var response = await batch

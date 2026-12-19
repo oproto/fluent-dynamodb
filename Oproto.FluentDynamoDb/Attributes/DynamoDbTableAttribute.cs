@@ -154,6 +154,21 @@ public class DynamoDbTableAttribute : Attribute
     public string? Namespace { get; set; }
 
     /// <summary>
+    /// Gets or sets the default <see cref="Attributes.DateTimeEnforcement"/> of the <see cref="DateTime"/> properties of this
+    /// entity. A property overrides it with <see cref="DynamoDbAttributeAttribute.DateTimeEnforcement"/>.
+    /// </summary>
+    /// <remarks>
+    /// Writing the argument sets the default. Without it the entity uses <see cref="Attributes.DateTimeEnforcement.Lenient"/>.
+    /// The default is not inherited by a nested <c>[DynamoDbEntity]</c> type, which uses its own. A value that is not a member of
+    /// the enum is the build error DYNDB156. <see cref="Attributes.DateTimeEnforcement.Lenient"/> and
+    /// <see cref="Attributes.DateTimeEnforcement.Declared"/> generate the same code and store the same text;
+    /// <see cref="Attributes.DateTimeEnforcement.Strict"/> also checks the <see cref="DateTime.Kind"/> of the values that the mapper,
+    /// the key builders and lambda conditions, filters, key conditions and updates write for the entity. An assignment into a
+    /// nested map in an update is not checked; see <see cref="Attributes.DateTimeEnforcement"/> for the paths that are checked.
+    /// </remarks>
+    public DateTimeEnforcement DateTimeEnforcement { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the DynamoDbTableAttribute class.
     /// </summary>
     /// <param name="tableName">The DynamoDB table name.</param>

@@ -25,8 +25,8 @@ This guide helps you diagnose and resolve common issues when using Oproto.Fluent
 
 **Error Message:**
 ```
-error CS0103: The name 'UserFields' does not exist in the current context
-error CS0103: The name 'UserKeys' does not exist in the current context
+error CS0117: 'User' does not contain a definition for 'Keys'
+error CS0117: 'User' does not contain a definition for 'Fields'
 ```
 
 **Cause:**
@@ -48,19 +48,23 @@ dotnet add package Oproto.FluentDynamoDb
 ```
 
 2. **Ensure your entity class is marked as `partial`:**
-```csharp
+```csharp skip
 // ❌ Wrong
 [DynamoDbTable("users")]
 public class User
 {
     // ...
 }
+```
 
+```csharp
 // ✅ Correct
 [DynamoDbTable("users")]
 public partial class User
 {
-    // ...
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
 }
 ```
 
@@ -94,7 +98,7 @@ dotnet build
 
 **Error Message:**
 ```
-error DYNAMO001: Entity class 'User' must be marked as partial to allow source generation
+error DYNDB010: Entity class 'User' must be declared as 'partial' to support source generation
 ```
 
 **Cause:**
@@ -104,7 +108,7 @@ The source generator requires classes to be `partial` so it can extend them with
 
 Add the `partial` keyword to your class declaration:
 
-```csharp
+```csharp skip
 // Before
 [DynamoDbTable("users")]
 public class User
@@ -113,7 +117,9 @@ public class User
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
 }
+```
 
+```csharp
 // After
 [DynamoDbTable("users")]
 public partial class User
@@ -125,13 +131,13 @@ public partial class User
 ```
 
 **See Also:**
-- [Entity Definition](../core-features/EntityDefinition.md#partial-classes)
+- [First Entity Guide](../getting-started/FirstEntity.md#the-partial-keyword)
 
 ### Missing Partition Key Error
 
 **Error Message:**
 ```
-error DYNAMO002: Entity 'User' must have exactly one property marked with [PartitionKey]
+error DYNDB001: Entity 'User' must have exactly one property marked with [PartitionKey]
 ```
 
 **Cause:**
@@ -162,7 +168,7 @@ public partial class User
 
 **Error Message:**
 ```
-error DYNAMO003: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
+error DYNDB002: Entity 'User' has multiple properties marked with [PartitionKey]. Only one is allowed.
 ```
 
 **Cause:**
@@ -212,18 +218,36 @@ public partial class User
 1. **Check the generated files exist:**
 
 Look in `obj/Debug/net8.0/generated/` for files like:
-- `User.Fields.g.cs`
-- `User.Keys.g.cs`
-- `User.Mapper.g.cs`
+- `User.g.cs` (the entity's mapping code, with the nested `Fields` and `Keys` classes)
+- `UserUpdateModel.g.cs` and `UserUpdateExpressions.g.cs` (expression-based updates)
+- `UsersTable.g.cs` (the generated table class)
 
 2. **Verify namespace matches:**
 
 Generated code uses the same namespace as your entity. Ensure you're using the correct namespace:
 
 ```csharp
-using YourNamespace; // Must match entity namespace
+namespace YourNamespace
+{
+    [DynamoDbTable("users")]
+    public partial class User
+    {
+        [PartitionKey]
+        [DynamoDbAttribute("pk")]
+        public string UserId { get; set; } = string.Empty;
+    }
+}
 
-var userId = UserFields.UserId; // Should work
+namespace YourApplication
+{
+    using YourNamespace; // Must match the entity's namespace
+
+    public static class Example
+    {
+        // The nested Fields class holds the attribute names: should work
+        public static readonly string UserIdAttribute = User.Fields.UserId;
+    }
+}
 ```
 
 3. **Rebuild the project:**
@@ -288,6 +312,7 @@ aws dynamodb get-item \
 **See Also:**
 - [Entity Definition](../core-features/EntityDefinition.md)
 - [Error Handling](ErrorHandling.md#dynamodbmappingexception)
+- [Projection Errors](#projection-errors) (missing required attribute, encrypted properties)
 
 ### Type Conversion Errors
 
@@ -345,27 +370,157 @@ Use correct placeholder syntax:
 
 ```csharp
 // ❌ Wrong - negative index
-.Where($"{UserFields.Status} = {{-1}}", "active")
+table.Users.Query().Where("email = {-1}", "user@example.com");
 
 // ✅ Correct - zero-based positive index
-.Where($"{UserFields.Status} = {{0}}", "active")
+table.Users.Query().Where("email = {0}", "user@example.com");
 
 // ❌ Wrong - missing closing brace
-.Where($"{UserFields.Status} = {{0", "active")
+table.Users.Query().Where("email = {0", "user@example.com");
 
 // ✅ Correct - properly closed
-.Where($"{UserFields.Status} = {{0}}", "active")
+table.Users.Query().Where("email = {0}", "user@example.com");
 
 // ❌ Wrong - not enough arguments
-.Where($"{UserFields.Status} = {{0}} AND {UserFields.Type} = {{1}}", "active")
+table.Users.Query().Where("email = {0} AND age = {1}", "user@example.com");
 
 // ✅ Correct - matching arguments
-.Where($"{UserFields.Status} = {{0}} AND {UserFields.Type} = {{1}}", "active", "premium")
+table.Users.Query().Where("email = {0} AND age = {1}", "user@example.com", 30);
 ```
 
 **See Also:**
 - [Format Specifiers Reference](FormatSpecifiers.md)
 - [Expression Formatting Guide](../core-features/ExpressionFormatting.md)
+
+## Projection Errors
+
+A projection model is a class marked `[DynamoDbProjection(typeof(Entity))]`. See [Projection Models](../core-features/ProjectionModels.md) for how projections work. The declaration diagnostics (`PROJ001`, `PROJ002`, `PROJ004`, `PROJ007`, `PROJ008`) are in the [Troubleshooting Guide](../TroubleshootingGuide.md#proj001-proj002-proj004-proj007-proj008-projection-declarations), and a missing required attribute is covered under [DynamoDbMappingException](../TroubleshootingGuide.md#dynamodbmappingexception).
+
+### Reserved Word in a Manual Projection
+
+**Error Message:**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to Product. Error: Invalid ProjectionExpression: Attribute name is a reserved keyword; reserved keyword: name
+```
+The inner exception is an `AmazonDynamoDBException` with the same text. A `Get` builder throws the same error as a `DynamoDbMappingException` that names the GetItem operation.
+
+**Cause:**
+A string given to `WithProjection` is sent as written. The names that a projection result type requests are aliased for you, so the error only comes from a hand-written string.
+
+**Solution:**
+Query a projection type, or alias the reserved word and add the alias with `WithAttribute`:
+```csharp skip
+// ❌ Wrong - 'name' is a reserved word
+var failing = await productsTable.Products.Query(x => x.Id == "p1")
+    .WithProjection("id, name, price")
+    .ToListAsync();
+```
+```csharp fixture=projection-models
+// ✅ Correct - the projection type requests aliased names
+var items = await productsTable.Products.Query(x => x.Id == "p1")
+    .ToListAsync<Product, ProductListItem>();
+
+// ✅ Correct - an alias for the reserved word
+var manual = await productsTable.Products.Query(x => x.Id == "p1")
+    .WithProjection("id, #n, price")
+    .WithAttribute("#n", "name")
+    .ToListAsync();
+```
+
+### Empty List With a Manual Projection
+
+**Symptoms:**
+An entity query with `WithProjection(...)` returns an empty list and throws nothing, although the items exist.
+
+**Cause:**
+The entity mapper only accepts items that carry the key attributes of the entity (and the discriminator attribute, if it has one). A projection string that leaves them out returns items that the mapper skips.
+
+**Solution:**
+Include the key attributes in the string, or query a projection type:
+```csharp fixture=projection-models
+// ❌ Returns an empty list: the key attribute "id" is not requested
+var none = await table.Transactions.Query(x => x.Id == transactionId)
+    .WithProjection("amount")
+    .ToListAsync();
+
+// ✅ The key attribute is requested
+var items = await table.Transactions.Query(x => x.Id == transactionId)
+    .WithProjection("id, amount")
+    .ToListAsync();
+
+// ✅ A projection type requests what it needs
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
+
+### Index Does Not Project an Attribute
+
+**Error Message:**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to UserSummary. Error: One or more parameter values were invalid: Global secondary index status-index does not project [name, email]
+```
+The inner exception is an `AmazonDynamoDBException`.
+
+**Cause:**
+The projection type reads attributes that the index does not store. A keys-only index stores the keys of the index and the table.
+
+**Solution:**
+Query a type that reads only projected attributes, such as the generated keys-only record, or give the index a projection type that includes the attributes. See [Keys-Only Records](../core-features/ProjectionModels.md#keys-only-records) and [Global Secondary Indexes](../advanced-topics/GlobalSecondaryIndexes.md).
+
+### Encrypted Property in a Projection
+
+**Error Message (no field encryptor configured):**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to EmployeeProfile. Error: Property SocialSecurityNumber is marked with [Encrypted] but no IFieldEncryptor is configured. Add the Oproto.FluentDynamoDb.Encryption.Kms package and configure encryption.
+```
+The inner exception is an `InvalidOperationException` with the same text.
+
+**Error Message (context-bound encryptor without an ambient context id):**
+```
+DynamoDbMappingException: Failed to execute Query operation and map to EmployeeProfile. Error: Failed to convert DynamoDB attribute 'SocialSecurityNumber' to String. ...
+```
+The innermost exception comes from your encryptor, because it was called without the context id that encrypted the value.
+
+**Cause:**
+A projection decrypts the encrypted properties of its source entity with the encryptor of the table's options. A context-bound encryptor (for example KMS) reads the ambient `DynamoDbOperationContext.EncryptionContextId`.
+
+**Solution:**
+Configure the encryptor, and set the ambient context id before the query:
+```csharp fixture=projection-models
+var options = new FluentDynamoDbOptions().WithEncryption(fieldEncryptor);
+var employees = new EmployeesTable(client, "Employees", options);
+
+DynamoDbOperationContext.EncryptionContextId = "tenant-1";
+
+var profiles = await employees.Employees.Query(x => x.Id == employeeId)
+    .ToListAsync<Employee, EmployeeProfile>();
+```
+See [Encrypted, Blob and JSON Blob Properties](../core-features/ProjectionModels.md#encrypted-blob-and-json-blob-properties) and the [Encryption Guide](../core-features/encryption-guide.md).
+
+### Compile Errors With Projection Types
+
+| Code | Message | Cause and Fix |
+|------|---------|---------------|
+| CS0311 or CS1503 | `The type 'TransactionSummary' cannot be used as type parameter 'TEntity' ...` or `Argument 1: cannot convert from 'TransactionSummary' to 'Transaction'` | A projection is read-only. Pass `Put`, `Update` and `Delete` the entity. |
+| CS0311 | `The type 'TransactionSummary' cannot be used as type parameter 'T' in ... GetItemAsync<T>` | `GetItemAsync()` returns entities. Read a projection with `Query(...)` and `ToListAsync<Transaction, TransactionSummary>()`. |
+| CS1660 | `Cannot convert lambda expression to type 'string' because it is not a delegate type` | `WithProjection` takes a string of attribute names. Query a projection type to select attributes with C# types. |
+| CS0117 | `'TransactionSummary' does not contain a definition for 'ProjectionExpression'` | The generated member is `ProjectedAttributeNames`, a list of attribute names. |
+| CS1729 | `'DynamoDbIndex<TransactionSummary>' does not contain a constructor that takes 3 arguments` | The index constructors take the table and the index name. Choose the result type with the projection type, or call `WithProjection(...)` on the query. |
+
+```csharp fixture=projection-models
+// ✅ Write the entity
+await table.Transactions.PutAsync(new Transaction { Id = transactionId, Amount = 10m, Status = "ACTIVE" });
+
+// ✅ Read one item as a projection
+var summary = (await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>()).FirstOrDefault();
+
+// ✅ Names of the attributes a projection requests
+IReadOnlyList<string> names = TransactionSummary.ProjectedAttributeNames;
+
+// ✅ An index with a default result type
+var summaryIndex = new DynamoDbIndex<TransactionSummary>(table, "StatusIndex");
+```
 
 ## LINQ Expression Errors
 
@@ -374,7 +529,7 @@ Use correct placeholder syntax:
 **Error Message:**
 ```
 InvalidKeyExpressionException: Property 'Status' is not a key attribute and cannot be used in Query().Where(). 
-Use WithFilter() instead.
+Use WithFilter() to filter on non-key attributes.
 ```
 
 **Cause:**
@@ -384,17 +539,17 @@ Attempting to use a non-key property in a Query().Where() expression. Key condit
 
 Move non-key properties to WithFilter():
 
-```csharp
+```csharp fixture=linq-expressions
 // ❌ Wrong - Status is not a key attribute
-await table.Query
-    .Where<User>(x => x.PartitionKey == userId && x.Status == "active")
-    .ToListAsync<User>();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId && x.Status == "active")
+    .ToListAsync();
 
 // ✅ Correct - Move Status to filter
-await table.Query
-    .Where<User>(x => x.PartitionKey == userId)
-    .WithFilter<User>(x => x.Status == "active")
-    .ToListAsync<User>();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Status == "active")
+    .ToListAsync();
 ```
 
 **Understanding the Difference:**
@@ -426,17 +581,17 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     // Add [DynamoDbAttribute] to make it queryable
     [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
 }
 
 // Now this works
-await table.Query
-    .Where<User>(x => x.UserId == userId)
-    .WithFilter<User>(x => x.Email.StartsWith("admin@"))
-    .ToListAsync<User>();
+var usersTable = new UsersTable(client, "users");
+var admins = await usersTable.Query(x => x.UserId == "user-123")
+    .WithFilter(x => x.Email.StartsWith("admin@"))
+    .ToListAsync();
 ```
 
 **See Also:**
@@ -458,28 +613,42 @@ Attempting to call a C# method on an entity property. DynamoDB can't execute C# 
 
 Transform values before the query:
 
-```csharp
+```csharp fixture=linq-expressions
 // ❌ Wrong - Can't call ToUpper() on entity property
-await table.Query
-    .WithFilter<User>(x => x.Name.ToUpper() == "JOHN")
-    .ToListAsync<User>();
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Name.ToUpper() == "JOHN")
+    .ToListAsync();
 
 // ✅ Correct - Transform the comparison value
 var upperName = "JOHN";
-await table.Query
-    .WithFilter<User>(x => x.Name == upperName)
-    .ToListAsync<User>();
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Name == upperName)
+    .ToListAsync();
+```
 
+```csharp
 // ✅ Alternative - Store normalized data
-// Add a computed property for case-insensitive queries
-[DynamoDbAttribute("name_upper")]
-[Computed(nameof(Name))]
-public string NameUpper => Name.ToUpper();
+// Keep a second attribute with the normalized value and set it when you save the item:
+// user.NameUpper = user.Name.ToUpperInvariant();
+[DynamoDbTable("users")]
+public partial class User
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("name_upper")]
+    public string NameUpper { get; set; } = string.Empty;
+}
 
 // Then query the normalized field
-await table.Query
-    .WithFilter<User>(x => x.NameUpper == "JOHN")
-    .ToListAsync<User>();
+var usersTable = new UsersTable(client, "users");
+var johns = await usersTable.Query(x => x.UserId == "user-123")
+    .WithFilter(x => x.NameUpper == "JOHN")
+    .ToListAsync();
 ```
 
 **See Also:**
@@ -500,40 +669,49 @@ Attempting to pass the entity parameter or its properties to a method call. Dyna
 
 Evaluate the method before the query:
 
-```csharp
+```csharp fixture=linq-expressions
 // ❌ Wrong - Method references entity parameter
-await table.Query
-    .Where<User>(x => x.Id == ComputeId(x))
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == Ids.ComputeId(x))
+    .ToListAsync();
 
 // ❌ Wrong - Method references entity property
-await table.Query
-    .Where<User>(x => x.Id == ComputeId(x.UserId))
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == Ids.ComputeId(x.Name))
+    .ToListAsync();
 
 // ✅ Correct - Evaluate method with captured values
-var userId = GetCurrentUserId();
-var computedId = ComputeId(userId);
-await table.Query
-    .Where<User>(x => x.Id == computedId)
-    .ExecuteAsync();
+var currentUserId = Ids.GetCurrentUserId();
+var computedId = Ids.ComputeId(currentUserId);
+await table.Users.Query()
+    .Where(x => x.PartitionKey == computedId)
+    .ToListAsync();
+
+public static class Ids
+{
+    public static string ComputeId(User user) => $"USER#{user.Name}";
+    public static string ComputeId(string value) => $"USER#{value}";
+    public static string GetCurrentUserId() => "123";
+}
 ```
 
 **Valid Method Calls:**
 You CAN call methods on captured values (not entity properties):
 
-```csharp
+```csharp fixture=linq-expressions
 // ✅ Valid - Method call on captured value
-var userId = GetUserId();
-await table.Query
-    .Where<User>(x => x.Id == userId.ToString())
-    .ExecuteAsync();
+var currentUserId = GetUserId();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == currentUserId.ToString())
+    .ToListAsync();
 
 // ✅ Valid - Complex expression on captured value
 var date = DateTime.Now;
-await table.Query
-    .WithFilter<Order>(x => x.CreatedDate > date.AddDays(-30))
-    .ExecuteAsync();
+await table.Orders.Query(x => x.CustomerId == customerId)
+    .WithFilter(x => x.CreatedDate > date.AddDays(-30))
+    .ToListAsync();
+
+static string GetUserId() => "USER#123";
 ```
 
 **See Also:**
@@ -554,16 +732,18 @@ Using assignment operator (=) instead of comparison operator (==).
 
 Use comparison operators:
 
-```csharp
-// ❌ Wrong - Assignment operator
-await table.Query
-    .Where<User>(x => x.Id = "user123")
-    .ExecuteAsync();
+```csharp skip
+// ❌ Wrong - Assignment operator (does not compile: an expression tree cannot contain an assignment)
+await table.Users.Query()
+    .Where(x => x.PartitionKey = "user123")
+    .ToListAsync();
+```
 
+```csharp fixture=linq-expressions
 // ✅ Correct - Comparison operator
-await table.Query
-    .Where<User>(x => x.Id == "user123")
-    .ExecuteAsync();
+await table.Users.Query()
+    .Where(x => x.PartitionKey == "user123")
+    .ToListAsync();
 ```
 
 **See Also:**
@@ -584,18 +764,15 @@ Using an operator that DynamoDB doesn't support (like modulo %, bitwise operator
 
 Filter in application code after retrieval:
 
-```csharp
+```csharp fixture=linq-expressions
 // ❌ Wrong - Modulo not supported
-await table.Query
-    .WithFilter<User>(x => x.Age % 2 == 0)
-    .ExecuteAsync();
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Age % 2 == 0)
+    .ToListAsync();
 
 // ✅ Correct - Filter in application code
-var response = await table.Query
-    .Where<User>(x => x.PartitionKey == pk)
-    .ExecuteAsync();
-
-var evenAgeUsers = response.Items
+var users = await table.Users.Query(x => x.PartitionKey == userId).ToListAsync();
+var evenAgeUsers = users
     .Where(u => u.Age % 2 == 0)
     .ToList();
 ```
@@ -607,6 +784,19 @@ var evenAgeUsers = response.Items
 
 **See Also:**
 - [LINQ Expressions Guide](../core-features/LinqExpressions.md#supported-operators)
+
+### UnsupportedExpressionException - Encrypted Property
+
+**Error Message:**
+```
+UnsupportedExpressionException: Property 'Ssn' is marked [Encrypted] and cannot be compared in a key, filter or condition expression. ...
+```
+
+**Cause:**
+A lambda compares an `[Encrypted]` property (or a nested map member that has `[Encrypted]`) with a value or with another property, applies `StartsWith`, `Contains`, `Between`, `CompareTo` or `Size()` to it (also with a `null` argument), reads a member or an element of it, or uses it as a bare `bool`. An update expression that gives an `[Encrypted]` property a collection or byte array (`Set()` of a list or set, `Add`, `Delete`, `ListAppend`, `ListPrepend`) or calls `Append`, `Prepend`, `AppendRange`, `PrependRange` or `SetAt` on it throws the same exception. The stored attribute is ciphertext that changes with every write, so the comparison could never match, and the value would be sent to DynamoDB as plaintext. The exception is thrown when the expression is built.
+
+**Solution:**
+Remove the comparison and filter the decrypted items in your code, or query a separate attribute that is not encrypted. `AttributeExists()`, `AttributeNotExists()` and comparisons with `null` are allowed. A format string or `WithValue()` is not checked, so a value passed there is sent as given. See [Encrypted Properties in Expressions](../core-features/encryption-guide.md#encrypted-properties-in-expressions).
 
 ### ExpressionTranslationException - Complex Expression
 
@@ -623,30 +813,26 @@ The expression is too complex for the translator to handle.
 
 Use string-based expressions for complex scenarios:
 
-```csharp
+```csharp fixture=linq-expressions
 // ❌ Too complex for expression translator
-await table.Query
-    .WithFilter<User>(x => 
-        x.Items.Where(i => i.Active).Select(i => i.Price).Sum() > 100)
-    .ExecuteAsync();
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter(x => x.Items.Select(i => i.Length).Sum() > 100)
+    .ToListAsync();
 
 // ✅ Use string-based expression
-await table.Query
-    .WithFilter($"size({UserFields.Items}) > {{0}}", 0)
-    .ExecuteAsync();
+await table.Users.Query(x => x.PartitionKey == userId)
+    .WithFilter("size(items) > {0}", 0)
+    .ToListAsync();
 
 // Then filter in application code
-var response = await table.Query
-    .Where<User>(x => x.PartitionKey == pk)
-    .ExecuteAsync();
-
-var filtered = response.Items
-    .Where(u => u.Items.Where(i => i.Active).Sum(i => i.Price) > 100)
+var users = await table.Users.Query(x => x.PartitionKey == userId).ToListAsync();
+var filtered = users
+    .Where(u => u.Items.Select(i => i.Length).Sum() > 100)
     .ToList();
 ```
 
 **See Also:**
-- [LINQ Expressions Guide](../core-features/LinqExpressions.md#when-to-use-string-based)
+- [LINQ Expressions Guide](../core-features/LinqExpressions.md#when-to-keep-string-based)
 - [Expression Formatting Guide](../core-features/ExpressionFormatting.md)
 
 ### Reserved Word Errors
@@ -662,20 +848,23 @@ Using a DynamoDB reserved word without an attribute name placeholder.
 
 **Solution:**
 
-Use `WithAttributeName` for reserved words:
+Use `WithAttribute` to map a `#` placeholder to the attribute name:
 
 ```csharp
 // ❌ Wrong - 'status' is a reserved word
-var users = await table.Query
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Where($"{UserFields.Status} = {{0}}", "active")
+var failing = await table.Users.Query("pk = {0}", User.Keys.Pk("user123"))
+    .WithFilter("status = {0}", "active")
     .ToListAsync();
 
-// ✅ Correct - use attribute name placeholder
-var users = await table.Query
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .WithAttributeName("#status", UserFields.Status)
-    .Where($"#status = {{0}}", "active")
+// ✅ Correct - use an attribute name placeholder
+var users = await table.Users.Query("pk = {0}", User.Keys.Pk("user123"))
+    .WithFilter("#status = {0}", "active")
+    .WithAttribute("#status", "status")
+    .ToListAsync();
+
+// ✅ Lambda expressions alias attribute names for you
+var activeUsers = await table.Users.Query(x => x.UserId == "user123")
+    .WithFilter(x => x.Status == "active")
     .ToListAsync();
 ```
 
@@ -686,7 +875,8 @@ var users = await table.Query
 
 **See Also:**
 - [AWS DynamoDB Reserved Words](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html)
-- [Expression Formatting](../core-features/ExpressionFormatting.md#reserved-words)
+- [Expression Formatting](../core-features/ExpressionFormatting.md#reserved-word-handling)
+- [Reserved Word in a Manual Projection](#reserved-word-in-a-manual-projection)
 
 ## Performance Issues
 
@@ -707,15 +897,15 @@ var users = await table.Query
 
 1. **Use Query instead of Scan:**
 
-```csharp
+```csharp fixture=quick-reference
 // ❌ Slow - scans entire table
-var users = await table.Scan
-    .Where($"{UserFields.Status} = {{0}}", "active")
+var slow = await productsTable.Products.Scan()
+    .WithFilter(x => x.Category == "electronics")
     .ToListAsync();
 
-// ✅ Fast - queries with partition key
-var users = await table.Query
-    .WithKey(UserFields.Status, "active") // Requires GSI
+// ✅ Fast - queries the GSI with its partition key
+var fast = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "electronics")
     .ToListAsync();
 ```
 
@@ -738,49 +928,53 @@ public partial class User
 
 3. **Use pagination:**
 
-```csharp
+```csharp fixture=quick-reference
 // ❌ Loads all results at once
-var items = await table.Query
-    .WithKey(UserFields.Status, "active")
+var all = await productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "electronics")
     .ToListAsync();
 
 // ✅ Paginate results
-var query = table.Query
-    .WithKey(UserFields.Status, "active")
+var query = productsTable.CategoryIndex
+    .Query<Product>(x => x.Category == "electronics")
     .Take(100); // Limit page size
 
 var items = await query.ToListAsync();
 
-// Access pagination metadata via builder.Response
+// Access pagination metadata via query.Response
 if (query.Response?.HasMorePages == true)
 {
-    var nextQuery = table.Query
-        .WithKey(UserFields.Status, "active")
+    var nextItems = await productsTable.CategoryIndex
+        .Query<Product>(x => x.Category == "electronics")
         .Take(100)
-        .WithExclusiveStartKey(query.Response.LastEvaluatedKey);
-    
-    var nextItems = await nextQuery.ToListAsync();
+        .StartAt(query.Response.LastEvaluatedKey!)
+        .ToListAsync();
 }
 ```
 
-4. **Use projection expressions:**
+4. **Use a projection model or a projection expression:**
 
-```csharp
+```csharp fixture=projection-models
+// ✅ The projection type decides which attributes are retrieved
+var summaries = await table.Transactions.Query(x => x.Id == transactionId)
+    .ToListAsync<Transaction, TransactionSummary>();
+```
+
+```csharp fixture=quick-reference
 // ❌ Retrieves all attributes
-var users = await table.Query
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .ToListAsync();
+var all = await usersTable.Query(x => x.UserId == userId).ToListAsync();
 
-// ✅ Only retrieves needed attributes
-var users = await table.Query
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .WithProjection($"{UserFields.UserId}, {UserFields.Email}, {UserFields.Name}")
+// ✅ Only retrieves needed attributes (attribute names, not property names)
+var projected = await usersTable.Query(x => x.UserId == userId)
+    .WithProjection("pk, email, #name")
+    .WithAttribute("#name", "name")
     .ToListAsync();
 ```
 
 **See Also:**
 - [Performance Optimization](../advanced-topics/PerformanceOptimization.md)
 - [Querying Data](../core-features/QueryingData.md)
+- [Projection Models](../core-features/ProjectionModels.md)
 
 
 ### High Consumed Capacity
@@ -800,47 +994,46 @@ var users = await table.Query
 
 1. **Use batch operations:**
 
-```csharp
+```csharp fixture=quick-reference
+var userIds = new[] { "user-1", "user-2", "user-3" };
+
 // ❌ Multiple individual requests
-foreach (var userId in userIds)
+foreach (var id in userIds)
 {
-    await table.Get
-        .WithKey(UserFields.UserId, UserKeys.Pk(userId))
-        .GetItemAsync();
+    await usersTable.Get(id).GetItemAsync();
 }
 
 // ✅ Single batch request using static entry point
 var batch = DynamoDbBatch.Get;
-foreach (var userId in userIds)
+foreach (var id in userIds)
 {
-    batch.Add(table.Users.Get(userId));
+    batch = batch.Add(usersTable.Get(id));
 }
 var response = await batch.ExecuteAsync();
 ```
 
 2. **Use eventually consistent reads:**
 
-```csharp
+```csharp fixture=quick-reference
 // ❌ Consistent read (2x capacity)
-var user = await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .WithConsistentRead(true)
+var consistent = await usersTable.Get(userId)
+    .UsingConsistentRead(true)
     .GetItemAsync();
 
 // ✅ Eventually consistent read (1x capacity)
-var user = await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
+var eventual = await usersTable.Get(userId)
     .GetItemAsync(); // Consistent read is false by default
 ```
 
 3. **Monitor item sizes:**
 
-```csharp
+```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
+
 // Check consumed capacity
-var response = await table.Put
-    .WithItem(user)
-    .WithReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
-    .ExecuteAsync();
+var response = await usersTable.Put(user)
+    .ReturnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+    .ToDynamoDbResponseAsync();
 
 Console.WriteLine($"Consumed capacity: {response.ConsumedCapacity.CapacityUnits}");
 ```
@@ -897,11 +1090,9 @@ Using reflection-based features incompatible with AOT compilation.
 The library is AOT-compatible when using source generation. Ensure you're:
 
 1. **Using source-generated code:**
-```csharp
+```csharp fixture=quick-reference
 // ✅ AOT-compatible - uses generated code
-var user = await table.Get
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .GetItemAsync();
+var user = await usersTable.Get(userId).GetItemAsync();
 ```
 
 2. **Avoiding reflection-based patterns:**
@@ -983,13 +1174,13 @@ docker run -p 8000:8000 amazon/dynamodb-local
 ```
 
 2. **Configure client for local endpoint:**
-```csharp
+```csharp fixture=quick-reference
 var config = new AmazonDynamoDBConfig
 {
     ServiceURL = "http://localhost:8000"
 };
-var client = new AmazonDynamoDBClient(config);
-var table = new DynamoDbTableBase(client, "users");
+var localClient = new AmazonDynamoDBClient(config);
+var usersTable = new UsersTable(localClient, "users");
 ```
 
 3. **Create test tables:**
@@ -1015,23 +1206,21 @@ public string? MiddleName { get; set; }
 ```
 
 2. **Check for null before operations:**
-```csharp
+```csharp fixture=quick-reference
 if (user.MiddleName != null)
 {
-    await table.Update
-        .WithKey(UserFields.UserId, UserKeys.Pk(user.UserId))
-        .Set($"SET {UserFields.MiddleName} = {{0}}", user.MiddleName)
-        .ExecuteAsync();
+    await usersTable.Update(user.UserId)
+        .Set(x => new UserUpdateModel { MiddleName = user.MiddleName })
+        .UpdateAsync();
 }
 ```
 
 3. **Use attribute_exists for conditional operations:**
-```csharp
-await table.Update
-    .WithKey(UserFields.UserId, UserKeys.Pk("user123"))
-    .Set($"SET {UserFields.Name} = {{0}}", "New Name")
-    .WithCondition($"attribute_exists({UserFields.UserId})")
-    .ExecuteAsync();
+```csharp fixture=quick-reference
+await usersTable.Update("user123")
+    .Set(x => new UserUpdateModel { Name = "New Name" })
+    .Where(x => x.UserId.AttributeExists())
+    .UpdateAsync();
 ```
 
 ### Working with Complex Types
@@ -1043,10 +1232,17 @@ await table.Update
 DynamoDB supports nested objects (Maps):
 
 ```csharp
-public class Address
+// Nested types are mapped with [DynamoDbEntity] (AOT-compatible, no reflection)
+[DynamoDbEntity]
+public partial class Address
 {
+    [DynamoDbAttribute("street")]
     public string Street { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("city")]
     public string City { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("zip_code")]
     public string ZipCode { get; set; } = string.Empty;
 }
 
@@ -1056,12 +1252,14 @@ public partial class User
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     // Complex type stored as DynamoDB Map
+    [DynamoDbMap]
     [DynamoDbAttribute("address")]
     public Address Address { get; set; } = new();
-    
+
     // List of complex types
+    [DynamoDbMap]
     [DynamoDbAttribute("previous_addresses")]
     public List<Address> PreviousAddresses { get; set; } = new();
 }
@@ -1069,17 +1267,29 @@ public partial class User
 
 ## Testing Operation Context Assignments
 
-### `DynamoDbOperationContext.Current` is always null in unit tests
+### `DynamoDbOperationContext.Current` is null or not the context of my call
 
 **Symptoms**
-- After awaiting `GetItemAsync`, `ToListAsync`, `PutAsync`, etc., `DynamoDbOperationContext.Current` is unexpectedly `null`
-- FluentAssertions or xUnit assertions verifying context metadata fail
+- After awaiting `GetItemAsync`, `ToListAsync`, `PutAsync`, etc., `DynamoDbOperationContext.Current` is `null`, or it is the context of an earlier call
+- Assertions on `RawItems`, `ConsumedCapacity` or `PreOperationValues` fail
 
 **Cause**
-Unit test frameworks (e.g., xUnit) restore the original execution context when an awaited task completes. Because `DynamoDbOperationContext` uses `AsyncLocal`, the value assigned inside the library is lost once the framework resumes the test method.
+A builder terminal installs a new `OperationContextData` in the calling async flow when it starts and fills it when the call completes. `DynamoDbOperationContext` uses an `AsyncLocal`, and a change made inside an async method does not flow back to its caller, so `Current` is not set for the code that calls the terminal in these cases:
+
+- The terminal is awaited inside another async method, and `Current` is read in the caller of that method (a helper `async Task` of your own). Read `Current` in the method that awaits the terminal. The generated convenience methods (`table.Users.GetAsync(id)`, `table.Users.PutAsync(user)`) are not such a method: `Current` is readable after you await them.
+- Several calls were started from one flow (`Task.WhenAll`). `Current` points at the call that started last. Read the `Response` of each builder, or run each call in its own flow.
+- The call failed, also at the mapping of the response to entities. `Current` keeps the previous operation.
+- The terminal does not set the context: `ToDynamoDbResponseAsync()`. The batch get, batch write, transaction get and transaction write builders set `OperationType`, `EncryptionContextId`, the first `ConsumedCapacity` and `ResponseMetadata` only; read the items from their response.
 
 **Solution**
-Subscribe to the internal diagnostics event before invoking the operation and capture the context inside the same asynchronous flow. Remember to unsubscribe in a `finally` block.
+Read `Current` in the method that awaits the builder terminal. See [Operation Context](../core-features/BasicOperations.md#operation-context).
+
+```csharp
+var orders = await table.Orders.Query(x => x.CustomerId == "c1").ToListAsync();
+var rawItems = DynamoDbOperationContext.Current?.RawItems;
+```
+
+To observe the object that each of several parallel calls produced, subscribe to the internal diagnostics event before invoking the operations. The event fires once per completed call, in the flow of that call, with the object that the call filled. Unsubscribe in a `finally` block.
 
 ```csharp
 using Oproto.FluentDynamoDb.Context;
@@ -1102,7 +1312,7 @@ finally
 ```
 
 > **Warning**  
-> `DynamoDbOperationContextDiagnostics` is intended for diagnostics and test scenarios only. Production code should continue to read metadata from `DynamoDbOperationContext.Current`.
+> `DynamoDbOperationContextDiagnostics` is intended for diagnostics and test scenarios only. Production code reads the metadata from `DynamoDbOperationContext.Current`.
 
 ## Third-Party Analyzer False Positives
 
@@ -1113,10 +1323,12 @@ finally
 - Message: "Await PutAsync instead" (or UpdateAsync, DeleteAsync)
 
 **Example triggering the warning:**
-```csharp
+```csharp fixture=quick-reference
+var line = new OrderLine { CustomerId = customerId, LineId = "line-1" };
+
 await DynamoDbTransactions.Write
-    .Add(table.Transactions.Put(transaction))  // ⚠️ S6966: "Await PutAsync instead"
-    .Add(table.Orders.Update(orderId).Set(x => new OrderUpdateModel { Status = "shipped" }))  // ⚠️ S6966
+    .Add(ordersTable.OrderLines.Put(line))  // ⚠ S6966: "Await PutAsync instead"
+    .Add(ordersTable.Orders.Update(Order.Keys.Pk(customerId), Order.Keys.Sk("order-1")).Set(x => new OrderUpdateModel { Status = "shipped" }))  // ⚠ S6966
     .ExecuteAsync();
 ```
 
@@ -1132,11 +1344,13 @@ This is the same category of false positive that affects other .NET libraries wi
 
 Suppress S6966 at the call site:
 
-```csharp
+```csharp fixture=quick-reference
+var line = new OrderLine { CustomerId = customerId, LineId = "line-1" };
+
 #pragma warning disable S6966 // Builders are composed into transaction, not executed individually
 await DynamoDbTransactions.Write
-    .Add(table.Transactions.Put(transaction))
-    .Add(table.Orders.Update(orderId).Set(x => new OrderUpdateModel { Status = "shipped" }))
+    .Add(ordersTable.OrderLines.Put(line))
+    .Add(ordersTable.Orders.Update(Order.Keys.Pk(customerId), Order.Keys.Sk("order-1")).Set(x => new OrderUpdateModel { Status = "shipped" }))
     .ExecuteAsync();
 #pragma warning restore S6966
 ```

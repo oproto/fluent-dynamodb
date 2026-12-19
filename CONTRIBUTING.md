@@ -16,7 +16,8 @@ Thank you for your interest in contributing to Oproto.FluentDynamoDb! This docum
 
 Before you begin, ensure you have the following installed:
 
-- **.NET 8 SDK** or later
+- **.NET 10 SDK** or later (required: the library projects target `net8.0` and `net10.0`, and the .NET 8 SDK fails with NETSDK1045)
+  - The **.NET 8 runtime** is also needed to run the net8.0 test hosts
   - Download from [dotnet.microsoft.com](https://dotnet.microsoft.com/download)
   - Verify installation: `dotnet --version`
 
@@ -54,8 +55,8 @@ Before you begin, ensure you have the following installed:
 
 4. **Verify the setup**
    ```bash
-   # Run unit tests to verify everything is working
-   dotnet test --filter "Category=Unit"
+   # Run the main unit-test project to verify everything is working (takes a few seconds)
+   dotnet test Oproto.FluentDynamoDb.UnitTests
    ```
 
 ### Building the Project
@@ -80,14 +81,24 @@ dotnet build Oproto.FluentDynamoDb/Oproto.FluentDynamoDb.csproj
 
 The project has two types of tests:
 
-**Unit Tests** (fast, no external dependencies):
-```bash
-# Run all unit tests
-dotnet test --filter "Category=Unit"
+**Unit Tests** (no external dependencies):
 
-# Run unit tests for a specific project
+CI runs every test project of the solution except `Oproto.FluentDynamoDb.IntegrationTests` and `examples/Examples.Tests` (both need DynamoDB Local; `IntegrationTests` has its own job and `Examples.Tests` is not run in CI yet) and `Oproto.FluentDynamoDb.AotTests` (a console app, not a test host). It does not filter by `Category`. The one exception is `Oproto.FluentDynamoDb.SourceGenerator.UnitTests`, which takes about 3.5 minutes: CI runs it in full on Linux and only the `Category=Unit` tests on Windows and macOS.
+
+```bash
+# Run one unit-test project
 dotnet test Oproto.FluentDynamoDb.UnitTests
+
+# Run only the fast SourceGenerator tests (the selection CI uses on Windows and macOS)
+dotnet test Oproto.FluentDynamoDb.SourceGenerator.UnitTests --filter "Category=Unit"
+
+# Run every unit-test project, as CI does (the full SourceGenerator run takes about 3.5 minutes)
+dotnet sln Oproto.FluentDynamoDb.sln list | tr -d '\r' | tr '\\' '/' \
+  | grep -E 'Tests\.csproj$' | grep -vE '(IntegrationTests|AotTests|Examples\.Tests)\.csproj$' \
+  | xargs -n 1 dotnet test
 ```
+
+Do not use `dotnet test --filter "Category=Unit"` on the whole solution to run "all unit tests": most unit tests have no `Category` trait and are skipped by that filter.
 
 **Integration Tests** (require DynamoDB Local):
 ```bash
@@ -96,11 +107,14 @@ dotnet test Oproto.FluentDynamoDb.IntegrationTests
 
 # Run specific integration test class
 dotnet test --filter "FullyQualifiedName~QueryOperationsTests"
+
+# Concurrent runs on one machine: one DynamoDB Local port per run (default 8000)
+DYNAMODB_LOCAL_PORT=8123 dotnet test Oproto.FluentDynamoDb.IntegrationTests
 ```
 
 **All Tests**:
 ```bash
-# Run all tests (unit + integration)
+# Run all tests (unit + integration), requires DynamoDB Local
 dotnet test
 ```
 
@@ -272,6 +286,21 @@ Add your changes to the `[Unreleased]` section under the appropriate category:
 - **Security**: Security vulnerability fixes
 
 To skip changelog validation (for trivial changes), add the `skip-changelog` label to your PR.
+
+### Documentation validation
+
+If your change touches `docs/**`, `README.md`, `.kiro/steering/**`, or the public API or generator output that the documentation shows, run this before opening the PR (about 40 seconds):
+
+```bash
+dotnet run --project tools/docs-validate -c Release -- all
+```
+
+- It compiles the C# snippets in the documentation, checks for removed API patterns and checks internal links.
+- Known failures are recorded in `tools/docs-validate/allowlist/*.json`. Do not edit these files by hand and do not add keys to them.
+- Use `skip` on a fence only for deliberately wrong examples, abridged generated listings and pseudo-code. Fix every other failing snippet.
+- If a snippet fails because of a library bug, file an issue and mention it in the PR instead of rewriting the snippet.
+
+See [tools/docs-validate/README.md](tools/docs-validate/README.md) for the tool and [.kiro/steering/documentation.md](.kiro/steering/documentation.md) for the documentation rules.
 
 
 ## Coding Standards
@@ -476,7 +505,7 @@ public class QueryOperationsTests : IntegrationTestBase
 
 ### Test Categories
 
-Use traits to categorize tests:
+Traits are optional. CI selects unit tests by project, so a test in a unit-test project runs in CI without a `Category` trait. The `Category=Unit` trait only matters for `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` on Windows and macOS, where CI runs just the tests that carry it. Put the trait on fast SourceGenerator tests that should run on every OS.
 
 ```csharp
 [Trait("Category", "Unit")]
@@ -486,11 +515,12 @@ public class UnitTestClass { }
 public class IntegrationTestClass { }
 ```
 
-This allows running specific test categories:
+Traits let you run a subset of one project:
 ```bash
-dotnet test --filter "Category=Unit"
-dotnet test --filter "Category=Integration"
+dotnet test Oproto.FluentDynamoDb.SourceGenerator.UnitTests --filter "Category=Unit"
 ```
+
+`Category=Integration` does not always mean DynamoDB Local: some generator tests in `Oproto.FluentDynamoDb.SourceGenerator.UnitTests` carry it and compile code in-process. Do not use `Category!=Integration` to select unit tests.
 
 ### Code Coverage
 
@@ -756,7 +786,7 @@ tree Oproto.FluentDynamoDb
 
 **Verify the following**:
 
-- ✅ **DLL files** in `lib/net8.0/` directory
+- ✅ **DLL files** in the `lib/net8.0/` and `lib/net10.0/` directories
 - ✅ **XML documentation** files (`.xml`) alongside DLLs
 - ✅ **README.md** in the package root
 - ✅ **LICENSE** file in the package root
@@ -787,7 +817,7 @@ cat Oproto.FluentDynamoDb/Oproto.FluentDynamoDb.nuspec
 - License information is present
 - Tags are relevant and helpful
 - Dependencies list correct versions
-- Target framework is `net8.0`
+- Target frameworks are `net8.0` and `net10.0`
 
 #### 4. Test Package Locally
 
@@ -1085,7 +1115,7 @@ Error: Build failed with exit code 1
    dotnet test
    ```
 4. Check for missing dependencies or version conflicts
-5. Verify .NET 8 SDK is available in the workflow
+5. Verify the .NET 10 SDK and the .NET 8 runtime are installed in the workflow
 
 **Problem**: Package build fails
 ```
@@ -1261,7 +1291,7 @@ Error: Test execution timeout after 30 seconds
    - Check for environment-specific issues
 
 3. **Verify prerequisites**:
-   - .NET 8 SDK installed
+   - .NET 10 SDK installed (and the .NET 8 runtime for the net8.0 tests)
    - Java 17+ for integration tests
    - Git configured correctly
    - All dependencies restored

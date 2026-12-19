@@ -56,7 +56,8 @@ internal class ComplexTypeValidator
         ValidateAttributeCombinations(property, complexType);
 
         // Validate collection types
-        if (complexType.IsSet)
+        // The element type of a set matters only when the mapper converts the property (issue #361)
+        if (complexType.IsSet && property.HasAttributeMapping)
         {
             ValidateSetType(property, complexType);
         }

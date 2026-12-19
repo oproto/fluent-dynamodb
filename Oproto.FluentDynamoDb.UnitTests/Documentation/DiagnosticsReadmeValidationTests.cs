@@ -41,7 +41,7 @@ public class DiagnosticsReadmeValidationTests
     public void Readme_HasAllPrefixes_InAlphabeticalOrder()
     {
         var content = GetReadmeContent();
-        var expectedPrefixes = new[] { "DISC", "DYNDB", "FDDB", "PROJ", "SEC" };
+        var expectedPrefixes = new[] { "BIDX", "DISC", "DYNDB", "FDDB", "PROJ", "SEC" };
 
         var prefixPositions = new List<(string Prefix, int Position)>();
         foreach (var prefix in expectedPrefixes)

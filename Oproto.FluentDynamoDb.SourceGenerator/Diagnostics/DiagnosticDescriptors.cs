@@ -568,7 +568,7 @@ internal static class DiagnosticDescriptors
         description: "Custom types used with [DynamoDbMap] must be marked with [DynamoDbEntity] to generate the required mapping methods. This ensures AOT compatibility by avoiding reflection.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB107"));
 
-    // Projection Model Diagnostics (PROJ001-PROJ006, PROJ101-PROJ102)
+    // Projection Model Diagnostics (PROJ001-PROJ008, PROJ101-PROJ102)
 
     /// <summary>
     /// Error when a projection property does not exist on the source entity.
@@ -632,22 +632,33 @@ internal static class DiagnosticDescriptors
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "UseProjection attribute must reference a valid projection model type.",
+        description: "[UseProjection(typeof(T))] makes T the result type of the index query methods, which require a class that implements IReadOnlyEntity. T must exist and be a class marked with [DynamoDbProjection] (or [DynamoDbTable] or [DynamoDbEntity]), or a class that implements IReadOnlyEntity. The generator reports this diagnostic and does not generate code for the entity.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ005"));
 
     /// <summary>
-    /// Error when multiple conflicting [UseProjection] attributes are found for the same GSI.
+    /// Error when a projection property matches a source property but cannot be mapped.
     /// </summary>
-    public static readonly DiagnosticDescriptor ConflictingUseProjection = new(
-        "PROJ006",
-        "Conflicting UseProjection attributes",
-        "GSI '{0}' has multiple conflicting UseProjection attributes specifying different projection types",
+    public static readonly DiagnosticDescriptor ProjectionPropertyCannotBeMapped = new(
+        "PROJ007",
+        "Projection property cannot be mapped",
+        "Property '{0}' on projection '{1}' cannot be mapped: {2}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A GSI can only have one projection type constraint across all entities.",
-        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ006"));
-
+        description: "A projection property must match a stored (or [Extracted]) property of the source entity by name, have a setter that the generated code can call, and be projected together with the property it is extracted from. A projection must be a partial class.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ007"));
+    /// <summary>
+    /// Warning when a mapping attribute on a projection property has no effect.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectionPropertyAttributeIgnored = new(
+        "PROJ008",
+        "Attribute on projection property is ignored",
+        "Attribute '{0}' on projection property '{1}' is ignored. Mapping settings come from source property '{2}'.",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A projection reads every property the way its source entity property is configured. Mapping and security attributes written on a projection property have no effect.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "PROJ008"));
     /// <summary>
     /// Warning when a projection includes all properties from the source entity.
     /// </summary>
@@ -782,7 +793,7 @@ internal static class DiagnosticDescriptors
         description: "The [GenerateStreamConversion] attribute requires the Amazon.Lambda.DynamoDBEvents package to provide Lambda AttributeValue types for stream processing.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "SEC002"));
 
-    // Table Generation Redesign Diagnostics (FDDB001-FDDB004)
+    // Table Generation Redesign Diagnostics (FDDB001-FDDB007)
 
     /// <summary>
     /// Error when multiple entities share a table but no default entity is specified.
@@ -861,6 +872,18 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "When multiple entities share the same table, they must all specify the same custom namespace or leave the Namespace property unspecified. The generated table class can only be in one namespace.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB006"));
+    /// <summary>
+    /// Error when [GenerateAccessors] sets Modifier to Private or Protected.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnsupportedAccessorModifier = new(
+        "FDDB007",
+        "Unsupported accessor modifier",
+        "Entity '{0}' sets Modifier = AccessModifier.{1} in [GenerateAccessors], but the table class cannot call private or protected members of the nested accessor class; use Internal, or hide the accessor property with [GenerateEntityProperty(Modifier = ...)]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The operation methods of an entity accessor are members of a class nested in the generated table class, and C# does not let the table class call private or protected members of a nested class. [GenerateAccessors] therefore accepts only Public and Internal. To keep an entity's operations out of the public API, use Internal, or set [GenerateEntityProperty(Modifier = ...)] to hide the accessor property while the table's partial class still calls it.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB007"));
 
     // Extension Method Wrapper Generation Diagnostics (DYNDB1001-DYNDB1004)
 
@@ -1082,7 +1105,7 @@ internal static class DiagnosticDescriptors
         description: "When using type-based table references with [DynamoDbTable(typeof(T))], the referenced type must be declared as a partial class to allow the source generator to add implementation code.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB051"));
 
-    // Projection Interface Enhancement Diagnostics (FDDB060-FDDB062)
+    // Projection Interface Enhancement Diagnostics (FDDB060-FDDB061)
 
     /// <summary>
     /// Error when a projection references a source entity that doesn't exist or isn't properly configured.
@@ -1109,19 +1132,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "Projections inherit metadata (table name, partition key, sort key) from their source entity. The source entity must have valid metadata configuration for inheritance to succeed.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB061"));
-
-    /// <summary>
-    /// Error when a projection is used in an incompatible context (e.g., write operations).
-    /// </summary>
-    public static readonly DiagnosticDescriptor ProjectionInterfaceViolation = new(
-        "FDDB062",
-        "Projection interface violation",
-        "Projection '{0}' cannot be used in this context. Projections are read-only and implement IReadOnlyEntity<T>, not IDynamoDbEntity<T>. For write operations (Put, Update, Delete), use the source entity '{1}' instead.",
-        "DynamoDb",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Projections implement IReadOnlyEntity<T> which only supports read operations (Query, Get). For write operations, use the full source entity type that implements IDynamoDbEntity<T>.",
-        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB062"));
 
     // Index Configuration Conflict Diagnostics (FDDB053-FDDB055)
 
@@ -1172,11 +1182,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor IncludeProjectionWithoutProperties = new(
         "FDDB070",
         "Include projection without properties",
-        "Index '{0}' on entity '{1}' has ProjectionType = Include but no ProjectedProperties are defined. The index will project only the key attributes.",
+        "Index '{0}' on entity '{1}' has ProjectionType = Include but ProjectedProperties lists no non-key property. DynamoDB rejects an INCLUDE projection without non-key attributes when the table is created.",
         "DynamoDb",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "When using ProjectionType = Include, you should specify which non-key attributes to project. Without ProjectedProperties, only the key attributes will be included in the index projection.",
+        description: "An index with ProjectionType = Include projects the key attributes and the non-key attributes that you list. Set ProjectedProperties on the index attribute ([GsiPartitionKey], [GsiSortKey] or [LsiSortKey]) to the names of the properties to project, for example ProjectedProperties = new[] { nameof(Total) }. Key properties are projected automatically and do not count. Without a non-key property, CreateTableAsync builds an INCLUDE projection that DynamoDB rejects.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB070"));
 
     /// <summary>
@@ -1185,11 +1195,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor KeysOnlyWithUseProjection = new(
         "FDDB072",
         "KeysOnly with UseProjection",
-        "Index '{0}' on entity '{1}' has both ProjectionType = KeysOnly and [UseProjection] attribute. The [UseProjection] attribute takes precedence and the auto-generated Keys Only projection will not be used.",
+        "Index '{0}' on entity '{1}' has both ProjectionType = KeysOnly and [UseProjection] attribute. The non-generic Query() of the index returns the [UseProjection] type. The auto-generated Keys Only projection record is still generated and can be queried with Query<T>().",
         "DynamoDb",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "When both ProjectionType = KeysOnly and [UseProjection] are specified, the [UseProjection] attribute takes precedence. The auto-generated Keys Only projection record will not be generated. Consider removing one of these configurations to avoid confusion.",
+        description: "When both ProjectionType = KeysOnly and [UseProjection] are specified, the non-generic Query() methods of the typed index class return the [UseProjection] type. The Keys Only projection record ({IndexName}KeysProjection) is still generated in the table class and Query<{IndexName}KeysProjection>() still works. Remove [UseProjection] to make the Keys Only record the default result type of the index, or set another ProjectionType if the index projects more than its keys.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB072"));
 
     // Computed Key Accessor Overload Diagnostics (FDDB080-FDDB081)
@@ -1221,6 +1231,86 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The format string must contain exactly one placeholder ({0}, {1}, etc.) for each source property.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB090"));
+
+    // Named Property Placeholder Diagnostics (FDDB091-FDDB096)
+
+    /// <summary>
+    /// Error when a [Computed] attribute has multiple positional arguments containing '{', or a named-placeholder Format combined with explicit source properties.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AmbiguousNamedPlaceholderUsage = new(
+        "FDDB091",
+        "Ambiguous named placeholder usage",
+        "[Computed] on property '{0}' has multiple positional arguments containing '{{'. Use a single format string with {{PropertyName}} placeholders, or use property names without braces as separate positional arguments with a Format parameter.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Named placeholders in format strings cannot be combined with multiple positional source property arguments. Use either a single format string with {PropertyName} tokens, or separate property names with a Format parameter using positional {N} placeholders.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB091"));
+
+    /// <summary>
+    /// Error when a named placeholder references a property name that does not exist on the entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnresolvedNamedPlaceholder = new(
+        "FDDB092",
+        "Unresolved named placeholder",
+        "Named placeholder '{{{1}}}' in [Computed] on property '{0}' does not match any property on entity '{2}' (available properties: {3})",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Each {PropertyName} token in a named-placeholder format string must match a declared property on the entity (case-sensitive). Check for typos or missing properties.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB092"));
+
+    /// <summary>
+    /// Error when a format string mixes named placeholders (e.g., {Name}) with positional placeholders (e.g., {0}).
+    /// </summary>
+    public static readonly DiagnosticDescriptor MixedNamedAndPositionalPlaceholders = new(
+        "FDDB093",
+        "Mixed named and positional placeholders",
+        "Format string on property '{0}' mixes named placeholders (e.g., {{{1}}}) with positional placeholders (e.g., {{{2}}}). Use all named or all positional placeholders.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A format string must use either all named placeholders ({PropertyName}) or all positional placeholders ({N}). Mixing the two styles in the same format string is not allowed.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB093"));
+
+    /// <summary>
+    /// Error when a format string has an unclosed brace (malformed placeholder).
+    /// </summary>
+    public static readonly DiagnosticDescriptor MalformedPlaceholder = new(
+        "FDDB094",
+        "Malformed placeholder",
+        "Format string on property '{0}' has an unclosed brace at character offset {1}: '{2}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Every opening brace '{' in a format string must have a matching closing brace '}'. Check for unclosed placeholders.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB094"));
+
+    /// <summary>
+    /// Error when a format string contains an empty placeholder '{}'.
+    /// </summary>
+    public static readonly DiagnosticDescriptor EmptyPlaceholder = new(
+        "FDDB095",
+        "Empty placeholder",
+        "Format string on property '{0}' has an empty placeholder '{{}}' at character offset {1}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Placeholders must contain either a property name ({PropertyName}) or a positional index ({N}). Empty placeholders ({}) are not allowed.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB095"));
+
+    /// <summary>
+    /// Warning when a placeholder like {0} matches both a declared property name and a positional index; resolved as property name.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AmbiguousPlaceholderNameIndex = new(
+        "FDDB096",
+        "Ambiguous placeholder name/index",
+        "Placeholder '{{{1}}}' on property '{0}' matches both a property name and a positional index. It was resolved as a property name. Consider renaming the property to avoid ambiguity.",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A placeholder token matches both a property name on the entity and a valid positional index. It is resolved as a property name reference. Consider renaming the property to avoid ambiguity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB096"));
 
     // Index Attribute Redesign Diagnostics (DYNDB120-DYNDB127)
 
@@ -1327,6 +1417,471 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "A DynamoDB index name cannot be used as both a Global Secondary Index and a Local Secondary Index within the same entity. Use distinct index names for GSI and LSI.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB127"));
+    /// <summary>
+    /// Error when a Format string is configured on a <c>char</c> or <c>TimeSpan</c> property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatNotSupportedForCharOrTimeSpan = new(
+        "DYNDB128",
+        "Format is not supported for char and TimeSpan",
+        "Property '{0}' of type '{1}' does not support a Format string",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A char property is stored as a one-character string and a TimeSpan property is stored as a number of ticks, so neither has a configurable text format. Remove the Format setting from the [DynamoDbAttribute].",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB128"));
+    /// <summary>
+    /// Error when a partition or sort key property that is not a <c>string</c> has a Prefix.
+    /// </summary>
+    public static readonly DiagnosticDescriptor PrefixNotSupportedForNonStringKey = new(
+        "DYNDB129",
+        "Prefix is only supported on a string key",
+        "Key property '{0}' of type '{1}' cannot have a Prefix because only a string key can",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A key with a Prefix is written as the string \"prefix#value\", but the mapper reads a typed key property (int, Guid, DateTime, bool, enum, char, TimeSpan and every other non-string type) back from its typed attribute form, so the item could not be read, and CreateTableAsync declares a numeric key as N. Remove the Prefix, or use a string key property with a [Computed] format that contains the prefix and the value.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB129"));
+
+    /// <summary>
+    /// Warning when the stream mapper that [GenerateStreamConversion] generates does not read a property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor StreamPropertyNotSupported = new(
+        "DYNDB131",
+        "Property is not read by the generated stream mapper",
+        "Property '{0}' of entity '{1}' (type '{2}') is not read by the generated stream mapper: {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The stream mapper of an entity with [GenerateStreamConversion] reads a DynamoDB stream image without a blob provider. A property whose conversion needs one, or that has no stream conversion, keeps its default value in the entity that FromDynamoDbStream returns. Read the property from the image yourself, or remove it from the stream entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB131"));
+
+    /// <summary>
+    /// Error when a <c>TimeSpan</c> component of a computed key <c>Format</c> has a format specifier.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatSpecifierNotSupportedOnTimeSpanKeyComponent = new(
+        "DYNDB130",
+        "Format specifier is not supported on a TimeSpan key component",
+        "Computed key property '{0}' cannot have a format specifier on its TimeSpan component '{1}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A TimeSpan component of a computed key is written as its tick count. A format specifier such as c, g or G writes another text (for example 01:30:00.1234567), which Extract*Components and an [Extracted] property cannot read, because they read a tick count. Remove the specifier from the placeholder of the TimeSpan component.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB130"));
+    /// <summary>
+    /// Error when a key part is nullable in a place where the generated key code does not compile: a nullable
+    /// value type or a <c>string?</c> component of a computed partition or sort key, a nullable value type
+    /// component of a computed index key, or a nullable value type partition or sort key.
+    /// </summary>
+    public static readonly DiagnosticDescriptor KeyPartCannotBeNull = new(
+        "DYNDB132",
+        "A key part cannot be null",
+        "Key part '{0}' of type '{1}' in the key '{2}' cannot be null",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A key is built from its parts, and a missing part cannot be addressed, so a key part must have a value. The generated key builders and the typed Get, Update and Delete overloads take the part as a parameter, and a nullable value type (int?, DateTime?, Guid?, an enum?) or a string? parameter in these places generates code that does not compile. Declare the property with a non-nullable type, and give the entity a default value for the part where the item can have none.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB132"));
+
+    /// <summary>
+    /// Error when <c>[Encrypted]</c> is on a property that is not a single value: a collection, a map, a nested entity,
+    /// a GeoLocation or a JSON blob (GitHub issue #314).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EncryptedPropertyTypeNotSupported = new(
+        "DYNDB133",
+        "[Encrypted] is not supported on this property type",
+        "Property '{0}' with type '{1}' is marked [Encrypted] but is {2}; only a single value can be encrypted",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "[Encrypted] encrypts one value per property: the text of the value, or the raw bytes of a byte[]. A collection, a map, a nested entity, a GeoLocation or a JSON blob has no single text, so the generated reader did not compile (CS0117, CS1525). The generated writer would have used ToString(), but the entity could not compile, so nothing was stored. Mark one property per value with [Encrypted], or serialize the value to one string (for example JSON) and encrypt that string.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB133"));
+
+    /// <summary>
+    /// Error when the key or value of a <c>Dictionary</c> property, or the element of a <c>List&lt;T&gt;</c> property, has
+    /// no conversion (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnsupportedMapOrListElementType = new(
+        "DYNDB134",
+        "Map or list element type is not supported",
+        "Property '{0}' has type '{1}' and {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A Dictionary property is stored as a DynamoDB map, and a List<T> property as a list. The generated mapper converts a map key that is a string, a map value that is a string, a number, a bool, a date or time, a Guid, an enum, a byte array or an AttributeValue, and a list element of the same kinds. Another key, value or element type (a nested entity, a list, a dictionary, a nullable value type) generated code that did not compile. Use a nested type marked [DynamoDbMap] for a structured value, a List<T> of a supported element type, or [JsonBlob] to store any type as JSON.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB134"));
+
+    /// <summary>
+    /// Error when a nested entity type is used as a property type without <c>[DynamoDbMap]</c> (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor NestedEntityRequiresDynamoDbMap = new(
+        "DYNDB135",
+        "Nested entity property requires [DynamoDbMap]",
+        "Property '{0}' has the nested entity type '{1}' and must be marked [DynamoDbMap]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A property whose type is marked [DynamoDbEntity] (or a List<T> of such a type) is stored as a DynamoDB map only when the property is marked [DynamoDbMap]. Without the attribute the generated mapper converted the entity like a scalar and did not compile. Add [DynamoDbMap] to the property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB135"));
+
+    /// <summary>
+    /// Error when the generated mapper cannot assign a property: init-only, no setter or <c>required</c> (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor PropertyNotAssignable = new(
+        "DYNDB136",
+        "Property cannot be assigned by the generated mapper",
+        "Property '{0}' of '{1}' cannot be assigned by the generated mapper because {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper creates the entity with new T() and assigns each mapped property. An init-only property, a property without a setter and a required property cannot be assigned that way, and the generated code did not compile. Declare the property with { get; set; } and without the required modifier.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB136"));
+
+    /// <summary>
+    /// Error when the generated mapper cannot create the entity: a struct, an abstract class or no parameterless
+    /// constructor (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EntityCannotBeCreated = new(
+        "DYNDB137",
+        "Entity cannot be created by the generated mapper",
+        "Entity '{0}' cannot be created by the generated mapper because {1}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper creates the entity with new T(). A struct (record struct), an abstract class and a class or record whose constructors all need arguments (a positional record, a primary constructor) cannot be created that way, and the generated code did not compile. Declare the entity as a class or record class with properties declared in the body ({ get; set; }) and a constructor without required parameters.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB137"));
+
+    /// <summary>
+    /// Error when an enum property has a <c>Format</c> that cannot be read back (GitHub issue #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EnumFormatNotSupported = new(
+        "DYNDB138",
+        "Format is not supported on this enum",
+        "Property '{0}' has Format '{1}', which cannot be read back for an enum; use G, F or D",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "An enum with a Format is stored as the formatted text. The formats G (the name), F (the name, or the flag names) and D (the number) are read back with Enum.Parse. The format X (hexadecimal) and any other format cannot be reversed, and a hexadecimal text that has only digits would read as a different value. Use G, F or D, or remove the Format.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB138"));
+
+    /// <summary>
+    /// Error when an entity is not generated because an entity that it maps or relates to has errors. The generated code
+    /// of the entity calls the generated code of the other entity (GitHub issues #314 and #248).
+    /// </summary>
+    public static readonly DiagnosticDescriptor EntityUsesRejectedEntity = new(
+        "DYNDB139",
+        "Entity uses an entity that has errors",
+        "Entity '{0}' is not generated because it uses '{1}', which has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper of an entity calls the generated mapper of every nested entity (a [DynamoDbMap] property) and every related entity (a [RelatedEntity] with a sort key pattern) that it uses. When one of those entities has an error, no code is generated for it, so no code is generated for the entities that use it either. Fix the error that is reported for the used entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB139"));
+
+    /// <summary>
+    /// Error when <c>[BlobStorage]</c> and <c>[Encrypted]</c> are on the same property. Encrypting the blob content before
+    /// the upload is not implemented (GitHub issue #280).
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlobStorageWithEncrypted = new(
+        "DYNDB140",
+        "[BlobStorage] cannot be combined with [Encrypted]",
+        "Property '{0}' combines [BlobStorage] and [Encrypted], which is not supported",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A [BlobStorage] property stores the content in an external blob store and keeps only a reference in DynamoDB. [Encrypted] encrypts the value that is stored in the DynamoDB item, and it does not encrypt the blob content. The generated mapper read the encrypted reference with BlobData<T>.Parse, which does not exist (CS0117), and wrote the text of the BlobData object. Use [BlobStorage] with [Sensitive] and let the blob provider encrypt the content (for example S3 server-side encryption), or use [Encrypted] on a property that is stored inline.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB140"));
+    /// <summary>
+    /// Error when a <c>[RelatedEntity]</c> property relates to a type that is not an entity: the generated mapper calls
+    /// <c>FromDynamoDb</c> on it (GitHub issue #282).
+    /// </summary>
+    public static readonly DiagnosticDescriptor RelatedEntityTypeNotAnEntity = new(
+        "DYNDB141",
+        "[RelatedEntity] type is not an entity",
+        "Property '{0}' is a [RelatedEntity] of type '{1}', which is not an entity; mark the type with [DynamoDbTable]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated mapper fills a [RelatedEntity] property by calling FromDynamoDb on the related type (the EntityType, else the property type or the element type of the collection). Only a type marked [DynamoDbTable] or [DynamoDbEntity] has that method, so for any other type the generated code did not compile (CS0117). The generator reports this diagnostic on the property and does not generate code for the entity. Mark the related type with [DynamoDbTable] for the same table as the entity, or remove [RelatedEntity] from the property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB141"));
+
+    /// <summary>
+    /// Error when a name in <c>ProjectedProperties</c> of an index attribute is not a stored property of the entity
+    /// (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectedPropertyNotFound = new(
+        "DYNDB142",
+        "Unknown property in ProjectedProperties",
+        "Index '{0}' on entity '{1}' lists '{2}' in ProjectedProperties, but '{1}' has no property with that name that is stored in DynamoDB",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "ProjectedProperties on [GsiPartitionKey], [GsiSortKey] and [LsiSortKey] lists the C# names of the entity properties that an Include index projects. Each name must be a property of the entity with a [DynamoDbAttribute]. A property that is not stored in DynamoDB (a related entity, an extracted component) cannot be projected. The generator reports this diagnostic and does not generate code for the entity. Use nameof(Property) to keep the names in step with the entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB142"));
+
+    /// <summary>
+    /// Warning when <c>[GsiPartitionKey]</c> and <c>[GsiSortKey]</c> of the same index list different
+    /// <c>ProjectedProperties</c> (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ConflictingProjectedProperties = new(
+        "DYNDB143",
+        "Conflicting ProjectedProperties on an index",
+        "Index '{0}' on entity '{1}' lists different ProjectedProperties on [GsiPartitionKey] ({2}) and [GsiSortKey] ({3}); the [GsiPartitionKey] list is used",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The projected properties belong to the index, not to one of its key attributes. When [GsiPartitionKey] and [GsiSortKey] of the same index both set ProjectedProperties, the [GsiPartitionKey] list is used and the [GsiSortKey] list is ignored, as for Name and ProjectionType. This warning is reported when the two lists name different properties (the order does not matter). Set the list on one of the two attributes, or make them equal.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB143"));
+
+    /// <summary>
+    /// Warning when <c>ProjectedProperties</c> is set on an index whose projection type is not Include
+    /// (GitHub issue #300).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectedPropertiesIgnored = new(
+        "DYNDB144",
+        "ProjectedProperties is ignored",
+        "Index '{0}' on entity '{1}' sets ProjectedProperties, but its ProjectionType is {2}; the list is ignored",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "ProjectedProperties is used only when the index has ProjectionType = Include. An All index projects every attribute and a KeysOnly index projects only the keys, so the list has no effect. Set ProjectionType = ProjectionType.Include on the index attribute, or remove ProjectedProperties.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB144"));
+
+    /// <summary>
+    /// Error when a <c>Format</c> is set on a <c>string</c>, <c>Guid</c>, <c>Ulid</c>, <c>bool</c> or <c>byte[]</c>
+    /// property (GitHub issues #340 and #362).
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatNotSupportedOnType = new(
+        "DYNDB145",
+        "Format is not supported on this type",
+        "Property '{0}' of type '{1}' has Format '{2}', but a {3} has no format string; remove the Format",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A Format string is applied to a number, a DateTime, a DateTimeOffset, a DateOnly, a TimeOnly or an enum. A string, a Guid, a Ulid, a bool and a byte[] are stored as they are (text, text, text, BOOL and Binary) and have no format that the mapper applies and reads back. The generated write cast the value to IFormattable (CS0030) and the generated read assigned the text to the property (CS0029). The generator now reports this diagnostic on the property and does not generate code for the entity. Remove the Format setting from the [DynamoDbAttribute].",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB145"));
+
+    /// <summary>
+    /// Error when an entity accessor property or an index property of a table class has the name of another member of
+    /// that class (GitHub issue #368).
+    /// </summary>
+    public static readonly DiagnosticDescriptor TableMemberNameCollision = new(
+        "DYNDB146",
+        "Name collides with a member of the generated table class",
+        "{0} is named '{1}', which {2}; give it another name with {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated table class declares fixed members (Name, Options, Logger, DynamoDbClient, Query, Get, Put, Update, Delete, Scan and their Async forms, and others), one accessor property for each entity and one property for each index. Two members cannot have the same name, so an accessor or index property named like one of them gave CS0102 in the generated table file. The default accessor name is the entity class name with an s appended, so an entity named Option collides with Options. The generator now reports this diagnostic and does not generate the table class. Set another name with [GenerateEntityProperty(Name = \"...\")] on the entity, or with the Name setting of the index attribute.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB146"));
+
+    /// <summary>
+    /// Warning when a synchronous accessor that reads entities out of a batch, transaction, PartiQL or operation
+    /// context response is called with an entity that has [Encrypted] or [BlobStorage] properties (GitHub issue #306).
+    /// Reported by <c>SyncReadOfAsyncEntityAnalyzer</c>, not by the generator.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SyncReadOfAsyncEntity = new(
+        "DYNDB147",
+        "Entity with [Encrypted] or [BlobStorage] properties is read synchronously",
+        "{0} has [Encrypted] or [BlobStorage] properties and cannot be read with {1}.{2}<{0}>; use {1}.{3}<{0}> instead",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A property with [Encrypted] or [BlobStorage] can only be read asynchronously: the value is decrypted with the IFieldEncryptor of the options and the blob is loaded with the blob storage provider. The synchronous accessors of BatchGetResponse, TransactionGetResponse, BatchPartiQLResponse, CompoundEntityResult and OperationContextData throw a DynamoDbMappingException (CompoundEntityResult throws a NotSupportedException) for such an entity. Call the async method of the same name with the Async suffix instead. A call through a generic method whose type argument is a type parameter is not analyzed and still throws at run time.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB147"));
+
+    /// <summary>
+    /// Warning in <c>Declared</c> mode when a mapped <c>DateTime</c>, <c>DateTime?</c> or collection of <c>DateTime</c>, or an
+    /// <c>[Extracted]</c> <c>DateTime</c> key component, has no declared <c>DateTimeKind</c> (rules C1 to C3). Reported once, where
+    /// the declaration would be written. Part of the DateTime enforcement feature (DYNDB148 to DYNDB158).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeWithoutDeclaredKind = new(
+        "DYNDB148",
+        "DateTime has no declared DateTimeKind",
+        "{0} '{1}' of '{2}' is a DateTime without a declared DateTimeKind; add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A DateTime carries a Kind (Utc, Local or Unspecified), and the same clock time with another Kind is another instant. The library converts a value on write only when the property declares a DateTimeKind, and ToUniversalTime() treats an Unspecified value as local time. A property or key component that declares its kind says which one the code means. The warning is reported only for an entity, a nested type or a property that sets DateTimeEnforcement.Declared. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB148"));
+    /// <summary>
+    /// Error in <c>Strict</c> mode when a mapped <c>DateTime</c>, <c>DateTime?</c> or collection of <c>DateTime</c> has no declared
+    /// <c>DateTimeKind</c> (rules C1 and C2), or an <c>[Extracted]</c> <c>DateTime</c> key component has none (rule C3). The same
+    /// finding as <see cref="DateTimeWithoutDeclaredKind"/>, an error, so that a <c>Strict</c> property or key component always has
+    /// a kind to check against.
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeWithoutDeclaredKindStrict = new(
+        "DYNDB149",
+        "DateTime has no declared DateTimeKind",
+        "{0} '{1}' of '{2}' is a DateTime without a declared DateTimeKind; add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to {3}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A DateTimeEnforcement.Strict property checks at run time that the Kind of every value it writes is the DateTimeKind it declares, so it must declare one. Without a declaration there is nothing to check against. Add DateTimeKind = DateTimeKind.Utc, Local or Unspecified to the [DynamoDbAttribute] of the property, or to the [Extracted] attribute of a key component. Adding DateTimeKind to a property that already stores data changes how a Local or Unspecified value is written from then on. For a key component the declaration is an assertion and converts nothing, but switching to Strict changes which values the key builders accept, so audit the stored keys first. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the entity to get the warning DYNDB148 instead.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB149"));
+    /// <summary>
+    /// Warning in <c>Declared</c> mode when a key component declares <c>Local</c> or <c>Unspecified</c> and its placeholder has no
+    /// format specifier (rule C5), so the key text ends in a literal <c>Z</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor KeyComponentKindNotCarriedByKeyText = new(
+        "DYNDB150",
+        "Key component kind cannot be carried by the key text",
+        "Key component '{0}' of '{1}' declares DateTimeKind.{2} but its key text ends in a literal Z; declare DateTimeKind.Utc or add a format specifier to the placeholder",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The key text of a DateTime component without a format specifier is the clock of the value as yyyy-MM-ddTHH:mm:ss.fffZ, with a literal Z and no conversion. A component that declares Local or Unspecified therefore stores a clock that claims to be UTC. Declare DateTimeKind.Utc and pass UTC values, or give the placeholder a format specifier that says what the text means. The warning is reported once for each key that uses the component.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB150"));
+    /// <summary>
+    /// Error in <c>Strict</c> mode when a key component declares <c>Local</c> or <c>Unspecified</c> and its placeholder has no format
+    /// specifier (rule C5). The same finding as <see cref="KeyComponentKindNotCarriedByKeyText"/>, an error.
+    /// </summary>
+    public static readonly DiagnosticDescriptor KeyComponentKindNotCarriedByKeyTextStrict = new(
+        "DYNDB151",
+        "Key component kind cannot be carried by the key text",
+        "Key component '{0}' of '{1}' declares DateTimeKind.{2} but its key text ends in a literal Z; declare DateTimeKind.Utc or add a format specifier to the placeholder",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The key text of a DateTime component without a format specifier is the clock of the value as yyyy-MM-ddTHH:mm:ss.fffZ, with a literal Z and no conversion. A Strict key component that declares Local or Unspecified would store a clock that claims to be UTC, so the entity does not build. Declare DateTimeKind.Utc and pass UTC values, or give the placeholder a format specifier that says what the text means. Changing the kind or the specifier of a key changes its text, and items stored under the old text are not found by the new one. An error cannot be silenced with #pragma: set DateTimeEnforcement.Declared on the component or the entity to get the warning DYNDB150 instead. The error is reported once for each key that uses the component.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB151"));
+    /// <summary>
+    /// Warning in <c>Declared</c> mode when a <c>Format</c> or a key specifier writes a zone that the declared kind does not have,
+    /// or converts by the zone of the machine (rule C6a).
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatWritesFalseZone = new(
+        "DYNDB152",
+        "Format writes a zone that the value does not have",
+        "{0} '{1}' of '{2}' declares DateTimeKind.{3} and the pattern '{4}' {5}",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The standard formats u, r and R write a literal Z or GMT and convert nothing, and a literal word Z, GMT or UTC in a custom pattern does the same. The specifiers z, zz and zzz write the offset of the machine for an Unspecified value, and U converts the value by the time zone of the machine. For a property that declares Local or Unspecified, the text then claims a zone that the clock does not have, and a reader in another language takes the label for the truth. Use a pattern without a zone, K, or declare DateTimeKind.Utc. A literal that spells another zone name, such as 'CET', is not detected.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB152"));
+    /// <summary>
+    /// Error in <c>Strict</c> mode when a <c>Format</c> or a key specifier writes a zone that the declared kind does not have, or
+    /// converts by the zone of the machine (rule C6a). The warning of <c>Declared</c> mode is <see cref="FormatWritesFalseZone"/>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatWritesFalseZoneStrict = new(
+        "DYNDB153",
+        "Format writes a zone that the value does not have",
+        "{0} '{1}' of '{2}' declares DateTimeKind.{3} and the pattern '{4}' {5}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The standard formats u, r and R write a literal Z or GMT and convert nothing, and a literal word Z, GMT or UTC in a custom pattern does the same. The specifiers z, zz and zzz write the offset of the machine for an Unspecified value, and U converts the value by the time zone of the machine. For a property that declares Local or Unspecified, the text then claims a zone that the clock does not have, and a reader in another language takes the label for the truth. A Strict entity does not build with such a pattern. Use a pattern without a zone, K, or declare DateTimeKind.Utc. A literal that spells another zone name, such as 'CET', is not detected.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB153"));
+    /// <summary>
+    /// Warning in <c>Declared</c> and <c>Strict</c> mode when a <c>Local</c> property or key component has a pattern that writes no
+    /// zone (rule C6b).
+    /// </summary>
+    public static readonly DiagnosticDescriptor FormatDropsZoneOfLocalValue = new(
+        "DYNDB154",
+        "Format drops the zone of a Local value",
+        "{0} '{1}' of '{2}' declares DateTimeKind.Local and the pattern '{3}' {4}",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A Local clock without a zone can be read by no other client, because the offset of the machine that wrote it is not in the text. The pattern writes no zone, or converts the value to UTC and writes no zone. Nothing false is claimed, so this is a warning in Declared and in Strict, and it can be suppressed where a local wall clock is intended. Use o or K to keep the offset, or declare DateTimeKind.Utc.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB154"));
+    /// <summary>
+    /// Warning in <c>Declared</c> and <c>Strict</c> mode when <c>DateTimeKind</c> is written on a property whose type is not a
+    /// <c>DateTime</c> or a supported collection of <c>DateTime</c> (rule C7).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeKindHasNoEffect = new(
+        "DYNDB155",
+        "DateTimeKind has no effect on this type",
+        "DateTimeKind on property '{0}' of '{1}' has no effect because its type {2} is not a DateTime or a collection of DateTime",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "DateTimeKind describes the Kind of a DateTime. A DateTimeOffset carries its own offset and DateOnly and TimeOnly have no Kind, so the argument is ignored on them and on any other type, and the author may believe that it does something. The warning is reported only for an entity, a nested type or a property that sets DateTimeEnforcement.Declared or DateTimeEnforcement.Strict. Remove the argument, or change the type of the property to DateTime.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB155"));
+    /// <summary>
+    /// Error when a <c>DateTimeEnforcement</c> argument is a value that is not a member of the enum, for example
+    /// <c>(DateTimeEnforcement)99</c>. Reported in every mode, on the argument. The generator continues as if the argument were not
+    /// written, and the error fails the build. Part of the DateTime enforcement feature (DYNDB148 to DYNDB158).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeEnforcementValueNotAMode = new(
+        "DYNDB156",
+        "DateTimeEnforcement value is not a mode",
+        "DateTimeEnforcement on {0} is not Lenient, Declared or Strict",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The DateTimeEnforcement argument of [DynamoDbAttribute], [DynamoDbTable], [DynamoDbEntity] and [Extracted] takes one of the members Lenient, Declared and Strict. A number that is not one of them, such as (DateTimeEnforcement)99, would silently mean Lenient, the opposite of what the author wrote, so it is an error. Use one of the three members.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB156"));
+
+    /// <summary>
+    /// Error when a <c>DateTimeEnforcement</c> argument is written on a property where it has no effect: a type that is not a
+    /// <c>DateTime</c>, a <c>DateTime?</c> or a supported collection of <c>DateTime</c>. Reported in every mode and for every value,
+    /// <c>Lenient</c> included. Part of the DateTime enforcement feature (DYNDB148 to DYNDB158).
+    /// </summary>
+    public static readonly DiagnosticDescriptor DateTimeEnforcementHasNoEffect = new(
+        "DYNDB157",
+        "DateTimeEnforcement has no effect on this property",
+        "DateTimeEnforcement on {0} has no effect because its type is {1} and not {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "DateTimeEnforcement concerns the Kind of a DateTime. On a property of another type, such as DateTimeOffset, DateOnly, TimeOnly or string, the argument would be ignored and the author could believe that the value is checked, so it is an error. A property can carry the argument when its type is DateTime, DateTime?, List<DateTime> (or IList, ICollection, IEnumerable, IReadOnlyList, IReadOnlyCollection of DateTime) or Dictionary<string, DateTime>. A key component declared with [Extracted] can carry it when its type is DateTime. A collection shape that the mapper does not support (a set, an array, a nullable element, a map with a key that is not a string) is reported by its own error and not by this one. Remove the argument.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB157"));
+
+    /// <summary>
+    /// Warning in <c>Strict</c> mode when a <c>[DynamoDbMap]</c> property (also a list or a dictionary of nested types) has a nested
+    /// type whose <c>DateTimeEnforcement</c> is weaker and that contains <c>DateTime</c> values (rule C10, decision D20).
+    /// </summary>
+    public static readonly DiagnosticDescriptor NestedTypeWeakerEnforcement = new(
+        "DYNDB158",
+        "Nested type has a weaker DateTimeEnforcement than its parent",
+        "Property '{0}' of '{1}' is Strict but its nested type '{2}' has DateTimeEnforcement.{3} and contains DateTime values; set DateTimeEnforcement on '{2}'",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A nested type can be shared by several entities, so it resolves its own DateTimeEnforcement and a Strict parent does not reach into it. The DateTime values of the nested type are written under the rules of the nested type and are not checked. Set DateTimeEnforcement = DateTimeEnforcement.Strict on the [DynamoDbEntity] of the nested type, or on its DateTime properties, or suppress the warning where the nested type is meant to stay unchecked. A typed dynamic-field map (SetMap<T>) is chosen at run time and cannot be reported.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB158"));
+    /// <summary>
+    /// Warning when an attribute argument that the generator reads is not a compile-time constant of the
+    /// expected type, or is an enum value that the enum does not define (GitHub issue #369). The ids DYNDB148 to
+    /// DYNDB158 are reserved for the DateTime enforcement feature.
+    /// </summary>
+    public static readonly DiagnosticDescriptor AttributeArgumentNotConstant = new(
+        "DYNDB159",
+        "Attribute argument cannot be read as a constant",
+        "Argument '{0}' of [{1}] could not be read as a constant {2} value, so the generator ignores it",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The source generator reads the arguments of its attributes as compile-time constants: a literal, a const field, nameof, a concatenation of constants, a static import and a cast of a constant all work. An argument that is not a constant (a static readonly field, a method call), or an enum value that the enum does not define (a cast such as (AccessModifier)99), cannot be read, and the generator used to ignore it without a message, so the entity was generated as if the argument were not set. Use a const or a literal. The C# compiler also rejects a non-constant attribute argument (CS0182).",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB159"));
+
+    /// <summary>
+    /// Error when a projection is not generated because its source entity has errors and is not generated (GitHub
+    /// issue #366). It replaces FDDB060 for that case, which only said that the source was not found.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ProjectionUsesRejectedEntity = new(
+        "DYNDB160",
+        "Projection source entity has errors",
+        "Projection '{0}' is not generated because its source entity '{1}' has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A projection takes its keys, attribute names and conversions from its source entity. When the source entity has an error, or uses a nested or related entity that has an error, no code is generated for it, so no code is generated for the projection either. Fix the error that is reported for the source entity.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB160"));
+
+    /// <summary>
+    /// Error when an index is generated without its <c>[UseProjection]</c> type because that projection has errors and
+    /// is not generated (GitHub issue #366). The index query methods name the projection type, which has no generated
+    /// code.
+    /// </summary>
+    public static readonly DiagnosticDescriptor IndexUsesRejectedProjection = new(
+        "DYNDB161",
+        "Index projection has errors",
+        "Index '{0}' of entity '{1}' is generated without its projection because '{2}' has errors",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The query methods of an index that has [UseProjection(typeof(T))] return T, and T gets its generated code from the generator. When T has an error, such as PROJ001 or PROJ002, no code is generated for it. The index is then generated with its default result type, so that the table class does not report errors of its own. Fix the error that is reported for the projection.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "DYNDB161"));
 
     // Unified Prefix/Computed/Discriminator Diagnostics (FDDB100-FDDB103)
 
@@ -1455,7 +2010,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMajorTooLow = new(
         "FDDB114",
         "Major version less than 1",
-        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}.",
+        "FluentDynamoDbSchemaVersion major version must be at least 1, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1468,7 +2023,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SchemaVersionMinorTooLow = new(
         "FDDB115",
         "Minor version less than 0",
-        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}.",
+        "FluentDynamoDbSchemaVersion minor version must be at least 0, but was {0}",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1563,7 +2118,7 @@ internal static class DiagnosticDescriptors
         "Computed key property has redundant Prefix",
         "Property '{0}' is a computed key with Prefix = \"{1}\" configured on its key attribute. " +
         "Prefixes are not applied to computed keys — remove the Prefix and embed it in the " +
-        "[Computed] Format if the prefix should appear in the stored value",
+        "[Computed] Format if the prefix should appear in the stored value.",
         "DynamoDb",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -1587,4 +2142,228 @@ internal static class DiagnosticDescriptors
         "References to static readonly fields, properties, or method calls cannot be resolved at compile time and will produce uncompilable generated code. " +
         "Use a string literal (e.g., => \"VALUE\") or a const field (e.g., => MyConstants.Value where Value is const) instead.",
         helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB126"));
+
+    // Bare RelatedEntity Inference Diagnostics (FDDB130-FDDB132)
+
+    /// <summary>
+    /// Error when a bare [RelatedEntity] references a type that is not a known [DynamoDbTable] entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BareRelatedEntityUnresolvedType = new(
+        "FDDB130",
+        "Bare RelatedEntity unresolved entity type",
+        "[RelatedEntity] on property '{0}' in entity '{1}' references type '{2}' which is not a known [DynamoDbTable] entity. Specify EntityType explicitly or provide an explicit pattern string.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A bare [RelatedEntity] attribute infers the child entity type from the property's generic type argument. " +
+        "The resolved type must be a class annotated with [DynamoDbTable] in the same table group. " +
+        "If the type is not a DynamoDB entity, specify EntityType explicitly or provide an explicit pattern string as the constructor argument.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB130"));
+
+    /// <summary>
+    /// Error when a bare [RelatedEntity] cannot infer a pattern because the child entity has a trivial sort key.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BareRelatedEntityTrivialSortKey = new(
+        "FDDB131",
+        "Bare RelatedEntity trivial sort key pattern",
+        "[RelatedEntity] on property '{0}' in entity '{1}' cannot infer a matching pattern because child entity '{2}' has a bare sort key with no distinguishing structure (NormalizedKeyFormat is '{{0}}'). Provide an explicit pattern string.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A bare [RelatedEntity] attribute infers the sort key matching pattern from the child entity's DerivedDiscriminatorPattern. " +
+        "When the child entity's sort key has no prefix or computed structure (NormalizedKeyFormat is '{0}'), " +
+        "there is no distinguishing pattern to infer. Provide an explicit pattern string as the constructor argument.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB131"));
+
+    /// <summary>
+    /// Error when a bare [RelatedEntity] references a child entity on a different table.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BareRelatedEntityTableMismatch = new(
+        "FDDB132",
+        "Bare RelatedEntity table mismatch",
+        "[RelatedEntity] on property '{0}' in entity '{1}' (table '{2}') references child entity '{3}' which is on table '{4}'. Related entities must share the same DynamoDB table.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A bare [RelatedEntity] attribute resolves the child entity within the same table group. " +
+        "If the child entity is declared on a different DynamoDB table, the relationship cannot be resolved. " +
+        "Related entities used in composite entity assembly must share the same DynamoDB table.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB132"));
+
+    /// <summary>
+    /// Error when a bare [RelatedEntity] is on a non-generic collection property whose element type cannot be inferred.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BareRelatedEntityNonGenericCollection = new(
+        "FDDB133",
+        "Bare RelatedEntity non-generic collection type",
+        "[RelatedEntity] on property '{0}' in entity '{1}' uses a non-generic collection type '{2}'. The element type cannot be inferred. Specify EntityType explicitly or use a generic collection type such as List<T>.",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A bare [RelatedEntity] attribute infers the child entity type from the property's generic type argument. " +
+        "Non-generic collection types such as ArrayList or raw IEnumerable do not provide a type argument for inference. " +
+        "Use a generic collection type (e.g., List<T>) or specify EntityType explicitly on the attribute.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "FDDB133"));
+
+    // Blind index diagnostics (BIDX001-BIDX012). The family is separate from DYNDB (decision 19 of the blind index
+    // specification). BIDX006 is reported in this version for a [BlindIndex] without a Source and is removed when the
+    // unbound form is added. No message contains a value: the messages name the property, the attribute and the fix.
+
+    /// <summary>
+    /// Error when the property of a <c>[BlindIndex]</c> is not a string or has no <c>[DynamoDbAttribute]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexPropertyInvalid = new(
+        "BIDX001",
+        "Blind index property must be a string with [DynamoDbAttribute]",
+        "Property '{0}' with [BlindIndex] must be a string and have [DynamoDbAttribute]",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index is meant to be stored as lowercase hex text in its own attribute (the generated mapper writes it), so the property that holds it must be a string (or a string?) and must be mapped with [DynamoDbAttribute], which gives the attribute name. The attribute name is also part of what is hashed. A property without [DynamoDbAttribute] is not mapped, so the index could never be stored.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX001"));
+
+    /// <summary>
+    /// Error when <c>Source</c> does not name a mapped string property of the same entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotFound = new(
+        "BIDX002",
+        "Blind index source is not a mapped string property",
+        "[BlindIndex] Source '{1}' on '{0}' is not a mapped string property of '{2}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Source names the C# property of the same entity that the index is derived from. Use nameof(Property). The property must be a string (or a string?) and must have [DynamoDbAttribute], so that it is mapped. The name is the C# property name, not the DynamoDB attribute name.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX002"));
+
+    /// <summary>
+    /// Error when the source of a blind index is not <c>[Encrypted]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotEncrypted = new(
+        "BIDX003",
+        "Blind index source must be [Encrypted]",
+        "Source '{1}' of the blind index '{0}' must be [Encrypted] in this version",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "In this version a blind index is declared for an [Encrypted] property, to make it searchable: the encrypted value cannot be compared in DynamoDB, and a hash can. An index of a plain string has no secrecy benefit (the plain value is stored next to the hash) and is a different feature, which is not offered. Mark the source with [Encrypted], or search the plain property directly.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX003"));
+
+    /// <summary>
+    /// Error when <c>[BlindIndex]</c> is combined with an attribute that gives the property another storage form or role.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexAttributeConflict = new(
+        "BIDX004",
+        "[BlindIndex] cannot be combined with this attribute",
+        "[BlindIndex] cannot be combined with {1} on '{0}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The blind index property holds the hex text of a hash of its source, not a value of its own. It cannot also be encrypted, be a primary key, be computed or extracted from other properties, be a blob, a JSON blob, a map, a TTL field, a spatial property or a related entity property, and it cannot be its own Source. A GSI key ([GsiPartitionKey], [GsiSortKey]) is allowed and is how the index is searched.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX004"));
+
+    /// <summary>
+    /// Error when <c>Bits</c>, <c>KeyVersion</c>, <c>Provider</c> or <c>Normalization</c> of a <c>[BlindIndex]</c> is outside its range or
+    /// cannot be read as a constant.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexValueOutOfRange = new(
+        "BIDX005",
+        "Blind index setting is not valid",
+        "{1} on '{0}' is not valid: {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Bits is the truncation length and must be 8 to 256 (256 is no truncation). KeyVersion selects the key and must be 1 to 2147483647. Provider names a registered hasher: when it is set it must not be empty or white space and must have at most 64 characters. Normalization must be a member of BlindIndexNormalization. Each must be a compile-time constant. These are the limits of the algorithm, so a value outside them could never be hashed. The message names the setting and never its value.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX005"));
+
+    /// <summary>
+    /// Error when a <c>[BlindIndex]</c> has no <c>Source</c>. Reserved for the later form in which the caller assigns the plain
+    /// value: a later release removes this diagnostic when it adds that form.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceMissing = new(
+        "BIDX006",
+        "[BlindIndex] needs a Source",
+        "A [BlindIndex] needs a Source in this version: '{0}' has none that can be read as a constant",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "In this version a blind index is derived from an [Encrypted] property of the same entity: [BlindIndex(Source = nameof(Ssn))]. A [BlindIndex] without a Source, with Source = null, or with a Source that is not a compile-time constant is not supported. A later release can add an index whose value the caller assigns, and it will remove this diagnostic.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX006"));
+
+    /// <summary>
+    /// Error when two blind indexes of one source use the same key version, or two blind index properties share an attribute name.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexDuplicate = new(
+        "BIDX007",
+        "Ambiguous blind indexes",
+        "Blind indexes '{0}' and '{1}' {2}",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A source can have more than one blind index only when each uses a different KeyVersion (key rotation): a search by the source property is ambiguous when two indexes of the source exist, and the caller names one of them by searching its index property; two with the same version could not be told apart, whatever their providers. Two blind index properties must also have different attribute names, because the attribute name is an input of the hash.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX007"));
+
+    /// <summary>
+    /// Error when <c>[BlindIndex]</c> is used on a type that is not a <c>[DynamoDbTable]</c> entity. Reported by
+    /// <c>BlindIndexTypeAnalyzer</c>, not by the generator.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexOnNonTableEntity = new(
+        "BIDX008",
+        "[BlindIndex] is supported on table entities only",
+        "[BlindIndex] on '{0}' is supported on table entities only, and '{1}' is not one",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index is an attribute of the item of a table entity. A nested [DynamoDbEntity] type, a projection or any other type has no item of its own, so the attribute has no meaning there. Declare the index on the [DynamoDbTable] entity that holds the source property.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX008"));
+
+    /// <summary>
+    /// Info when a blind index property is not the key of a GSI.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexWithoutGsi = new(
+        "BIDX009",
+        "Blind index without a GSI",
+        "'{0}' is not the key of a GSI, so a search by it can only be a filter that reads every item the key condition or the scan covers",
+        "DynamoDb",
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "A blind index that is not the key of a GSI is searched with a filter: DynamoDB reads every item that the key condition or the scan covers and applies the filter afterwards, so the read cost is that of the whole range. A GSI on the property makes the search a key condition of a query. This is information, not a problem, when the key condition already narrows the search.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX009"));
+
+    /// <summary>
+    /// Error when the GSI (or LSI) of a blind index does not project its source property.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexSourceNotProjected = new(
+        "BIDX010",
+        "Index does not project the blind index source",
+        "The index '{1}' does not project '{2}', so a search by '{0}' could not be re-checked",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A search by a blind index is re-checked after the items are read: the source value is decrypted and compared with the searched text, which drops the items of a truncated or stale hash. The re-check needs the source, so the index that serves the search must project it. ProjectionType.KeysOnly never does, and ProjectionType.Include does only when the source is in ProjectedProperties. Use ProjectionType.All, or add the source to ProjectedProperties. This is an error at every Bits value.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX010"));
+
+    /// <summary>
+    /// Error when a projection contains a blind index property of its source entity.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexInProjection = new(
+        "BIDX011",
+        "A projection cannot contain a blind index property",
+        "Projection '{1}' cannot contain the blind index property '{0}'",
+        "DynamoDb",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A blind index property is derived from its source and is not a value to read back (the hash is not the value), so a projection property would never hold a useful value. Remove the property from the projection. A projection can contain the (encrypted) source property of the index.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX011"));
+    /// <summary>
+    /// Warning when a blind index is truncated below 256 bits: it cannot tell the items of two tenants apart.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BlindIndexTruncated = new(
+        "BIDX012",
+        "Truncated blind index on a table that tenants share",
+        "The blind index '{0}' is truncated, so on a table that tenants share it cannot tell the items of two tenants apart",
+        "DynamoDb",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A blind index with Bits below 256 keeps a prefix of the hash, so two different values, and the same value of two tenants, can share a stored text. The re-check after a search compares the value only and does not know the tenant: on a table that tenants share, a search that can reach the items of several tenants can return an item of another tenant whose truncated text collides, or fail while that item is decrypted with a tenant-bound encryptor. Keep Bits = 256, or put the tenant in the partition key of the index so that a search reaches one tenant only.",
+        helpLinkUri: string.Format(DiagnosticHelpLinks.BaseUrlFormat, "BIDX012"));
 }

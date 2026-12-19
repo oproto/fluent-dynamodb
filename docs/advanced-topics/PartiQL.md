@@ -65,7 +65,7 @@ await table.ExecutePartiQL<User>(
 
 ## Format String Placeholders
 
-PartiQL statements support format string placeholders with optional format specifiers:
+PartiQL statements support format string placeholders with optional format specifiers. The builder replaces each `{n}` with a PartiQL `?` and sends the matching argument as a statement parameter, so write `{0}`, `{1}` in the statement and pass the values as arguments:
 
 ### Basic Placeholders
 
@@ -116,7 +116,7 @@ var users = await builder.ToListAsync();
 
 // Execute SELECT for compound entity tables
 var result = await builder.ToCompoundEntityAsync();
-var users = result.GetEntities<User>();
+var compoundUsers = result.GetEntities<User>();
 var profiles = result.GetEntities<UserProfile>();
 
 // Execute INSERT/UPDATE/DELETE
@@ -124,6 +124,18 @@ await builder.ExecuteAsync();
 
 // Get underlying SDK request
 ExecuteStatementRequest request = builder.ToRequest();
+
+// UserProfile shares the partition key of User
+[DynamoDbTable("users")]
+public partial class UserProfile
+{
+    [PartitionKey(Prefix = "USER")]
+    [DynamoDbAttribute("pk")]
+    public string UserId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("bio")]
+    public string Bio { get; set; } = string.Empty;
+}
 ```
 
 ### Response Metadata
@@ -131,15 +143,17 @@ ExecuteStatementRequest request = builder.ToRequest();
 Access response metadata after execution:
 
 ```csharp
+using Amazon.Runtime;
+
 var builder = table.ExecutePartiQL<User>(
     "SELECT * FROM Users WHERE pk = {0}",
     "USER#123");
 
 var users = await builder.ToListAsync();
 
-// Access metadata after execution via .Response property
-ResponseMetadata? metadata = builder.Response?.ResponseMetadata;
-ConsumedCapacity? capacity = builder.Response?.ConsumedCapacity;
+// Access metadata after execution via the builder's properties
+ResponseMetadata? metadata = builder.ResponseMetadata;
+ConsumedCapacity? capacity = builder.ConsumedCapacity;
 
 if (capacity != null)
 {
@@ -172,7 +186,7 @@ var order = response.GetItem<Order>(1);
 
 ```csharp
 // Single result
-var user = await DynamoDbBatch.PartiQL
+var singleUser = await DynamoDbBatch.PartiQL
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
     .ExecuteAndMapAsync<User>();
 
@@ -184,11 +198,11 @@ var (user, order) = await DynamoDbBatch.PartiQL
 
 // Up to 8 results supported
 var (a, b, c, d) = await DynamoDbBatch.PartiQL
-    .Add(table.ExecutePartiQL<EntityA>("SELECT * FROM TableA WHERE pk = {0}", "A"))
-    .Add(table.ExecutePartiQL<EntityB>("SELECT * FROM TableB WHERE pk = {0}", "B"))
-    .Add(table.ExecutePartiQL<EntityC>("SELECT * FROM TableC WHERE pk = {0}", "C"))
-    .Add(table.ExecutePartiQL<EntityD>("SELECT * FROM TableD WHERE pk = {0}", "D"))
-    .ExecuteAndMapAsync<EntityA, EntityB, EntityC, EntityD>();
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
+    .Add(table.ExecutePartiQL<Order>("SELECT * FROM Orders WHERE pk = {0}", "ORDER#456"))
+    .Add(table.ExecutePartiQL<OrderLine>("SELECT * FROM OrderLines WHERE pk = {0}", "LINE#789"))
+    .Add(table.ExecutePartiQL<Product>("SELECT * FROM Products WHERE pk = {0}", "PRODUCT#1"))
+    .ExecuteAndMapAsync<User, Order, OrderLine, Product>();
 ```
 
 ### Mixed Operations
@@ -200,7 +214,7 @@ await DynamoDbBatch.PartiQL
     .Add(table.ExecutePartiQL<User>(
         "UPDATE Users SET last_login = {0:o} WHERE pk = {1}",
         DateTime.UtcNow, "USER#123"))
-    .Add(table.ExecutePartiQL<AuditLog>(
+    .Add(table.ExecutePartiQL(
         "INSERT INTO AuditLogs VALUE {'pk': {0}, 'sk': {1}, 'action': {2}}",
         "AUDIT#123", DateTime.UtcNow.ToString("O"), "LOGIN"))
     .ExecuteAsync();
@@ -209,19 +223,22 @@ await DynamoDbBatch.PartiQL
 ### Explicit Client Configuration
 
 ```csharp
+// A client for a different region or account
+var customClient = new AmazonDynamoDBClient();
+
 // Client inferred from first builder added
 var response = await DynamoDbBatch.PartiQL
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
     .ExecuteAsync();
 
 // Or explicitly set client
-var response = await DynamoDbBatch.PartiQL
+var responseWithClient = await DynamoDbBatch.PartiQL
     .WithClient(customClient)
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
     .ExecuteAsync();
 
 // Or pass client to ExecuteAsync
-var response = await DynamoDbBatch.PartiQL
+var responseWithExecuteClient = await DynamoDbBatch.PartiQL
     .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
     .ExecuteAsync(customClient);
 ```
@@ -261,7 +278,52 @@ var result = await table.ExecutePartiQL<Order>(
 var orders = result.GetEntities<Order>();
 var orderLines = result.GetEntities<OrderLine>();
 var orderNotes = result.GetEntities<OrderNote>();
+
+// OrderNote shares the partition key of Order
+[DynamoDbTable("orders")]
+public partial class OrderNote
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("note")]
+    public string Note { get; set; } = string.Empty;
+}
 ```
+
+## Encrypted and Blob Entities
+
+An entity with `[Encrypted]` or `[BlobStorage]` properties is read through PartiQL with the table's field encryptor and blob storage provider. `ToListAsync()` and `ExecuteAndMapAsync` do this with no change in your code. For a compound result or a batch response, use the async twins:
+
+```csharp
+// ToListAsync decrypts and loads blobs
+var users = await table.ExecutePartiQL<User>(
+    "SELECT * FROM Users WHERE pk = {0}",
+    "USER#123")
+    .ToListAsync();
+// Compound result
+var result = await table.ExecutePartiQL<User>(
+    "SELECT * FROM Users WHERE pk = {0}",
+    "USER#123")
+    .ToCompoundEntityAsync();
+var compoundUsers = await result.GetEntitiesAsync<User>();
+var firstUser = await result.GetFirstEntityAsync<User>();
+// Batch response
+var response = await DynamoDbBatch.PartiQL
+    .Add(table.ExecutePartiQL<User>("SELECT * FROM Users WHERE pk = {0}", "USER#123"))
+    .ExecuteAsync();
+var batchUser = await response.GetItemAsync<User>(0);
+```
+
+| Sync method | Async twin |
+|-------------|------------|
+| `CompoundEntityResult.GetEntities<T>()` | `GetEntitiesAsync<T>(cancellationToken)` |
+| `CompoundEntityResult.GetFirstEntity<T>()` | `GetFirstEntityAsync<T>(cancellationToken)` |
+| `BatchPartiQLResponse.GetItem<T>(index)` | `GetItemAsync<T>(index, cancellationToken)` |
+| `BatchPartiQLResponse.GetItems<T>(index)` | `GetItemsAsync<T>(index, cancellationToken)` |
+
+The sync methods still serve entities without encrypted or blob properties. For an entity that needs the async twin, the sync method throws an exception whose message names the twin. A batch PartiQL response reads each result with the options of the table of its statement. The analyzer `DYNDB147` reports a call of a sync method with such an entity at build time and names the twin: see [DYNDB147](../diagnostics/DYNDB/DYNDB147.md).
 
 ## PartiQL vs Query/Scan
 
@@ -338,7 +400,7 @@ var users = await table.ExecutePartiQL<User>(
     .ToListAsync();
 
 // ❌ Bad - string concatenation (SQL injection risk)
-var users = await table.ExecutePartiQL<User>(
+var unsafeUsers = await table.ExecutePartiQL<User>(
     $"SELECT * FROM Users WHERE pk = '{userId}'")
     .ToListAsync();
 ```
@@ -347,7 +409,7 @@ var users = await table.ExecutePartiQL<User>(
 
 ```csharp
 // Table names with hyphens need quotes
-var items = await table.ExecutePartiQL<Item>(
+var items = await table.ExecutePartiQL<Product>(
     "SELECT * FROM \"my-table-name\" WHERE pk = {0}",
     "ITEM#123")
     .ToListAsync();

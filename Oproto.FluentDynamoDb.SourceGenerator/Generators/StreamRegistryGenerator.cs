@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -42,7 +43,7 @@ internal static class StreamRegistryGenerator
         sb.AppendLine();
         
         // Namespace
-        sb.AppendLine($"namespace {primaryNamespace};");
+        NamespaceBlock.FileScoped(sb, primaryNamespace);
         sb.AppendLine();
         
         // Partial class declaration
@@ -174,7 +175,8 @@ internal static class StreamRegistryGenerator
         sb.AppendLine("    public Oproto.FluentDynamoDb.Streams.Processing.DiscriminatorStreamProcessorBuilder OnStream(");
         sb.AppendLine("        Amazon.Lambda.DynamoDBEvents.DynamoDBEvent.DynamodbStreamRecord record)");
         sb.AppendLine("    {");
-        sb.AppendLine("        return record.Process()");
+        // Process is an extension method of Oproto.FluentDynamoDb.Streams.Extensions, which this file does not import
+        sb.AppendLine("        return global::Oproto.FluentDynamoDb.Streams.Extensions.DynamoDbStreamRecordExtensions.Process(record)");
         sb.AppendLine($"            .WithDiscriminator(\"{discriminatorProperty}\")");
         sb.AppendLine("            .WithRegistry(StreamDiscriminatorRegistry.GetInfo);");
         sb.AppendLine("    }");
@@ -203,6 +205,9 @@ internal static class StreamRegistryGenerator
                 // Contains match: *#USER#*
                 return ("Contains", discriminator.Pattern, discriminator.Pattern?.Trim('*') ?? string.Empty);
                 
+            case DiscriminatorStrategy.Complex:
+                // Inner wildcard: INVOICE#*#LINE#*. The processor builder matches it as the stream mapper does.
+                return ("Complex", discriminator.Pattern, discriminator.Pattern ?? string.Empty);
             case DiscriminatorStrategy.ExactMatch:
                 // Exact match
                 return ("ExactMatch", null, discriminator.ExactValue ?? string.Empty);

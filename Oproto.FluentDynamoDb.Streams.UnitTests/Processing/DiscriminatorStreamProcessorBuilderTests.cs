@@ -265,6 +265,90 @@ public class DiscriminatorStreamProcessorBuilderTests
         capturedUser!.SK.Should().Be("ADMIN#USER#123");
     }
 
+    // A pattern with a wildcard inside, such as the discriminator pattern "INVOICE#*#LINE#*" of a composite sort key, matches
+    // as the generated stream mapper and MatchesEntity read it: the literal parts appear in the order of the pattern and do not
+    // overlap, the first part is a prefix unless the pattern starts with a wildcard, and the last part is a suffix unless the
+    // pattern ends with a wildcard. A wildcard may be empty, except that a part which is also written inside the first part
+    // ("A*A") has text on both sides (docs/reference/DiscriminatorPatternMatching.md).
+    [Theory]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#2", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1#LINE#", true)]
+    [InlineData("INVOICE#*#LINE#*", "ORDER#INV-1#LINE#2", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#INV-1", false)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE", true)]
+    [InlineData("INVOICE#*#LINE", "INVOICE#INV-1#LINE#2", false)]
+    [InlineData("A*B*C*", "AxBxC", true)]
+    [InlineData("A*B*C*", "BxC", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE##LINE#1", true)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#LINE#1", false)]
+    [InlineData("INVOICE#*#LINE#*", "INVOICE#A#LINE#B#LINE#C", true)]
+    [InlineData("*#A#*#B#*", "X#A#Y#B#Z", true)]
+    [InlineData("*#A#*#B#*", "#A#B#", false)]
+    [InlineData("*#A#*#B#*", "X#B#Y#A#Z", false)]
+    [InlineData("A#*#B", "A#X#B", true)]
+    [InlineData("A#*#B", "A#B", false)]
+    [InlineData("A*A", "AA", false)]
+    [InlineData("A*A", "A", false)]
+    [InlineData("A*B*C*", "ACB", false)]
+    public async Task ProcessAsync_PatternWithAnInnerWildcard_MatchesLikeTheStreamMapper(string pattern, string sk, bool expected)
+    {
+        // Arrange
+        var record = CreateStreamRecord("INSERT", newImage: CreateUserImage(sk: sk));
+        var handled = false;
+        // Act
+        await record.Process()
+            .WithDiscriminator("SK")
+            .For<UserEntity>(pattern)
+                .OnInsert(async (_, _) =>
+                {
+                    handled = true;
+                    await Task.CompletedTask;
+                })
+            .ProcessAsync();
+        // Assert
+        handled.Should().Be(expected, $"the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}'");
+    }
+
+    // The discriminator is stored key text, so a pattern is compared ordinally. A culture-sensitive comparison skips ignorable
+    // characters (a soft hyphen, a zero-width space), reads a combining sequence as its composed letter and, in cs-CZ, "ch" as one letter.
+    [Theory]
+    [InlineData("tr-TR", "ORDER#*", "ORDER#1", true)]
+    [InlineData("tr-TR", "ORDER#*", "\u00ADORDER#1", false)]
+    [InlineData("tr-TR", "*#LINE", "X#LINE\u00AD", false)]
+    [InlineData("tr-TR", "\u00E4#*", "a\u0308#1", false)]
+    [InlineData("tr-TR", "\u00E4#*", "\u00E4#1", true)]
+    [InlineData("tr-TR", "INVOICE#*#LINE#*", "\u00ADINVOICE#1#LINE#2", false)]
+    [InlineData("cs-CZ", "c*", "ch1", true)]
+    [InlineData("cs-CZ", "*#c", "x#c", true)]
+    [InlineData("cs-CZ", "ORDER#*", "\u200BORDER#1", false)]
+    [InlineData("en-US", "ORDER#*", "ORDER\u200B#1", false)]
+    public async Task ProcessAsync_ComparesThePatternOrdinally(string culture, string pattern, string sk, bool expected)
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            var record = CreateStreamRecord("INSERT", newImage: CreateUserImage(sk: sk));
+            var handled = false;
+
+            await record.Process()
+                .WithDiscriminator("SK")
+                .For<UserEntity>(pattern)
+                    .OnInsert((_, _) =>
+                    {
+                        handled = true;
+                        return Task.CompletedTask;
+                    })
+                .ProcessAsync();
+
+            handled.Should().Be(expected, $"under {culture} the pattern '{pattern}' {(expected ? "matches" : "does not match")} '{sk}' as plain characters");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+
     [Fact]
     public async Task ProcessAsync_UnknownDiscriminatorValue_ExecutesOnUnknownTypeHandler()
     {
@@ -610,7 +694,50 @@ public class DiscriminatorStreamProcessorBuilderTests
         exception.Message.Should().Contain("table.OnStream(record)");
     }
 
-    // NOTE: Tests for WithRegistry() have been removed because WithRegistry is an internal API
-    // used by the source generator. Those tests were testing internal implementation details
-    // that are not part of the public API surface.
+    // WithRegistry is public (and hidden from IntelliSense) because the generated OnStream method of a table class calls it
+    // from the assembly of the table class (GitHub issue #281)
+    [Fact]
+    public void WithRegistry_IsPublic_AndLetsForResolveTheDiscriminatorFromTheRegistry()
+    {
+        // Arrange
+        var record = CreateStreamRecord(
+            "INSERT",
+            newImage: new Dictionary<string, LambdaAttributeValue>
+            {
+                ["PK"] = new LambdaAttributeValue { S = "USER#123" },
+                ["EntityType"] = new LambdaAttributeValue { S = "User" }
+            });
+        var lookedUp = new List<Type>();
+
+        // Act
+        var builder = record.Process()
+            .WithDiscriminator("EntityType")
+            .WithRegistry(type =>
+            {
+                lookedUp.Add(type);
+                return new DiscriminatorInfo
+                {
+                    Property = "EntityType",
+                    Strategy = DiscriminatorStrategy.ExactMatch,
+                    Value = "User"
+                };
+            });
+        var registration = builder.For<UserEntity>();
+
+        // Assert
+        registration.Should().NotBeNull();
+        lookedUp.Should().ContainSingle().Which.Should().Be(typeof(UserEntity));
+        typeof(DiscriminatorStreamProcessorBuilder).GetMethod(nameof(DiscriminatorStreamProcessorBuilder.WithRegistry))!
+            .IsPublic.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithRegistry_WithNullLookup_Throws()
+    {
+        var record = CreateStreamRecord("INSERT", newImage: new Dictionary<string, LambdaAttributeValue>());
+
+        var act = () => record.Process().WithDiscriminator("EntityType").WithRegistry(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+    }
 }

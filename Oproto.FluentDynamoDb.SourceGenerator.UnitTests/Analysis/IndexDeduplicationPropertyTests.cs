@@ -4,6 +4,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Analysis;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text.RegularExpressions;
 using Xunit;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Analysis;
 
@@ -354,14 +355,5 @@ public class IndexDeduplicationPropertyTests
         return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
     }
 
-    private static string SanitizeToPropertyName(string name)
-    {
-        // C# property names: start with letter or underscore, alphanumeric and underscores
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Index" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeToPropertyName(string name) => ValidIdentifierGen.Sanitize(name, "Index");
 }

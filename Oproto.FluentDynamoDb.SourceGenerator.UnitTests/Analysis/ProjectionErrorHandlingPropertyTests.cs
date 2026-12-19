@@ -6,6 +6,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Diagnostics;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text.RegularExpressions;
 using SourceGenAccessModifier = Oproto.FluentDynamoDb.SourceGenerator.Models.AccessModifier;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Analysis;
 
@@ -157,15 +158,7 @@ public class ProjectionMetadataInheritanceErrorPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static EntityModel CreateSourceEntityWithMissingTableName(string entityName)
     {
@@ -399,15 +392,7 @@ public class ProjectionSourceEntityValidationPropertyTests
 
     #region Helper Methods
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
     private static EntityModel CreateValidSourceEntity(string entityName, string tableName)
     {
@@ -443,192 +428,70 @@ public class ProjectionSourceEntityValidationPropertyTests
 
 
 /// <summary>
-/// Property-based tests for interface violation error clarity in projections.
-/// 
-/// **Feature: projection-interface-enhancement, Property 15: Interface violation error clarity**
-/// **Validates: Requirements 8.4, 8.5**
+/// The descriptors of the projection model rules PROJ001 to PROJ008 and PROJ101 to PROJ102
+/// (design 3.4): id, severity, category and the help link that the documentation pages answer.
 /// </summary>
-public class ProjectionInterfaceViolationErrorPropertyTests
+[Trait("Category", "Unit")]
+public class ProjectionRuleDescriptorTests
 {
-    /// <summary>
-    /// Property 15: For any projection interface violation, the system SHALL provide
-    /// clear compile-time errors with diagnostic ID FDDB062.
-    /// **Validates: Requirements 8.4**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_ShouldEmitFDDB062_ForInterfaceViolation()
+    public static TheoryData<string, DiagnosticSeverity> Rules => new()
     {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            Arb.From<NonEmptyString>(),
-            (projectionName, sourceEntityName) =>
-            {
-                // Arrange
-                var cleanProjectionName = SanitizeName(projectionName.Get);
-                var cleanSourceEntityName = SanitizeName(sourceEntityName.Get);
-                
-                // Create analyzer and report interface violation
-                var analyzer = new ProjectionModelAnalyzer();
-                analyzer.ReportInterfaceViolation(cleanProjectionName, cleanSourceEntityName, Location.None);
-                
-                // Assert - should emit FDDB062 diagnostic
-                var diagnostics = analyzer.Diagnostics;
-                return diagnostics.Any(d => d.Id == "FDDB062");
-            });
+        { "PROJ001", DiagnosticSeverity.Error },
+        { "PROJ002", DiagnosticSeverity.Error },
+        { "PROJ003", DiagnosticSeverity.Error },
+        { "PROJ004", DiagnosticSeverity.Error },
+        { "PROJ005", DiagnosticSeverity.Error },
+        { "PROJ007", DiagnosticSeverity.Error },
+        { "PROJ008", DiagnosticSeverity.Warning },
+        { "PROJ101", DiagnosticSeverity.Warning },
+        { "PROJ102", DiagnosticSeverity.Warning }
+    };
+
+    [Theory]
+    [MemberData(nameof(Rules))]
+    public void Descriptor_HasTheDocumentedSeverityCategoryAndHelpLink(string id, DiagnosticSeverity severity)
+    {
+        var descriptor = typeof(DiagnosticDescriptors)
+            .GetFields()
+            .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
+            .Select(f => (DiagnosticDescriptor)f.GetValue(null)!)
+            .Single(d => d.Id == id);
+
+        Assert.Equal(severity, descriptor.DefaultSeverity);
+        Assert.Equal("DynamoDb", descriptor.Category);
+        Assert.True(descriptor.IsEnabledByDefault);
+        Assert.EndsWith(id, descriptor.HelpLinkUri);
     }
 
-    /// <summary>
-    /// Property 15: The FDDB062 diagnostic message SHALL include both the projection name
-    /// and the source entity name for clear error identification.
-    /// **Validates: Requirements 8.4**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_FDDB062Message_ShouldIncludeBothNames()
+    [Fact]
+    public void NonPartialProjection_ReportsProj004()
     {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            Arb.From<NonEmptyString>(),
-            (projectionName, sourceEntityName) =>
-            {
-                // Arrange
-                var cleanProjectionName = SanitizeName(projectionName.Get);
-                var cleanSourceEntityName = SanitizeName(sourceEntityName.Get);
-                
-                // Create analyzer and report interface violation
-                var analyzer = new ProjectionModelAnalyzer();
-                analyzer.ReportInterfaceViolation(cleanProjectionName, cleanSourceEntityName, Location.None);
-                
-                // Assert - diagnostic message should include both names
-                var diagnostic = analyzer.Diagnostics.FirstOrDefault(d => d.Id == "FDDB062");
-                if (diagnostic != null)
-                {
-                    var message = diagnostic.GetMessage();
-                    return message.Contains(cleanProjectionName) && message.Contains(cleanSourceEntityName);
-                }
-                
-                return false;
-            });
-    }
-
-    /// <summary>
-    /// Property 15: The FDDB062 diagnostic message SHALL include helpful suggestions
-    /// for resolving the issue (use source entity for write operations).
-    /// **Validates: Requirements 8.5**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_FDDB062Message_ShouldIncludeHelpfulSuggestions()
+        var source = @"
+using Oproto.FluentDynamoDb.Attributes;
+namespace Shop
+{
+    [DynamoDbTable(""orders"")]
+    public partial class Order
     {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            Arb.From<NonEmptyString>(),
-            (projectionName, sourceEntityName) =>
-            {
-                // Arrange
-                var cleanProjectionName = SanitizeName(projectionName.Get);
-                var cleanSourceEntityName = SanitizeName(sourceEntityName.Get);
-                
-                // Create analyzer and report interface violation
-                var analyzer = new ProjectionModelAnalyzer();
-                analyzer.ReportInterfaceViolation(cleanProjectionName, cleanSourceEntityName, Location.None);
-                
-                // Assert - diagnostic message should mention write operations and suggest using source entity
-                var diagnostic = analyzer.Diagnostics.FirstOrDefault(d => d.Id == "FDDB062");
-                if (diagnostic != null)
-                {
-                    var message = diagnostic.GetMessage();
-                    // Message should mention that projections are read-only and suggest using source entity
-                    return message.Contains("read-only") || 
-                           message.Contains("IReadOnlyEntity") ||
-                           message.Contains("write") ||
-                           message.Contains("source entity");
-                }
-                
-                return false;
-            });
+        [PartitionKey]
+        [DynamoDbAttribute(""pk"")]
+        public string Pk { get; set; } = string.Empty;
     }
-
-    /// <summary>
-    /// Property 15: The FDDB062 diagnostic SHALL have Error severity to prevent compilation.
-    /// **Validates: Requirements 8.4**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_FDDB062_ShouldHaveErrorSeverity()
+    [DynamoDbProjection(typeof(Order))]
+    public class OrderSummary
     {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            (projectionName) =>
-            {
-                // Assert - FDDB062 should have Error severity
-                return DiagnosticDescriptors.ProjectionInterfaceViolation.DefaultSeverity == DiagnosticSeverity.Error;
-            });
+        public string Pk { get; set; } = string.Empty;
     }
+}";
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "NonPartialProjection",
+            new[] { Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(source) },
+            TestHelpers.DynamicCompilationHelper.GetFluentDynamoDbReferences(),
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-    /// <summary>
-    /// Property 15: The FDDB062 diagnostic description SHALL explain that projections
-    /// implement IReadOnlyEntity and cannot be used for write operations.
-    /// **Validates: Requirements 8.5**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_FDDB062Description_ShouldExplainReadOnlyNature()
-    {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            (projectionName) =>
-            {
-                // Arrange
-                var descriptor = DiagnosticDescriptors.ProjectionInterfaceViolation;
-                
-                // Assert - description should mention IReadOnlyEntity and read operations
-                var description = descriptor.Description.ToString();
-                var messageFormat = descriptor.MessageFormat.ToString();
-                
-                return (description.Contains("IReadOnlyEntity") || messageFormat.Contains("IReadOnlyEntity")) &&
-                       (description.Contains("read") || messageFormat.Contains("read"));
-            });
+        var run = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver.Create(new DynamoDbSourceGenerator())
+            .RunGenerators(compilation).GetRunResult();
+
+        Assert.Contains(run.Diagnostics, d => d.Id == "PROJ004");
     }
-
-    /// <summary>
-    /// Property 15: The FDDB062 diagnostic message SHALL mention specific write operations
-    /// (Put, Update, Delete) that projections cannot be used for.
-    /// **Validates: Requirements 8.5**
-    /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProjectionAnalyzer_FDDB062Description_ShouldMentionWriteOperations()
-    {
-        return Prop.ForAll(
-            Arb.From<NonEmptyString>(),
-            (projectionName) =>
-            {
-                // Arrange
-                var descriptor = DiagnosticDescriptors.ProjectionInterfaceViolation;
-                
-                // Assert - description should mention write operations
-                var description = descriptor.Description.ToString();
-                var messageFormat = descriptor.MessageFormat.ToString();
-                
-                // Should mention at least one write operation type
-                return description.Contains("Put") || 
-                       description.Contains("Update") || 
-                       description.Contains("Delete") ||
-                       description.Contains("write") ||
-                       messageFormat.Contains("Put") ||
-                       messageFormat.Contains("Update") ||
-                       messageFormat.Contains("Delete") ||
-                       messageFormat.Contains("write");
-            });
-    }
-
-    #region Helper Methods
-
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
-
-    #endregion
 }

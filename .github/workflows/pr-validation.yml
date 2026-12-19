@@ -21,10 +21,14 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       
+      - name: Test release notes extraction (takes about a second)
+        run: sh scripts/test-release-notes-extraction.sh
+      - name: Test release package dependency check (takes about a second)
+        run: sh scripts/test-package-dependency-check.sh
       - name: Check changelog status (informational)
         id: check-changelog
         run: |
@@ -57,12 +61,13 @@ jobs:
   summary:
     name: PR Validation Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [validate-pr, build, test]
     if: always()
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       
       - name: Aggregate validation results
         id: aggregate

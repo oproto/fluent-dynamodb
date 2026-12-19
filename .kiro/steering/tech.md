@@ -1,7 +1,8 @@
 # Technology Stack
 
 ## Framework & Runtime
-- **.NET 8.0**: Target framework for both main library and tests
+- **.NET 8.0 and .NET 10.0**: The packages target `net8.0` and `net10.0` (`TargetFrameworks`). The source generator targets `netstandard2.0`. The test projects run on both.
+- **.NET 10 SDK**: Required to build the solution. The .NET 8 runtime is also needed to run the net8.0 tests. Examples, `tools/docs-validate` and `AotTests` stay on `net8.0`.
 - **C# 12**: Latest language features with nullable reference types enabled
 - **AOT Compatible**: Library is trimmer-safe and AOT-compatible
 

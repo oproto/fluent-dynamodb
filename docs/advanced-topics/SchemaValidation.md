@@ -45,7 +45,7 @@ Schema validation compares the actual DynamoDB table configuration (retrieved vi
 
 Call `ValidateSchemaAsync` on your generated table class:
 
-```csharp
+```csharp fixture=schema-validation
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Validation;
 
@@ -71,7 +71,7 @@ else
 
 Use `ThrowOnError()` to throw an exception when validation fails:
 
-```csharp
+```csharp fixture=schema-validation
 // Throws SchemaValidationException if any errors exist
 var result = await UsersTable.ValidateSchemaAsync(client);
 result.ThrowOnError();
@@ -83,7 +83,9 @@ result.ThrowOnError();
 
 Validate schema during Lambda initialization:
 
-```csharp
+```csharp fixture=schema-validation
+using Amazon.DynamoDBv2;
+
 public class Function
 {
     private readonly UsersTable _table;
@@ -99,10 +101,10 @@ public class Function
         _table = new UsersTable(client, "users");
     }
     
-    public async Task<APIGatewayProxyResponse> Handler(APIGatewayProxyRequest request)
+    public async Task<User?> Handler(string userId)
     {
         // Schema is guaranteed to be valid at this point
-        // ...
+        return await _table.Users.GetAsync(userId);
     }
 }
 ```
@@ -115,16 +117,16 @@ public class Function
 
 Configure validation strictness using `SchemaValidationOptions`:
 
-```csharp
+```csharp fixture=schema-validation
 // Relaxed mode (default) - missing projection models are warnings
-var result = await UsersTable.ValidateSchemaAsync(client);
+var relaxedResult = await UsersTable.ValidateSchemaAsync(client);
 
 // Strict mode - missing projection models are errors
 var options = new SchemaValidationOptions 
 { 
     Strictness = ValidationStrictness.Strict 
 };
-var result = await UsersTable.ValidateSchemaAsync(client, options);
+var strictResult = await UsersTable.ValidateSchemaAsync(client, options);
 ```
 
 ### ValidationStrictness Enum
@@ -149,7 +151,7 @@ Use strict mode when:
 
 The validation result contains:
 
-```csharp
+```csharp skip
 public class SchemaValidationResult
 {
     // True if no errors (warnings are allowed)
@@ -215,7 +217,7 @@ public class SchemaValidationWarning
 
 Thrown by `ThrowOnError()` when validation fails:
 
-```csharp
+```csharp fixture=schema-validation
 try
 {
     var result = await UsersTable.ValidateSchemaAsync(client);
@@ -367,10 +369,10 @@ public enum IndexType
 
 Use `LogResults()` to log all errors and warnings:
 
-```csharp
-using Oproto.FluentDynamoDb.Logging;
+```csharp fixture=schema-validation
+using Oproto.FluentDynamoDb.Logging.Extensions;
 
-var logger = new ConsoleLogger(); // Or your IDynamoDbLogger implementation
+var logger = loggerFactory.ToDynamoDbLogger<UsersTable>(); // Or your IDynamoDbLogger implementation
 
 var result = await UsersTable.ValidateSchemaAsync(client);
 result.LogResults(logger);
@@ -401,7 +403,9 @@ Schema validation uses dedicated log event IDs:
 
 Perform schema validation during application startup, not on every request:
 
-```csharp
+```csharp fixture=schema-validation
+using Microsoft.Extensions.DependencyInjection;
+
 // ✅ Good: Validate once at startup
 public class Startup
 {
@@ -430,7 +434,9 @@ public async Task<User> GetUser(string userId)
 
 Warnings indicate potential issues but don't fail validation:
 
-```csharp
+```csharp fixture=schema-validation
+using Microsoft.Extensions.Logging;
+
 var result = await UsersTable.ValidateSchemaAsync(client);
 
 if (result.Warnings.Count > 0)
@@ -450,7 +456,7 @@ result.ThrowOnError();
 
 Consider using strict mode in production for maximum validation:
 
-```csharp
+```csharp fixture=schema-validation
 var options = new SchemaValidationOptions
 {
     Strictness = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Production"

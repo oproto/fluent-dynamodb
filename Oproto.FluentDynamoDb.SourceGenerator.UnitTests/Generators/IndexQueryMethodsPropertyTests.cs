@@ -6,6 +6,7 @@ using Oproto.FluentDynamoDb.SourceGenerator.Generators;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text.RegularExpressions;
 using SourceGenAccessModifier = Oproto.FluentDynamoDb.SourceGenerator.Models.AccessModifier;
+using Oproto.FluentDynamoDb.SourceGenerator.UnitTests.TestHelpers;
 
 namespace Oproto.FluentDynamoDb.SourceGenerator.UnitTests.Generators;
 
@@ -69,7 +70,7 @@ public class IndexQueryMethodsPropertyTests
                 var generatedCode = TableGenerator.GenerateTableClass(entity);
                 
                 // Assert - should contain Query<T>(Expression<Func<T, bool>>) method
-                var hasQueryWithExpressionMethod = generatedCode.Contains("public QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
+                var hasQueryWithExpressionMethod = generatedCode.Contains("public new QueryRequestBuilder<T> Query<T>(Expression<Func<T, bool>> keyCondition) where T : class");
                 
                 return hasQueryWithExpressionMethod;
             });
@@ -127,7 +128,7 @@ public class IndexQueryMethodsPropertyTests
                 var generatedCode = TableGenerator.GenerateTableClass(entity);
                 
                 // Assert - should contain Query<T>(Expression, Expression) method
-                var hasQueryWithTwoExpressionsMethod = generatedCode.Contains("public QueryRequestBuilder<T> Query<T>(") &&
+                var hasQueryWithTwoExpressionsMethod = generatedCode.Contains("public new QueryRequestBuilder<T> Query<T>(") &&
                     generatedCode.Contains("Expression<Func<T, bool>> keyCondition,") &&
                     generatedCode.Contains("Expression<Func<T, bool>> filterCondition) where T : class");
                 
@@ -193,25 +194,9 @@ public class IndexQueryMethodsPropertyTests
             });
     }
 
-    private static string SanitizeName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9_]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "Test" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeName(string name) => ValidIdentifierGen.Sanitize(name, "Test");
 
-    private static string SanitizeIndexName(string name)
-    {
-        var sanitized = Regex.Replace(name, @"[^a-zA-Z0-9]", "");
-        if (string.IsNullOrEmpty(sanitized) || !char.IsLetter(sanitized[0]))
-        {
-            sanitized = "gsi" + sanitized;
-        }
-        return sanitized.Length > 50 ? sanitized.Substring(0, 50) : sanitized;
-    }
+    private static string SanitizeIndexName(string name) => ValidIdentifierGen.Sanitize(name, "gsi", allowUnderscore: false);
 
     private static EntityModel CreateTestEntityWithIndex(string entityName, string tableName, string indexName)
     {

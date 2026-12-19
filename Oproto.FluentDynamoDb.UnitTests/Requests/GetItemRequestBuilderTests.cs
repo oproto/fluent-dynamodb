@@ -13,6 +13,7 @@ using Oproto.FluentDynamoDb.Requests.Extensions;
 
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.UnitTests.TestHelpers;
 namespace Oproto.FluentDynamoDb.UnitTests.Requests;
 
 [Collection("OperationContext")]
@@ -204,6 +205,38 @@ public class GetItemRequestBuilderTests
         var req = builder.ToGetItemRequest();
         req.Should().NotBeNull();
         req.ConsistentRead.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UsingConsistentReadWithValueSetsRequestValue(bool consistentRead)
+    {
+        var builder = new GetItemRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>());
+        builder.UsingConsistentRead(consistentRead);
+        var req = builder.ToGetItemRequest();
+        req.ConsistentRead.Should().Be(consistentRead);
+    }
+
+    [Fact]
+    public void UsingConsistentReadFalseOverridesOptionsDefault()
+    {
+        var options = new FluentDynamoDbOptions().UseConsistentRead(true);
+        var builder = new GetItemRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>(), options);
+        builder.ToGetItemRequest().ConsistentRead.Should().BeTrue("the options default should be applied to new builders");
+
+        builder.UsingConsistentRead(false);
+        builder.ToGetItemRequest().ConsistentRead.Should().BeFalse();
+    }
+
+    [Fact]
+    public void UsingConsistentReadTrueOverridesOptionsDefaultOfFalse()
+    {
+        var options = new FluentDynamoDbOptions().UseConsistentRead(false);
+        var builder = new GetItemRequestBuilder<TestEntity>(Substitute.For<IAmazonDynamoDB>(), options);
+
+        builder.UsingConsistentRead(true);
+        builder.ToGetItemRequest().ConsistentRead.Should().BeTrue();
     }
 
     #region GetItemAsync Tests
@@ -484,19 +517,7 @@ public class GetItemRequestBuilderTests
         CancellationToken cancellationToken = default)
         where T : class, IDynamoDbEntity
     {
-        var tcs = new TaskCompletionSource<OperationContextData?>();
-        void Handler(OperationContextData? ctx) => tcs.TrySetResult(ctx);
-        DynamoDbOperationContextDiagnostics.ContextAssigned += Handler;
-
-        try
-        {
-            await builder.GetItemAsync<T>(cancellationToken);
-            return await tcs.Task.ConfigureAwait(false);
-        }
-        finally
-        {
-            DynamoDbOperationContextDiagnostics.ContextAssigned -= Handler;
-        }
+        return await OperationContextCapture.CaptureAsync(() => builder.GetItemAsync<T>(cancellationToken));
     }
 
     #endregion Helper Methods

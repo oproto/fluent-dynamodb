@@ -740,6 +740,8 @@ public class BlobDataPropertyTests
     /// This test verifies that when [Encrypted] is combined with [BlobStorage]:
     /// 1. During serialization: Object -> JSON (if JsonBlob) -> Encrypt -> Blob storage
     /// 2. During deserialization: Blob storage -> Decrypt -> JSON (if JsonBlob) -> Object
+    /// Note: [Encrypted] and [BlobStorage] on one property do not compile in generated code today
+    /// (issue #280). This test simulates the intended order with plain byte arrays, not generated code.
     /// </remarks>
     [Property(MaxTest = 100)]
     public Property BlobData_Encrypted_EncryptionOrder()
@@ -797,6 +799,8 @@ public class BlobDataPropertyTests
     /// <remarks>
     /// This test verifies that attempting to use [BlobStorage] + [Encrypted] without
     /// configuring an encryptor throws the appropriate exception.
+    /// Note: [Encrypted] and [BlobStorage] on one property do not compile in generated code today
+    /// (issue #280). This test simulates the intended check, not generated code.
     /// </remarks>
     [Property(MaxTest = 100)]
     public Property BlobData_Encrypted_MissingEncryptorThrows()

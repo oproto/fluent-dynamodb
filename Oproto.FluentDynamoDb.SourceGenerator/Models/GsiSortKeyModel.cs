@@ -22,4 +22,10 @@ internal class GsiSortKeyModel
     /// Defaults to <see cref="ProjectionType.All"/>.
     /// </summary>
     public ProjectionType ProjectionType { get; set; } = ProjectionType.All;
+
+    /// <summary>
+    /// Gets or sets the C# property names listed in <c>ProjectedProperties</c> on the attribute,
+    /// in source order. Empty when the attribute does not set it.
+    /// </summary>
+    public string[] ProjectedProperties { get; set; } = Array.Empty<string>();
 }

@@ -31,25 +31,23 @@ internal static class DiscriminatorAnalyzer
 
         if (tableAttribute.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, diagnostics);
             foreach (var arg in tableAttribute.ArgumentList.Arguments)
             {
-                var argName = arg.NameEquals?.Name.Identifier.ValueText;
-                
-                if (argName == "DiscriminatorProperty" && arg.Expression is LiteralExpressionSyntax propLiteral)
+                switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    discriminatorProperty = propLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorValue" && arg.Expression is LiteralExpressionSyntax valueLiteral)
-                {
-                    discriminatorValue = valueLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorPattern" && arg.Expression is LiteralExpressionSyntax patternLiteral)
-                {
-                    discriminatorPattern = patternLiteral.Token.ValueText;
-                }
-                else if (argName == "EntityDiscriminator" && arg.Expression is LiteralExpressionSyntax legacyLiteral)
-                {
-                    legacyEntityDiscriminator = legacyLiteral.Token.ValueText;
+                    case "DiscriminatorProperty":
+                        discriminatorProperty = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "DiscriminatorValue":
+                        discriminatorValue = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "DiscriminatorPattern":
+                        discriminatorPattern = reader.ReadString(arg, "DynamoDbTable");
+                        break;
+                    case "EntityDiscriminator":
+                        legacyEntityDiscriminator = reader.ReadString(arg, "DynamoDbTable");
+                        break;
                 }
             }
         }
@@ -103,21 +101,20 @@ internal static class DiscriminatorAnalyzer
 
         if (gsiAttribute.ArgumentList != null)
         {
+            var reader = new AttributeArgumentReader(semanticModel, diagnostics);
             foreach (var arg in gsiAttribute.ArgumentList.Arguments)
             {
-                var argName = arg.NameEquals?.Name.Identifier.ValueText;
-                
-                if (argName == "DiscriminatorProperty" && arg.Expression is LiteralExpressionSyntax propLiteral)
+                switch (arg.NameEquals?.Name.Identifier.ValueText)
                 {
-                    discriminatorProperty = propLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorValue" && arg.Expression is LiteralExpressionSyntax valueLiteral)
-                {
-                    discriminatorValue = valueLiteral.Token.ValueText;
-                }
-                else if (argName == "DiscriminatorPattern" && arg.Expression is LiteralExpressionSyntax patternLiteral)
-                {
-                    discriminatorPattern = patternLiteral.Token.ValueText;
+                    case "DiscriminatorProperty":
+                        discriminatorProperty = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
+                    case "DiscriminatorValue":
+                        discriminatorValue = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
+                    case "DiscriminatorPattern":
+                        discriminatorPattern = reader.ReadString(arg, "GsiPartitionKey");
+                        break;
                 }
             }
         }
@@ -188,19 +185,19 @@ internal static class DiscriminatorAnalyzer
             // No wildcards - treat as exact match
             return DiscriminatorStrategy.ExactMatch;
         }
-        else if (wildcardCount == 2 && pattern.StartsWith("*") && pattern.EndsWith("*") && pattern.Length > 2)
+        else if (wildcardCount == 2 && pattern.StartsWith("*", StringComparison.Ordinal) && pattern.EndsWith("*", StringComparison.Ordinal) && pattern.Length > 2)
         {
             // *text* - contains (exactly 2 wildcards at start and end)
             return DiscriminatorStrategy.Contains;
         }
         else if (wildcardCount == 1)
         {
-            if (pattern.StartsWith("*"))
+            if (pattern.StartsWith("*", StringComparison.Ordinal))
             {
                 // *text - ends with
                 return DiscriminatorStrategy.EndsWith;
             }
-            else if (pattern.EndsWith("*"))
+            else if (pattern.EndsWith("*", StringComparison.Ordinal))
             {
                 // text* - starts with
                 return DiscriminatorStrategy.StartsWith;
@@ -324,12 +321,12 @@ internal static class DiscriminatorAnalyzer
         if (wildcardCount == 2)
         {
             // Two wildcards - valid if at both ends (*text*) or as multi-segment pattern (text*text*)
-            if (pattern.StartsWith("*") && pattern.EndsWith("*"))
+            if (pattern.StartsWith("*", StringComparison.Ordinal) && pattern.EndsWith("*", StringComparison.Ordinal))
             {
                 // Valid: *text*
                 return null;
             }
-            else if (pattern.EndsWith("*"))
+            else if (pattern.EndsWith("*", StringComparison.Ordinal))
             {
                 // Valid: multi-segment pattern like "INVOICE#*#LINE#*"
                 return null;
@@ -341,7 +338,7 @@ internal static class DiscriminatorAnalyzer
         }
 
         // More than 2 wildcards - still valid as complex multi-segment pattern if it ends with *
-        if (pattern.EndsWith("*"))
+        if (pattern.EndsWith("*", StringComparison.Ordinal))
         {
             // Valid: multi-segment hierarchical pattern like "A#*#B#*#C#*"
             return null;

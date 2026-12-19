@@ -141,9 +141,12 @@ The source generator creates a `Keys` class with `Pk()` and `Sk()` methods. Do n
 
 ```csharp
 // ✅ CORRECT: Use source-generated Keys class
+var lineId = "abc123";
 var pk = Order.Keys.Pk(orderId);      // Returns "ORDER#12345"
 var sk = OrderLine.Keys.Sk(lineId);   // Returns "LINE#abc123"
+```
 
+```csharp skip
 // ❌ INCORRECT: Do NOT write manual key methods
 public partial class Order
 {
@@ -186,6 +189,7 @@ var sk = InvoiceLine.Keys.Sk("INV-001", 1);  // Returns "INVOICE#INV-001#LINE#1"
 - Parameter names match source property names in camelCase
 - Parameter types match source property types
 - Bare keys (no prefix, no `[Computed]`) produce no `Pk()` or `Sk()` method
+- A `DateTime` component declares its kind on `[Extracted]`, because an `[Extracted]` property cannot also carry `[DynamoDbAttribute]`: `[Extracted("Pk", 0, DateTimeKind = DateTimeKind.Utc)]`. The declared kind is an assertion and never converts the value. Under `DateTimeEnforcement.Strict` the declaration is required (DYNDB149), a `Local` or `Unspecified` component whose placeholder has no format specifier is DYNDB151, and `Keys.Pk()`/`Keys.Sk()` and `Put` throw for a value of another `Kind`
 
 ```csharp
 // ❌ INCORRECT: BuildPk/BuildSk methods do not exist
@@ -278,7 +282,7 @@ public partial class Order
 
 ### Optional Properties
 
-All three attributes support optional `Name` and `ProjectionType` properties:
+All three attributes support optional `Name`, `ProjectionType` and `ProjectedProperties` properties:
 
 ```csharp
 // Custom generated property name for the index accessor
@@ -287,9 +291,19 @@ All three attributes support optional `Name` and `ProjectionType` properties:
 public string Status { get; set; } = string.Empty;
 
 // Keys-only projection — auto-generates a projection record
-[GsiPartitionKey("gsi1", ProjectionType = ProjectionType.KeysOnly)]
+[GsiPartitionKey("gsi1", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.KeysOnly)]
 [DynamoDbAttribute("gsi1pk")]
 public string Gsi1Pk { get; set; } = string.Empty;
+
+// Include projection — ProjectedProperties lists the non-key properties (C# names, use nameof).
+// CreateTableAsync sends their attribute names as the NonKeyAttributes of the index.
+[GsiPartitionKey("total-index", ProjectionType = Oproto.FluentDynamoDb.Metadata.ProjectionType.Include,
+    ProjectedProperties = new[] { nameof(Total) })]
+[DynamoDbAttribute("totalPk")]
+public string TotalPk { get; set; } = string.Empty;
+
+[DynamoDbAttribute("total")]
+public decimal Total { get; set; }
 ```
 
 `[GsiPartitionKey]` also supports discriminator properties for multi-entity tables:
@@ -320,15 +334,17 @@ public DateTime CreatedAt { get; set; }
 
 ### Precedence Rules
 
-When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name` or `ProjectionType` for the same index, the `[GsiPartitionKey]` values take precedence. `[GsiSortKey]` values are used only as fallbacks.
+When both `[GsiPartitionKey]` and `[GsiSortKey]` specify `Name`, `ProjectionType` or `ProjectedProperties` for the same index, the `[GsiPartitionKey]` values take precedence. `[GsiSortKey]` values are used only as fallbacks. If the two `ProjectedProperties` lists name different properties, the generator reports warning DYNDB143 and uses the `[GsiPartitionKey]` list.
+
+`ProjectedProperties` is used only with `ProjectionType.Include`. A name that is not a stored property of the entity is error DYNDB142, and a list on an index that is not `Include` is warning DYNDB144.
 
 ### Index Attribute Reference
 
 | Attribute | Key Role | Index Type | Required Parameter | Optional Properties |
 |-----------|----------|------------|-------------------|---------------------|
-| `[GsiPartitionKey]` | Partition key | GSI | `indexName` | `Name`, `ProjectionType`, `DiscriminatorProperty`, `DiscriminatorValue`, `DiscriminatorPattern` |
-| `[GsiSortKey]` | Sort key | GSI | `indexName` | `Name`, `ProjectionType` |
-| `[LsiSortKey]` | Sort key | LSI | `indexName` | `Name`, `ProjectionType` |
+| `[GsiPartitionKey]` | Partition key | GSI | `indexName` | `Name`, `ProjectionType`, `ProjectedProperties`, `DiscriminatorProperty`, `DiscriminatorValue`, `DiscriminatorPattern` |
+| `[GsiSortKey]` | Sort key | GSI | `indexName` | `Name`, `ProjectionType`, `ProjectedProperties` |
+| `[LsiSortKey]` | Sort key | LSI | `indexName` | `Name`, `ProjectionType`, `ProjectedProperties` |
 
 ## Quick Reference
 

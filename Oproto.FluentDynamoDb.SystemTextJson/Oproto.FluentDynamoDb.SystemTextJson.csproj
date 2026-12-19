@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
@@ -10,6 +10,10 @@
         <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
         <IsPackable>true</IsPackable>
         <LangVersion>12.0</LangVersion>
+        <!-- SDK 10 prunes System.Text.Json from the dependency list of every target framework as soon as
+             one of them is net10.0, which removes the System.Text.Json [8.0.5, 11.0.0) minimum from the
+             net8.0 nuspec group too. Keep the dependency declared. Set here only, not in Directory.Build.props. -->
+        <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
         
         <!-- Package metadata -->
         <PackageId>Oproto.FluentDynamoDb.SystemTextJson</PackageId>

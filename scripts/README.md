@@ -92,6 +92,17 @@ Verifies the documentation structure and organization.
 
 ---
 
+### generated-output-diff.sh
+
+Proves that a source generator change does not change the generated code. It is not a documentation check and is not part of "Running All Validations".
+
+```bash
+scripts/generated-output-diff.sh /tmp/gen-base            # write the generated files of the sample set
+scripts/generated-output-diff.sh --compare /tmp/gen-base /tmp/gen-after
+```
+
+Run it on the base commit and on the branch (a detached worktree of the base works), then compare. The sample set is the generator output of the IntegrationTests (including `TestEntities/GeneratorSamples`, which holds the entities that cover the enum, `DateOnly`/`TimeOnly`, complex and compound discriminator, default and lazy blob provider, constant key and stream conversion branches), ApiConsistencyTests, UnitTests and ConsumerCompilationTests projects and the examples. Add an entity there when a generator branch has no sample entry. The comparison ignores only the two lines that embed the generation time (`// Generated: ...` in every file and `Generated on: ...` in Fields classes) and fails on any other difference. Run it twice on the unchanged base first to show that two runs compare as identical. The repository is built in a temporary copy, so your checkout gets no `bin`, `obj` or generated files. A full run takes about 3 minutes and needs `rsync`.
+
 ## Running All Validations
 
 To run all validation scripts at once:

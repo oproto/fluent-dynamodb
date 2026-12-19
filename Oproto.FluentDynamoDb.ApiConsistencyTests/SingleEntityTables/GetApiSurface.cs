@@ -34,6 +34,8 @@ public class GetApiSurface
         // === Builder Options ===
         // With ConsistentRead
         result = await table.BasicPkEntitys.Get("1234").UsingConsistentRead().GetItemAsync();
+        // With explicit ConsistentRead value (overrides options default)
+        result = await table.BasicPkEntitys.Get("1234").UsingConsistentRead(false).GetItemAsync();
         
         // With Projection
         result = await table.BasicPkEntitys.Get("1234").WithProjection("name, age").GetItemAsync();
@@ -42,6 +44,13 @@ public class GetApiSurface
         result = await table.BasicPkEntitys.Get("1234")
             .UsingConsistentRead()
             .WithProjection("name, age")
+            .GetItemAsync();
+
+        // With Projection aliasing a reserved word
+        result = await table.BasicPkEntitys.Get("1234")
+            .UsingConsistentRead()
+            .WithProjection("#name, age")
+            .WithAttribute("#name", "name")
             .GetItemAsync();
     }
     

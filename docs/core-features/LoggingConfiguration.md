@@ -28,13 +28,22 @@ Oproto.FluentDynamoDb provides a lightweight logging abstraction that:
 By default, the library uses a no-op logger with zero overhead:
 
 ```csharp
+// The generator creates ProductsTable from the table name "products"
+[DynamoDbTable("products")]
+public partial class Product
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    public string Pk { get; set; } = string.Empty;
+}
+
 var client = new AmazonDynamoDBClient();
 var table = new ProductsTable(client, "products");
 
 // No logging - uses NoOpLogger.Instance by default
 await table.Get<Product>()
     .WithKey("pk", "product-123")
-    .ExecuteAsync();
+    .GetItemAsync();
 ```
 
 ### With Microsoft.Extensions.Logging
@@ -47,9 +56,10 @@ dotnet add package Oproto.FluentDynamoDb.Logging.Extensions
 
 Configure logging using `FluentDynamoDbOptions` and the `ToDynamoDbLogger()` extension method:
 
-```csharp
+```csharp fixture=logging
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 // Create logger from ILoggerFactory
@@ -66,7 +76,7 @@ await table.Get<Product>().WithKey("pk", "product-123").GetItemAsync();
 
 Or use the factory extension directly:
 
-```csharp
+```csharp fixture=logging
 var options = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<ProductsTable>());
 
@@ -77,7 +87,7 @@ var table = new ProductsTable(client, "products", options);
 
 Implement the `IDynamoDbLogger` interface:
 
-```csharp
+```csharp fixture=logging
 using Oproto.FluentDynamoDb.Logging;
 
 public class ConsoleLogger : IDynamoDbLogger
@@ -232,7 +242,7 @@ await table.Get<Product>().WithKey("pk", "product-123").GetItemAsync();
 
 The `WithLogger()` method configures logging for all DynamoDB operations:
 
-```csharp
+```csharp fixture=logging
 var options = new FluentDynamoDbOptions()
     .WithLogger(logger);
 ```
@@ -246,23 +256,25 @@ Key characteristics:
 
 The `Oproto.FluentDynamoDb.Logging.Extensions` package provides extension methods to convert Microsoft.Extensions.Logging types:
 
-```csharp
+```csharp fixture=logging
+using Microsoft.Extensions.Logging;
+
 // From ILogger
 ILogger logger = loggerFactory.CreateLogger<MyTable>();
 IDynamoDbLogger dynamoLogger = logger.ToDynamoDbLogger();
 
 // From ILoggerFactory with type category
-IDynamoDbLogger dynamoLogger = loggerFactory.ToDynamoDbLogger<MyTable>();
+IDynamoDbLogger typedLogger = loggerFactory.ToDynamoDbLogger<MyTable>();
 
 // From ILoggerFactory with string category
-IDynamoDbLogger dynamoLogger = loggerFactory.ToDynamoDbLogger("MyCategory");
+IDynamoDbLogger namedLogger = loggerFactory.ToDynamoDbLogger("MyCategory");
 ```
 
 ### Combining with Other Features
 
 Chain logging with other configuration options:
 
-```csharp
+```csharp fixture=logging
 var options = new FluentDynamoDbOptions()
     .WithLogger(loggerFactory.ToDynamoDbLogger<MyTable>())
     .AddGeospatial()
@@ -273,35 +285,25 @@ var table = new MyTable(client, "my-table", options);
 
 ## Table Constructor Signature
 
-### DynamoDbTableBase
+### Generated Table Classes
 
-The base class accepts an optional `FluentDynamoDbOptions` parameter:
+The generated table class (`ProductsTable` for `[DynamoDbTable("products")]`) accepts an optional `FluentDynamoDbOptions` parameter:
 
-```csharp
-public abstract class DynamoDbTableBase
+```csharp skip
+// Generated for [DynamoDbTable("products")] (abridged listing)
+public partial class ProductsTable
 {
     // Without options - uses defaults
-    protected DynamoDbTableBase(IAmazonDynamoDB client, string tableName)
-    
-    // With options - preferred for configuring logging and other features
-    protected DynamoDbTableBase(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options)
-}
-```
-
-### Custom Table Classes
-
-Pass options to the base class:
-
-```csharp
-public class ProductsTable : DynamoDbTableBase
-{
     public ProductsTable(IAmazonDynamoDB client, string tableName)
-        : base(client, tableName) { }
 
+    // With options - preferred for configuring logging and other features
     public ProductsTable(IAmazonDynamoDB client, string tableName, FluentDynamoDbOptions? options)
-        : base(client, tableName, options) { }
 }
 ```
+
+### Custom Table Members
+
+Generated table classes are `partial`. Add custom members in a `partial` class with the same name. You do not write constructors: pass the options to the generated constructor shown above.
 
 ## What Gets Logged
 
@@ -318,8 +320,9 @@ await table.Query<Product>("pk = {0}", "product-123").ToListAsync();
 
 ### Mapping-Level Logging
 
-```csharp
-var product = Product.FromDynamoDb<Product>(item);
+```csharp fixture=logging
+var options = new FluentDynamoDbOptions().WithLogger(logger);
+var product = Product.FromDynamoDb<Product>(item, options);
 
 // Logs:
 // [Trace] Starting FromDynamoDb mapping for Product with 8 attributes
@@ -332,10 +335,11 @@ var product = Product.FromDynamoDb<Product>(item);
 
 ### Error Logging
 
-```csharp
+```csharp fixture=logging
+var options = new FluentDynamoDbOptions().WithLogger(logger);
 try
 {
-    var product = Product.FromDynamoDb<Product>(invalidItem);
+    var product = Product.FromDynamoDb<Product>(invalidItem, options);
 }
 catch (DynamoDbMappingException ex)
 {
@@ -380,7 +384,7 @@ See [Log Levels and Event IDs](LogLevelsAndEventIds.md) for filtering by specifi
 
 The library checks if logging is enabled before constructing log messages:
 
-```csharp
+```csharp fixture=logging
 // Internal implementation
 if (logger?.IsEnabled(LogLevel.Debug) == true)
 {
@@ -403,9 +407,9 @@ public void LogDebug(int eventId, string message, params object[] args) { }
 
 Use `NoOpLogger.Instance` (the default) for near-zero overhead logging:
 
-```csharp
+```csharp fixture=logging
 // Default behavior - no logging, uses NoOpLogger.Instance
-var table = new ProductsTable(client, "products");
+var defaultTable = new ProductsTable(client, "products");
 
 // Explicit NoOpLogger
 var options = new FluentDynamoDbOptions()
@@ -421,7 +425,24 @@ See the [Advanced Topics](../advanced-topics/README.md) section for more details
 
 Each table instance has its own configuration, providing excellent test isolation:
 
-```csharp
+```csharp fixture=logging
+using Xunit;
+
+// Test double that records every message instead of writing it anywhere
+public class MockDynamoDbLogger : IDynamoDbLogger
+{
+    public List<string> LoggedMessages { get; } = new();
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void LogTrace(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogDebug(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogInformation(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogWarning(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogError(int eventId, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogError(int eventId, Exception exception, string message, params object[] args) => LoggedMessages.Add(message);
+    public void LogCritical(int eventId, Exception exception, string message, params object[] args) => LoggedMessages.Add(message);
+}
+
 [Fact]
 public async Task Test_WithMockLogger()
 {
@@ -450,11 +471,14 @@ public async Task Test_WithoutLogging()
 
 Because configuration is instance-based rather than static, tests can run in parallel without interference:
 
-```csharp
+```csharp fixture=logging
+using Xunit;
+
 // These tests can run in parallel safely
 [Fact]
 public async Task Test1()
 {
+    var logger1 = loggerFactory.ToDynamoDbLogger<ProductsTable>();
     var options = new FluentDynamoDbOptions()
         .WithLogger(logger1);
     var table = new ProductsTable(client, "table1", options);
@@ -464,6 +488,7 @@ public async Task Test1()
 [Fact]
 public async Task Test2()
 {
+    var logger2 = loggerFactory.ToDynamoDbLogger<ProductsTable>();
     var options = new FluentDynamoDbOptions()
         .WithLogger(logger2);
     var table = new ProductsTable(client, "table2", options);

@@ -38,9 +38,29 @@ internal class PropertyModel
     public bool IsCollection { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether this property is a <c>byte[]</c>, which is stored as Binary (B) and is not a
+    /// collection (issue #247).
+    /// </summary>
+    public bool IsByteArray => PropertyType.TrimEnd('?') is "byte[]" or "System.Byte[]";
+
+    /// <summary>
+    /// Gets a value indicating whether the writer must test the property for null before it reads the value: a
+    /// nullable property, and a <c>byte[]</c> in any nullable context (<c>new MemoryStream(null)</c> throws, and a
+    /// project without nullable reference types never annotates the array).
+    /// </summary>
+    public bool CanBeNullOnWrite => IsNullable || IsByteArray;
+
+    /// <summary>
     /// Gets or sets a value indicating whether this property is nullable.
     /// </summary>
     public bool IsNullable { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this property's type is a nullable value type
+    /// (<c>Nullable&lt;T&gt;</c>, such as <c>int?</c>, <c>DateTime?</c> or an enum that can be null).
+    /// Set from Roslyn semantic analysis, so a nullable reference type (<c>string?</c>) is not included.
+    /// </summary>
+    public bool IsNullableValueType { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether this property's type is an enum.
@@ -83,6 +103,12 @@ internal class PropertyModel
     /// Gets or sets the original property declaration syntax node.
     /// </summary>
     public PropertyDeclarationSyntax? PropertyDeclaration { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the <c>[UseProjection]</c> of this property is not applied because its
+    /// projection has errors and is not generated (DYNDB161). The index is then generated with its default result type.
+    /// </summary>
+    public bool UseProjectionIsRejected { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether this property has DynamoDB attribute mapping.
@@ -143,6 +169,33 @@ internal class PropertyModel
     /// and set the Kind property after deserialization. This ensures consistent timezone handling across operations.
     /// </remarks>
     public DateTimeKind? DateTimeKind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <c>DateTimeKind</c> argument of the property's <c>[DynamoDbAttribute]</c> as written, or <c>null</c> when
+    /// it is not written. A written argument is a declaration even when its value could not be read (DYNDB159 reports that), so
+    /// the rules of the <c>Declared</c> mode do not also report the property as undeclared.
+    /// </summary>
+    public Microsoft.CodeAnalysis.CSharp.Syntax.AttributeArgumentSyntax? DateTimeKindArgument { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <c>DateTimeEnforcement</c> argument that is written on the property's <c>[DynamoDbAttribute]</c> or
+    /// <c>[Extracted]</c> attribute, or <c>null</c> when the argument is not written (or is not a member of the enum, which is
+    /// DYNDB156). The presence of the argument decides, so a written <c>Lenient</c> is not the same as no argument.
+    /// </summary>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
+
+    /// <summary>
+    /// Gets or sets the resolved mode of the property: its own argument, else the default of its entity, else
+    /// <see cref="Models.DateTimeEnforcement.Lenient"/>. Nothing reads it yet.
+    /// </summary>
+    public DateTimeEnforcement EffectiveDateTimeEnforcement { get; set; } = Models.DateTimeEnforcement.Lenient;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this <c>[DynamoDbMap]</c> property holds a nested type (or a list or dictionary of
+    /// it) with a <c>Strict</c> <c>DateTime</c> property, so that the write of the nested type can throw the exception of the
+    /// kind check (GitHub issue #330). The write of the property then lets that exception through unchanged.
+    /// </summary>
+    public bool NestedHasStrictDateTime { get; set; }
 
     /// <summary>
     /// Gets or sets the GeoHash precision for GeoLocation properties.
@@ -225,4 +278,25 @@ internal class PropertyModel
     /// (e.g., assigning to a property with no setter).
     /// </summary>
     public bool IsReadOnlyKeyProperty { get; set; }
+
+    /// <summary>
+    /// Gets or sets the blind index declaration when this property has <c>[BlindIndex]</c> (the index property); otherwise null.
+    /// </summary>
+    public BlindIndexModel? BlindIndex { get; set; }
+    /// <summary>
+    /// Gets or sets the valid blind indexes that have this property as their source (the reverse link), ordered by key version.
+    /// Empty when the property is not a source. There is no upper bound: every code path that uses the list handles all entries.
+    /// </summary>
+    public BlindIndexModel[] BoundBlindIndexes { get; set; } = Array.Empty<BlindIndexModel>();
+    /// <summary>
+    /// Gets a value indicating whether this property is the index property of a valid blind index. Only a valid declaration is
+    /// emitted: the property is written from its source, reads back null and is left out of the update model and the stream
+    /// mapper. A declaration with an error keeps the code of a plain string property.
+    /// </summary>
+    public bool IsEmittedBlindIndex => BlindIndex is { IsValid: true };
+    /// <summary>
+    /// Returns a shallow copy of this property model. Nested models and arrays are shared with the original,
+    /// so the copy is for reading, with the scalar settings changed on the copy only.
+    /// </summary>
+    internal PropertyModel ShallowCopy() => (PropertyModel)MemberwiseClone();
 }

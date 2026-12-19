@@ -1,3 +1,4 @@
+using Oproto.FluentDynamoDb.SourceGenerator.Utilities;
 using Oproto.FluentDynamoDb.SourceGenerator.Models;
 using System.Text;
 
@@ -38,8 +39,7 @@ internal static class SecurityMetadataGenerator
         sb.AppendLine();
 
         // Namespace
-        sb.AppendLine($"namespace {entity.Namespace}");
-        sb.AppendLine("{");
+        NamespaceBlock.Open(sb, entity.Namespace);
 
         // Static metadata class
         sb.AppendLine($"    /// <summary>");
@@ -104,7 +104,7 @@ internal static class SecurityMetadataGenerator
 
         // Close class and namespace
         sb.AppendLine("    }");
-        sb.AppendLine("}");
+        NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
     }

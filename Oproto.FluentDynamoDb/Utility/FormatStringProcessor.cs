@@ -98,7 +98,7 @@ internal static class FormatStringProcessor
             {
                 if (index < 0)
                 {
-                    invalidNegativeIndices.Add(index.ToString());
+                    invalidNegativeIndices.Add(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
                 else
                 {

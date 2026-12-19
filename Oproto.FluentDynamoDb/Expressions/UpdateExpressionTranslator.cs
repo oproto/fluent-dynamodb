@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Metadata;
@@ -48,7 +49,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// 
 /// <para><strong>Validation Rules:</strong></para>
 /// <list type="bullet">
-/// <item><description>Expression body must be MemberInitExpression (object initializer syntax)</description></item>
+/// <item><description>Expression body must be a MemberInitExpression (object initializer syntax) or a single list operation (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>, <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) or a <c>HashSet</c> <c>Add</c>/<c>Delete</c> on a property, such as <c>x =&gt; x.Tags.Append("a")</c>. Every other helper (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>) needs the object initializer</description></item>
 /// <item><description>Only property assignments are supported (no method calls except extension methods)</description></item>
 /// <item><description>Partition key and sort key properties cannot be updated</description></item>
 /// <item><description>Properties must be mapped to DynamoDB attributes in entity metadata</description></item>
@@ -211,7 +212,7 @@ public class UpdateExpressionTranslator
     /// 
     /// <para><strong>Expression Requirements:</strong></para>
     /// <list type="bullet">
-    /// <item><description>Expression body must be a MemberInitExpression (object initializer)</description></item>
+    /// <item><description>Expression body must be a MemberInitExpression (object initializer) or a single list operation (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>, <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) or a <c>HashSet</c> <c>Add</c>/<c>Delete</c> on a property, such as <c>x =&gt; x.Tags.Append("a")</c>. Every other helper (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>) needs the object initializer</description></item>
     /// <item><description>Only MemberAssignment bindings are supported (no method bindings or list bindings)</description></item>
     /// <item><description>Property names must match properties in the UpdateModel type</description></item>
     /// <item><description>Values can be constants, captured variables, or method calls to extension methods</description></item>
@@ -286,17 +287,133 @@ public class UpdateExpressionTranslator
         if (context == null)
             throw new ArgumentNullException(nameof(context));
 
-        // Expression body must be MemberInitExpression (object initializer)
-        if (expression.Body is not MemberInitExpression memberInit)
+        // An entity that has a blind index: a lambda that is rejected half way (the third assignment is an IfNotExists on the
+        // source, a dynamic field names the index attribute) must not leave the values and names that its first assignments
+        // captured in the builder (specification 5.5, W26 and C14). Other entities behave as before.
+        // The DateTimeEnforcement.Strict check of a value names the entity: the update model is named <Entity>UpdateModel
+        context.EntityTypeName = EntityNameOf(typeof(TUpdateExpressions), typeof(TUpdateModel));
+        if (!HasBlindIndex(context.EntityMetadata) && !HasStrictDateTime(context.EntityMetadata))
         {
+            return TranslateUpdateExpressionCore(expression, context);
+        }
+
+        var valueKeys = context.AttributeValues.AttributeValues.Keys.ToHashSet();
+        var nameKeys = context.AttributeNames.AttributeNames.Keys.ToHashSet();
+        var metadataCount = context.ParameterMetadata.Count;
+        try
+        {
+            return TranslateUpdateExpressionCore(expression, context);
+        }
+        catch
+        {
+            foreach (var key in context.AttributeValues.AttributeValues.Keys.Where(k => !valueKeys.Contains(k)).ToList())
+            {
+                context.AttributeValues.AttributeValues.Remove(key);
+            }
+            foreach (var key in context.AttributeNames.AttributeNames.Keys.Where(k => !nameKeys.Contains(k)).ToList())
+            {
+                context.AttributeNames.AttributeNames.Remove(key);
+            }
+            context.ParameterMetadata.RemoveRange(metadataCount, context.ParameterMetadata.Count - metadataCount);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The entity name for the message of the Strict check: the generated update expressions class is named
+    /// <c>&lt;Entity&gt;UpdateExpressions</c> and the update model <c>&lt;Entity&gt;UpdateModel</c> (a bare list operation such as
+    /// <c>x.Tags.Append(v)</c> has the list type as its model, so the expressions class is read first). Null for any other name.
+    /// </summary>
+    private static string? EntityNameOf(Type updateExpressions, Type updateModel)
+    {
+        foreach (var (type, suffix) in new[] { (updateExpressions, "UpdateExpressions"), (updateModel, "UpdateModel") })
+        {
+            var name = type.Name;
+            if (name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return name.Substring(0, name.Length - suffix.Length);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// An entity with a <c>DateTimeEnforcement.Strict</c> property: a lambda that is rejected half way (the second assignment holds a value with
+    /// the wrong <c>Kind</c>) must not leave the values and names that its first assignments captured in the builder.
+    /// </summary>
+    private static bool HasStrictDateTime(EntityMetadata? metadata)
+    {
+        if (metadata == null)
+        {
+            return false;
+        }
+        foreach (var property in metadata.Properties)
+        {
+            if (property.DateTimeEnforcement == DateTimeEnforcement.Strict)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasBlindIndex(EntityMetadata? metadata)
+    {
+        if (metadata == null)
+        {
+            return false;
+        }
+        foreach (var property in metadata.Properties)
+        {
+            if (property.BlindIndex != null)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private string TranslateUpdateExpressionCore<TUpdateExpressions, TUpdateModel>(
+        Expression<Func<TUpdateExpressions, TUpdateModel>> expression,
+        ExpressionContext context)
+    {
+        var parameter = expression.Parameters[0];
+        // The body is either an object initializer (any number of properties) or a single update
+        // call on one property, such as x => x.Tags.Append("a"). Both are reduced to
+        // (property name, value expression) pairs and share the code below.
+        var assignments = new List<(string PropertyName, Expression ValueExpression)>();
+        if (expression.Body is MemberInitExpression memberInit)
+        {
+            foreach (var binding in memberInit.Bindings)
+            {
+                if (binding is not MemberAssignment assignment)
+                {
+                    throw new UnsupportedExpressionException(
+                        $"Only property assignments are supported in update expressions. Found: {binding.BindingType}",
+                        memberInit);
+                }
+                assignments.Add((assignment.Member.Name, assignment.Expression));
+            }
+        }
+        else if (TryGetBareUpdateCallProperty(expression.Body, parameter, out var bareProperty))
+        {
+            assignments.Add((bareProperty, expression.Body));
+        }
+        else
+        {
+            var modelName = typeof(TUpdateModel).Name.EndsWith("UpdateModel", StringComparison.Ordinal)
+                ? typeof(TUpdateModel).Name
+                : "ItemUpdateModel";
             throw new UnsupportedExpressionException(
-                $"Expression body must be an object initializer (new {typeof(TUpdateModel).Name} {{ ... }}). " +
+                $"Expression body must be an object initializer (new {modelName} {{ ... }}) " +
+                $"or a single list operation (Append, Prepend, AppendRange, PrependRange, ListAppend, ListPrepend, SetAt, RemoveAt) " +
+                $"or a HashSet Add/Delete on a property, such as x => x.Tags.Append(\"a\"). " +
+                $"Every other helper (numeric Add, Remove, IfNotExists, NoUpdate) needs the object initializer. " +
+                $"The one exception is a numeric Add on a member of a nested map, such as x => x.Meta.Counter.Add(1). " +
+                $"Example: Set(x => new {modelName} {{ Name = \"value\", Tags = x.Tags.Append(\"a\") }}). " +
                 $"Found: {expression.Body.NodeType}",
                 expression.Body);
         }
-
-        var parameter = expression.Parameters[0];
-        
         // Group operations by type
         var setOperations = new List<string>();
         var addOperations = new List<string>();
@@ -311,17 +428,8 @@ public class UpdateExpressionTranslator
         var directlyAssignedProperties = new HashSet<string>();
 
         // Process each property assignment
-        foreach (var binding in memberInit.Bindings)
+        foreach (var (propertyName, valueExpression) in assignments)
         {
-            if (binding is not MemberAssignment assignment)
-            {
-                throw new UnsupportedExpressionException(
-                    $"Only property assignments are supported in update expressions. Found: {binding.BindingType}",
-                    memberInit);
-            }
-
-            var propertyName = assignment.Member.Name;
-            var valueExpression = assignment.Expression;
 
             // Special handling for DynamicFields property
             if (propertyName == "DynamicFields")
@@ -354,33 +462,47 @@ public class UpdateExpressionTranslator
 
                 // Evaluate and store for later recomputation — do NOT generate a SET
                 var evaluatedValue = EvaluateExpression(valueExpression);
+                // DateTimeEnforcement.Strict: the raw value of a source property, before the key text and the column value are built
+                evaluatedValue = CheckDateTimeKind(evaluatedValue, GetPropertyMetadata(propertyName, context), context);
                 pendingComputedAssignments[propertyName] = evaluatedValue;
                 continue; // Skip normal operation classification
             }
 
-            // Determine operation type and translate
-            var operation = ClassifyOperation(valueExpression, parameter, propertyName, context);
+            // Determine operation type and translate. The property of a blind index and the source of one follow their own rules:
+            // the index is only maintained through its source (specification 5.5, W5).
+            var blindIndexProperty = context.EntityMetadata?.Properties.FirstOrDefault(p => p.PropertyName == propertyName);
+            if (blindIndexProperty?.BlindIndex != null)
+            {
+                throw RejectIndexAssignment(blindIndexProperty, valueExpression);
+            }
+            var operation = blindIndexProperty is { BoundBlindIndexes.Count: > 0 }
+                ? TranslateBlindIndexedSource(valueExpression, parameter, blindIndexProperty, context)
+                : ClassifyOperation(valueExpression, parameter, propertyName, context);
             
             // Track this property as directly assigned (for computed field mixed-assignment detection)
             directlyAssignedProperties.Add(propertyName);
             
-            switch (operation.Type)
+            // A nested update model can produce SET, ADD, REMOVE and DELETE parts for one assignment
+            foreach (var part in operation.Flatten())
             {
-                case OperationType.Set:
-                    setOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Add:
-                    addOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Remove:
-                    removeOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Delete:
-                    deleteOperations.Add(operation.Expression);
-                    break;
-                case OperationType.Skip:
-                    // Property should be skipped - do not add any operation
-                    break;
+                switch (part.Type)
+                {
+                    case OperationType.Set:
+                        setOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Add:
+                        addOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Remove:
+                        removeOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Delete:
+                        deleteOperations.Add(part.Expression);
+                        break;
+                    case OperationType.Skip:
+                        // Property should be skipped - do not add any operation
+                        break;
+                }
             }
         }
 
@@ -408,6 +530,104 @@ public class UpdateExpressionTranslator
             parts.Add("DELETE " + string.Join(", ", deleteOperations));
 
         return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Recognizes the bare form <c>x => x.Tags.Append("a")</c>: a call to one of the update extension methods
+    /// (<see cref="UpdateExpressionPropertyExtensions"/> or <see cref="ListOperationExtensions"/>) whose receiver, after
+    /// walking down any chained calls such as <c>SetAt(0, "a").SetAt(1, "b")</c>, is a property of the lambda parameter.
+    /// </summary>
+    /// <param name="body">The lambda body.</param>
+    /// <param name="parameter">The update expressions lambda parameter.</param>
+    /// <param name="propertyName">The name of the property the call updates.</param>
+    /// <returns>True when the body is a single update call on a property of <paramref name="parameter"/>.</returns>
+    private static bool TryGetBareUpdateCallProperty(Expression body, ParameterExpression parameter, out string propertyName)
+    {
+        propertyName = string.Empty;
+        var current = body;
+        var sawUpdateCall = false;
+        var sawNumericAdd = false;
+        while (current is MethodCallExpression call
+               && call.Method.IsStatic
+               && call.Arguments.Count > 0
+               && call.Method.DeclaringType is { } declaringType
+               && (declaringType == typeof(UpdateExpressionPropertyExtensions) || declaringType == typeof(ListOperationExtensions))
+               && (IsListOrSetUpdateCall(call.Method) || IsNumericAddCall(call.Method)))
+        {
+            sawUpdateCall = true;
+            sawNumericAdd |= IsNumericAddCall(call.Method);
+            current = call.Arguments[0];
+        }
+        // x.Tags, or a member of a nested map such as x.Meta.Keywords. The translator reads the full path from the call.
+        if (sawUpdateCall && TryGetParameterMemberPath(current, parameter, out var path))
+        {
+            // A numeric Add is accepted on its own only on a member of a nested map (x.Meta.Counter.Add(1)).
+            // On a top-level property it still needs the object initializer, as before.
+            if (sawNumericAdd && path.Length < 2)
+            {
+                return false;
+            }
+            propertyName = path[0];
+            return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// Reads the member names of a chain such as <c>x.Meta.Inner.Hits</c> that starts at the lambda parameter.
+    /// </summary>
+    /// <returns>True when <paramref name="expression"/> is a chain of at least one member access on <paramref name="parameter"/>.</returns>
+    private static bool TryGetParameterMemberPath(Expression? expression, ParameterExpression parameter, out string[] path)
+    {
+        var segments = new List<string>();
+        var current = expression;
+        while (current is MemberExpression member)
+        {
+            segments.Insert(0, member.Member.Name);
+            current = member.Expression;
+        }
+        path = segments.ToArray();
+        return segments.Count > 0 && current == parameter;
+    }
+
+    /// <summary>
+    /// True for the numeric overloads of <c>Add</c> (the ones whose receiver is not an <see cref="HashSet{T}"/> property).
+    /// </summary>
+    private static bool IsNumericAddCall(System.Reflection.MethodInfo method)
+    {
+        return method.Name == "Add"
+            && method.DeclaringType == typeof(UpdateExpressionPropertyExtensions)
+            && !IsListOrSetUpdateCall(method);
+    }
+    /// <summary>
+    /// True for the list operations (<c>Append</c>, <c>Prepend</c>, <c>AppendRange</c>, <c>PrependRange</c>,
+    /// <c>ListAppend</c>, <c>ListPrepend</c>, <c>SetAt</c>, <c>RemoveAt</c>) and the <see cref="HashSet{T}"/> overloads of
+    /// <c>Add</c> and <c>Delete</c>. Other helpers (numeric <c>Add</c>, <c>Remove</c>, <c>IfNotExists</c>, <c>NoUpdate</c>,
+    /// the dynamic field helpers) are not accepted as the whole body of a lambda.
+    /// </summary>
+    private static bool IsListOrSetUpdateCall(System.Reflection.MethodInfo method)
+    {
+        switch (method.Name)
+        {
+            case "Append":
+            case "Prepend":
+            case "AppendRange":
+            case "PrependRange":
+            case "ListAppend":
+            case "ListPrepend":
+            case "SetAt":
+            case "RemoveAt":
+                return true;
+            case "Add":
+            case "Delete":
+                // Set Add/Delete take UpdateExpressionProperty<HashSet<T>>; numeric Add takes UpdateExpressionProperty<int> etc.
+                var parameters = method.GetParameters();
+                return parameters.Length > 0
+                    && parameters[0].ParameterType is { IsGenericType: true } propertyType
+                    && propertyType.GetGenericArguments()[0] is { IsGenericType: true } elementType
+                    && elementType.GetGenericTypeDefinition() == typeof(HashSet<>);
+            default:
+                return false;
+        }
     }
 
     private Operation ClassifyOperation(
@@ -523,6 +743,17 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[] pathPrefix)
     {
+        // Process the appropriate branch based on the condition result
+        // Note: null values in either branch will generate SET NULL operations (consistent null handling)
+        var branchToProcess = SelectConditionalBranch(conditional, parameter, propertyName);
+        return ClassifyOperationWithPath(branchToProcess, parameter, propertyName, context, pathPrefix);
+    }
+
+    /// <summary>
+    /// Evaluates the test of a conditional assignment at translation time and returns the branch that is taken.
+    /// </summary>
+    private Expression SelectConditionalBranch(ConditionalExpression conditional, ParameterExpression parameter, string propertyName)
+    {
         // The condition must not reference the entity parameter - it must be evaluable at translation time
         if (ReferencesEntityParameter(conditional.Test, parameter))
         {
@@ -548,10 +779,165 @@ public class UpdateExpressionTranslator
                 conditional);
         }
 
-        // Process the appropriate branch based on the condition result
-        // Note: null values in either branch will generate SET NULL operations (consistent null handling)
-        var branchToProcess = testResult ? conditional.IfTrue : conditional.IfFalse;
-        return ClassifyOperationWithPath(branchToProcess, parameter, propertyName, context, pathPrefix);
+        return testResult ? conditional.IfTrue : conditional.IfFalse;
+    }
+
+    // ---- blind index (specification 5.5, W5, W26) -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Translates the assignment of the source of a blind index. The source is handled as it is today (a value is set and
+    /// encrypted, <c>null</c> stores NULL, <c>Remove()</c> removes it, <c>NoUpdate()</c> skips it) and every bound index follows:
+    /// a value sets the index attribute (the stored text is computed at execution from a pending parameter), <c>null</c> and a
+    /// value that is empty after normalization remove only the index attribute, <c>Remove()</c> removes the index attribute with
+    /// the source, <c>NoUpdate()</c> touches none. <c>IfNotExists</c>, arithmetic and the collection helpers are rejected
+    /// (decision 15).
+    /// </summary>
+    private Operation TranslateBlindIndexedSource(
+        Expression valueExpression,
+        ParameterExpression parameter,
+        PropertyMetadata source,
+        ExpressionContext context)
+    {
+        var propertyName = source.PropertyName;
+        var unwrapped = UnwrapConvert(valueExpression);
+        while (unwrapped is ConditionalExpression conditional)
+        {
+            unwrapped = UnwrapConvert(SelectConditionalBranch(conditional, parameter, propertyName));
+        }
+
+        if (unwrapped is MethodCallExpression call && IsNoUpdateMethodCall(call))
+        {
+            return new Operation { Type = OperationType.Skip, Expression = string.Empty };
+        }
+
+        if (unwrapped is MethodCallExpression remove
+            && remove.Method.Name == "Remove"
+            && GetUpdateExtensionReceiverPath(remove, parameter) is { Length: 1 })
+        {
+            var parts = new List<Operation> { TranslateRemoveOperation(remove, parameter, propertyName, context) };
+            foreach (var index in source.BoundBlindIndexes!)
+            {
+                parts.Add(new Operation { Type = OperationType.Remove, Expression = CreateNamePlaceholder(index.Label, context) });
+            }
+            return new Operation { Type = OperationType.Multiple, Parts = parts };
+        }
+
+        if (unwrapped is BinaryExpression binary)
+        {
+            throw RejectSourceForm(source, "arithmetic (" + binary.NodeType + ")", context);
+        }
+        if (unwrapped is MethodCallExpression other && ReferencesEntityParameter(other, parameter))
+        {
+            throw RejectSourceForm(source, other.Method.Name + "()", context);
+        }
+        if (ReferencesEntityParameter(unwrapped, parameter))
+        {
+            throw RejectSourceForm(source, "a value that reads the entity", context);
+        }
+
+        // A value, or null
+        ValidateNotKeyProperty(propertyName, context, unwrapped);
+        var value = EvaluateExpression(unwrapped);
+        if (value != null && value is not string)
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyName}' has a blind index and takes a string value in an update.");
+        }
+        var text = (string?)value;
+
+        // The normalized text decides, here and now, whether the item has an index (the normalizers are synchronous). An invalid
+        // text throws BlindIndexException before anything is captured. The hash of the text is computed at execution.
+        var normalized = new string?[source.BoundBlindIndexes!.Count];
+        for (var i = 0; i < normalized.Length; i++)
+        {
+            normalized[i] = BlindIndexAlgorithm.Normalize(text, source.BoundBlindIndexes[i].Normalization);
+        }
+
+        var attributeName = GetAttributeName(propertyName, context, unwrapped);
+        var placeholder = CaptureValue(text, context, source);
+        var operations = new List<Operation>
+        {
+            new Operation { Type = OperationType.Set, Expression = $"{attributeName} = {placeholder}" }
+        };
+        for (var i = 0; i < normalized.Length; i++)
+        {
+            var index = source.BoundBlindIndexes[i];
+            var indexAttribute = CreateNamePlaceholder(index.Label, context);
+            if (string.IsNullOrEmpty(normalized[i]))
+            {
+                operations.Add(new Operation { Type = OperationType.Remove, Expression = indexAttribute });
+                continue;
+            }
+
+            var parameterName = context.ParameterGenerator.GenerateParameterName();
+            var pending = new AttributeValue { S = text };
+            context.AttributeValues.AttributeValues.Add(parameterName, pending);
+            context.ParameterMetadata.Add(new ParameterMetadata
+            {
+                ParameterName = parameterName,
+                Value = pending,
+                RequiresBlindIndexHash = true,
+                BlindIndex = index,
+                PropertyName = source.PropertyName,
+                AttributeName = index.Label
+            });
+            operations.Add(new Operation { Type = OperationType.Set, Expression = $"{indexAttribute} = {parameterName}" });
+        }
+        return new Operation { Type = OperationType.Multiple, Parts = operations };
+    }
+
+    private static Expression UnwrapConvert(Expression expression)
+    {
+        while (expression is UnaryExpression unary
+               && (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
+        {
+            expression = unary.Operand;
+        }
+        return expression;
+    }
+
+    private static string DescribeIndexProperties(PropertyMetadata source, ExpressionContext context)
+    {
+        var labels = source.BoundBlindIndexes!.Select(i => i.Label).ToHashSet(StringComparer.Ordinal);
+        var names = context.EntityMetadata!.Properties
+            .Where(p => p.BlindIndex != null && labels.Contains(p.BlindIndex.Label))
+            .Select(p => "'" + p.PropertyName + "'");
+        return string.Join(", ", names);
+    }
+
+    // The messages name the property and never a value. The expression is not attached: it holds the value.
+    private static UnsupportedExpressionException RejectSourceForm(PropertyMetadata source, string form, ExpressionContext context) =>
+        new UnsupportedExpressionException(
+            $"Property '{source.PropertyName}' (DynamoDB attribute: '{source.AttributeName}') has a blind index ({DescribeIndexProperties(source, context)}). " +
+            $"In an update it can be assigned a value or null, removed with Remove() or skipped with NoUpdate(); {form} is not supported on it, " +
+            "because the index attribute could not follow.");
+
+    private UnsupportedExpressionException RejectIndexAssignment(PropertyMetadata index, Expression valueExpression) =>
+        new UnsupportedExpressionException(
+            $"Property '{index.PropertyName}' (DynamoDB attribute: '{index.AttributeName}') is a blind index of '{index.BlindIndex!.SourcePropertyName}' " +
+            "and cannot be assigned in an update. The index is maintained when its source property is assigned.");
+
+    /// <summary>
+    /// W26: a typed dynamic-field update of an entity that has a blind index cannot name the attribute of a blind index or of
+    /// the source of one, because it would set or remove the index, or overwrite the encrypted source with a plaintext value.
+    /// </summary>
+    private static void RejectBlindIndexDynamicFieldName(string fieldName, ExpressionContext context)
+    {
+        if (context.EntityMetadata == null)
+        {
+            return;
+        }
+        foreach (var property in context.EntityMetadata.Properties)
+        {
+            var reserved = property.BlindIndex != null || property.BoundBlindIndexes is { Count: > 0 };
+            if (reserved && string.Equals(property.AttributeName, fieldName, StringComparison.Ordinal))
+            {
+                throw new UnsupportedExpressionException(
+                    $"The dynamic field name '{fieldName}' is the DynamoDB attribute of property '{property.PropertyName}', which " +
+                    (property.BlindIndex != null ? "is a blind index" : "is the source of a blind index") +
+                    ". A dynamic field update cannot set or remove it. Assign the property itself, so that the index follows.");
+            }
+        }
     }
 
     /// <summary>
@@ -562,7 +948,7 @@ public class UpdateExpressionTranslator
     /// <param name="propertyName">The property name being updated.</param>
     /// <param name="context">The expression context.</param>
     /// <param name="pathPrefix">The path prefix for nested properties.</param>
-    /// <returns>An operation containing all nested SET expressions combined.</returns>
+    /// <returns>An operation containing all nested SET expressions combined, or a multiple operation when a nested member uses ADD, REMOVE or DELETE.</returns>
     /// <remarks>
     /// <para>
     /// This method handles nested object initializers like:
@@ -593,9 +979,8 @@ public class UpdateExpressionTranslator
         // Build the new path prefix including this property
         var currentPath = pathPrefix.Append(propertyName).ToArray();
         
-        // Collect all SET operations from nested bindings
-        var setOperations = new List<string>();
-        
+        // Collect the operations of the nested bindings
+        var parts = new List<Operation>();
         foreach (var binding in nestedInit.Bindings)
         {
             if (binding is not MemberAssignment assignment)
@@ -604,35 +989,16 @@ public class UpdateExpressionTranslator
                     $"Only property assignments are supported in nested update expressions. Found: {binding.BindingType}",
                     nestedInit);
             }
-            
             var nestedPropertyName = assignment.Member.Name;
             var nestedValueExpression = assignment.Expression;
-            
             // Recursively classify the operation with the updated path
             var operation = ClassifyOperationWithPath(nestedValueExpression, parameter, nestedPropertyName, context, currentPath);
-            
-            // Only SET operations are supported for nested updates
-            // ADD, REMOVE, DELETE operations on nested properties would require different handling
-            if (operation.Type == OperationType.Set)
-            {
-                setOperations.Add(operation.Expression);
-            }
-            else if (operation.Type == OperationType.Skip)
-            {
-                // Skip this property
-                continue;
-            }
-            else
-            {
-                throw new UnsupportedExpressionException(
-                    $"Only SET operations are supported for nested property updates. " +
-                    $"Property '{nestedPropertyName}' in path '{string.Join(".", currentPath)}' uses operation type '{operation.Type}'.",
-                    nestedInit);
-            }
+            // A skipped property adds nothing. A nested update model can also produce ADD, REMOVE and DELETE parts
+            // (x.Meta.Counter.Add(1), x.Meta.Note.Remove(), x.Meta.Keywords.RemoveAt(0)), which the caller sorts into clauses.
+            parts.AddRange(operation.Flatten().Where(part => part.Type != OperationType.Skip));
         }
-        
         // If no operations were generated (all skipped), return Skip
-        if (setOperations.Count == 0)
+        if (parts.Count == 0)
         {
             return new Operation
             {
@@ -640,15 +1006,21 @@ public class UpdateExpressionTranslator
                 Expression = string.Empty
             };
         }
-        
-        // Return a combined SET operation
+        // Only SET parts: one combined SET operation
+        if (parts.All(part => part.Type == OperationType.Set))
+        {
+            return new Operation
+            {
+                Type = OperationType.Set,
+                Expression = string.Join(", ", parts.Select(part => part.Expression))
+            };
+        }
         return new Operation
         {
-            Type = OperationType.Set,
-            Expression = string.Join(", ", setOperations)
+            Type = OperationType.Multiple,
+            Parts = parts
         };
     }
-
     /// <summary>
     /// Checks if a method call expression is a call to the NoUpdate() extension method.
     /// </summary>
@@ -767,23 +1139,45 @@ public class UpdateExpressionTranslator
             ValidateNotKeyProperty(propertyName, context, valueExpression);
         }
 
-        // Get property metadata (only available for top-level properties)
-        PropertyMetadata? propertyMetadata = null;
-        if (pathPrefix.Length == 0)
-        {
-            propertyMetadata = GetPropertyMetadata(propertyName, context);
-        }
+        // Get property metadata: the property of the entity, or the property of a nested map from the generated nested metadata
+        PropertyMetadata? propertyMetadata = pathPrefix.Length == 0
+            ? GetPropertyMetadata(propertyName, context)
+            : GetNestedValueMetadata(pathPrefix.Append(propertyName).ToArray(), context);
         
         // Get attribute name with path support
         var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, valueExpression);
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
-        
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // DateTimeEnforcement.Strict: the raw value (a scalar, a whole List<DateTime> or a whole Dictionary<string, DateTime>), before the
+        // declared-kind conversion, Format and the AttributeValue conversion. An assignment into a nested map has no metadata of the
+        // type it belongs to and is not checked (decision D12, b1).
+        if (pathPrefix.Length == 0)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = CheckDateTimeKind(value, propertyMetadata, context);
+        }
+        // A value for an [Encrypted] member of a nested map would be captured without encryption (issue #392)
+        if (pathPrefix.Length > 0 && value != null)
+        {
+            RejectValueForEncryptedNestedMember(pathPrefix.Append(propertyName).ToArray(), context);
+        }
+        
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and the TTL sweeper ignores a text (issue #391). Any other property: the declared DateTimeKind
+        // first, then the format, the order of a Put (issue #378).
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
+        {
+            value = ttlSeconds;
+        }
+        else
+        {
+            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
+            {
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
+            }
         }
         
         // Capture the value (encryption will be marked in CaptureValue if needed)
@@ -865,10 +1259,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -992,10 +1386,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && defaultValue != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && defaultValue != null)
         {
-            defaultValue = ApplyFormat(defaultValue, propertyMetadata.Format, propertyName);
+            defaultValue = ApplyFormat(defaultValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the default value
@@ -1013,10 +1407,10 @@ public class UpdateExpressionTranslator
                 binary);
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && incrementValue != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && incrementValue != null)
         {
-            incrementValue = ApplyFormat(incrementValue, propertyMetadata.Format, propertyName);
+            incrementValue = ApplyFormat(incrementValue, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the increment value
@@ -1040,19 +1434,157 @@ public class UpdateExpressionTranslator
         ExpressionContext context,
         string[] pathPrefix)
     {
-        // For nested properties, arithmetic operations are not supported
-        // (would require tracking the nested property reference in the expression)
+        // A nested property is read from the lambda parameter (x.Meta.Counter + 1) and has no property metadata
         if (pathPrefix.Length > 0)
         {
-            throw new UnsupportedExpressionException(
-                $"Arithmetic operations are not supported for nested properties. " +
-                $"Property path: '{string.Join(".", pathPrefix)}.{propertyName}'. " +
-                $"Use simple value assignment instead.",
-                binary);
+            return TranslateNestedBinaryOperation(binary, parameter, propertyName, context, pathPrefix);
         }
-        
         // Delegate to the non-path version for top-level properties
         return TranslateBinaryOperation(binary, parameter, propertyName, context);
+    }
+
+    /// <summary>
+    /// Translates arithmetic on a member of a nested map: <c>Counter = x.Meta.Counter + 1</c> inside the nested update model
+    /// (<c>SET #meta.#counter = #meta.#counter + :p0</c>), also with <c>IfNotExists</c> on the left side.
+    /// The left side must read the member that is assigned.
+    /// </summary>
+    private Operation TranslateNestedBinaryOperation(
+        BinaryExpression binary,
+        ParameterExpression parameter,
+        string propertyName,
+        ExpressionContext context,
+        string[] pathPrefix)
+    {
+        var targetPath = pathPrefix.Append(propertyName).ToArray();
+        if (binary.NodeType != ExpressionType.Add && binary.NodeType != ExpressionType.Subtract)
+        {
+            throw new UnsupportedExpressionException(
+                $"Binary operator '{binary.NodeType}' is not supported in update expressions. " +
+                $"Only addition (+) and subtraction (-) are supported for arithmetic operations on numeric properties. " +
+                $"For other operations, compute the value before the expression or use string-based update expressions.",
+                binary.NodeType,
+                binary);
+        }
+        var left = binary.Left;
+        while (left is UnaryExpression unary &&
+               (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked))
+        {
+            left = unary.Operand;
+        }
+        // x.Meta.Counter.IfNotExists(100) + 1: the receiver of IfNotExists is the member that is read
+        MethodCallExpression? ifNotExists = null;
+        if (left is MethodCallExpression leftCall && IsUpdateExtensionCall(leftCall, "IfNotExists") && leftCall.Arguments.Count > 0)
+        {
+            if (leftCall.Arguments.Count < 2)
+            {
+                throw new UnsupportedExpressionException(
+                    "IfNotExists() method requires a default value argument. Example: x.Meta.Counter.IfNotExists(0) + 1",
+                    "IfNotExists",
+                    leftCall);
+            }
+            ifNotExists = leftCall;
+            left = leftCall.Arguments[0];
+        }
+        RequireSameNestedPath(left, parameter, targetPath, binary);
+        RejectEncryptedNestedMember(left, parameter, "arithmetic", binary);
+        var attributeName = GetAttributeNameWithPath(propertyName, context, pathPrefix, binary);
+        string? defaultPlaceholder = null;
+        if (ifNotExists != null)
+        {
+            var defaultValue = EvaluateExpression(ifNotExists.Arguments[1]);
+            if (defaultValue != null && !IsNumericType(defaultValue.GetType()))
+            {
+                throw new UnsupportedExpressionException(
+                    $"Default value in IfNotExists() must be numeric when used with arithmetic. " +
+                    $"Found type: {defaultValue.GetType().Name}.",
+                    binary);
+            }
+            defaultPlaceholder = CaptureValue(defaultValue, context, null);
+        }
+        var value = EvaluateExpression(binary.Right);
+        if (value != null && !IsNumericType(value.GetType()))
+        {
+            throw new UnsupportedExpressionException(
+                $"Right side of arithmetic operation must evaluate to a numeric value. " +
+                $"Found type: {value.GetType().Name}.",
+                binary);
+        }
+        var valuePlaceholder = CaptureValue(value, context, null);
+        var op = binary.NodeType == ExpressionType.Add ? "+" : "-";
+        var source = defaultPlaceholder == null ? attributeName : $"if_not_exists({attributeName}, {defaultPlaceholder})";
+        return new Operation
+        {
+            Type = OperationType.Set,
+            Expression = $"{attributeName} = {source} {op} {valuePlaceholder}"
+        };
+    }
+
+    /// <summary>
+    /// True for a call of the named static extension method of <see cref="UpdateExpressionPropertyExtensions"/>.
+    /// </summary>
+    private static bool IsUpdateExtensionCall(MethodCallExpression methodCall, string methodName)
+    {
+        return methodCall.Method.Name == methodName
+               && methodCall.Method.IsStatic
+               && methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions);
+    }
+
+    /// <summary>
+    /// Throws unless <paramref name="read"/> is the member chain <paramref name="targetPath"/> of the lambda parameter.
+    /// A nested update reads the member it assigns: <c>Counter = x.Meta.Counter + 1</c> inside <c>Meta = new MetaUpdateModel { ... }</c>.
+    /// </summary>
+    private static void RequireSameNestedPath(Expression? read, ParameterExpression parameter, string[] targetPath, Expression source)
+    {
+        if (read != null && TryGetParameterMemberPath(read, parameter, out var readPath) && readPath.SequenceEqual(targetPath))
+        {
+            return;
+        }
+        var readText = read != null && TryGetParameterMemberPath(read, parameter, out var found) ? string.Join(".", found) : read?.ToString() ?? "(none)";
+        throw new UnsupportedExpressionException(
+            $"A nested update must read the member that it assigns. Assigned member: '{string.Join(".", targetPath)}'. " +
+            $"Member read: '{readText}'. " +
+            $"Example: Meta = new MetaUpdateModel {{ Counter = x.Meta.Counter + 1 }}.",
+            source);
+    }
+    /// <summary>
+    /// Throws when <paramref name="receiver"/> is a member of a nested map that is marked <c>[Encrypted]</c>.
+    /// The generated nested update expressions classes carry <see cref="Oproto.FluentDynamoDb.Attributes.EncryptedAttribute"/> on the members that are encrypted on the
+    /// map type. The value of an arithmetic, <c>Add</c>, <c>Delete</c> or list operation on such a member would be sent to DynamoDB
+    /// unencrypted (the entity metadata describes top-level properties only, so the request builder is not told to encrypt it),
+    /// and DynamoDB cannot compute on ciphertext. The check runs before any value is captured, so a rejected lambda leaves nothing behind.
+    /// A top-level <c>[Encrypted]</c> property is handled through the entity metadata.
+    /// </summary>
+    private static void RejectEncryptedNestedMember(Expression? receiver, ParameterExpression parameter, string operation, Expression source)
+    {
+        var members = new List<MemberExpression>();
+        var current = receiver;
+        while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            current = unary.Operand;
+        }
+        while (current is MemberExpression member)
+        {
+            members.Insert(0, member);
+            current = member.Expression;
+        }
+        if (current != parameter)
+        {
+            return;
+        }
+        // members[0] is the top-level property (checked through the entity metadata); the rest are members of nested maps
+        for (var i = 1; i < members.Count; i++)
+        {
+            if (members[i].Member.IsDefined(typeof(Oproto.FluentDynamoDb.Attributes.EncryptedAttribute), inherit: true))
+            {
+                var path = string.Join(".", members.Take(i + 1).Select(m => m.Member.Name));
+                throw new UnsupportedExpressionException(
+                    $"Member '{path}' of a nested map is marked [Encrypted], so {operation} cannot be used on it in an update expression. " +
+                    "The value would be sent to DynamoDB unencrypted, and DynamoDB cannot do arithmetic or list operations on ciphertext. " +
+                    "Assign the value, or store the sensitive values in separate [Encrypted] string properties of the entity.",
+                    operation,
+                    source);
+            }
+        }
     }
 
     private Operation TranslateMethodCall(
@@ -1089,17 +1621,12 @@ public class UpdateExpressionTranslator
             return TranslateSimpleSetWithPath(methodCall, parameter, propertyName, context, pathPrefix);
         }
         
-        // For nested properties, only certain methods are supported
-        if (pathPrefix.Length > 0)
+        // A member of a nested map: x.Meta.Labels.Add("a") (bare form) or Labels = x.Meta.Labels.Add("a") inside the nested update model
+        var receiverPath = GetUpdateExtensionReceiverPath(methodCall, parameter);
+        if (pathPrefix.Length > 0 || receiverPath is { Length: > 1 })
         {
-            throw new UnsupportedExpressionException(
-                $"Method '{methodName}' is not supported for nested properties. " +
-                $"Property path: '{string.Join(".", pathPrefix)}.{propertyName}'. " +
-                $"Use simple value assignment for nested properties.",
-                methodName,
-                methodCall);
+            return TranslateMethodCallOnNestedPath(methodCall, parameter, propertyName, context, pathPrefix, receiverPath);
         }
-        
         return methodName switch
         {
             "Add" => TranslateAddOperation(methodCall, parameter, propertyName, context),
@@ -1122,17 +1649,85 @@ public class UpdateExpressionTranslator
         };
     }
 
+    /// <summary>
+    /// The attribute name (a placeholder or a document path) that an operation writes: the property of the entity,
+    /// or the full document path when the operation is on a member of a nested map.
+    /// </summary>
+    private string GetOperationAttributeName(string propertyName, ExpressionContext context, Expression expression, string[]? nestedPath)
+    {
+        return nestedPath == null
+            ? GetAttributeName(propertyName, context, expression)
+            : GetAttributeNameWithPath(nestedPath[nestedPath.Length - 1], context, nestedPath.Take(nestedPath.Length - 1).ToArray(), expression);
+    }
+
+    /// <summary>
+    /// The member chain that the receiver (the <c>this</c> argument) of an update extension call reads from the lambda parameter,
+    /// or null when the call is not an update extension call on a member of the parameter.
+    /// </summary>
+    private static string[]? GetUpdateExtensionReceiverPath(MethodCallExpression methodCall, ParameterExpression parameter)
+    {
+        if (!methodCall.Method.IsStatic
+            || methodCall.Method.DeclaringType != typeof(UpdateExpressionPropertyExtensions)
+            || methodCall.Arguments.Count == 0)
+        {
+            return null;
+        }
+        return TryGetParameterMemberPath(methodCall.Arguments[0], parameter, out var path) ? path : null;
+    }
+
+    /// <summary>
+    /// Translates <c>Add</c>, <c>Remove</c> and <c>Delete</c> on a member of a nested map (<c>x.Meta.Counter.Add(1)</c>,
+    /// <c>x.Meta.Note.Remove()</c>, <c>x.Meta.Labels.Delete("a")</c>) to a clause on the document path. Every other method is
+    /// rejected, because it would otherwise be applied to the map attribute instead of the member.
+    /// </summary>
+    private Operation TranslateMethodCallOnNestedPath(
+        MethodCallExpression methodCall,
+        ParameterExpression parameter,
+        string propertyName,
+        ExpressionContext context,
+        string[] pathPrefix,
+        string[]? receiverPath)
+    {
+        var methodName = methodCall.Method.Name;
+        var assignedPath = pathPrefix.Length > 0 ? pathPrefix.Append(propertyName).ToArray() : receiverPath!;
+        if (receiverPath == null || methodName is not ("Add" or "Remove" or "Delete"))
+        {
+            throw new UnsupportedExpressionException(
+                $"Method '{methodName}' is not supported for nested properties. " +
+                $"Property path: '{string.Join(".", assignedPath)}'. " +
+                $"Supported on a nested member: Add, Remove, Delete, the list operations (Append, Prepend, AppendRange, PrependRange, SetAt, RemoveAt) and arithmetic. " +
+                $"Use simple value assignment for other updates of nested properties.",
+                methodName,
+                methodCall);
+        }
+        if (pathPrefix.Length > 0)
+        {
+            RequireSameNestedPath(methodCall.Arguments[0], parameter, assignedPath, methodCall);
+        }
+        return methodName switch
+        {
+            "Add" => TranslateAddOperation(methodCall, parameter, propertyName, context, assignedPath),
+            "Remove" => TranslateRemoveOperation(methodCall, parameter, propertyName, context, assignedPath),
+            _ => TranslateDeleteOperation(methodCall, parameter, propertyName, context, assignedPath)
+        };
+    }
+
     private Operation TranslateAddOperation(
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Add()", methodCall);
+        }
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Get property metadata
-        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        var propertyMetadata = nestedPath == null ? GetPropertyMetadata(propertyName, context) : null;
         
         // Get the value argument
         // For extension methods, Arguments[0] is the 'this' parameter (the property itself)
@@ -1149,6 +1744,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Validate the value is appropriate for ADD operation
         if (value != null)
@@ -1169,10 +1766,10 @@ public class UpdateExpressionTranslator
             }
         }
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+        if (AppliesFormat(propertyMetadata) && value != null)
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
         }
         
         // Capture the value
@@ -1192,13 +1789,17 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
         // Validate property is not a key
-        ValidateNotKeyProperty(propertyName, context, methodCall);
+        if (nestedPath == null)
+        {
+            ValidateNotKeyProperty(propertyName, context, methodCall);
+        }
         
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Build REMOVE expression (no value needed)
         return new Operation
@@ -1212,13 +1813,18 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         string propertyName,
-        ExpressionContext context)
+        ExpressionContext context,
+        string[]? nestedPath = null)
     {
+        if (nestedPath != null && methodCall.Arguments.Count > 0)
+        {
+            RejectEncryptedNestedMember(methodCall.Arguments[0], parameter, "Delete()", methodCall);
+        }
         // Get attribute name
-        var attributeName = GetAttributeName(propertyName, context, methodCall);
+        var attributeName = GetOperationAttributeName(propertyName, context, methodCall, nestedPath);
         
         // Get property metadata
-        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        var propertyMetadata = nestedPath == null ? GetPropertyMetadata(propertyName, context) : null;
         
         // Validate property type is a set
         if (propertyMetadata != null)
@@ -1252,6 +1858,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Validate the value is a set or array
         if (value != null)
@@ -1319,11 +1927,25 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
-        // Apply format if specified
-        if (propertyMetadata?.Format != null && value != null)
+        // The [TimeToLive] property is the Unix seconds of the UTC instant in an N, whatever Format and DateTimeKind it declares:
+        // the mapper writes that, and the TTL sweeper ignores a text (issue #391). Any other property: the declared DateTimeKind
+        // first, then the format, the order of a Put (issue #378).
+        if (TimeToLiveValue.TryConvert(value, propertyMetadata, context.EntityMetadata, out var ttlSeconds))
         {
-            value = ApplyFormat(value, propertyMetadata.Format, propertyName);
+            value = ttlSeconds;
+        }
+        else
+        {
+            value = DeclaredDateTimeKind.Apply(value, propertyMetadata);
+
+            // Apply format if specified (an [Encrypted] property applies it for the types that a Put applies it to, see AppliesFormat)
+            if (AppliesFormat(propertyMetadata) && value != null)
+            {
+                value = ApplyFormat(value, propertyMetadata!.Format!, propertyName);
+            }
         }
         
         // Capture the value (encryption will be marked in CaptureValue if needed)
@@ -1385,6 +2007,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // For list operations, ensure the value is a List, not a set
         // Convert array to list if needed
@@ -1464,6 +2088,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // For list operations, ensure the value is a List, not a set
         // Convert array to list if needed
@@ -1529,6 +2155,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Wrap single item in a list for list_append
         value = WrapInList(value);
@@ -1578,6 +2206,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Wrap single item in a list for list_append
         value = WrapInList(value);
@@ -1627,6 +2257,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Convert to list if needed
         value = ConvertToList(value);
@@ -1676,6 +2308,8 @@ public class UpdateExpressionTranslator
         
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        // DateTimeEnforcement.Strict: the raw value, before Format, WrapInList and ConvertToList
+        value = CheckDateTimeKind(value, propertyMetadata, context);
         
         // Convert to list if needed
         value = ConvertToList(value);
@@ -1848,7 +2482,7 @@ public class UpdateExpressionTranslator
     /// </para>
     /// <list type="bullet">
     /// <item><description><c>x.Tags.Append("item")</c> - top-level list</description></item>
-    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - nested list</description></item>
+    /// <item><description><c>x.Metadata.Keywords.Append("sale")</c> - list in a nested map (the generated update expressions class of the entity types a map property as the update expressions class of the map type, so the member can be read)</description></item>
     /// </list>
     /// <para>
     /// For extension methods, Arguments[0] is the 'this' parameter (the list property)
@@ -1867,12 +2501,12 @@ public class UpdateExpressionTranslator
         // Handle SetAt and RemoveAt separately as they have different argument patterns
         if (methodName == "SetAt")
         {
-            return TranslateSetAtOperation(methodCall, parameter, context, pathPrefix);
+            return TranslateSetAtOperation(methodCall, parameter, context, pathPrefix, propertyName);
         }
         
         if (methodName == "RemoveAt")
         {
-            return TranslateRemoveAtOperation(methodCall, parameter, context, pathPrefix);
+            return TranslateRemoveAtOperation(methodCall, parameter, context, pathPrefix, propertyName);
         }
         
         // For extension methods, Arguments[0] is the 'this' parameter (the list property)
@@ -1892,10 +2526,17 @@ public class UpdateExpressionTranslator
         // Validate no overlapping list operations (e.g., x.Tags.SetAt(0, "a").Append("b") is not allowed)
         ValidateNoOverlappingListOperations(listExpression, methodName, methodCall);
         
+        RejectEncryptedNestedMember(listExpression, parameter, methodName + "()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(listExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
+        
+        // The value of these operations is captured without the property metadata, so it would not be encrypted
+        if (fullPath.Length == 0)
+        {
+            RejectUnencryptedValueForEncryptedProperty(listPropertyName, context, methodCall, methodName);
+        }
         
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
@@ -1903,6 +2544,13 @@ public class UpdateExpressionTranslator
         // Get the value argument
         var valueArg = methodCall.Arguments[1];
         var value = EvaluateExpression(valueArg);
+        
+        // DateTimeEnforcement.Strict: the raw value, before the wrapping. The value is captured without metadata below, so the
+        // metadata of a top-level list is looked up for the check only.
+        if (fullPath.Length == 0)
+        {
+            value = CheckDateTimeKind(value, GetPropertyMetadata(listPropertyName, context), context);
+        }
         
         // For single item methods (Append, Prepend), wrap the value in a list
         if (methodName is "Append" or "Prepend")
@@ -1969,7 +2617,8 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         ExpressionContext context,
-        string[] pathPrefix)
+        string[] pathPrefix,
+        string propertyName)
     {
         // SetAt has 3 arguments: list (this), index, value
         if (methodCall.Arguments.Count < 3)
@@ -1998,18 +2647,29 @@ public class UpdateExpressionTranslator
         
         // Get the list property path from the base of the chain
         var baseListExpression = setAtOperations[0].BaseListExpression;
+        RejectEncryptedNestedMember(baseListExpression, parameter, "SetAt()", methodCall);
         var (listPath, listPropertyName) = ExtractListPropertyPath(baseListExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
+        
+        // The value of SetAt is captured without the property metadata, so it would not be encrypted
+        if (fullPath.Length == 0)
+        {
+            RejectUnencryptedValueForEncryptedProperty(listPropertyName, context, methodCall, "SetAt");
+        }
         
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
         
         // Build SET expressions for all operations in the chain
         var expressions = new List<string>();
+        var setAtMetadata = fullPath.Length == 0 ? GetPropertyMetadata(listPropertyName, context) : null;
         foreach (var op in setAtOperations)
         {
+            // DateTimeEnforcement.Strict: the raw value of each SetAt of the chain
+            CheckDateTimeKind(op.Value, setAtMetadata, context);
+
             // Capture the value
             var valuePlaceholder = CaptureValue(op.Value, context, null);
             
@@ -2141,7 +2801,8 @@ public class UpdateExpressionTranslator
         MethodCallExpression methodCall,
         ParameterExpression parameter,
         ExpressionContext context,
-        string[] pathPrefix)
+        string[] pathPrefix,
+        string propertyName)
     {
         // RemoveAt has 2 arguments: list (this), index
         if (methodCall.Arguments.Count < 2)
@@ -2162,7 +2823,7 @@ public class UpdateExpressionTranslator
         var (listPath, listPropertyName) = ExtractListPropertyPath(listExpression, parameter, context);
         
         // Combine the path prefix with the extracted path
-        var fullPath = pathPrefix.Concat(listPath).ToArray();
+        var fullPath = CombineListPath(pathPrefix, listPath, listPropertyName, propertyName, methodCall);
         
         // Get the attribute name with the full path
         var attributeName = GetAttributeNameWithPath(listPropertyName, context, fullPath, methodCall);
@@ -2236,11 +2897,50 @@ public class UpdateExpressionTranslator
     {
         if (index < 0)
         {
+            // No actual value: the BCL appends "Actual value was <n>." for it with the current culture
             throw new ArgumentOutOfRangeException(
                 "index",
-                index,
-                $"List index must be non-negative. Got: {index}");
+                $"List index must be non-negative. Got: {index.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
+    }
+
+    /// <summary>
+    /// Combines the path of a nested update model with the path that a list operation reads.
+    /// </summary>
+    /// <remarks>
+    /// <para>Outside a nested update model (<paramref name="pathPrefix"/> is empty) the list expression carries the whole path:
+    /// <c>x.Tags</c> or <c>x.Meta.Keywords</c>.</para>
+    /// <para>Inside one (<c>Meta = new MetaUpdateModel { Keywords = x.Meta.Keywords.Append("a") }</c>) the expression already
+    /// carries the whole path, and it must be the member that is assigned. A list expression of a single member
+    /// (<c>Keywords = x.Tags.Append("a")</c>) is the form that compiled before nested members could be read: it is
+    /// read as a member of the assigned map, as it always was.</para>
+    /// </remarks>
+    private static string[] CombineListPath(
+        string[] pathPrefix,
+        string[] listPath,
+        string listPropertyName,
+        string assignedPropertyName,
+        Expression source)
+    {
+        if (pathPrefix.Length == 0)
+        {
+            return listPath;
+        }
+        if (listPath.Length == 0)
+        {
+            return pathPrefix;
+        }
+        var assignedPath = pathPrefix.Append(assignedPropertyName).ToArray();
+        var readPath = listPath.Append(listPropertyName).ToArray();
+        if (!readPath.SequenceEqual(assignedPath))
+        {
+            throw new UnsupportedExpressionException(
+                $"A nested update must read the member that it assigns. Assigned member: '{string.Join(".", assignedPath)}'. " +
+                $"Member read: '{string.Join(".", readPath)}'. " +
+                $"Example: Meta = new MetaUpdateModel {{ Keywords = x.Meta.Keywords.Append(\"a\") }}.",
+                source);
+        }
+        return listPath;
     }
 
     /// <summary>
@@ -2381,6 +3081,7 @@ public class UpdateExpressionTranslator
                 methodCall);
         }
         
+        RejectBlindIndexDynamicFieldName(fieldName, context);
         var value = EvaluateExpression(valueArg);
         
         // Generate attribute name placeholder for the dynamic field
@@ -2448,6 +3149,8 @@ public class UpdateExpressionTranslator
                 methodCall);
         }
         
+        RejectBlindIndexDynamicFieldName(fieldName, context);
+
         // Generate attribute name placeholder for the dynamic field
         var attributeNamePlaceholder = GetDynamicFieldAttributeName(fieldName, context);
         
@@ -2518,6 +3221,16 @@ public class UpdateExpressionTranslator
                 valueExpression);
         }
         
+        // W26: every name is checked before the first value is captured
+        foreach (var name in collection.FieldNames)
+        {
+            RejectBlindIndexDynamicFieldName(name, context);
+        }
+        foreach (var name in collection.RemovedFields)
+        {
+            RejectBlindIndexDynamicFieldName(name, context);
+        }
+
         // Generate SET clauses for each field in the collection
         foreach (var kvp in collection)
         {
@@ -2670,8 +3383,14 @@ public class UpdateExpressionTranslator
                     // Keep all values as their original types (DateOnly, int, enum, etc.)
                     // so string.Format can apply the specifier via IFormattable.
                     // InvariantCulture ensures consistent output regardless of machine locale.
+                    // A TimeSpan placeholder without its own specifier is written as its tick count,
+                    // the same form Keys.Pk/Keys.Sk and the entity mapper use.
+                    // A component without its own specifier is written as the key text the mapper writes
+                    // (KeyTextHelper), so that this update and a Put write the same text.
                     parts = cf.SourceProperties
-                        .Select(s => assignedSources[s] ?? (object)string.Empty)
+                        .Select((s, i) => FormatSpecifierHelper.HasFormatSpecifierForIndex(cf.Format, i)
+                            ? assignedSources[s] ?? (object)string.Empty
+                            : KeyTextHelper.ToKeyText(assignedSources[s]))
                         .ToArray();
                     recomputedValue = string.Format(
                         CultureInfo.InvariantCulture, cf.Format, parts);
@@ -2679,11 +3398,11 @@ public class UpdateExpressionTranslator
                 else
                 {
                     // No format specifiers — simple placeholders like {0}#{1}.
-                    // Convert values to strings first (legacy behavior).
+                    // Convert values to the key text the mapper writes (KeyTextHelper).
                     parts = cf.SourceProperties
-                        .Select(s => (object)(assignedSources[s]?.ToString() ?? string.Empty))
+                        .Select(s => (object)KeyTextHelper.ToKeyText(assignedSources[s]))
                         .ToArray();
-                    recomputedValue = string.Format(cf.Format, parts);
+                    recomputedValue = string.Format(CultureInfo.InvariantCulture, cf.Format, parts);
                 }
 
                 // Generate SET for the computed field's DynamoDB attribute
@@ -2703,7 +3422,7 @@ public class UpdateExpressionTranslator
                     {
                         var sourceAttrName = GetAttributeName(sourceName, context);
                         var sourceValue = assignedSources[sourceName];
-                        var sourceParamName = CaptureValue(sourceValue, context, sourcePropertyMetadata);
+                        var sourceParamName = CaptureValue(PrepareDateTimeColumnValue(sourceValue, sourcePropertyMetadata), context, sourcePropertyMetadata);
                         setOperations.Add($"{sourceAttrName} = {sourceParamName}");
                     }
                 }
@@ -2717,12 +3436,66 @@ public class UpdateExpressionTranslator
                     {
                         var extractedAttrName = GetAttributeName(extracted.PropertyName, context);
                         var extractedValue = pendingComputedAssignments[extracted.PropertyName];
-                        var extractedParamName = CaptureValue(extractedValue, context, extracted);
+                        var extractedParamName = CaptureValue(PrepareDateTimeColumnValue(extractedValue, extracted), context, extracted);
                         setOperations.Add($"{extractedAttrName} = {extractedParamName}");
                     }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The value that is written to the column of a source property of a computed key when the update recomputes the key:
+    /// a <see cref="DateTime"/> is converted to the declared kind and then formatted, as a Put writes the column (issue #378).
+    /// The key text is built from the unconverted value, as the mapper builds it. The column of an <c>[Encrypted]</c> source of any type
+    /// that applies a <c>Format</c> before encryption (see <see cref="AppliesFormat"/>) is written as the text of that <c>Format</c>, as a
+    /// Put writes it (issue #425). Any other value is returned as it is (a column that is not encrypted keeps the behavior it had).
+    /// </summary>
+    private object? PrepareDateTimeColumnValue(object? value, PropertyMetadata metadata)
+    {
+        if (value is not DateTime)
+        {
+            return value != null && metadata.IsEncrypted && AppliesFormat(metadata)
+                ? ApplyFormat(value, metadata.Format!, metadata.PropertyName)
+                : value;
+        }
+
+        value = DeclaredDateTimeKind.Apply(value, metadata);
+        // An [Encrypted] column is written as a Put writes it: the text of its Format for a type that applies one (issue #425, see AppliesFormat)
+        return AppliesFormat(metadata) ? ApplyFormat(value!, metadata.Format!, metadata.PropertyName) : value;
+    }
+
+    /// <summary>
+    /// Throws when <paramref name="path"/> (the C# property names from the entity down to the assigned member) ends at an
+    /// <c>[Encrypted]</c> member of a nested map. The request builder encrypts the parameters that the metadata of a top-level
+    /// property marks, and the nested mapper of such a type has no sync form, so a Put cannot write the member either: the value
+    /// would be stored in clear text (issue #392). Called with a non-null value only, before the value is captured, so a rejected
+    /// lambda leaves nothing behind. The exception names the path, never the value, and carries no expression (the expression
+    /// can hold the value as a literal).
+    /// </summary>
+    private static void RejectValueForEncryptedNestedMember(string[] path, ExpressionContext context)
+    {
+        if (NestedPropertyMetadata.Resolve(context.EntityMetadata, path) is not { IsEncrypted: true })
+        {
+            return;
+        }
+        throw new UnsupportedExpressionException(
+            $"Member '{string.Join(".", path)}' of a nested map is marked [Encrypted], so a value cannot be assigned to it in an update expression. " +
+            "The value would be stored in DynamoDB unencrypted, because only the [Encrypted] properties of the entity are encrypted by an update, " +
+            "and a Put cannot write an [Encrypted] member of a nested map either. " +
+            "Store the sensitive value in an [Encrypted] property of the entity (or in one encrypted string such as serialized JSON), " +
+            "or remove the attribute with Remove().",
+            ExpressionType.MemberInit);
+    }
+    /// <summary>
+    /// The metadata that a value assigned to a nested property is converted with (declared kind, format, sensitivity), or null
+    /// when the generated nested metadata does not describe the path. An <c>[Encrypted]</c> nested member gets none: only a null
+    /// value reaches the capture for such a member (<see cref="RejectValueForEncryptedNestedMember"/> rejects every other value).
+    /// </summary>
+    private static PropertyMetadata? GetNestedValueMetadata(string[] path, ExpressionContext context)
+    {
+        var metadata = NestedPropertyMetadata.Resolve(context.EntityMetadata, path);
+        return metadata is { IsEncrypted: true } ? null : metadata;
     }
 
     private PropertyMetadata? GetPropertyMetadata(string propertyName, ExpressionContext context)
@@ -2780,7 +3553,12 @@ public class UpdateExpressionTranslator
             attributeName = propertyMetadata.AttributeName;
         }
 
-        // Generate attribute name placeholder
+        return CreateNamePlaceholder(attributeName, context);
+    }
+
+    /// <summary>Registers a new placeholder (<c>#attrN</c>) for a DynamoDB attribute name and returns it.</summary>
+    private string CreateNamePlaceholder(string attributeName, ExpressionContext context)
+    {
         var count = context.AttributeNames.AttributeNames.Count;
         var attributeNamePlaceholder = count < 10 
             ? string.Concat("#attr", count.ToString()) 
@@ -2808,20 +3586,17 @@ public class UpdateExpressionTranslator
 
         // Build document path using DocumentPathBuilder
         var pathBuilder = new DocumentPathBuilder(context.AttributeNames);
-        
-        // Add all path prefix segments
-        foreach (var segment in pathPrefix)
+
+        // The attribute name of each segment comes from the generated nested metadata, the name that the mapper of the nested
+        // type writes (issue #382). A segment that the metadata does not resolve keeps the fallback below.
+        var fullPath = pathPrefix.Append(propertyName).ToArray();
+        var resolvedNames = NestedPropertyMetadata.ResolveAttributeNames(context.EntityMetadata, fullPath);
+        for (var i = 0; i < fullPath.Length; i++)
         {
-            // For nested properties, we use the property name as the attribute name
-            // since we don't have metadata for nested types
-            // Convert to lowercase for DynamoDB convention (camelCase)
-            var attributeName = GetNestedAttributeName(segment, context);
-            pathBuilder.AddProperty(segment, attributeName);
+            // Without nested metadata the property name is the attribute name with a lower-case first letter (camelCase convention)
+            var attributeName = resolvedNames[i] ?? GetNestedAttributeName(fullPath[i], context);
+            pathBuilder.AddProperty(fullPath[i], attributeName);
         }
-        
-        // Add the final property
-        var finalAttributeName = GetNestedAttributeName(propertyName, context);
-        pathBuilder.AddProperty(propertyName, finalAttributeName);
         
         return pathBuilder.Build();
     }
@@ -2888,6 +3663,27 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
+    /// Throws when a value would be sent to DynamoDB unencrypted to an <c>[Encrypted]</c> top-level property.
+    /// The list operations Append, Prepend, AppendRange, PrependRange and SetAt capture their value without the
+    /// property metadata, so the request builder would not encrypt it. The other operations pass the metadata
+    /// and mark their value for encryption.
+    /// </summary>
+    private void RejectUnencryptedValueForEncryptedProperty(string propertyName, ExpressionContext context, Expression expression, string operation)
+    {
+        var propertyMetadata = GetPropertyMetadata(propertyName, context);
+        if (propertyMetadata != null && IsEncryptedProperty(propertyMetadata))
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyName}' (DynamoDB attribute: '{propertyMetadata.AttributeName}') is marked [Encrypted], so {operation}() " +
+                "cannot be used on it in an update expression. The value would be sent to DynamoDB unencrypted, and DynamoDB cannot " +
+                "append to or index into ciphertext, and a collection has no encrypted form. Store the sensitive values in separate [Encrypted] string properties, " +
+                "or in one encrypted string such as serialized JSON.",
+                operation,
+                expression);
+        }
+    }
+
+    /// <summary>
     /// Determines whether a property requires encryption based on its metadata.
     /// </summary>
     /// <param name="propertyMetadata">The property metadata to check.</param>
@@ -2900,6 +3696,42 @@ public class UpdateExpressionTranslator
     private bool IsEncryptedProperty(PropertyMetadata propertyMetadata)
     {
         return propertyMetadata.IsEncrypted;
+    }
+
+    /// <summary>
+    /// Whether the <c>Format</c> of the property is applied to a scalar value that an update assigns (issue #425). It is, as a Put
+    /// applies it, for a property that is not encrypted, and for an <c>[Encrypted]</c> property whose type applies a <c>Format</c> before the
+    /// value is encrypted: <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>, <see cref="TimeOnly"/>, a number type,
+    /// and an enum with the format <c>D</c>, <c>G</c> or <c>F</c> (the types of which a property that is not encrypted stores the text of its
+    /// <c>Format</c>, nullable forms included). Any other encrypted type (<c>string</c>, <see cref="Guid"/>, <see cref="TimeSpan"/>,
+    /// <c>bool</c>, <c>char</c>, <c>byte[]</c>, an enum with another format) ignores the <c>Format</c> in the mapper of a Put, so the update
+    /// writes the same invariant text. This repeats the decision of the generator (<c>ScalarConversionEmitter.EncryptedFormatApplies</c>); the
+    /// runtime library cannot reference the generator, and a unit test keeps the two equal.
+    /// </summary>
+    private static bool AppliesFormat(PropertyMetadata? propertyMetadata)
+    {
+        if (propertyMetadata?.Format == null)
+        {
+            return false;
+        }
+        if (!propertyMetadata.IsEncrypted)
+        {
+            return true;
+        }
+        var format = propertyMetadata.Format;
+        if (format.Length == 0)
+        {
+            return false;
+        }
+        var type = Nullable.GetUnderlyingType(propertyMetadata.PropertyType) ?? propertyMetadata.PropertyType;
+        if (type.IsEnum)
+        {
+            return format.ToUpperInvariant() is "D" or "G" or "F";
+        }
+        return type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly)
+            || type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+            || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+            || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
     }
 
     private object? ApplyEncryption(object? value, string propertyName, string attributeName, Expression expression)
@@ -3256,10 +4088,66 @@ public class UpdateExpressionTranslator
         return value;
     }
 
+    /// <summary>
+    /// Throws when <paramref name="value"/> is a nested entity (an object that the generator made an <see cref="IReadOnlyEntity"/>,
+    /// such as a <c>[DynamoDbEntity]</c> element of a <c>List&lt;T&gt;</c>). The update translator has no conversion for an entity:
+    /// it fell back to <c>value.ToString()</c>, which stores the type name (not readable by the entity mapper), or whatever an
+    /// override returns, which can be the value of an <c>[Encrypted]</c> member of the element. That value reached the item and the
+    /// debug log in clear text (issue #392). Called for the assigned value and for every element while it is converted (the one
+    /// enumeration of the value: a one-shot sequence is not read twice), before anything is captured or logged. The message names
+    /// the element type only; the exception carries no expression (the lambda can hold the value as a literal), no inner
+    /// exception and no data.
+    /// </summary>
+    private static void RejectNestedEntityValue(object? value)
+    {
+        if (value is IReadOnlyEntity)
+        {
+            throw new UnsupportedExpressionException(
+                $"A value of type '{DescribeType(value.GetType())}' is a nested entity and cannot be used in an update expression (as a list element, an appended or set item, or an assigned list). " +
+                "An update has no conversion for a nested entity, so the element would be stored as text, not as a map. " +
+                "If the type has an [Encrypted] member, a Put cannot write it either, and the value would not be encrypted. " +
+                "Write the item with Put, or store the elements as plain values.",
+                ExpressionType.MemberInit);
+        }
+    }
+
+    /// <summary>
+    /// The <c>DateTimeEnforcement.Strict</c> check of a raw update value (specification 4.5, W9 and W10): the exact <c>Kind</c> of every
+    /// <see cref="DateTime"/> must be the declared kind, before any conversion. It does nothing unless the metadata says <c>Strict</c>.
+    /// Returns the value to continue with (a sequence that can be enumerated once is copied once).
+    /// </summary>
+    private static object? CheckDateTimeKind(object? value, PropertyMetadata? propertyMetadata, ExpressionContext context)
+    {
+        return DateTimeKindChecks.ValidateUpdateValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
+    }
+
     private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
     {
-        // Convert the value to an AttributeValue
-        var attributeValue = ConvertToAttributeValue(value);
+        // Before any conversion, capture or logging: the text of a nested entity can hold an [Encrypted] member (issue #392).
+        // The elements of a collection are checked while it is converted (ConvertToAttributeValue), in the one enumeration.
+        RejectNestedEntityValue(value);
+
+        // The request builder encrypts a single value: a string (S) or a byte array (B, the raw bytes, like Put does for an
+        // [Encrypted] byte[], issue #365). Any other collection has no ciphertext form, and capturing it would send every
+        // element in plaintext.
+        if (value is System.Collections.IEnumerable and not string and not byte[] &&
+            propertyMetadata != null && IsEncryptedProperty(propertyMetadata))
+        {
+            throw new UnsupportedExpressionException(
+                $"Property '{propertyMetadata.PropertyName}' (DynamoDB attribute: '{propertyMetadata.AttributeName}') is marked [Encrypted], " +
+                "so a collection (including the set that Add() and Delete() build) cannot be used as its value in an update expression. " +
+                "The elements would be sent to DynamoDB unencrypted, because only a single string value or byte array is encrypted. " +
+                "Store the sensitive values in separate [Encrypted] string properties, or in one encrypted string such as serialized JSON.");
+        }
+        // Convert the value to an AttributeValue. An encrypted property is converted to the text the generated
+        // mapper encrypts for Put, so the request builder can encrypt it (it only encrypts string values).
+        var attributeValue = propertyMetadata != null && IsEncryptedProperty(propertyMetadata)
+            ? ConvertToEncryptedAttributeValue(value)
+            : value is System.Collections.IDictionary dictionary
+                ? ConvertDictionaryToMap(dictionary, propertyMetadata)
+                : value is IEnumerable<DateTime> dateTimes && (propertyMetadata?.DateTimeKind != null || !string.IsNullOrEmpty(propertyMetadata?.Format))
+                    ? ConvertDateTimesToList(dateTimes, propertyMetadata)
+                    : ConvertToAttributeValue(value);
 
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
@@ -3304,10 +4192,35 @@ public class UpdateExpressionTranslator
         return parameterName;
     }
 
+    /// <summary>
+    /// Converts the value assigned to an <c>[Encrypted]</c> property to the string the request builder encrypts.
+    /// The request builder encrypts only string (<c>S</c>) values, so a value whose normal form is a number (<c>N</c>)
+    /// or a boolean (<c>BOOL</c>) is converted to the text the generated mapper encrypts on Put: the invariant
+    /// number text that <see cref="ConvertToAttributeValue"/> already wrote (a <see cref="TimeSpan"/> is its tick count),
+    /// and <c>True</c> or <c>False</c> for a <see cref="bool"/>. The generated read mapper parses this text after
+    /// decrypting. Values that are already strings (string, char, Guid, enum and the ISO 8601 <c>"O"</c> forms of
+    /// <see cref="DateTime"/>, <see cref="DateTimeOffset"/>, <see cref="DateOnly"/> and <see cref="TimeOnly"/>,
+    /// which is the text Put encrypts), null and collections keep their normal attribute form. A <c>byte[]</c> keeps its
+    /// binary (<c>B</c>) form: the request builder encrypts the raw bytes, as Put does (issue #365).
+    /// </summary>
+    private AttributeValue ConvertToEncryptedAttributeValue(object? value)
+    {
+        var attributeValue = ConvertToAttributeValue(value);
+        if (value == null || value is System.Collections.IEnumerable)
+            return attributeValue;
+        if (attributeValue.N == null && attributeValue.BOOL == null)
+            return attributeValue;
+        var text = attributeValue.N ?? value.ToString() ?? string.Empty;
+        return new AttributeValue { S = text };
+    }
+
     private AttributeValue ConvertToAttributeValue(object? value)
     {
         if (value == null)
             return new AttributeValue { NULL = true };
+
+        // An element of a collection comes through here while the collection is enumerated once: a nested entity has no conversion (issue #392)
+        RejectNestedEntityValue(value);
 
         return value switch
         {
@@ -3328,8 +4241,13 @@ public class UpdateExpressionTranslator
             DateTimeOffset dto => new AttributeValue { S = dto.ToString("o", CultureInfo.InvariantCulture) },
             DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
             TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
+            // char is stored as a one-character string, TimeSpan as its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
             Guid g => new AttributeValue { S = g.ToString() },
             Enum e => new AttributeValue { S = e.ToString() },
+            // A byte array is a Binary (B) value, not a number set or a list (issue #247)
+            byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             _ => ConvertComplexType(value)
         };
     }
@@ -3371,6 +4289,13 @@ public class UpdateExpressionTranslator
             if (list.Count == 0)
                 return new AttributeValue { NULL = true };
             return new AttributeValue { L = list };
+        }
+
+        // A dictionary is a map (M), as the generated mapper writes it. A value that is assigned to a property takes the
+        // declared DateTimeKind and Format of the property (CaptureValue); this is a dictionary inside another value.
+        if (value is System.Collections.IDictionary dictionaryValue)
+        {
+            return ConvertDictionaryToMap(dictionaryValue, null);
         }
 
         // Handle HashSet - DynamoDB only supports string, numeric, and binary sets
@@ -3454,6 +4379,105 @@ public class UpdateExpressionTranslator
 
         // Default: convert to string
         return new AttributeValue { S = value.ToString() ?? string.Empty };
+    }
+
+    /// <summary>
+    /// Converts a whole <c>Dictionary&lt;string, T&gt;</c> that an update assigns to a property to a map (<c>M</c>): the shape
+    /// and the value conversions of the generated mapper (issue #385). The generic enumerable branch turned each entry into
+    /// the string <c>[key, value.ToString()]</c> of an <c>L</c>, which the entity mapper never reads back as a dictionary and
+    /// whose <see cref="DateTime"/> text depended on the current culture. An empty dictionary is <c>NULL</c> as every other
+    /// empty collection is.
+    /// </summary>
+    /// <param name="dictionary">The dictionary to convert.</param>
+    /// <param name="propertyMetadata">The property that the dictionary is assigned to, or null (its <c>DateTimeKind</c> and <c>Format</c> apply to a <see cref="DateTime"/> value).</param>
+    private AttributeValue ConvertDictionaryToMap(System.Collections.IDictionary dictionary, PropertyMetadata? propertyMetadata)
+    {
+        if (dictionary.Count == 0)
+            return new AttributeValue { NULL = true };
+
+        var dictionaryType = dictionary.GetType();
+        var declaredValueType = dictionaryType.IsGenericType && dictionaryType.GetGenericArguments().Length == 2
+            ? dictionaryType.GetGenericArguments()[1]
+            : null;
+        var map = new Dictionary<string, AttributeValue>(dictionary.Count);
+        foreach (System.Collections.DictionaryEntry entry in dictionary)
+        {
+            if (entry.Key is not string key)
+            {
+                throw new UnsupportedExpressionException(
+                    $"A dictionary assigned in an update expression must have string keys, because it is stored as a DynamoDB map. Found a key of type '{DescribeType(entry.Key.GetType())}'.");
+            }
+            map[key] = ConvertMapValue(entry.Value, declaredValueType, propertyMetadata, key);
+        }
+        return new AttributeValue { M = map };
+    }
+
+    /// <summary>
+    /// Converts one value of a dictionary that an update assigns, as the generated mapper converts a value of a
+    /// <c>Dictionary&lt;string, T&gt;</c>: a string, a number, a <see cref="bool"/>, a <see cref="Guid"/>, an enum (its name),
+    /// a date or time (a <see cref="DateTime"/> with the declared kind and format of the property), a <see cref="char"/>, a
+    /// <see cref="TimeSpan"/> (its ticks), a <c>byte[]</c> and an <see cref="AttributeValue"/> (as it is). A value of a
+    /// <c>Dictionary&lt;string, object&gt;</c> is its invariant text, as the mapper writes it. Any other type has no map
+    /// conversion in the mapper and is rejected.
+    /// </summary>
+    private AttributeValue ConvertMapValue(object? value, Type? declaredValueType, PropertyMetadata? propertyMetadata, string key)
+    {
+        if (value == null)
+            return new AttributeValue { NULL = true };
+        if (value is AttributeValue attributeValue)
+            return attributeValue;
+        // A Dictionary<string, object> stores the text of a value: for a nested entity, whatever its ToString() returns (issue #392)
+        RejectNestedEntityValue(value);
+        if (declaredValueType == typeof(object))
+            return new AttributeValue { S = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty };
+        if (value is DateTime dateTime)
+            return new AttributeValue { S = FormatDateTimeForMap(dateTime, propertyMetadata) };
+        if (value is string or bool or byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
+            or DateTimeOffset or DateOnly or TimeOnly or char or TimeSpan or Guid or Enum or byte[])
+            return ConvertToAttributeValue(value);
+        if (value.GetType().FullName == "System.Ulid")
+            return new AttributeValue { S = value.ToString() ?? string.Empty };
+
+        throw new UnsupportedExpressionException(
+            $"A dictionary with a value of type '{DescribeType(value.GetType())}' (key '{key}') cannot be assigned in an update expression" +
+            (propertyMetadata != null ? $" (property '{propertyMetadata.PropertyName}')" : string.Empty) +
+            ". The mapper stores a dictionary of strings, numbers, bool, Guid, enums, dates and times, char, TimeSpan, byte[] and AttributeValue as a map. " +
+            "Write the item with Put, or update the entries of the map with a nested map path.");
+    }
+
+    /// <summary>
+    /// The text of a <see cref="DateTime"/> value of a dictionary: converted to the declared kind first, then formatted with the
+    /// declared format, or <c>"O"</c>, in the invariant culture (the generated mapper's text of a <c>DateTime</c> value).
+    /// </summary>
+    private string FormatDateTimeForMap(DateTime value, PropertyMetadata? propertyMetadata)
+    {
+        var converted = propertyMetadata?.DateTimeKind switch
+        {
+            DateTimeKind.Utc => value.ToUniversalTime(),
+            DateTimeKind.Local => value.ToLocalTime(),
+            _ => value
+        };
+        return string.IsNullOrEmpty(propertyMetadata?.Format)
+            ? converted.ToString("O", CultureInfo.InvariantCulture)
+            : (string)ApplyFormat(converted, propertyMetadata!.Format!, propertyMetadata.PropertyName);
+    }
+
+    /// <summary>
+    /// Converts a whole list of <see cref="DateTime"/> that an update assigns to a property that declares a
+    /// <c>DateTimeKind</c> or a <c>Format</c>: each element is converted as the generated mapper converts it (issue #380). An empty
+    /// list is <c>NULL</c>, as every other empty collection is.
+    /// </summary>
+    private AttributeValue ConvertDateTimesToList(IEnumerable<DateTime> dateTimes, PropertyMetadata? propertyMetadata)
+    {
+        var list = dateTimes.Select(dateTime => new AttributeValue { S = FormatDateTimeForMap(dateTime, propertyMetadata) }).ToList();
+        return list.Count == 0 ? new AttributeValue { NULL = true } : new AttributeValue { L = list };
+    }
+
+    private static string DescribeType(Type type)
+    {
+        return type.IsGenericType
+            ? $"{type.Name.Substring(0, type.Name.IndexOf('`'))}<{string.Join(", ", type.GetGenericArguments().Select(DescribeType))}>"
+            : type.Name;
     }
 
     /// <summary>
@@ -3549,11 +4573,32 @@ enum OperationType
     Add,
     Remove,
     Delete,
-    Skip
+    Skip,
+    /// <summary>Several operations of different types, held in <see cref="Operation.Parts"/>.</summary>
+    Multiple
 }
 
 class Operation
 {
     public OperationType Type { get; set; }
     public string Expression { get; set; } = string.Empty;
+    /// <summary>The operations of a <see cref="OperationType.Multiple"/> operation.</summary>
+    public List<Operation>? Parts { get; set; }
+
+    /// <summary>The operation itself, or the parts of a <see cref="OperationType.Multiple"/> operation.</summary>
+    public IEnumerable<Operation> Flatten()
+    {
+        if (Type != OperationType.Multiple || Parts == null)
+        {
+            yield return this;
+            yield break;
+        }
+        foreach (var part in Parts)
+        {
+            foreach (var flat in part.Flatten())
+            {
+                yield return flat;
+            }
+        }
+    }
 }

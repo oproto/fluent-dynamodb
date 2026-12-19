@@ -111,4 +111,20 @@ public class LsiSortKeyAttributeTests
         attributeUsage.Should().NotBeNull();
         attributeUsage!.AllowMultiple.Should().BeTrue();
     }
+
+    [Fact]
+    public void ProjectedPropertiesIsNullByDefaultAndCanBeSet()
+    {
+        // Act
+        var unset = new LsiSortKeyAttribute("idx1");
+        var set = new LsiSortKeyAttribute("idx1")
+        {
+            ProjectionType = ProjectionType.Include,
+            ProjectedProperties = new[] { "Total", "CustomerName" }
+        };
+
+        // Assert
+        unset.ProjectedProperties.Should().BeNull();
+        set.ProjectedProperties.Should().Equal("Total", "CustomerName");
+    }
 }

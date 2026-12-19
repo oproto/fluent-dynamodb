@@ -51,4 +51,10 @@ public interface ITransactableUpdateBuilder
     /// <param name="cancellationToken">Cancellation token for the async operation.</param>
     /// <returns>A task representing the asynchronous encryption operation.</returns>
     internal Task EncryptParametersIfNeededAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the stored blind index texts (attribute name, text) that the last <see cref="EncryptParametersIfNeededAsync"/> put into
+    /// the request, so that the transaction's error boundary can recognize them in a failure. Empty when the update has none.
+    /// </summary>
+    internal IReadOnlyList<KeyValuePair<string, string>> GetBlindIndexSentTags() => Array.Empty<KeyValuePair<string, string>>();
 }

@@ -88,6 +88,18 @@ public class PropertyMetadata
     public bool IsSensitive { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the property is stored as one attribute that is not the native DynamoDB shape of its CLR type:
+    /// <c>[JsonBlob]</c> stores one JSON string and <c>[BlobStorage]</c> stores a reference.
+    /// </summary>
+    /// <remarks>
+    /// The generator sets it on the metadata of an entity and of every projection of it, because a projection property does not
+    /// carry the <c>[JsonBlob]</c> or <c>[BlobStorage]</c> attribute of its source property (the source decides). A lambda condition
+    /// that compares such a property with a whole <c>List&lt;DateTime&gt;</c> or <c>Dictionary&lt;string, DateTime&gt;</c> is not
+    /// converted to a native list or map.
+    /// </remarks>
+    public bool IsBlobStored { get; set; }
+
+    /// <summary>
     /// Gets or sets the DateTimeKind for DateTime properties to control timezone handling during serialization and deserialization.
     /// </summary>
     /// <remarks>
@@ -97,6 +109,31 @@ public class PropertyMetadata
     /// If null, no timezone conversion is performed.
     /// </remarks>
     public DateTimeKind? DateTimeKind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <see cref="Attributes.DateTimeEnforcement"/> that applies to this property.
+    /// </summary>
+    /// <remarks>
+    /// The generator sets it to <see cref="DateTimeEnforcement.Strict"/> for a <c>DateTime</c>, <c>DateTime?</c>, <c>List&lt;DateTime&gt;</c> or
+    /// <c>Dictionary&lt;string, DateTime&gt;</c> property whose mode is <c>Strict</c>, and leaves it <c>null</c> for every other property, so the
+    /// metadata of an entity that does not use <c>Strict</c> is unchanged. The expression translators find a property by its metadata at
+    /// run time and, when it says <c>Strict</c>, check the <see cref="DateTime.Kind"/> of a condition, filter, key condition or update value
+    /// against <see cref="DateTimeKind"/> before any conversion (<c>Utility.DateTimeKindChecks</c>).
+    /// </remarks>
+    public DateTimeEnforcement? DateTimeEnforcement { get; set; }
+
+    /// <summary>
+    /// Gets or sets a provider of the metadata of the nested entity type of a <c>[DynamoDbMap]</c> property, so that a path
+    /// through the map (<c>x.Inner.AtUtc</c>) can be resolved to the attribute name, <see cref="Format"/> and
+    /// <see cref="DateTimeKind"/> of the nested property that the mapper of the nested type uses.
+    /// </summary>
+    /// <remarks>
+    /// The generator sets it for a property whose type is a nested entity (<c>[DynamoDbEntity]</c>); it is null for every other
+    /// property. It is a delegate, not the metadata itself, because the metadata of a nested type is built when it is needed and
+    /// a nested type can refer to a type that refers back to it. The delegate returns the metadata of the nested type
+    /// (<c>NestedType.GetEntityMetadata()</c>), whose <see cref="EntityMetadata.Properties"/> describe the mapped properties of the nested type.
+    /// </remarks>
+    public Func<EntityMetadata>? NestedMetadata { get; set; }
 
     /// <summary>
     /// Gets or sets the GeoHash precision for GeoLocation properties.
@@ -127,6 +164,17 @@ public class PropertyMetadata
     /// Null if the property is not extracted.
     /// </summary>
     public ExtractedFieldMetadata? ExtractedField { get; set; }
+    /// <summary>
+    /// If this property is a blind index (<c>[BlindIndex]</c>), contains its declaration. Null for every other property.
+    /// </summary>
+    /// <remarks>Set by the generator for the index property of a valid declaration.</remarks>
+    public BlindIndexMetadata? BlindIndex { get; set; }
+    /// <summary>
+    /// If this property is the source of one or more blind indexes, contains the declaration of each of them (one per key version,
+    /// at least one). Null for every other property. Code that writes, removes or searches must handle every entry.
+    /// </summary>
+    /// <remarks>Set by the generator for the source property of one or more valid declarations, ordered by key version.</remarks>
+    public IReadOnlyList<BlindIndexMetadata>? BoundBlindIndexes { get; set; }
 }
 
 /// <summary>

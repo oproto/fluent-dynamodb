@@ -410,7 +410,9 @@ Log.Logger = new LoggerConfiguration()
     }
   }
 }
+```
 
+```json
 // Failed type conversions
 {
   "query": {
@@ -420,7 +422,9 @@ Log.Logger = new LoggerConfiguration()
     { "@timestamp": "desc" }
   ]
 }
+```
 
+```json
 // High capacity consumption
 {
   "query": {
@@ -432,7 +436,9 @@ Log.Logger = new LoggerConfiguration()
     }
   }
 }
+```
 
+```json
 // Aggregation by table and operation
 {
   "size": 0,
@@ -542,7 +548,7 @@ traces
 
 Always use message templates with placeholders:
 
-```csharp
+```csharp fixture=logging
 // Good - structured
 logger.LogInformation(eventId, 
     "Executing {OperationType} on table {TableName}", 
@@ -557,7 +563,7 @@ logger.LogInformation(eventId,
 
 Add properties that help with filtering and analysis:
 
-```csharp
+```csharp fixture=logging
 logger.LogDebug(eventId,
     "Mapping property {PropertyName} of type {PropertyType} for {EntityType}",
     propertyName, propertyType, entityType);
@@ -575,7 +581,7 @@ The library uses consistent naming:
 
 Event IDs are organized by category:
 
-```csharp
+```
 // All mapping operations
 EventId >= 1000 AND EventId < 2000
 
@@ -617,7 +623,11 @@ traces
 
 Add additional context with log scopes:
 
-```csharp
+```csharp fixture=logging
+using Microsoft.Extensions.Logging;
+
+var logger = loggerFactory.CreateLogger<ProductsTable>();
+
 using (logger.BeginScope(new Dictionary<string, object>
 {
     ["UserId"] = userId,
@@ -625,7 +635,7 @@ using (logger.BeginScope(new Dictionary<string, object>
     ["RequestId"] = requestId
 }))
 {
-    await table.GetProductAsync(productId);
+    await table.Products.GetAsync(productId);
     // All logs include scope properties
 }
 ```

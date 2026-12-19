@@ -108,7 +108,6 @@ public class DynamoDbErrorsPropertyTests
             // Custom library exceptions
             Gen.Constant<Exception>(new DynamoDbMappingException("Test mapping error")),
             Gen.Constant<Exception>(new DiscriminatorMismatchException("Test discriminator error")),
-            Gen.Constant<Exception>(new ProjectionValidationException("Test projection error")),
             Gen.Constant<Exception>(new ExpressionTranslationException("Test expression error")),
             Gen.Constant<Exception>(new BlobStorageException("Test blob error")),
             Gen.Constant<Exception>(new Oproto.FluentDynamoDb.Mapping.FieldEncryptionException("Test encryption error")),
@@ -158,7 +157,6 @@ public class DynamoDbErrorsPropertyTests
             // Custom library exceptions -> specific error types
             Gen.Constant<(Exception, Type)>((new DynamoDbMappingException("Test"), typeof(MappingError))),
             Gen.Constant<(Exception, Type)>((new DiscriminatorMismatchException("Test"), typeof(DiscriminatorMismatchError))),
-            Gen.Constant<(Exception, Type)>((new ProjectionValidationException("Test"), typeof(ProjectionValidationError))),
             Gen.Constant<(Exception, Type)>((new ExpressionTranslationException("Test"), typeof(ExpressionTranslationError))),
             Gen.Constant<(Exception, Type)>((new BlobStorageException("Test"), typeof(BlobStorageError))),
             Gen.Constant<(Exception, Type)>((new Oproto.FluentDynamoDb.Mapping.FieldEncryptionException("Test"), typeof(EncryptionError))),

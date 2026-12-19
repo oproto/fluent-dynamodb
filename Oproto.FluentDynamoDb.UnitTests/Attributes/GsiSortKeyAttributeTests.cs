@@ -111,4 +111,20 @@ public class GsiSortKeyAttributeTests
         attributeUsage.Should().NotBeNull();
         attributeUsage!.AllowMultiple.Should().BeTrue();
     }
+
+    [Fact]
+    public void ProjectedPropertiesIsNullByDefaultAndCanBeSet()
+    {
+        // Act
+        var unset = new GsiSortKeyAttribute("idx1");
+        var set = new GsiSortKeyAttribute("idx1")
+        {
+            ProjectionType = ProjectionType.Include,
+            ProjectedProperties = new[] { "Total", "CustomerName" }
+        };
+
+        // Assert
+        unset.ProjectedProperties.Should().BeNull();
+        set.ProjectedProperties.Should().Equal("Total", "CustomerName");
+    }
 }

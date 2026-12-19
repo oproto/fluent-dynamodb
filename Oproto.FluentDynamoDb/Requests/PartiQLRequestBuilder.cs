@@ -2,8 +2,10 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Hydration;
 using Oproto.FluentDynamoDb.Logging;
 using Oproto.FluentDynamoDb.Mapping;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Oproto.FluentDynamoDb.Requests;
@@ -175,7 +177,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     ///     .ToListAsync();
     /// </code>
     /// </example>
-    public async Task<List<TEntity>> ToListAsync(CancellationToken cancellationToken = default)
+    public Task<List<TEntity>> ToListAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ToListCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task<List<TEntity>> ToListCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -196,14 +204,14 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -214,10 +222,14 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 #pragma warning restore CS8601
             }
 
-            return response.Items
-                .Where(TEntity.MatchesEntity)
-                .Select(item => TEntity.FromDynamoDb<TEntity>(item, _options))
-                .ToList();
+            // An entity with [Encrypted] or [BlobStorage] properties is read with its async hydrator.
+            var entities = new List<TEntity>();
+            foreach (var item in response.Items.Where(TEntity.MatchesEntity))
+            {
+                entities.Add(await EntityReadMapper.MapAsync<TEntity>(item, _options, cancellationToken).ConfigureAwait(false));
+            }
+            context.Publish(staged);
+            return entities;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -246,7 +258,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     /// var orderLines = result.GetEntities&lt;OrderLine&gt;();
     /// </code>
     /// </example>
-    public async Task<CompoundEntityResult> ToCompoundEntityAsync(CancellationToken cancellationToken = default)
+    public Task<CompoundEntityResult> ToCompoundEntityAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ToCompoundEntityCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task<CompoundEntityResult> ToCompoundEntityCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -267,14 +285,14 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            var staged = DynamoDbOperationContext.Stage(new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 RawItems = response.Items,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -285,7 +303,9 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
 #pragma warning restore CS8601
             }
 
-            return new CompoundEntityResult(response.Items, _options);
+            var result = new CompoundEntityResult(response.Items, _options);
+            context.Publish(staged);
+            return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -309,7 +329,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
     ///     .ExecuteAsync();
     /// </code>
     /// </example>
-    public async Task ExecuteAsync(CancellationToken cancellationToken = default)
+    public Task ExecuteAsync(CancellationToken cancellationToken = default)
+    {
+        // Not async on purpose: the holder has to be installed in the caller's async flow to be readable after the await.
+        return ExecuteCoreAsync(DynamoDbOperationContext.BeginOperation(), cancellationToken);
+    }
+
+    private async Task ExecuteCoreAsync(OperationContextData context, CancellationToken cancellationToken)
     {
         var request = ToRequest();
 
@@ -330,13 +356,13 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             NextToken = response.NextToken;
 
             // Populate operation context
-            DynamoDbOperationContext.Current = new OperationContextData
+            context.Publish(new OperationContextData
             {
                 OperationType = "PartiQL",
+                EncryptionContextId = DynamoDbOperationContext.EncryptionContextId,
                 ResponseMetadata = response.ResponseMetadata,
                 ConsumedCapacity = response.ConsumedCapacity
-            };
-            DynamoDbOperationContextDiagnostics.RaiseContextAssigned(DynamoDbOperationContext.Current);
+            });
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -435,16 +461,16 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
         // Apply format specifier for DateTime types
         if (formatSpecifier != null && value is DateTime dt)
         {
-            return new AttributeValue { S = dt.ToString(formatSpecifier) };
+            return new AttributeValue { S = dt.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         if (formatSpecifier != null && value is DateTimeOffset dto)
         {
-            return new AttributeValue { S = dto.ToString(formatSpecifier) };
+            return new AttributeValue { S = dto.ToString(formatSpecifier, CultureInfo.InvariantCulture) };
         }
         // Apply format specifier for numeric types
         if (formatSpecifier != null && value is IFormattable formattable)
         {
-            var formatted = formattable.ToString(formatSpecifier, null);
+            var formatted = formattable.ToString(formatSpecifier, CultureInfo.InvariantCulture);
             // Check if the original value was numeric
             if (IsNumericType(value))
             {
@@ -462,40 +488,47 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             bool b => new AttributeValue { BOOL = b, IsBOOLSet = true },
 
             // Numeric types - all stored as N in DynamoDB
-            byte n => new AttributeValue { N = n.ToString() },
-            sbyte n => new AttributeValue { N = n.ToString() },
-            short n => new AttributeValue { N = n.ToString() },
-            ushort n => new AttributeValue { N = n.ToString() },
-            int n => new AttributeValue { N = n.ToString() },
-            uint n => new AttributeValue { N = n.ToString() },
-            long n => new AttributeValue { N = n.ToString() },
-            ulong n => new AttributeValue { N = n.ToString() },
-            float n => new AttributeValue { N = n.ToString() },
-            double n => new AttributeValue { N = n.ToString() },
-            decimal n => new AttributeValue { N = n.ToString() },
+            byte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            sbyte n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            short n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ushort n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            int n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            uint n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            long n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            ulong n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            float n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            double n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            decimal n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) },
 
             // Binary
             byte[] bytes => new AttributeValue { B = new MemoryStream(bytes) },
             MemoryStream ms => new AttributeValue { B = ms },
 
             // DateTime types - stored as ISO 8601 strings by default
-            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o") },
-            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o") },
+            DateTime dateTime => new AttributeValue { S = dateTime.ToString("o", CultureInfo.InvariantCulture) },
+            DateTimeOffset dateTimeOffset => new AttributeValue { S = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture) },
 
+            // DateOnly and TimeOnly are the invariant round-trip text
+            DateOnly d => new AttributeValue { S = d.ToString("O", CultureInfo.InvariantCulture) },
+            TimeOnly t => new AttributeValue { S = t.ToString("O", CultureInfo.InvariantCulture) },
             // Guid
             Guid g => new AttributeValue { S = g.ToString() },
+
+            // char is a one-character string, TimeSpan is its tick count (sortable number)
+            char c => new AttributeValue { S = c.ToString() },
+            TimeSpan ts => new AttributeValue { N = ts.Ticks.ToString(CultureInfo.InvariantCulture) },
 
             // Collections - String Set
             HashSet<string> ss when ss.Count > 0 => new AttributeValue { SS = ss.ToList() },
 
             // Collections - Number Set (int)
-            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<int> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (long)
-            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<long> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - Number Set (decimal)
-            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString()).ToList() },
+            HashSet<decimal> ns when ns.Count > 0 => new AttributeValue { NS = ns.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList() },
 
             // Collections - List of strings
             List<string> list when list.Count > 0 => new AttributeValue
@@ -506,7 +539,7 @@ public class PartiQLRequestBuilder<TEntity> : IHasDynamoDbClient
             // Collections - List of integers
             List<int> list when list.Count > 0 => new AttributeValue
             {
-                L = list.Select(n => new AttributeValue { N = n.ToString() }).ToList()
+                L = list.Select(n => new AttributeValue { N = n.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
             },
 
             // Map (Dictionary<string, string>)

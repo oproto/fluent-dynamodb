@@ -1,3 +1,5 @@
+> **Superseded by [projection-redesign](../projection-redesign/design.md).** This document describes the removed `ProjectionExpression` interface and `[GlobalSecondaryIndex]`.
+
 # Design Document
 
 ## Overview

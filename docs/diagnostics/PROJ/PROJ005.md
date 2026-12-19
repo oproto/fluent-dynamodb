@@ -13,15 +13,21 @@
 
 ## Description
 
-UseProjection attribute must reference a valid projection model type. When you apply `[UseProjection(typeof(...))]` to a GSI definition, the referenced type must be a class decorated with `[DynamoDbProjection]`.
+`[UseProjection(typeof(T))]` on the partition key property of a Global Secondary Index makes `T` the result type of the non-generic `Query()` methods of the typed index class. Those methods require a class that implements `IReadOnlyEntity`.
 
-This diagnostic is emitted when the type referenced in `[UseProjection]` does not exist, is not a projection class, or cannot be resolved at compile time. Verify that the type name is correct and that the class has the `[DynamoDbProjection]` attribute.
+The generator reports this diagnostic, on the attribute, when `T`:
+
+- does not exist (a misspelled or missing type; the compiler also reports `CS0246` for it),
+- is not a class (a struct, an interface or an enum), or
+- is a class that is not a projection model: it has none of `[DynamoDbProjection]`, `[DynamoDbTable]` and `[DynamoDbEntity]` and does not implement `IReadOnlyEntity`.
+
+The generator does not generate code for the entity until the type is fixed.
 
 ## Example
 
 The following code triggers this diagnostic:
 
-```csharp
+```csharp skip
 [DynamoDbTable("Orders")]
 public partial class Order
 {
@@ -29,7 +35,7 @@ public partial class Order
     [DynamoDbAttribute("pk")]
     public string Pk { get; set; } = string.Empty;
 
-    // PROJ005: 'InvalidProjection' is non-existent or invalid
+    // PROJ005: 'InvalidProjection' does not exist
     [GsiPartitionKey("status-index")]
     [UseProjection(typeof(InvalidProjection))]
     [DynamoDbAttribute("status")]
@@ -39,7 +45,7 @@ public partial class Order
 
 ## Fix
 
-The corrected version:
+Reference a projection model, a class marked `[DynamoDbProjection]`:
 
 ```csharp
 [DynamoDbTable("Orders")]
@@ -58,7 +64,12 @@ public partial class Order
 [DynamoDbProjection(typeof(Order))]
 public partial class OrderSummary
 {
-    [DynamoDbAttribute("status")]
+    public string Pk { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
 }
 ```
+
+## See Also
+
+- [Projection Models](../../core-features/ProjectionModels.md)
+- [FDDB072](../FDDB/FDDB072.md): KeysOnly with UseProjection
