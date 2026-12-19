@@ -7,7 +7,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
-Changes after 1.2.0 are added here.
+### Changed
+
+- The README reflects 1.2.0: the feature maturity table, the supported frameworks, the package list and an upgrade pointer.
 
 ## [1.2.0] - 2026-12-19
 

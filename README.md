@@ -25,7 +25,7 @@ The library is designed with AOT (Ahead-of-Time) compilation compatibility in mi
 
 Perfect for teams seeking to reduce development time and maintenance overhead, Oproto.FluentDynamoDb provides compile-time safety through source generation, runtime efficiency through optimized request building, and developer productivity through lambda expressions that eliminate manual parameter management.
 
-## Feature Maturity (1.1.0)
+## Feature Maturity (1.2.0)
 
 FluentDynamoDB is a large library. Here's where each subsystem stands.
 
@@ -37,12 +37,14 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 - Format string and manual expression styles
 - Automatic key prefix handling (`KeyInputMode.Auto`)
 - Typed computed key convenience overloads
+- `char`, `TimeSpan` and `byte[]` properties, and `Dictionary<string, T>` maps of number, `bool`, `Guid`, date, time and enum values
 - Enum properties stored as the member name, or as the number text with `Format = "D"`, also nullable, in lists and maps, as keys and encrypted ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
 - Batch operations and transactional helpers
 - Query/scan with pagination, projections, and consistent read
 - Dynamic fields with typed map accessors and prefix-based operations
-- GSI/LSI with automatic index projections and multi-entity consolidation
-- Stream processing for Lambda functions
+- GSI/LSI (`[GsiPartitionKey]`, `[GsiSortKey]`, `[LsiSortKey]`) with automatic index projections and multi-entity consolidation
+- Projection models (`[DynamoDbProjection]`), including source properties that are `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` ([Projection Models](docs/core-features/ProjectionModels.md))
+- Stream processing for Lambda functions, with `[GenerateStreamConversion]` mappers for every property type ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
 - Logging integration with Microsoft.Extensions.Logging
 - FluentResults (Result pattern) alternative to exceptions
 - Conditional filter expressions with compile-time short-circuiting
@@ -56,6 +58,28 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 **Experimental / evolving**
 - Geospatial indexing (GeoHash, S2, H3)
 
+**New in 1.2.0**
+- Blind index: `[BlindIndex]` finds an `[Encrypted]` `string` property by equality (`x.Ssn == value`), with local or AWS KMS hashing and key rotation. The generated mapper writes the index; raw items, prebuilt requests and PartiQL do not ([Searchable Encryption](docs/core-features/searchable-encryption.md))
+- `DateTimeEnforcement` (`Lenient` default, `Declared`, `Strict`) checks the `DateTimeKind` of a `DateTime` at build time and run time; `Lenient` changes nothing ([DateTime Kind Guide](docs/core-features/datetime-kind-guide.md))
+- Named placeholders in `[Computed]` keys (`[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]`) and a bare `[RelatedEntity]` that infers the child type and sort key pattern
+- `DynamoDbOperationContext.Current` is readable by the caller after the `await` of a terminal or convenience method
+- `UsingConsistentRead(false)` on Get, Query and Scan, and `Between` on nullable value type properties
+- Async readers (`GetItemAsync<T>` and similar) on batch, transaction and PartiQL results for entities with `[Encrypted]` or `[BlobStorage]` properties
+- All nine packages include `net8.0` and `net10.0` builds
+
+The limits of these features are listed under [Known limitations](CHANGELOG.md#known-limitations) in the release notes.
+
+## Upgrading from 1.1.x
+
+1.2.0 fixes places where the library wrote or read the wrong data, and it changes some stored data, key text and public API. Before you upgrade, read these parts of the [1.2.0 release notes](CHANGELOG.md#120---2026-12-19):
+
+- [Security](CHANGELOG.md#security): in 1.1.1, `Update(...).Set(...)` stored an `[Encrypted]` number or `bool` as plain text. The upgrade does not repair items that were already updated.
+- [Before you upgrade](CHANGELOG.md#before-you-upgrade): build errors, removed and changed API, stored data and run-time behavior, grouped by what breaks.
+- [Data Migration](docs/reference/DataMigration.md): which stored data needs a one-time rewrite, how to detect it and how to migrate it.
+- [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md): the per-pull-request log that the release notes were written from.
+
+Do not run 1.1.1 and 1.2.0 writers side by side on the same data for the families named in *Before you upgrade*: migrate first, then upgrade every writer.
+
 ## Quick Start
 
 ### Installation
@@ -65,6 +89,20 @@ dotnet add package Oproto.FluentDynamoDb
 ```
 
 > **Note:** The source generator and attributes are bundled in the main package. No additional packages are required for basic usage.
+
+The packages target `net8.0` and `net10.0`. To build this repository from source, install the .NET 10 SDK and the .NET 8 runtime (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+| Package | Adds |
+|---------|------|
+| `Oproto.FluentDynamoDb` | Fluent API, source generator and attributes |
+| `Oproto.FluentDynamoDb.Streams` | DynamoDB Streams processing for Lambda |
+| `Oproto.FluentDynamoDb.FluentResults` | `Result<T>` alternatives to exceptions |
+| `Oproto.FluentDynamoDb.Geospatial` | Location-based queries (GeoHash, S2, H3) |
+| `Oproto.FluentDynamoDb.Encryption.Kms` | AWS KMS field encryption and `KmsBlindIndexHasher` |
+| `Oproto.FluentDynamoDb.BlobStorage.S3` | S3 blob storage provider |
+| `Oproto.FluentDynamoDb.Logging.Extensions` | `Microsoft.Extensions.Logging` adapter |
+| `Oproto.FluentDynamoDb.SystemTextJson` | AOT-compatible JSON serialization of complex objects |
+| `Oproto.FluentDynamoDb.NewtonsoftJson` | Newtonsoft.Json serialization of complex objects (uses reflection, limited AOT support) |
 
 ### Define Your First Entity
 
@@ -281,7 +319,7 @@ public string Ssn { get; set; } = string.Empty;
 [DynamoDbAttribute("accountNumber")]
 public string AccountNumber { get; set; } = string.Empty;
 ```
-- **Learn more:** [Field-Level Security Guide](docs/advanced-topics/FieldLevelSecurity.md)
+- **Learn more:** [Field-Level Security Guide](docs/advanced-topics/FieldLevelSecurity.md) | [Searchable Encryption](docs/core-features/searchable-encryption.md) (find an encrypted property by equality)
 
 ### 🔄 Dynamic Fields Support
 Capture and work with DynamoDB attributes that aren't explicitly defined in your entity class. Typed map accessors, prefix-based operations, and change tracking for incremental updates.
@@ -387,9 +425,12 @@ Master the essential operations and patterns.
 - [Querying Data](docs/core-features/QueryingData.md) - Query and scan operations
 - [Expression Formatting](docs/core-features/ExpressionFormatting.md) - Format string syntax
 - [LINQ Expressions](docs/core-features/LinqExpressions.md) - Type-safe lambda expressions
+- [Projection Models](docs/core-features/ProjectionModels.md) - Query only the attributes you need
 - [Batch Operations](docs/core-features/BatchOperations.md) - Batch get and write
 - [Transactions](docs/core-features/Transactions.md) - Multi-item transactions
 - [Dynamic Fields](docs/core-features/DynamicFields.md) - Schema-flexible attributes
+- [Searchable Encryption](docs/core-features/searchable-encryption.md) - Search an encrypted property by equality with a blind index
+- [DateTime Kind Guide](docs/core-features/datetime-kind-guide.md) - `DateTimeKind` and `DateTimeEnforcement`
 - [Logging Configuration](docs/core-features/LoggingConfiguration.md) - Logging and diagnostics
 
 ### 🚀 [Advanced Topics](docs/advanced-topics/README.md)
@@ -397,6 +438,7 @@ Explore advanced patterns and optimizations.
 - [Composite Entities](docs/advanced-topics/CompositeEntities.md) - Multi-item and related entities
 - [Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
 - [Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md) - Encryption and sensitivity
+- [Stream Conversion](docs/advanced-topics/StreamConversion.md) - Generated mappers for DynamoDB Stream images
 - [Client Configuration](docs/advanced-topics/ClientConfiguration.md) - Custom client configurations
 - [Scoped Security](docs/advanced-topics/ScopedSecurity.md) - Per-request clients and STS-scoped credentials
 - [Performance Optimization](docs/advanced-topics/PerformanceOptimization.md) - Tuning tips
@@ -405,6 +447,9 @@ Explore advanced patterns and optimizations.
 Detailed API and troubleshooting information.
 - [Attribute Reference](docs/reference/AttributeReference.md) - Complete attribute documentation
 - [Format Specifiers](docs/reference/FormatSpecifiers.md) - Format string reference
+- [Stored Formats](docs/reference/StoredFormats.md) - The text and type stored for date and time values
+- [Data Migration](docs/reference/DataMigration.md) - What to detect and rewrite when upgrading from 1.1.1
+- [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md) - Per-pull-request log of the 1.2 work
 - [Error Handling](docs/reference/ErrorHandling.md) - Exception patterns
 - [Diagnostics](docs/diagnostics/) - All 100+ compile-time diagnostic codes
 - [Troubleshooting](docs/reference/Troubleshooting.md) - Common issues and solutions
