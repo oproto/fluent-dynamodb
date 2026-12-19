@@ -7,6 +7,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+Changes after 1.2.0 are added here.
+
+## [1.2.0] - 2026-12-19
+
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
 
 **1.2.0 is a reliability release.** Most of it fixes places where the library wrote or read the wrong data, or produced code that did not compile:
@@ -2976,6 +2980,7 @@ These experimental features are available for early testing and feedback, but ma
 - Automatic redaction of sensitive fields in logs to prevent PII exposure
 - Multi-tenant encryption key isolation for secure multi-tenancy scenarios
 
-[Unreleased]: https://github.com/oproto/fluent-dynamodb/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/oproto/fluent-dynamodb/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/oproto/fluent-dynamodb/compare/v1.1.1...v1.2.0
 [0.8.0]: https://github.com/oproto/fluent-dynamodb/compare/v0.5.0...v0.8.0
 [0.5.0]: https://github.com/oproto/fluent-dynamodb/releases/tag/v0.5.0

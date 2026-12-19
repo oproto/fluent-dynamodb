@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks that docs/reference/Changelog-1.2-Detail.md still holds every line of the
 # `## [Unreleased]` section of CHANGELOG.md at a base commit, in order, byte for byte.
+# The base commit is a fixed old revision, where the 1.2 log was still headed `## [Unreleased]`; since
+# the 1.2.0 release the curated notes of CHANGELOG.md are under `## [1.2.0]`, and this script does not read them.
 #
 # Usage: tools/check-changelog-detail.sh [base-commit]      (default 7a9b4a3a)
 #

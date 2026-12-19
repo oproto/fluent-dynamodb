@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Checks the curated [Unreleased] section of CHANGELOG.md (the 1.2 release notes).
+# Checks the curated section of CHANGELOG.md that holds the 1.2 release notes: "## [1.2.0] - 2026-12-19"
+# (the section is named by SECTION, default 1.2.0; before the release it was "## [Unreleased]").
 #
 # It fails unless:
-#   1. the [Unreleased] section has between MIN_LINES and MAX_LINES lines and fewer than MAX_BYTES bytes
+#   1. the section has between MIN_LINES and MAX_LINES lines and fewer than MAX_BYTES bytes
 #      (the GitHub release body limit is 125,000 characters; bytes are an upper bound of characters),
 #   2. every BREAKING and SECURITY label of the old per-pull-request log appears in the section, verbatim
 #      (the label is the bold heading of the old entry, up to the issue numbers; the old log is read with
@@ -10,16 +11,17 @@
 #   3. every issue or pull request reference (#123) is a plausible number and no issue is linked by URL,
 #   4. the section has the expected headings, no curation marker is left, and every relative `docs/` link and
 #      every internal `#anchor` link of the section resolves,
-#   5. the usual section links of the file are still there ([Unreleased] link reference, the 1.1.1 section,
-#      the Keep a Changelog and Semantic Versioning links).
+#   5. the usual section links of the file are still there (an empty "## [Unreleased]" section for later work above it,
+#      the [Unreleased] and [1.2.0] link references, the 1.1.1 section, the Keep a Changelog and Semantic Versioning links).
 #
-# Usage: tools/check-changelog-notes.sh [path/to/CHANGELOG.md]
+# Usage: tools/check-changelog-notes.sh [path/to/CHANGELOG.md] [section]      (section default: 1.2.0; Unreleased also works for a draft of the notes)
 # Environment: OLD_REV (default 7a9b4a3a), MIN_LINES (300), MAX_LINES (600), MAX_BYTES (100000), MAX_REF (999).
 # Needs bash, git, awk, sed, grep and wc; works with the BSD tools of macOS and the GNU tools of Linux.
 set -u
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 FILE="${1:-$ROOT/CHANGELOG.md}"
+SECTION="${2:-${SECTION:-1.2.0}}"
 OLD_REV="${OLD_REV:-7a9b4a3a}"
 MIN_LINES="${MIN_LINES:-300}"
 MAX_LINES="${MAX_LINES:-600}"
@@ -35,10 +37,10 @@ ok() { echo "ok:   $*"; }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-changelog-notes.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# --- the [Unreleased] section: from its heading up to the next "## [" heading -------------------------------
-awk '/^## \[Unreleased\]/ { f = 1; print; next } /^## \[/ { f = 0 } f { print }' "$FILE" > "$TMP/new.md"
+# --- the release notes section: from its heading up to the next "## [" heading -------------------------------
+awk -v h="## [$SECTION]" 'index($0, h) == 1 { f = 1; print; next } /^## \[/ { f = 0 } f { print }' "$FILE" > "$TMP/new.md"
 if [ ! -s "$TMP/new.md" ]; then
-  echo "FAIL: no '## [Unreleased]' section in $FILE"
+  echo "FAIL: no '## [$SECTION]' section in $FILE"
   exit 1
 fi
 
@@ -46,20 +48,21 @@ fi
 lines=$(wc -l < "$TMP/new.md" | tr -d ' ')
 bytes=$(wc -c < "$TMP/new.md" | tr -d ' ')
 if [ "$lines" -lt "$MIN_LINES" ] || [ "$lines" -gt "$MAX_LINES" ]; then
-  err "the [Unreleased] section has $lines lines (allowed: $MIN_LINES to $MAX_LINES)"
+  err "the [$SECTION] section has $lines lines (allowed: $MIN_LINES to $MAX_LINES)"
 else
-  ok "the [Unreleased] section has $lines lines (allowed: $MIN_LINES to $MAX_LINES)"
+  ok "the [$SECTION] section has $lines lines (allowed: $MIN_LINES to $MAX_LINES)"
 fi
 if [ "$bytes" -ge "$MAX_BYTES" ]; then
-  err "the [Unreleased] section has $bytes bytes (limit: under $MAX_BYTES)"
+  err "the [$SECTION] section has $bytes bytes (limit: under $MAX_BYTES)"
 else
-  ok "the [Unreleased] section has $bytes bytes (limit: under $MAX_BYTES)"
+  ok "the [$SECTION] section has $bytes bytes (limit: under $MAX_BYTES)"
 fi
 
 # 2. BREAKING and SECURITY labels of the old log ---------------------------------------------------------
 if ! git -C "$ROOT" cat-file -e "$OLD_REV:CHANGELOG.md" 2>/dev/null; then
   err "cannot read CHANGELOG.md at $OLD_REV (is the history fetched? set OLD_REV)"
 else
+  # The old log is read at OLD_REV, where its section was still headed "## [Unreleased]".
   git -C "$ROOT" show "$OLD_REV:CHANGELOG.md" \
     | awk '/^## \[Unreleased\]/ { f = 1; next } /^## \[/ { f = 0 } f { print }' \
     | grep -E '^- \*\*(BREAKING|SECURITY)' > "$TMP/old-entries.txt"
@@ -94,9 +97,9 @@ else
   if [ "$total" -eq 0 ]; then
     err "found no BREAKING or SECURITY label in the old log at $OLD_REV"
   elif [ "$missing" -gt 0 ]; then
-    err "$missing of $total BREAKING and SECURITY labels of the old log are missing from the [Unreleased] section"
+    err "$missing of $total BREAKING and SECURITY labels of the old log are missing from the [$SECTION] section"
   else
-    ok "all $total BREAKING and SECURITY labels of the old log appear in the [Unreleased] section"
+    ok "all $total BREAKING and SECURITY labels of the old log appear in the [$SECTION] section"
   fi
 fi
 
@@ -130,9 +133,9 @@ fi
 
 # 4. headings, marker, links -----------------------------------------------------------------------------
 for h in '### Security' '### Before you upgrade' '### Added' '### Changed' '### Removed' '### Fixed' '### Known limitations'; do
-  grep -qxF "$h" "$TMP/new.md" || err "heading missing in the [Unreleased] section: $h"
+  grep -qxF "$h" "$TMP/new.md" || err "heading missing in the [$SECTION] section: $h"
 done
-if grep -q 'CURATED-PART' "$TMP/new.md"; then err "a curation marker is left in the [Unreleased] section"; fi
+if grep -q 'CURATED-PART' "$TMP/new.md"; then err "a curation marker is left in the [$SECTION] section"; fi
 
 # relative docs/ links
 badlink=0
@@ -149,10 +152,12 @@ while IFS= read -r a; do
   [ -n "$a" ] || continue
   if ! grep -qxF -- "$a" "$TMP/slugs.txt"; then echo "  broken anchor: #$a"; badlink=1; fi
 done < "$TMP/anchors.txt"
-if [ "$badlink" -ne 0 ]; then err "links of the [Unreleased] section do not resolve"; else ok "relative docs links ($(wc -l < "$TMP/links.txt" | tr -d ' ')) and internal anchors ($(wc -l < "$TMP/anchors.txt" | tr -d ' ')) resolve"; fi
+if [ "$badlink" -ne 0 ]; then err "links of the [$SECTION] section do not resolve"; else ok "relative docs links ($(wc -l < "$TMP/links.txt" | tr -d ' ')) and internal anchors ($(wc -l < "$TMP/anchors.txt" | tr -d ' ')) resolve"; fi
 
 # 5. the usual section links of the file -----------------------------------------------------------------
+grep -qE '^## \[Unreleased\]' "$FILE" || err "the '## [Unreleased]' section (for later changes) is missing"
 grep -qE '^\[Unreleased\]: https://github\.com/oproto/fluent-dynamodb/compare/' "$FILE" || err "link reference '[Unreleased]: https://github.com/oproto/fluent-dynamodb/compare/...' is missing"
+grep -qE '^\[1\.2\.0\]: https://github\.com/oproto/fluent-dynamodb/compare/v1\.1\.1\.\.\.v1\.2\.0$' "$FILE" || err "link reference '[1.2.0]: https://github.com/oproto/fluent-dynamodb/compare/v1.1.1...v1.2.0' is missing"
 grep -qE '^## \[1\.1\.1\] - ' "$FILE" || err "the '## [1.1.1] - date' section is missing"
 grep -qF 'https://keepachangelog.com/' "$FILE" || err "the Keep a Changelog link is missing"
 grep -qF 'https://semver.org/' "$FILE" || err "the Semantic Versioning link is missing"
