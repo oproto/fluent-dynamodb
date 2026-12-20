@@ -9,7 +9,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
-- The README reflects 1.2.0: the feature maturity table, the supported frameworks, the package list and an upgrade pointer.
+- The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the quick start has the `using` it needs to compile, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
 
 ## [1.2.0] - 2026-12-19
 

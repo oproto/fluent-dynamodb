@@ -19,66 +19,11 @@
 [![NuGet](https://img.shields.io/nuget/v/Oproto.FluentDynamoDb.SystemTextJson.svg?label=SystemTextJson)](https://www.nuget.org/packages/Oproto.FluentDynamoDb.SystemTextJson/)
 [![NuGet](https://img.shields.io/nuget/v/Oproto.FluentDynamoDb.NewtonsoftJson.svg?label=NewtonsoftJson)](https://www.nuget.org/packages/Oproto.FluentDynamoDb.NewtonsoftJson/)
 
-A modern, fluent-style API wrapper for Amazon DynamoDB that combines automatic code generation with type-safe operations. The packages target .NET 8 and .NET 10, and applications on .NET 8 or later use them. This library eliminates boilerplate through source generation while providing an intuitive, expression-based syntax for all DynamoDB operations. Whether you're building serverless applications, microservices, or enterprise systems, Oproto.FluentDynamoDb delivers a developer-friendly experience without sacrificing performance or flexibility.
+A fluent API for Amazon DynamoDB on .NET. A source generator writes the entity mappers, key builders and update models at build time, and queries, filters, conditions and updates are written as C# lambda expressions. The packages target .NET 8 and .NET 10.
 
-The generated mappers use no reflection, and an AOT test application built on the library publishes as Native AOT and passes (the exceptions are listed under Key Features), which suits AWS Lambda functions. With built-in support for complex patterns like composite entities, transactions, and stream processing, you can focus on your business logic while the library handles the DynamoDB complexity.
+The generated mappers use no reflection, and the AOT test application of this repository publishes as Native AOT and passes (the exceptions are listed under [Key Features](#key-features)), which suits AWS Lambda functions. Composite entities, transactions and stream processing for Lambda are supported.
 
-Perfect for teams seeking to reduce development time and maintenance overhead, Oproto.FluentDynamoDb provides compile-time safety through source generation, runtime efficiency through optimized request building, and developer productivity through lambda expressions that eliminate manual parameter management.
-
-## Feature Maturity (1.2.0)
-
-FluentDynamoDB is a large library. Here's where each subsystem stands.
-
-**Production-ready**
-- Entity modeling and source generation: attributes on a `partial` class generate the mapper, key builders and update model at build time ([Entity Definition](docs/core-features/EntityDefinition.md))
-- Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats
-- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
-- Lambda expressions: queries, filters, conditions and updates are written as C# lambdas ([LINQ Expressions](docs/core-features/LinqExpressions.md))
-- Format string and manual expressions: the same operations written as DynamoDB expression text, with `{0}` placeholders or explicit names and values ([Expression Formatting](docs/core-features/ExpressionFormatting.md))
-- Key prefixes: the `Prefix` of a key attribute is added to key values on Put, Get, Update and Delete (`KeyInputMode.Auto`, [Key Input Mode](docs/core-features/KeyInputMode.md))
-- Computed keys: a key built from several properties gets typed `Get` and `Delete` overloads ([Computed Key Overloads](docs/core-features/ComputedKeyOverloads.md))
-- Enum properties: an enum is stored as its member name, or as number text with `Format = "D"` ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
-- Batch operations and transactions: several Get, Put, Update or Delete operations run in one request ([Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md))
-- Query and scan: pagination, projection expressions and consistent reads ([Querying Data](docs/core-features/QueryingData.md))
-- Dynamic fields: `[EnableDynamicFields]` captures attributes that the entity does not declare, with typed map accessors and prefix-based operations ([Dynamic Fields](docs/core-features/DynamicFields.md))
-- Secondary indexes: `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` declare GSIs and LSIs, and generated index classes query them with automatic index projections ([Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md))
-- Projection models: a `[DynamoDbProjection]` class reads only the attributes it lists, and decrypts or loads `[Encrypted]`, `[BlobStorage]` and `[JsonBlob]` source properties ([Projection Models](docs/core-features/ProjectionModels.md))
-- Stream processing: handlers for the INSERT, UPDATE and DELETE records of a DynamoDB Stream in Lambda, and `[GenerateStreamConversion]` mappers from a stream image to an entity ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
-- Logging: `IDynamoDbLogger` with an adapter for Microsoft.Extensions.Logging ([Logging Configuration](docs/core-features/LoggingConfiguration.md))
-- FluentResults: `Result<T>` return values as an alternative to exceptions ([FluentResults](docs/core-features/FluentResults.md))
-- Conditional filters: a local `bool` in a `WithFilter` lambda includes or drops a clause when the lambda is translated ([LINQ Expressions](docs/core-features/LinqExpressions.md))
-- Schema versioning: `[assembly: FluentDynamoDbSchemaVersion]` fixes the shape of the generated code to a declared version, independent of the package version ([Schema Versioning](docs/advanced-topics/SchemaVersioning.md))
-
-**Stable, multi-tenant ready**
-- Field encryption: `[Encrypted]` properties are encrypted with AWS KMS, and `[Encrypted(KeyAlias = "...")]` picks the key per property ([Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md))
-- Blob storage: `[BlobStorage]` properties are stored in S3, through the provider registered for the property by name ([Named Blob Providers](docs/core-features/NamedBlobProviders.md))
-
-**Experimental / evolving**
-- Geospatial indexing: location queries on GeoHash, S2 and H3 cells ([Geospatial](docs/advanced-topics/Geospatial.md))
-
-**Added in 1.2.0**
-- Blind index: `[BlindIndex]` finds an `[Encrypted]` `string` property by equality (`x.Ssn == value`), with local or AWS KMS hashing and key rotation. The generated mapper writes the index; raw items, prebuilt requests and PartiQL do not ([Searchable Encryption](docs/core-features/searchable-encryption.md))
-- `DateTimeEnforcement`: an opt-in check of the `DateTimeKind` of a `DateTime` at build time and run time, with the modes `Lenient` (the default, no checks), `Declared` and `Strict` ([DateTime Kind Guide](docs/core-features/datetime-kind-guide.md))
-- Named placeholders in `[Computed]` keys: a key is written as one format, such as `[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]` ([Attribute Reference](docs/reference/AttributeReference.md))
-- Bare `[RelatedEntity]`: the child type and the sort key pattern come from the property type and the child entity's keys ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
-- Operation context: after the `await` of a terminal or convenience method, `DynamoDbOperationContext.Current` holds the data of that call ([Basic Operations](docs/core-features/BasicOperations.md))
-- `UsingConsistentRead(false)`: turns off a consistent-read default for one Get, Query or Scan ([Configuration](docs/core-features/Configuration.md))
-- `Between` on nullable properties: `x.SeenAt.Between(from, to)` works for `DateTime?`, `int?` and `decimal?` ([LINQ Expressions](docs/core-features/LinqExpressions.md))
-- Async readers: `GetItemAsync<T>` and similar read entities with `[Encrypted]` or `[BlobStorage]` properties from batch, transaction and PartiQL results ([Batch Operations](docs/core-features/BatchOperations.md))
-- `net10.0` builds: all nine packages target `net8.0` and `net10.0` ([Installation](docs/getting-started/Installation.md))
-
-The limits of these features are listed under [Known limitations](CHANGELOG.md#known-limitations) in the release notes.
-
-## Upgrading from 1.1.x
-
-1.2.0 fixes places where the library wrote or read the wrong data, and it changes some stored data, key text and public API. Before you upgrade, read these parts of the [1.2.0 release notes](CHANGELOG.md#120---2026-12-19):
-
-- [Security](CHANGELOG.md#security): in 1.1.1, `Update(...).Set(...)` stored an `[Encrypted]` number or `bool` as plain text. The upgrade does not repair items that were already updated.
-- [Before you upgrade](CHANGELOG.md#before-you-upgrade): build errors, removed and changed API, stored data and run-time behavior, grouped by what breaks.
-- [Data Migration](docs/reference/DataMigration.md): which stored data needs a one-time rewrite, how to detect it and how to migrate it.
-- [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md): the per-pull-request log that the release notes were written from.
-
-Do not run 1.1.1 and 1.2.0 writers side by side on the same data for the families named in *Before you upgrade*: migrate first, then upgrade every writer.
+> **Upgrading from 1.1.x?** 1.2.0 changes stored data, key text and some public API. Read [Upgrading from 1.1.x](#upgrading-from-11x) before you update.
 
 ## Quick Start
 
@@ -90,7 +35,7 @@ dotnet add package Oproto.FluentDynamoDb
 
 > **Note:** The source generator and attributes are bundled in the main package. No additional packages are required for basic usage.
 
-The packages target `net8.0` and `net10.0`. To build this repository from source, install the .NET 10 SDK and the .NET 8 runtime (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+Requires .NET 8 or later. To build this repository from source, install the .NET 10 SDK and the .NET 8 runtime (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 | Package | Adds |
 |---------|------|
@@ -101,7 +46,7 @@ The packages target `net8.0` and `net10.0`. To build this repository from source
 | `Oproto.FluentDynamoDb.Encryption.Kms` | AWS KMS field encryption and `KmsBlindIndexHasher` |
 | `Oproto.FluentDynamoDb.BlobStorage.S3` | S3 blob storage provider |
 | `Oproto.FluentDynamoDb.Logging.Extensions` | `Microsoft.Extensions.Logging` adapter |
-| `Oproto.FluentDynamoDb.SystemTextJson` | AOT-compatible JSON serialization of complex objects |
+| `Oproto.FluentDynamoDb.SystemTextJson` | `System.Text.Json` serialization of complex objects (AOT-compatible with a `JsonSerializerContext`) |
 | `Oproto.FluentDynamoDb.NewtonsoftJson` | Newtonsoft.Json serialization of complex objects (uses reflection, limited AOT support) |
 
 ### Define Your First Entity
@@ -248,6 +193,37 @@ var orders = await table.Orders.Query()
     .ToListAsync();
 ```
 
+## Convenience Methods vs Builder API
+
+### Convenience Methods (Simple Operations)
+
+```csharp
+var user = await table.Users.GetAsync("user123");
+await table.Users.PutAsync(user);
+await table.Users.PutAsync(user, KeyCondition.MustNotExist);
+await table.Users.DeleteAsync("user123");
+await table.Users.DeleteAsync("user123", KeyCondition.MustExist);
+```
+
+### Builder API (Complex Operations)
+
+```csharp
+await table.Users.Put(user)
+    .IfNotExists()
+    .PutAsync();
+
+var projected = await table.Users.Get("user123")
+    .WithProjection("username, email")
+    .UsingConsistentRead()
+    .GetItemAsync();
+
+await table.Users.Update("user123")
+    .IfExists()
+    .Set(x => new UserUpdateModel { Status = "active", Version = x.Version + 1 })
+    .Where(x => x.Version == currentVersion)
+    .UpdateAsync();
+```
+
 ## Key Features
 
 ### 🔧 Source Generation for Zero Boilerplate
@@ -299,7 +275,7 @@ await table.Events.DeleteAsync(2024, 12, 25, "keynote");
 ```
 
 ### ⚡ Batch Operations and Transactions
-Efficient batch get/write operations and full transaction support with type-safe expression builders.
+Batch get and write operations, and transactions, with the same lambda expression builders.
 ```csharp
 await DynamoDbTransactions.Write
     .Add(table.Users.Put(newUser).IfNotExists())
@@ -389,86 +365,70 @@ var result = await table.Users.Get(userId).GetItemAsyncResult();
 if (result.IsFailed) { /* handle error types */ }
 ```
 
-## Convenience Methods vs Builder API
+## Feature Maturity (1.2.0)
 
-### Convenience Methods (Simple Operations)
+FluentDynamoDB is a large library. Here's where each subsystem stands.
 
-```csharp
-var user = await table.Users.GetAsync("user123");
-await table.Users.PutAsync(user);
-await table.Users.PutAsync(user, KeyCondition.MustNotExist);
-await table.Users.DeleteAsync("user123");
-await table.Users.DeleteAsync("user123", KeyCondition.MustExist);
-```
+**Production-ready**
+- Entity modeling and source generation: attributes on a `partial` class generate the mapper, key builders and update model at build time ([Entity Definition](docs/core-features/EntityDefinition.md))
+- Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats
+- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Lambda expressions: queries, filters, conditions and updates are written as C# lambdas ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Format string and manual expressions: the same operations written as DynamoDB expression text, with `{0}` placeholders or explicit names and values ([Expression Formatting](docs/core-features/ExpressionFormatting.md))
+- Key prefixes: the `Prefix` of a key attribute is added to key values on Put, Get, Update and Delete (`KeyInputMode.Auto`, [Key Input Mode](docs/core-features/KeyInputMode.md))
+- Computed keys: a key built from several properties gets typed `Get` and `Delete` overloads ([Computed Key Overloads](docs/core-features/ComputedKeyOverloads.md))
+- Enum properties: an enum is stored as its member name, or as number text with `Format = "D"` ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
+- Batch operations and transactions: several Get, Put, Update or Delete operations run in one request ([Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md))
+- Query and scan: pagination, projection expressions and consistent reads ([Querying Data](docs/core-features/QueryingData.md))
+- Dynamic fields: `[EnableDynamicFields]` captures attributes that the entity does not declare, with typed map accessors and prefix-based operations ([Dynamic Fields](docs/core-features/DynamicFields.md))
+- Secondary indexes: `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` declare GSIs and LSIs, and generated index classes query them with automatic index projections ([Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md))
+- Projection models: a `[DynamoDbProjection]` class reads only the attributes it lists, and decrypts or loads `[Encrypted]`, `[BlobStorage]` and `[JsonBlob]` source properties ([Projection Models](docs/core-features/ProjectionModels.md))
+- Stream processing: handlers for the INSERT, UPDATE and DELETE records of a DynamoDB Stream in Lambda, and `[GenerateStreamConversion]` mappers from a stream image to an entity ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
+- Logging: `IDynamoDbLogger` with an adapter for Microsoft.Extensions.Logging ([Logging Configuration](docs/core-features/LoggingConfiguration.md))
+- FluentResults: `Result<T>` return values as an alternative to exceptions ([FluentResults](docs/core-features/FluentResults.md))
+- Conditional filters: a local `bool` in a `WithFilter` lambda includes or drops a clause when the lambda is translated ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Schema versioning: `[assembly: FluentDynamoDbSchemaVersion]` fixes the shape of the generated code to a declared version, independent of the package version ([Schema Versioning](docs/advanced-topics/SchemaVersioning.md))
 
-### Builder API (Complex Operations)
+**Stable, multi-tenant ready**
+- Field encryption: `[Encrypted]` properties are encrypted with AWS KMS, and `[Encrypted(KeyAlias = "...")]` picks the key per property ([Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md))
+- Blob storage: `[BlobStorage]` properties are stored in S3, through the provider registered for the property by name ([Named Blob Providers](docs/core-features/NamedBlobProviders.md))
 
-```csharp
-await table.Users.Put(user)
-    .IfNotExists()
-    .PutAsync();
+**Experimental / evolving**
+- Geospatial indexing: location queries on GeoHash, S2 and H3 cells ([Geospatial](docs/advanced-topics/Geospatial.md))
 
-var projected = await table.Users.Get("user123")
-    .WithProjection("username, email")
-    .UsingConsistentRead()
-    .GetItemAsync();
+**Added in 1.2.0**
+- Blind index: `[BlindIndex]` finds an `[Encrypted]` `string` property by equality (`x.Ssn == value`), with local or AWS KMS hashing and key rotation. The generated mapper writes the index; raw items, prebuilt requests and PartiQL do not ([Searchable Encryption](docs/core-features/searchable-encryption.md))
+- `DateTimeEnforcement`: an opt-in check of the `DateTimeKind` of a `DateTime` at build time and run time, with the modes `Lenient` (the default, no checks), `Declared` and `Strict` ([DateTime Kind Guide](docs/core-features/datetime-kind-guide.md))
+- Named placeholders in `[Computed]` keys: a key is written as one format, such as `[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]` ([Attribute Reference](docs/reference/AttributeReference.md))
+- Bare `[RelatedEntity]`: the child type and the sort key pattern come from the property type and the child entity's keys ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Operation context: after the `await` of a terminal or convenience method, `DynamoDbOperationContext.Current` holds the data of that call ([Basic Operations](docs/core-features/BasicOperations.md))
+- `UsingConsistentRead(false)`: turns off a consistent-read default for one Get, Query or Scan ([Configuration](docs/core-features/Configuration.md))
+- `Between` on nullable properties: `x.SeenAt.Between(from, to)` works for `DateTime?`, `int?` and `decimal?` ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Async readers: `GetItemAsync<T>` and similar read entities with `[Encrypted]` or `[BlobStorage]` properties from batch, transaction and PartiQL results ([Batch Operations](docs/core-features/BatchOperations.md))
+- `net10.0` builds: all nine packages target `net8.0` and `net10.0` ([Installation](docs/getting-started/Installation.md))
 
-await table.Users.Update("user123")
-    .IfExists()
-    .Set(x => new UserUpdateModel { Status = "active", Version = x.Version + 1 })
-    .Where(x => x.Version == currentVersion)
-    .UpdateAsync();
-```
+The limits of these features are listed under [Known limitations](CHANGELOG.md#known-limitations) in the release notes.
 
-## Documentation Guide
+## Documentation
 
-### 📖 [Getting Started](docs/getting-started/README.md)
-New to Oproto.FluentDynamoDb? Start here to learn the basics.
-- [Quick Start](docs/getting-started/QuickStart.md) - Get up and running in 5 minutes
-- [Installation](docs/getting-started/Installation.md) - Detailed setup instructions
-- [First Entity](docs/getting-started/FirstEntity.md) - Deep dive into entity definition
+The [documentation hub](docs/README.md) lists every page, and each section has its own index.
 
-### 🎯 [Core Features](docs/core-features/README.md)
-Master the essential operations and patterns.
-- [Configuration](docs/core-features/Configuration.md) - FluentDynamoDbOptions and service configuration
-- [Entity Definition](docs/core-features/EntityDefinition.md) - Attributes, keys, and indexes
-- [Basic Operations](docs/core-features/BasicOperations.md) - CRUD operations
-- [Querying Data](docs/core-features/QueryingData.md) - Query and scan operations
-- [Expression Formatting](docs/core-features/ExpressionFormatting.md) - Format string syntax
-- [LINQ Expressions](docs/core-features/LinqExpressions.md) - Type-safe lambda expressions
-- [Projection Models](docs/core-features/ProjectionModels.md) - Query only the attributes you need
-- [Batch Operations](docs/core-features/BatchOperations.md) - Batch get and write
-- [Transactions](docs/core-features/Transactions.md) - Multi-item transactions
-- [Dynamic Fields](docs/core-features/DynamicFields.md) - Schema-flexible attributes
-- [Searchable Encryption](docs/core-features/searchable-encryption.md) - Search an encrypted property by equality with a blind index
-- [DateTime Kind Guide](docs/core-features/datetime-kind-guide.md) - `DateTimeKind` and `DateTimeEnforcement`
-- [Logging Configuration](docs/core-features/LoggingConfiguration.md) - Logging and diagnostics
+- 📖 [Getting Started](docs/getting-started/README.md): [Quick Start](docs/getting-started/QuickStart.md) (5 minutes), [Installation](docs/getting-started/Installation.md), [First Entity](docs/getting-started/FirstEntity.md)
+- 🎯 [Core Features](docs/core-features/README.md): [Configuration](docs/core-features/Configuration.md), [Entity Definition](docs/core-features/EntityDefinition.md), [Basic Operations](docs/core-features/BasicOperations.md), [Querying Data](docs/core-features/QueryingData.md), [Expression Formatting](docs/core-features/ExpressionFormatting.md), [LINQ Expressions](docs/core-features/LinqExpressions.md), [Projection Models](docs/core-features/ProjectionModels.md), [Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md), [Dynamic Fields](docs/core-features/DynamicFields.md), [Searchable Encryption](docs/core-features/searchable-encryption.md), [DateTime Kind Guide](docs/core-features/datetime-kind-guide.md), [Logging Configuration](docs/core-features/LoggingConfiguration.md)
+- 🚀 [Advanced Topics](docs/advanced-topics/README.md): [Composite Entities](docs/advanced-topics/CompositeEntities.md), [Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md), [Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md), [Stream Conversion](docs/advanced-topics/StreamConversion.md), [Client Configuration](docs/advanced-topics/ClientConfiguration.md), [Scoped Security](docs/advanced-topics/ScopedSecurity.md), [Performance Optimization](docs/advanced-topics/PerformanceOptimization.md)
+- 📚 [Reference](docs/reference/README.md): [Attribute Reference](docs/reference/AttributeReference.md), [Format Specifiers](docs/reference/FormatSpecifiers.md), [Stored Formats](docs/reference/StoredFormats.md), [Data Migration](docs/reference/DataMigration.md), [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md), [Error Handling](docs/reference/ErrorHandling.md), [Diagnostics](docs/diagnostics/README.md) (more than 100 codes), [Troubleshooting](docs/reference/Troubleshooting.md)
+- 📄 Guides: [Developer Guide](docs/DeveloperGuide.md), [Code Examples](docs/CodeExamples.md), [Source Generator Guide](docs/SourceGeneratorGuide.md)
 
-### 🚀 [Advanced Topics](docs/advanced-topics/README.md)
-Explore advanced patterns and optimizations.
-- [Composite Entities](docs/advanced-topics/CompositeEntities.md) - Multi-item and related entities
-- [Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md) - GSI patterns
-- [Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md) - Encryption and sensitivity
-- [Stream Conversion](docs/advanced-topics/StreamConversion.md) - Generated mappers for DynamoDB Stream images
-- [Client Configuration](docs/advanced-topics/ClientConfiguration.md) - Custom client configurations
-- [Scoped Security](docs/advanced-topics/ScopedSecurity.md) - Per-request clients and STS-scoped credentials
-- [Performance Optimization](docs/advanced-topics/PerformanceOptimization.md) - Tuning tips
+## Upgrading from 1.1.x
 
-### 📚 [Reference](docs/reference/README.md)
-Detailed API and troubleshooting information.
-- [Attribute Reference](docs/reference/AttributeReference.md) - Complete attribute documentation
-- [Format Specifiers](docs/reference/FormatSpecifiers.md) - Format string reference
-- [Stored Formats](docs/reference/StoredFormats.md) - The text and type stored for date and time values
-- [Data Migration](docs/reference/DataMigration.md) - What to detect and rewrite when upgrading from 1.1.1
-- [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md) - Per-pull-request log of the 1.2 work
-- [Error Handling](docs/reference/ErrorHandling.md) - Exception patterns
-- [Diagnostics](docs/diagnostics/) - All 100+ compile-time diagnostic codes
-- [Troubleshooting](docs/reference/Troubleshooting.md) - Common issues and solutions
+1.2.0 fixes places where the library wrote or read the wrong data, and it changes some stored data, key text and public API. Before you upgrade, read these parts of the [1.2.0 release notes](CHANGELOG.md#120---2026-12-19):
 
-### 📄 Additional Resources
-- [Developer Guide](docs/DeveloperGuide.md) - Comprehensive usage guide
-- [Code Examples](docs/CodeExamples.md) - Real-world examples
-- [Source Generator Guide](docs/SourceGeneratorGuide.md) - Generator details
+- [Security](CHANGELOG.md#security): in 1.1.1, `Update(...).Set(...)` stored an `[Encrypted]` number or `bool` as plain text. The upgrade does not repair items that were already updated.
+- [Before you upgrade](CHANGELOG.md#before-you-upgrade): build errors, removed and changed API, stored data and run-time behavior, grouped by what breaks.
+- [Data Migration](docs/reference/DataMigration.md): which stored data needs a one-time rewrite, how to detect it and how to migrate it.
+- [Changelog 1.2 Detail](docs/reference/Changelog-1.2-Detail.md): the per-pull-request log that the release notes were written from.
+
+Do not run 1.1.1 and 1.2.0 writers side by side on the same data for the families named in *Before you upgrade*: migrate first, then upgrade every writer.
 
 ## About
 
@@ -496,19 +456,18 @@ Oproto maintains this library as part of a broader open-source ecosystem for bui
 
 **👉 [Buy Me a Coffee](https://buymeacoffee.com/danguisinger)** — A simple, one-time "thanks."
 
-## Community & Support
+## Community and Support
 
 - **Issues:** [GitHub Issues](https://github.com/oproto/fluent-dynamodb/issues)
 - **Discussions:** [GitHub Discussions](https://github.com/oproto/fluent-dynamodb/discussions)
-- **License:** [MIT License](LICENSE)
 
 ## Contributing
 
-Contributions are welcome! Please see our [contributing guidelines](CONTRIBUTING.md) for more information.
+Contributions are welcome. See the [contributing guidelines](CONTRIBUTING.md).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ---
 
