@@ -30,41 +30,42 @@ Perfect for teams seeking to reduce development time and maintenance overhead, O
 FluentDynamoDB is a large library. Here's where each subsystem stands.
 
 **Production-ready**
-- Strongly-typed entity modeling and source generation (no reflection, AOT-friendly)
-- Single-table, multi-entity patterns with automatic discriminator derivation
-- Composite entities with `[RelatedEntity]` collections
-- Lambda expression queries, filters, and update expressions
-- Format string and manual expression styles
-- Automatic key prefix handling (`KeyInputMode.Auto`)
-- Typed computed key convenience overloads
-- Enum properties stored as the member name, or as the number text with `Format = "D"`, also nullable, in lists and maps, as keys and encrypted ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
-- Batch operations and transactional helpers
-- Query/scan with pagination, projections, and consistent read
-- Dynamic fields with typed map accessors and prefix-based operations
-- GSI/LSI (`[GsiPartitionKey]`, `[GsiSortKey]`, `[LsiSortKey]`) with automatic index projections and multi-entity consolidation
-- Projection models (`[DynamoDbProjection]`), including source properties that are `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` ([Projection Models](docs/core-features/ProjectionModels.md))
-- Stream processing for Lambda functions, with `[GenerateStreamConversion]` mappers for every property type ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
-- Logging integration with Microsoft.Extensions.Logging
-- FluentResults (Result pattern) alternative to exceptions
-- Conditional filter expressions with compile-time short-circuiting
-- Schema versioning for forward-compatible source generation
+- Entity modeling and source generation: attributes on a `partial` class generate the mapper, key builders and update model at build time ([Entity Definition](docs/core-features/EntityDefinition.md))
+- Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats
+- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Lambda expressions: queries, filters, conditions and updates are written as C# lambdas ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Format string and manual expressions: the same operations written as DynamoDB expression text, with `{0}` placeholders or explicit names and values ([Expression Formatting](docs/core-features/ExpressionFormatting.md))
+- Key prefixes: the `Prefix` of a key attribute is added to key values on Put, Get, Update and Delete (`KeyInputMode.Auto`, [Key Input Mode](docs/core-features/KeyInputMode.md))
+- Computed keys: a key built from several properties gets typed `Get` and `Delete` overloads ([Computed Key Overloads](docs/core-features/ComputedKeyOverloads.md))
+- Enum properties: an enum is stored as its member name, or as number text with `Format = "D"` ([Enum Properties](docs/core-features/EntityDefinition.md#enum-properties))
+- Batch operations and transactions: several Get, Put, Update or Delete operations run in one request ([Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md))
+- Query and scan: pagination, projection expressions and consistent reads ([Querying Data](docs/core-features/QueryingData.md))
+- Dynamic fields: `[EnableDynamicFields]` captures attributes that the entity does not declare, with typed map accessors and prefix-based operations ([Dynamic Fields](docs/core-features/DynamicFields.md))
+- Secondary indexes: `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` declare GSIs and LSIs, and generated index classes query them with automatic index projections ([Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md))
+- Projection models: a `[DynamoDbProjection]` class reads only the attributes it lists, and decrypts or loads `[Encrypted]`, `[BlobStorage]` and `[JsonBlob]` source properties ([Projection Models](docs/core-features/ProjectionModels.md))
+- Stream processing: handlers for the INSERT, UPDATE and DELETE records of a DynamoDB Stream in Lambda, and `[GenerateStreamConversion]` mappers from a stream image to an entity ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
+- Logging: `IDynamoDbLogger` with an adapter for Microsoft.Extensions.Logging ([Logging Configuration](docs/core-features/LoggingConfiguration.md))
+- FluentResults: `Result<T>` return values as an alternative to exceptions ([FluentResults](docs/core-features/FluentResults.md))
+- Conditional filters: a local `bool` in a `WithFilter` lambda includes or drops a clause when the lambda is translated ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Schema versioning: `[assembly: FluentDynamoDbSchemaVersion]` fixes the shape of the generated code to a declared version, independent of the package version ([Schema Versioning](docs/advanced-topics/SchemaVersioning.md))
 
 **Stable, multi-tenant ready**
-- KMS-based field encryption with per-property key aliases
-- S3-backed blob storage with named providers
-- Per-property encryption key routing via `[Encrypted(KeyAlias = "...")]`
+- Field encryption: `[Encrypted]` properties are encrypted with AWS KMS, and `[Encrypted(KeyAlias = "...")]` picks the key per property ([Field-Level Security](docs/advanced-topics/FieldLevelSecurity.md))
+- Blob storage: `[BlobStorage]` properties are stored in S3, through the provider registered for the property by name ([Named Blob Providers](docs/core-features/NamedBlobProviders.md))
 
 **Experimental / evolving**
-- Geospatial indexing (GeoHash, S2, H3)
+- Geospatial indexing: location queries on GeoHash, S2 and H3 cells ([Geospatial](docs/advanced-topics/Geospatial.md))
 
-**New in 1.2.0**
+**Added in 1.2.0**
 - Blind index: `[BlindIndex]` finds an `[Encrypted]` `string` property by equality (`x.Ssn == value`), with local or AWS KMS hashing and key rotation. The generated mapper writes the index; raw items, prebuilt requests and PartiQL do not ([Searchable Encryption](docs/core-features/searchable-encryption.md))
-- `DateTimeEnforcement` (`Lenient` default, `Declared`, `Strict`) checks the `DateTimeKind` of a `DateTime` at build time and run time; `Lenient` changes nothing ([DateTime Kind Guide](docs/core-features/datetime-kind-guide.md))
-- Named placeholders in `[Computed]` keys (`[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]`) and a bare `[RelatedEntity]` that infers the child type and sort key pattern
-- `DynamoDbOperationContext.Current` is readable by the caller after the `await` of a terminal or convenience method
-- `UsingConsistentRead(false)` on Get, Query and Scan, and `Between` on nullable value type properties
-- Async readers (`GetItemAsync<T>` and similar) on batch, transaction and PartiQL results for entities with `[Encrypted]` or `[BlobStorage]` properties
-- All nine packages include `net8.0` and `net10.0` builds
+- `DateTimeEnforcement`: an opt-in check of the `DateTimeKind` of a `DateTime` at build time and run time, with the modes `Lenient` (the default, no checks), `Declared` and `Strict` ([DateTime Kind Guide](docs/core-features/datetime-kind-guide.md))
+- Named placeholders in `[Computed]` keys: a key is written as one format, such as `[Computed("INVOICE#{InvoiceId}#LINE#{LineNumber}")]` ([Attribute Reference](docs/reference/AttributeReference.md))
+- Bare `[RelatedEntity]`: the child type and the sort key pattern come from the property type and the child entity's keys ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Operation context: after the `await` of a terminal or convenience method, `DynamoDbOperationContext.Current` holds the data of that call ([Basic Operations](docs/core-features/BasicOperations.md))
+- `UsingConsistentRead(false)`: turns off a consistent-read default for one Get, Query or Scan ([Configuration](docs/core-features/Configuration.md))
+- `Between` on nullable properties: `x.SeenAt.Between(from, to)` works for `DateTime?`, `int?` and `decimal?` ([LINQ Expressions](docs/core-features/LinqExpressions.md))
+- Async readers: `GetItemAsync<T>` and similar read entities with `[Encrypted]` or `[BlobStorage]` properties from batch, transaction and PartiQL results ([Batch Operations](docs/core-features/BatchOperations.md))
+- `net10.0` builds: all nine packages target `net8.0` and `net10.0` ([Installation](docs/getting-started/Installation.md))
 
 The limits of these features are listed under [Known limitations](CHANGELOG.md#known-limitations) in the release notes.
 
