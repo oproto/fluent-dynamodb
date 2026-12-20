@@ -21,7 +21,7 @@
 
 A modern, fluent-style API wrapper for Amazon DynamoDB that combines automatic code generation with type-safe operations. The packages target .NET 8 and .NET 10, and applications on .NET 8 or later use them. This library eliminates boilerplate through source generation while providing an intuitive, expression-based syntax for all DynamoDB operations. Whether you're building serverless applications, microservices, or enterprise systems, Oproto.FluentDynamoDb delivers a developer-friendly experience without sacrificing performance or flexibility.
 
-The library is designed with AOT (Ahead-of-Time) compilation compatibility in mind, making it ideal for AWS Lambda functions and other performance-critical scenarios. With built-in support for complex patterns like composite entities, transactions, and stream processing, you can focus on your business logic while the library handles the DynamoDB complexity.
+The generated mappers use no reflection, and an AOT test application built on the library publishes as Native AOT and passes (the exceptions are listed under Key Features), which suits AWS Lambda functions. With built-in support for complex patterns like composite entities, transactions, and stream processing, you can focus on your business logic while the library handles the DynamoDB complexity.
 
 Perfect for teams seeking to reduce development time and maintenance overhead, Oproto.FluentDynamoDb provides compile-time safety through source generation, runtime efficiency through optimized request building, and developer productivity through lambda expressions that eliminate manual parameter management.
 
@@ -136,14 +136,14 @@ The source generator automatically creates:
 - **Mapper methods** for converting between your model and DynamoDB items
 - **Update model class** (`UserUpdateModel`) for type-safe updates
 
-All support classes are generated as nested classes within your entity for better organization.
+`Keys` and `Fields` are nested classes of the entity. The update model and the table class (`UsersTable`) are generated in the same namespace.
 
 ### Basic Operations
 
 ```csharp fixture=readme-quick-start
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
-using Oproto.FluentDynamoDb.Storage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var client = new AmazonDynamoDBClient();
 var table = new UsersTable(client, "users");
@@ -169,7 +169,7 @@ var projected = await table.Users.Get("user123")
     .WithProjection("username, email")
     .GetItemAsync();
 
-// Query with lambda expressions (preferred)
+// Query with lambda expressions (preferred). A query condition is sent as written, so build the key with Keys.Pk()
 var activeUsers = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
     .WithFilter(x => x.Status == "active")
     .ToListAsync();
@@ -251,11 +251,13 @@ var orders = await table.Orders.Query()
 ## Key Features
 
 ### 🔧 Source Generation for Zero Boilerplate
-Automatic generation of field constants, key builders, update models, and mapping code at compile time. No reflection, no runtime overhead, full AOT compatibility.
+Field constants, key builders, update models and mappers are generated at build time, so the mapping code does not use reflection.
+- **Native AOT:** `Oproto.FluentDynamoDb.AotTests` publishes as a Native AOT binary and passes. It is run by hand, no CI job runs it.
+- **Known exceptions:** the helper behind `[BlobStorage]` properties uses reflection (build warnings IL2075, IL2091 and IL3050), `DynamoDbMappingException.ToString()` serializes details with reflection-based `System.Text.Json` (IL2026, IL3050), and `Oproto.FluentDynamoDb.NewtonsoftJson` uses reflection. A lambda update, `Set(x => new UserUpdateModel { ... })`, shows the trim warning IL2026 (`Expression.Bind`) at the call site and runs in the AOT test application.
 - **Learn more:** [Entity Definition Guide](docs/core-features/EntityDefinition.md)
 
 ### 🔑 Automatic Key Prefix Handling
-Key prefixes are applied automatically during Put, Get, Update, and Delete. No more manual `Keys.Pk()` calls for every operation. The `KeyInputMode.Auto` default intelligently detects whether a prefix is already present.
+Put, Get, Update and Delete add the `Prefix` of a key attribute to a key value that does not have it, so you can pass `"12345"` instead of `Order.Keys.Pk("12345")`. This is `KeyInputMode.Auto`, the default: a value that already starts with the prefix and separator is sent as it is.
 ```csharp
 // Just set the raw values — prefixes applied automatically on write
 var newOrder = new Order { CustomerId = "12345", OrderId = "abc" };
@@ -265,6 +267,8 @@ await table.Orders.PutAsync(newOrder);  // Stored as "CUSTOMER#12345", "ORDER#ab
 await table.Orders.GetAsync("12345", "abc");                    // Applies prefixes → "CUSTOMER#12345", "ORDER#abc"
 await table.Orders.GetAsync("CUSTOMER#12345", "ORDER#abc");     // Detects prefixes, passes through
 ```
+Query, filter and condition values are not prefixed in any mode: write `x.CustomerId == Order.Keys.Pk("12345")`. `UseKeyInputMode(KeyInputMode.Raw)` on `FluentDynamoDbOptions` turns the automatic prefix off for Put, Get, Update and Delete.
+- **Learn more:** [Key Input Mode](docs/core-features/KeyInputMode.md)
 
 ### 🎯 Lambda Expression Support
 Write type-safe queries, filters, updates, and conditions using C# lambda expressions with full IntelliSense support. Supports nested map access, list indexing, `Between`, `StartsWith`, `Contains`, `CompareTo`, `AttributeExists`, and more.
@@ -305,8 +309,8 @@ await DynamoDbTransactions.Write
 - **Learn more:** [Batch Operations](docs/core-features/BatchOperations.md) | [Transactions](docs/core-features/Transactions.md)
 
 ### 🌊 Stream Processing
-Fluent pattern matching for DynamoDB Streams in Lambda functions with support for INSERT, UPDATE, DELETE, and TTL events.
-- **Learn more:** [Developer Guide](docs/DeveloperGuide.md)
+Fluent handlers for the records of a DynamoDB Stream in a Lambda function: INSERT, UPDATE, DELETE and TTL deletes. Generated mappers (`[GenerateStreamConversion]`) turn a stream image into an entity.
+- **Learn more:** [Stream Conversion](docs/advanced-topics/StreamConversion.md) | [Streams package](Oproto.FluentDynamoDb.Streams/README.md)
 
 ### 🔒 Field-Level Security
 Protect sensitive data with per-property encryption key routing via KMS. Mark fields with `[Sensitive]` to exclude from logs, or `[Encrypted(KeyAlias = "pii")]` for encryption at rest with property-level key separation.
@@ -326,11 +330,18 @@ Capture and work with DynamoDB attributes that aren't explicitly defined in your
 ```csharp
 [DynamoDbTable("products")]
 [EnableDynamicFields]
-public partial class Product { ... }
-
-var product = await table.Products.GetAsync(productId);
-var color = product.DynamicFields.GetString("color");
-product.DynamicFields.SetMap("c_child1", new ChildRef { Amount = 100m });
+public partial class Product
+{
+    [PartitionKey(Prefix = "PRODUCT")] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [SortKey] [DynamoDbAttribute("sk")] public string Sk { get; set; } = string.Empty;
+    [DynamoDbAttribute("name")] public string Name { get; set; } = string.Empty;
+}
+```
+```csharp fixture=dynamic-fields
+// Attributes that Product does not declare are captured in DynamicFields
+var product = await table.Products.GetAsync(pk, sk);
+var color = product!.DynamicFields.GetString("color");
+product.DynamicFields.SetMap("c_child1", new ChildReference { Subtotal = 100m });
 
 await table.Products.Update(pk, sk)
     .Set(x => new ProductUpdateModel { DynamicFields = product.DynamicFields.ChangesOnly() })
@@ -339,8 +350,8 @@ await table.Products.Update(pk, sk)
 - **Learn more:** [Dynamic Fields Guide](docs/core-features/DynamicFields.md)
 
 ### 📊 Logging and Diagnostics
-Comprehensive logging support via `IDynamoDbLogger` interface with a Microsoft.Extensions.Logging adapter. Zero overhead when disabled (default `NoOpLogger`). Over 100 compile-time diagnostics catch configuration errors at build time.
-- **Learn more:** [Logging Configuration](docs/core-features/LoggingConfiguration.md)
+Logging goes through the `IDynamoDbLogger` interface, with an adapter for Microsoft.Extensions.Logging. The default `NoOpLogger` discards every message. More than 100 diagnostic codes report configuration errors at build time.
+- **Learn more:** [Logging Configuration](docs/core-features/LoggingConfiguration.md) | [Diagnostics](docs/diagnostics/README.md)
 
 ### 🎲 Automatic Discriminator Derivation
 Multi-entity single-table designs work without manual discriminator configuration. The source generator derives patterns from key prefixes and computed field formats, with compile-time overlap detection.
@@ -487,8 +498,8 @@ Oproto maintains this library as part of a broader open-source ecosystem for bui
 
 ## Community & Support
 
-- **Issues:** [GitHub Issues](https://github.com/oproto/oproto-fluent-dynamodb/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/oproto/oproto-fluent-dynamodb/discussions)
+- **Issues:** [GitHub Issues](https://github.com/oproto/fluent-dynamodb/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/oproto/fluent-dynamodb/discussions)
 - **License:** [MIT License](LICENSE)
 
 ## Contributing
