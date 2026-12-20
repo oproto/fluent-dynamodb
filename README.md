@@ -226,7 +226,7 @@ await table.Users.Update("user123")
 
 ## Key Features
 
-### 🔧 Source Generation for Zero Boilerplate
+### 🔧 Source Generation: Mappers, Keys and Update Models
 Field constants, key builders, update models and mappers are generated at build time, so the mapping code does not use reflection.
 - **Native AOT:** `Oproto.FluentDynamoDb.AotTests` publishes as a Native AOT binary and passes. It is run by hand, no CI job runs it.
 - **Known exceptions:** the helper behind `[BlobStorage]` properties uses reflection (build warnings IL2075, IL2091 and IL3050), `DynamoDbMappingException.ToString()` serializes details with reflection-based `System.Text.Json` (IL2026, IL3050), and `Oproto.FluentDynamoDb.NewtonsoftJson` uses reflection. A lambda update, `Set(x => new UserUpdateModel { ... })`, shows the trim warning IL2026 (`Expression.Bind`) at the call site and runs in the AOT test application.
@@ -259,7 +259,7 @@ await table.Orders.Query(x => x.CustomerId == customerId && x.OrderId.StartsWith
 - **Learn more:** [LINQ Expressions Guide](docs/core-features/LinqExpressions.md)
 
 ### 🔗 Composite Entities for Complex Data Models
-Define multi-item entities and related data patterns with automatic population based on sort key patterns. Query once, get fully assembled parent + child entities.
+Define multi-item entities and related data patterns with automatic population based on sort key patterns. One query returns the parent and its child entities assembled, as long as the items fit in one query response (the terminal does not paginate, so children past the 1 MB page limit are missing).
 ```csharp
 var invoice = await table.Invoices.Query(x => x.Pk == pk && x.Sk.StartsWith("INVOICE#INV-001"))
     .ToCompositeEntityAsync<Invoice>();  // invoice.Lines auto-populated
@@ -285,7 +285,7 @@ await DynamoDbTransactions.Write
 - **Learn more:** [Batch Operations](docs/core-features/BatchOperations.md) | [Transactions](docs/core-features/Transactions.md)
 
 ### 🌊 Stream Processing
-Fluent handlers for the records of a DynamoDB Stream in a Lambda function: INSERT, UPDATE, DELETE and TTL deletes. Generated mappers (`[GenerateStreamConversion]`) turn a stream image into an entity.
+Fluent handlers for the records of a DynamoDB Stream in a Lambda function: the INSERT, MODIFY and REMOVE records, with TTL deletes handled apart from other REMOVE records. Generated mappers (`[GenerateStreamConversion]`) turn a stream image into an entity.
 - **Learn more:** [Stream Conversion](docs/advanced-topics/StreamConversion.md) | [Streams package](Oproto.FluentDynamoDb.Streams/README.md)
 
 ### 🔒 Field-Level Security
@@ -304,6 +304,8 @@ public string AccountNumber { get; set; } = string.Empty;
 ### 🔄 Dynamic Fields Support
 Capture and work with DynamoDB attributes that aren't explicitly defined in your entity class. Typed map accessors, prefix-based operations, and change tracking for incremental updates.
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("products")]
 [EnableDynamicFields]
 public partial class Product
@@ -332,6 +334,8 @@ Logging goes through the `IDynamoDbLogger` interface, with an adapter for Micros
 ### 🎲 Automatic Discriminator Derivation
 Multi-entity single-table designs work without manual discriminator configuration. The source generator derives patterns from key prefixes and computed field formats, with compile-time overlap detection.
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 // Auto-derived: "ORDER#*" and "LINE#*" patterns — no extra config needed
 [DynamoDbTable("orders", IsDefault = true)]
 public partial class Order
@@ -371,8 +375,8 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 
 **Production-ready**
 - Entity modeling and source generation: attributes on a `partial` class generate the mapper, key builders and update model at build time ([Entity Definition](docs/core-features/EntityDefinition.md))
-- Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats
-- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats ([Multi-Entity Tables](docs/advanced-topics/MultiEntityTables.md), [Discriminators](docs/advanced-topics/Discriminators.md))
+- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query, within one response page ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
 - Lambda expressions: queries, filters, conditions and updates are written as C# lambdas ([LINQ Expressions](docs/core-features/LinqExpressions.md))
 - Format string and manual expressions: the same operations written as DynamoDB expression text, with `{0}` placeholders or explicit names and values ([Expression Formatting](docs/core-features/ExpressionFormatting.md))
 - Key prefixes: the `Prefix` of a key attribute is added to key values on Put, Get, Update and Delete (`KeyInputMode.Auto`, [Key Input Mode](docs/core-features/KeyInputMode.md))
@@ -383,7 +387,7 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 - Dynamic fields: `[EnableDynamicFields]` captures attributes that the entity does not declare, with typed map accessors and prefix-based operations ([Dynamic Fields](docs/core-features/DynamicFields.md))
 - Secondary indexes: `[GsiPartitionKey]`, `[GsiSortKey]` and `[LsiSortKey]` declare GSIs and LSIs, and generated index classes query them with automatic index projections ([Global Secondary Indexes](docs/advanced-topics/GlobalSecondaryIndexes.md))
 - Projection models: a `[DynamoDbProjection]` class reads only the attributes it lists, and decrypts or loads `[Encrypted]`, `[BlobStorage]` and `[JsonBlob]` source properties ([Projection Models](docs/core-features/ProjectionModels.md))
-- Stream processing: handlers for the INSERT, UPDATE and DELETE records of a DynamoDB Stream in Lambda, and `[GenerateStreamConversion]` mappers from a stream image to an entity ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
+- Stream processing: handlers for the INSERT, MODIFY and REMOVE records of a DynamoDB Stream in Lambda, and `[GenerateStreamConversion]` mappers from a stream image to an entity ([Stream Conversion](docs/advanced-topics/StreamConversion.md))
 - Logging: `IDynamoDbLogger` with an adapter for Microsoft.Extensions.Logging ([Logging Configuration](docs/core-features/LoggingConfiguration.md))
 - FluentResults: `Result<T>` return values as an alternative to exceptions ([FluentResults](docs/core-features/FluentResults.md))
 - Conditional filters: a local `bool` in a `WithFilter` lambda includes or drops a clause when the lambda is translated ([LINQ Expressions](docs/core-features/LinqExpressions.md))
@@ -404,14 +408,14 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 - Operation context: after the `await` of a terminal or convenience method, `DynamoDbOperationContext.Current` holds the data of that call ([Basic Operations](docs/core-features/BasicOperations.md))
 - `UsingConsistentRead(false)`: turns off a consistent-read default for one Get, Query or Scan ([Configuration](docs/core-features/Configuration.md))
 - `Between` on nullable properties: `x.SeenAt.Between(from, to)` works for `DateTime?`, `int?` and `decimal?` ([LINQ Expressions](docs/core-features/LinqExpressions.md))
-- Async readers: `GetItemAsync<T>` and similar read entities with `[Encrypted]` or `[BlobStorage]` properties from batch, transaction and PartiQL results ([Batch Operations](docs/core-features/BatchOperations.md))
+- Async readers: `GetItemAsync<T>` and similar read entities with `[Encrypted]` or `[BlobStorage]` properties from batch, transaction and PartiQL results ([Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md), [PartiQL](docs/advanced-topics/PartiQL.md))
 - `net10.0` builds: all nine packages target `net8.0` and `net10.0` ([Installation](docs/getting-started/Installation.md))
 
 The limits of these features are listed under [Known limitations](CHANGELOG.md#known-limitations) in the release notes.
 
 ## Documentation
 
-The [documentation hub](docs/README.md) lists every page, and each section has its own index.
+The [documentation hub](docs/README.md) lists the main entry points, each section has its own index, and the pages below are linked directly.
 
 - 📖 [Getting Started](docs/getting-started/README.md): [Quick Start](docs/getting-started/QuickStart.md) (5 minutes), [Installation](docs/getting-started/Installation.md), [First Entity](docs/getting-started/FirstEntity.md)
 - 🎯 [Core Features](docs/core-features/README.md): [Configuration](docs/core-features/Configuration.md), [Entity Definition](docs/core-features/EntityDefinition.md), [Basic Operations](docs/core-features/BasicOperations.md), [Querying Data](docs/core-features/QueryingData.md), [Expression Formatting](docs/core-features/ExpressionFormatting.md), [LINQ Expressions](docs/core-features/LinqExpressions.md), [Projection Models](docs/core-features/ProjectionModels.md), [Batch Operations](docs/core-features/BatchOperations.md), [Transactions](docs/core-features/Transactions.md), [Dynamic Fields](docs/core-features/DynamicFields.md), [Searchable Encryption](docs/core-features/searchable-encryption.md), [DateTime Kind Guide](docs/core-features/datetime-kind-guide.md), [Logging Configuration](docs/core-features/LoggingConfiguration.md)
