@@ -308,6 +308,7 @@ if (result.IsFailed)
 }
 ```
 
+A failure of an AWS call is returned as the error type of the AWS exception: a failed condition (`Where`, `IfExists`, `IfNotExists`) is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and an AWS exception without an error type of its own is an `UnexpectedError`. The typed terminals throw their failures inside a `DynamoDbMappingException`; the Result maps its inner AWS exception and keeps the wrapper in `error.Reasons`. A `MappingError` is the error of a failure that is not an AWS failure, such as a value that does not convert.
 ### Error Code Reference
 
 | Error Code | Error Type | Description |

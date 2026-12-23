@@ -20,10 +20,27 @@ public static class DynamoDbErrors
     /// <summary>
     /// Converts any exception to an appropriate DynamoDbError.
     /// </summary>
+    /// <remarks>
+    /// The typed terminals wrap every failure in a <see cref="DynamoDbMappingException"/>. When its inner exception is a failure of
+    /// the DynamoDB service (<see cref="AmazonDynamoDBException"/> and its subclasses), the result is the error of that exception,
+    /// as if it had been passed directly (a failed condition is an <see cref="OptimisticLockingError"/>), and the wrapper is kept
+    /// as a reason of the error. A mapping exception with any other cause stays a <see cref="MappingError"/>.
+    /// </remarks>
     /// <param name="ex">The exception to convert.</param>
     /// <returns>A DynamoDbError representing the exception.</returns>
     public static DynamoDbError FromException(Exception ex)
     {
+        // The typed terminals (GetItemAsync, ToListAsync, PutAsync, UpdateAsync, DeleteAsync, the PartiQL select and the
+        // spatial queries) wrap every failure in a DynamoDbMappingException whose inner exception is the one that the SDK threw.
+        // A failure of the DynamoDB service is not a mapping failure: it is mapped as if the SDK exception had been passed
+        // directly, and the wrapper stays on the error as a reason. Any other cause (a conversion failure, a sanitized
+        // exception, a blob, encryption or blind index failure, a service exception of another AWS service) stays a MappingError.
+        if (ex is DynamoDbMappingException { InnerException: AmazonDynamoDBException serviceFailure } wrapper)
+        {
+            var mapped = FromException(serviceFailure);
+            mapped.CausedBy(wrapper);
+            return mapped;
+        }
         return ex switch
         {
             // AWS SDK DynamoDB Exceptions

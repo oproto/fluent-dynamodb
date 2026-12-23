@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2.Model;
 using FluentResults;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.FluentResults;
 using Oproto.FluentDynamoDb.IntegrationTests.Infrastructure;
 using Oproto.FluentDynamoDb.IntegrationTests.TestEntities;
@@ -77,6 +78,15 @@ public class ResultErrorMappingIntegrationTests : IntegrationTestBase
             .Put(new ResultErrorE2eItem { Id = "p1", Name = "second", Version = 2 }).IfNotExists().PutAsyncResult();
         ShouldBeOptimisticLocking(result);
         (await _table.ResultErrorE2eItems.Get("p1").GetItemAsync())!.Name.Should().Be("original");
+    }
+    [Fact]
+    public async Task PutAsyncResult_WithAnAttributeNotExistsCondition_OnAnExistingItem_IsAnOptimisticLockingError()
+    {
+        // The sample of docs/core-features/FluentResults.md
+        await SeedAsync("p2");
+        var result = await _table.ResultErrorE2eItems
+            .Put(new ResultErrorE2eItem { Id = "p2", Name = "second", Version = 2 }).Where(x => x.Id.AttributeNotExists()).PutAsyncResult();
+        ShouldBeOptimisticLocking(result);
     }
     [Fact]
     public async Task DeleteAsyncResult_IfExists_OnAMissingItem_IsAnOptimisticLockingError()
