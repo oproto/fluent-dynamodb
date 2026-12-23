@@ -1149,6 +1149,9 @@ public class UpdateExpressionTranslator
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
+        // A nested update model reaches this point only when it was not written inline (an inline one is a MemberInitExpression and
+        // becomes nested paths): the value would be stored as the type name (issue #452)
+        RejectNestedUpdateModelValue(value, propertyName, pathPrefix);
         // DateTimeEnforcement.Strict: the raw value (a scalar, a whole List<DateTime> or a whole Dictionary<string, DateTime>), before the
         // declared-kind conversion, Format and the AttributeValue conversion. An assignment into a nested map has no metadata of the
         // type it belongs to and is not checked (decision D12, b1).
@@ -1191,6 +1194,37 @@ public class UpdateExpressionTranslator
             Type = OperationType.Set,
             Expression = expression
         };
+    }
+
+    /// <summary>
+    /// Throws when the value assigned to a member is an instance of a generated nested update model (<c>AddressUpdateModel</c>) that did not
+    /// come from an inline <c>new AddressUpdateModel { ... }</c>: a variable captured by the lambda, a field or property of another object, the
+    /// result of a method call, or a <c>new AddressUpdateModel()</c> without an object initializer. The translator expands a nested model into
+    /// nested paths only from the object initializer, where it sees which members are assigned. Any other instance would be stored with
+    /// <c>ToString()</c>, the type name, as an <c>S</c> attribute that the mapper cannot read back as a map (issue #452).
+    /// A <c>null</c> value is not rejected: it stays <c>SET attr = NULL</c>. The message names the member and the type and never a value.
+    /// </summary>
+    private static void RejectNestedUpdateModelValue(object? value, string propertyName, string[] pathPrefix)
+    {
+        if (value == null)
+        {
+            return;
+        }
+        var type = value.GetType();
+        // The generator names the model of every entity and nested type <Name>UpdateModel
+        if (!type.IsClass || type == typeof(string) || !type.Name.EndsWith("UpdateModel", StringComparison.Ordinal))
+        {
+            return;
+        }
+        var member = string.Join(".", pathPrefix.Append(propertyName));
+        var modelName = type.Name;
+        throw new UnsupportedExpressionException(
+            $"Member '{member}' is assigned an instance of {modelName} that is not built inline in the Set() lambda (a variable, field, property or method result). " +
+            $"Only an inline 'new {modelName} {{ ... }}' becomes nested paths. Any other instance would be written as the text \"{modelName}\", not as a map. " +
+            $"Build it inline: {propertyName} = new {modelName} {{ ... }}. " +
+            $"To update it only sometimes, use a conditional with an empty initializer in the other branch: " +
+            $"{propertyName} = flag ? new {modelName} {{ ... }} : new {modelName} {{ }} (an empty initializer writes nothing), or leave the member out. " +
+            $"A null value is still written as DynamoDB NULL.");
     }
 
     private Operation TranslateBinaryOperation(

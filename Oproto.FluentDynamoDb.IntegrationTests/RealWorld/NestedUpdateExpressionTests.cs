@@ -666,4 +666,93 @@ public class NestedUpdateExpressionTests : IntegrationTestBase
     }
 
     #endregion
+    #region Nested Update Model Built Inline Or Skipped (issue #452)
+
+    private async Task<NestedPropertyTestEntity> PutAddressEntityAsync(string id)
+    {
+        var entity = new NestedPropertyTestEntity
+        {
+            Id = id,
+            Type = "test",
+            Name = "Test Entity",
+            Status = "active",
+            IsActive = true,
+            Address = new TestAddress
+            {
+                City = "Seattle",
+                State = "WA",
+                ZipCode = "98101",
+                Country = new TestCountry { Code = "US", Name = "United States" }
+            },
+            Metadata = new TestMetadata { Keywords = new List<string> { "test" }, Scores = new List<int> { 100 } },
+            Tags = new List<string> { "test" }
+        };
+        await _table.Entities.Put(entity).PutAsync();
+        return entity;
+    }
+
+    [Fact]
+    public async Task Update_ConditionalInlineNestedModel_WhenTrue_UpdatesOnlyTheGivenNestedMembers()
+    {
+        var entity = await PutAddressEntityAsync("nested-update-conditional-true");
+        var updateAddress = true;
+
+        await _table.Update(entity.Id, entity.Type)
+            .Set(x => new NestedPropertyTestEntityUpdateModel
+            {
+                Name = "Renamed",
+                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : new TestAddressUpdateModel { }
+            })
+            .UpdateAsync();
+
+        var loaded = await _table.Entities.Get(entity.Id, entity.Type).GetItemAsync();
+        loaded.Should().NotBeNull();
+        loaded!.Name.Should().Be("Renamed");
+        loaded.Address.City.Should().Be("Portland");
+        loaded.Address.State.Should().Be("WA");
+        loaded.Address.ZipCode.Should().Be("98101");
+        loaded.Address.Country.Code.Should().Be("US");
+    }
+
+    [Fact]
+    public async Task Update_ConditionalInlineNestedModel_WhenFalse_LeavesTheStoredMapUntouched()
+    {
+        var entity = await PutAddressEntityAsync("nested-update-conditional-false");
+        var updateAddress = false;
+
+        await _table.Update(entity.Id, entity.Type)
+            .Set(x => new NestedPropertyTestEntityUpdateModel
+            {
+                Name = "Renamed",
+                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : new TestAddressUpdateModel { }
+            })
+            .UpdateAsync();
+
+        var loaded = await _table.Entities.Get(entity.Id, entity.Type).GetItemAsync();
+        loaded.Should().NotBeNull();
+        loaded!.Name.Should().Be("Renamed");
+        loaded.Address.City.Should().Be("Seattle");
+        loaded.Address.State.Should().Be("WA");
+        loaded.Address.ZipCode.Should().Be("98101");
+        loaded.Address.Country.Code.Should().Be("US");
+    }
+
+    [Fact]
+    public async Task Update_NestedModelHeldInAVariable_ThrowsAndLeavesTheStoredItemUntouched()
+    {
+        var entity = await PutAddressEntityAsync("nested-update-captured");
+        var captured = new TestAddressUpdateModel { City = "Portland" };
+
+        var act = () => _table.Update(entity.Id, entity.Type)
+            .Set(x => new NestedPropertyTestEntityUpdateModel { Name = "Renamed", Address = captured });
+
+        act.Should().Throw<Oproto.FluentDynamoDb.Expressions.UnsupportedExpressionException>()
+            .Which.Message.Should().Contain("'Address'").And.Contain("TestAddressUpdateModel");
+        var loaded = await _table.Entities.Get(entity.Id, entity.Type).GetItemAsync();
+        loaded.Should().NotBeNull();
+        loaded!.Name.Should().Be("Test Entity");
+        loaded.Address.City.Should().Be("Seattle");
+    }
+
+    #endregion
 }

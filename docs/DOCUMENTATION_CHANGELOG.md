@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-23]
+### Corrected Behavior: a nested update model must be built inline in `Set(x => new Model { ... })`
+**Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline", "Nested Updates vs Full Replacement", Troubleshooting)
+- A nested update model (`ShippingAddress = new AddressUpdateModel { City = "Portland" }`) becomes nested paths only when it is written inline in the lambda. A generated `*UpdateModel` instance from a variable, a field or property of another object, a method result or `new AddressUpdateModel()` without an object initializer now throws `UnsupportedExpressionException` from `Set()`. It used to be written as the type name of the model in a string attribute.
+- The "replace the entire nested object" example assigned a captured `AddressUpdateModel`. It did not replace the map: it wrote the type name. An inline model with every member updates one path per member and keeps other members of the stored map. `Put` replaces the whole map.
+- To update a nested map only when a condition holds, assign an inline model in one branch of a conditional and an empty `new AddressUpdateModel { }` in the other branch, which writes nothing. `NoUpdate()` is not available on a nested map member. A captured `null` stays `SET attr = NULL`.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`
