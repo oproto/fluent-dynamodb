@@ -96,6 +96,7 @@ public partial class UsersTable : IDynamoDbTable
 
 ```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var client = new AmazonDynamoDBClient();
 var usersTable = new UsersTable(client, "users");
@@ -128,7 +129,7 @@ var found = await usersTable.Users.Get("user123").GetItemAsync();
 
 // Or with explicit field names (string literals work too!)
 var foundByKey = await usersTable.Get<User>()
-    .WithKey("pk", User.Keys.Pk("user123"))  // Can use string literal instead of User.Fields.UserId
+    .WithKey("pk", "user123")  // Can use User.Fields.UserId instead of the string literal
     .GetItemAsync();
 
 if (found != null)
@@ -137,7 +138,7 @@ if (found != null)
 }
 
 // Query users
-var users = await usersTable.Users.Query(x => x.UserId == User.Keys.Pk("user123")).ToListAsync();
+var users = await usersTable.Users.Query(x => x.UserId == "user123").ToListAsync();
 
 // Update a user
 await usersTable.Users.Update("user123")
@@ -155,6 +156,8 @@ await usersTable.Users.Delete("user123").DeleteAsync();
 Use the `Prefix` property on key attributes for consistent key formatting:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("users")]
 public partial class User
 {
@@ -198,6 +201,8 @@ var sameUser = await usersTable.Users.Get("user123").GetItemAsync();
 For composite primary keys:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("orders")]
 public partial class Order
 {
@@ -260,6 +265,8 @@ var recentOrders = await ordersTable.Orders
 Add Global Secondary Indexes for alternative access patterns:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("products")]
 public partial class Product
 {
@@ -306,6 +313,8 @@ foreach (var prod in electronicsProducts)
 **Important:** For single-entity tables, you don't need to specify `IsDefault = true` on the `[DynamoDbTable]` attribute. The source generator automatically treats the single entity as the default.
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 // ✅ Correct - no IsDefault needed for single entity
 [DynamoDbTable("users")]
 public partial class User
@@ -317,6 +326,8 @@ public partial class User
 ```
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 // ✅ Also correct - explicit IsDefault is optional but allowed
 [DynamoDbTable("users", IsDefault = true)]
 public partial class User
@@ -351,6 +362,8 @@ await table.Update<User>().WithKey(User.Fields.UserId, User.Keys.Pk("user123")).
 Transaction and batch operations are always available at the table level:
 
 ```csharp fixture=getting-started
+using Oproto.FluentDynamoDb;
+
 var usersTable = new UsersTable(client, "users");
 var ordersTable = new OrdersTable(client, "orders");
 
@@ -380,6 +393,8 @@ var batchGetResponse = await DynamoDbBatch.Get
 Here's a complete example showing multiple single-entity tables in a blog application:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 // Users table
 [DynamoDbTable("blog_users")]
 public partial class BlogUser
@@ -448,6 +463,9 @@ public partial class BlogComment
 
 **Usage:**
 ```csharp fixture=getting-started
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
 var client = new AmazonDynamoDBClient();
 var usersTable = new BlogUsersTable(client, "blog_users");
 var postsTable = new BlogPostsTable(client, "blog_posts");

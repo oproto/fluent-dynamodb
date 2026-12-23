@@ -69,7 +69,7 @@ dotnet add package AWSSDK.DynamoDBv2
 dotnet add package Oproto.FluentDynamoDb.FluentResults
 
 # DynamoDB Streams support for Lambda functions
-dotnet add package Amazon.Lambda.DynamoDBEvents
+dotnet add package Oproto.FluentDynamoDb.Streams
 
 # Geospatial support (GeoHash, S2, H3)
 dotnet add package Oproto.FluentDynamoDb.Geospatial
@@ -82,6 +82,10 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 
 # Microsoft.Extensions.Logging integration
 dotnet add package Oproto.FluentDynamoDb.Logging.Extensions
+
+# JSON serialization of [JsonBlob] properties (choose one)
+dotnet add package Oproto.FluentDynamoDb.SystemTextJson
+dotnet add package Oproto.FluentDynamoDb.NewtonsoftJson
 ```
 
 ### Configuring Optional Packages
@@ -234,7 +238,7 @@ Alternatively, add package references directly to your `.csproj` file:
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Oproto.FluentDynamoDb" Version="0.8.0" />
+    <PackageReference Include="Oproto.FluentDynamoDb" Version="1.2.0" />
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.0.0" />
   </ItemGroup>
 </Project>
@@ -272,7 +276,14 @@ If you're using Native AOT compilation:
 </PropertyGroup>
 ```
 
-Oproto.FluentDynamoDb is fully compatible with AOT compilation.
+The generated mappers use no reflection, and the AOT test application of this repository (`Oproto.FluentDynamoDb.AotTests`) publishes as a Native AOT binary and passes. It is run by hand, because no CI job runs it (see its README). Some paths are not AOT-clean:
+
+- The helper behind `[BlobStorage]` properties uses reflection (build warnings IL2075, IL2091 and IL3050).
+- `DynamoDbMappingException.ToString()` serializes details with reflection-based `System.Text.Json` (IL2026, IL3050).
+- `Oproto.FluentDynamoDb.NewtonsoftJson` uses reflection. Use `Oproto.FluentDynamoDb.SystemTextJson` with a `JsonSerializerContext` for `[JsonBlob]` properties.
+- A lambda update, `Set(x => new UserUpdateModel { ... })`, shows the trim warning IL2026 (`Expression.Bind`) at the call site. It runs in the AOT test application.
+
+The AOT test application uses `Oproto.FluentDynamoDb`, `Oproto.FluentDynamoDb.Streams` and `Oproto.FluentDynamoDb.BlobStorage.S3`, and no other package. Publish and run your own application under Native AOT before you rely on it.
 
 ## AWS SDK Setup
 
@@ -311,6 +322,8 @@ $env:AWS_DEFAULT_REGION="us-east-1"
 When running on AWS services (EC2, Lambda, ECS, etc.), use IAM roles:
 
 ```csharp
+using Amazon.DynamoDBv2;
+
 // No explicit credentials needed - SDK uses IAM role automatically
 var client = new AmazonDynamoDBClient();
 ```
@@ -338,6 +351,8 @@ docker run -p 8000:8000 amazon/dynamodb-local
 Configure client to use local endpoint:
 
 ```csharp
+using Amazon.DynamoDBv2;
+
 var config = new AmazonDynamoDBConfig
 {
     ServiceURL = "http://localhost:8000"
@@ -383,6 +398,10 @@ You can verify by using IntelliSense:
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
 
+// These should be available after build
+var fieldName = TestEntity.Fields.Id;  // Should autocomplete
+var key = TestEntity.Keys.Pk("test");  // Should autocomplete
+
 // The entity from Step 1
 [DynamoDbTable("test")]
 public partial class TestEntity
@@ -391,10 +410,6 @@ public partial class TestEntity
     [DynamoDbAttribute("pk")]
     public string Id { get; set; } = string.Empty;
 }
-
-// These should be available after build
-var fieldName = TestEntity.Fields.Id;  // Should autocomplete
-var key = TestEntity.Keys.Pk("test");  // Should autocomplete
 ```
 
 ### Troubleshooting Source Generator
@@ -439,6 +454,7 @@ Create a simple test to verify everything is working:
 ```csharp
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 [DynamoDbTable("test-items")]
