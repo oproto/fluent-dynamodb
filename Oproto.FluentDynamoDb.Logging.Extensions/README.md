@@ -66,7 +66,7 @@ var options = new FluentDynamoDbOptions()
 - **Scope Preservation**: ILogger scopes flow through correctly
 - **Log Level Mapping**: DynamoDB log levels map to standard .NET log levels
 - **AOT Compatible**: Full support for Native AOT compilation
-- **Structured Logging**: Parameters are preserved for structured logging providers
+- **Structured Logging**: Named placeholders such as `{EntityType}` are rendered in the message and kept as structured properties for structured logging providers
 
 ## Log Output Example
 

@@ -79,6 +79,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/getting-started/Installation.md`, `docs/README.md`, `Oproto.FluentDynamoDb/README.md` and the package READMEs
 
 - The pages said that the library is "fully compatible with AOT compilation" and has "zero runtime reflection". The generated mappers use no reflection, and the AOT test application of the repository (`Oproto.FluentDynamoDb.AotTests`) publishes as Native AOT and passes (run by hand, no CI job). Known exceptions: the `[BlobStorage]` helper (IL2075, IL2091, IL3050), `DynamoDbMappingException.ToString()` (IL2026, IL3050) and `Oproto.FluentDynamoDb.NewtonsoftJson` use reflection, and a lambda update shows IL2026 at the call site.
+### Newly Documented: which error a failed AWS call returns from a Result method
+**Affected pages:** `docs/core-features/FluentResults.md` ("Which Error a Failed AWS Call Returns"), `Oproto.FluentDynamoDb.FluentResults/README.md`
+- A failed condition (`Where`, `IfExists`, `IfNotExists`) in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and an AWS exception without an error type of its own is an `UnexpectedError`. The pages already showed the `OptimisticLockingError` handling; the library returned a `MappingError` for it until this fix (#460).
+- A `MappingError` is the error of a failure that is not an AWS failure (a value that does not convert, a failed encryption, blob or blind index operation, an item that does not match the entity). The `DynamoDbMappingException` that the typed terminals throw stays in `error.Reasons`.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`
