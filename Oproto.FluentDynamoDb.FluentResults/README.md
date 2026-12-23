@@ -277,7 +277,7 @@ All errors inherit from `DynamoDbError`, which provides:
 | **Configuration** | `MissingClientError`, `ClientMismatchError`, `EmptyOperationError`, `OperationLimitExceededError` | Configuration and setup errors |
 | **Mapping** | `MappingError`, `DiscriminatorMismatchError`, `ExpressionTranslationError` | Entity mapping and expression translation failures |
 | **Validation** | `SchemaValidationError`, `EmptyCollectionError`, `FormatStringError` | Input validation errors |
-| **Storage** | `BlobStorageError`, `EncryptionError` | Blob storage failures and field encryption or decryption failures |
+| **Storage** | `BlobStorageError`, `EncryptionError` | Blob storage failures and field encryption failures |
 | **Geospatial** | `SpatialQueryError`, `InvalidCoordinatesError`, `InvalidBoundingBoxError` | Geospatial query errors |
 
 ### Pattern Matching on Errors
@@ -337,7 +337,7 @@ A failure of an AWS call is returned as the error type of the AWS exception: a f
 | `OPERATION_LIMIT_EXCEEDED` | `OperationLimitExceededError` | Too many operations |
 | `MAPPING_ERROR` | `MappingError` | Entity mapping failed |
 | `SCHEMA_VALIDATION_FAILED` | `SchemaValidationError` | Schema validation failed |
-| `ENCRYPTION_FAILED` | `EncryptionError` | Field encryption or decryption failed |
+| `ENCRYPTION_FAILED` | `EncryptionError` | Field encryption failed |
 | `BLOB_STORAGE_ERROR` | `BlobStorageError` | Blob storage operation failed |
 | `SPATIAL_QUERY_ERROR` | `SpatialQueryError` | Geospatial query failed |
 | `INVALID_COORDINATES` | `InvalidCoordinatesError` | Invalid lat/long coordinates |

@@ -72,7 +72,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 - `FluentDynamoDbOptions.BlobStorageProvider` and `S3BlobStorageProvider` do not exist. Use `WithBlobStorage(new S3BlobProvider(...))` and `BlobData<T>` properties.
 - `GetItemAsyncResult(blobProvider)` and `PutAsyncResult(blobProvider)` do not exist: the blob provider comes from the options of the table.
 - Geospatial: `storeTable.Query.Where<Store>(...).ExecuteAsync()` and `SpatialQueryAsync` without a type argument are the pre-1.0 forms. Use `table.Stores.Query(x => ...)...ToListAsync()` and `table.SpatialQueryAsync<Store>(locationSelector, spatialIndexType, precision, ...)`. `GeoLocation.FromGeoHash` is `GeoHashExtensions.FromGeoHash`, and a decoded location has no `SpatialIndex`. A proximity query needs the location property as the sort key (or the sort key of a GSI).
-- FluentResults: `ProjectionValidationError` and `DecryptionError` exist as classes, but `DynamoDbErrors.FromException` never returns them. A decryption failure is an `EncryptionError`. They are no longer listed in the error tables of the package README.
+- FluentResults: `ProjectionValidationError` and `DecryptionError` exist as classes, but `DynamoDbErrors.FromException` never returns them. They are no longer listed in the error tables of the package README.
 
 ### Corrected Behavior: Native AOT support is bounded
 
