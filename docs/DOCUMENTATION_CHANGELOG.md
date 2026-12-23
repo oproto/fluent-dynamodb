@@ -57,6 +57,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/ComputedKeyOverloads.md` ("When Typed Overloads Are Generated", "A Bare Non-String Key")
 - The page said that the non-computed key of a typed overload is a `string`. It is a `string` for a string key or a key with a `Prefix`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps its type: `Get(int tenantId, DateOnly day, DateTimeOffset sK)`. The same holds for a bare non-string partition key with a computed sort key: `Get(DateTime pK, string region, int seq)`.
 - The value is written like `Put` writes the key (see `docs/reference/StoredFormats.md`). The overload did not compile for such an entity before.
+- A computed key with one source is not excluded from typed overloads. It gets one when the full typed signature differs from the standard overload: one `int` source gives `Get(int tenantNo)`, and with a bare non-string other key `Get(int tenantNo, DateTime sK)`. One `string` source gives the standard signature, so no typed overload is generated.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`

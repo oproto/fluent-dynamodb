@@ -4,7 +4,7 @@ This guide explains the convenience overloads generated for entities with comput
 
 ## Overview
 
-When an entity has a computed key with two or more source properties, the source generator produces additional overloads that accept the individual component values as typed parameters. This eliminates boilerplate and provides compile-time type safety for key composition.
+When an entity has a computed key, the source generator produces additional overloads that accept the individual component values as typed parameters. This eliminates boilerplate and provides compile-time type safety for key composition.
 
 ## Before and After
 
@@ -85,23 +85,23 @@ The generated overloads call `Event.Keys.Pk(year, month, day)` internally and pa
 
 The source generator produces typed overloads when **all** of the following conditions are met:
 
-1. At least one key (partition key or sort key) has a `[Computed]` attribute with **two or more source properties**
-2. The generated overload signature would **not be ambiguous** with the existing string overload (i.e., not all source properties resolve to `string` with the same parameter count as the standard overload)
+1. At least one key (partition key or sort key) has a `[Computed]` attribute, with one or more source properties
+2. The generated overload signature would **not be ambiguous** with the existing standard overload: the parameter types of the full signature differ from the standard `(string)` or `(string, string)` signature, with a bare non-string key counted as its own type (a single `string` source gives the same signature)
 
 ### Scenarios That Generate Typed Overloads
 
 | Key Configuration | Overload Parameters |
 |---|---|
-| Computed PK (≥2 sources), no SK | PK source property params only |
-| Computed PK (≥2 sources) + simple SK | PK source params + SK in its own type (`string`, or the type of a bare non-string key) |
-| Simple PK + computed SK (≥2 sources) | PK in its own type (`string`, or the type of a bare non-string key) + SK source params |
+| Computed PK, no SK | PK source property params only (one source of a type other than `string`, or two or more sources) |
+| Computed PK + simple SK | PK source params + SK in its own type (`string`, or the type of a bare non-string key) |
+| Simple PK + computed SK | PK in its own type (`string`, or the type of a bare non-string key) + SK source params |
 | Both PK and SK computed | All PK source params + all SK source params |
 | One computed + one non-computed | Computed source params + one parameter for the non-computed key, of the type described in [A Bare Non-String Key](#a-bare-non-string-key) |
 
 ### When Overloads Are NOT Generated
 
 - Neither key is computed (no `[Computed]` attribute)
-- Computed key has only one source property (signature would be `(string)` — same as standard overload)
+- The full typed signature has the same parameter types as the standard overload. A computed key with one `string` source gives `(string)` or `(string, <type of the other key>)`, which is the standard signature, so an entity with such a key keeps the standard overload only (for a `DateTime` sort key, `Get(string pK, DateTime sK)`). A computed key with one source of another type, such as `int`, differs from the standard signature and gets a typed overload, also next to a bare non-string key (`Get(int tenantNo, DateTime sK)`)
 - All source properties are `string` and the parameter count matches the existing overload (ambiguous signature)
 
 When a typed overload cannot be generated due to ambiguity, the entity falls through to `KeyInputMode` parameter injection instead (see [KeyInputMode](KeyInputMode.md)).

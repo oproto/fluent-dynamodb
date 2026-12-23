@@ -38,7 +38,7 @@ public class TypedOverloadNonStringKeyTests
         ("TimeSpan", "TimeSpan", null, "TimeSpan.FromMinutes(90)"),
         ("char", "char", null, "'x'"),
     };
-    private sealed record Shape(string Id, string KeyType, string? Format, string KeyValue, bool Reverse)
+    private sealed record Shape(string Id, string KeyType, string? Format, string KeyValue, bool Reverse, bool OneSource = false)
     {
         public string Entity => "E_" + Id;
         public string Table => "Tbl" + string.Concat(Id.Split('_').Select(s => char.ToUpperInvariant(s[0]) + s.Substring(1))) + "Table";
@@ -55,12 +55,26 @@ public class TypedOverloadNonStringKeyTests
             shapes.Add(new Shape("rev_" + id, type, null, value, true));
             if (format != null) shapes.Add(new Shape("rev_" + id + "F", type, format, value, true));
         }
+        // One-source computed keys (one int source: the typed signature differs from the standard one, so the overload exists).
+        shapes.Add(new Shape("cpk1_DateTime", KeyTypes[0].Type, null, KeyTypes[0].Value, false, OneSource: true));
+        shapes.Add(new Shape("cpk1_int", "int", null, "42", false, OneSource: true));
+        shapes.Add(new Shape("rev1_DateTime", KeyTypes[0].Type, null, KeyTypes[0].Value, true, OneSource: true));
         return shapes;
     }
     private static string EntitySource(Shape s)
     {
         var format = s.Format != null ? $", Format = \"{s.Format}\"" : string.Empty;
-        var body = s.Reverse
+        var body = s.OneSource
+            ? (s.Reverse
+                ? $@"    [PartitionKey, DynamoDbAttribute(""pk""{format})] public {s.KeyType} Pk {{ get; set; }}
+    [SortKey, DynamoDbAttribute(""sk""), Computed(""Seq"", Format = ""SEQ#{{0}}"")]
+    public string Sk {{ get; set; }} = string.Empty;
+    [Extracted(""Sk"", 0)] public int Seq {{ get; set; }}"
+                : $@"    [PartitionKey, DynamoDbAttribute(""pk""), Computed(""TenantNo"", Format = ""TENANT#{{0}}"")]
+    public string Pk {{ get; set; }} = string.Empty;
+    [Extracted(""Pk"", 0)] public int TenantNo {{ get; set; }}
+    [SortKey, DynamoDbAttribute(""sk""{format})] public {s.KeyType} Sk {{ get; set; }}")
+            : s.Reverse
             ? $@"    [PartitionKey, DynamoDbAttribute(""pk""{format})] public {s.KeyType} Pk {{ get; set; }}
     [SortKey, DynamoDbAttribute(""sk""), Computed(""Region"", ""Seq"", Format = ""R#{{0}}#{{1}}"")]
     public string Sk {{ get; set; }} = string.Empty;
@@ -82,8 +96,14 @@ public partial class {s.Entity}
     // One probe per shape: the put item, then the key of the typed Get and of the typed Delete (accessor and table).
     private static string ProbeSource(Shape s)
     {
-        var typedArgs = s.Reverse ? $"{s.KeyValue}, \"r1\", 3" : $"7, new DateOnly(2025, 3, 4), {s.KeyValue}";
-        var init = s.Reverse
+        var typedArgs = s.OneSource
+            ? (s.Reverse ? $"{s.KeyValue}, 3" : $"7, {s.KeyValue}")
+            : s.Reverse ? $"{s.KeyValue}, \"r1\", 3" : $"7, new DateOnly(2025, 3, 4), {s.KeyValue}";
+        var init = s.OneSource
+            ? (s.Reverse
+                ? $"new {s.Entity} {{ Pk = {s.KeyValue}, Seq = 3 }}"
+                : $"new {s.Entity} {{ TenantNo = 7, Sk = {s.KeyValue} }}")
+            : s.Reverse
             ? $"new {s.Entity} {{ Pk = {s.KeyValue}, Region = \"r1\", Seq = 3 }}"
             : $"new {s.Entity} {{ TenantId = 7, Day = new DateOnly(2025, 3, 4), Sk = {s.KeyValue} }}";
         return $@"    public static Dictionary<string, AttributeValue>[] Probe_{s.Id}(IAmazonDynamoDB client)
@@ -172,6 +192,9 @@ public partial class {s.Entity}
     [InlineData("cpk_char", "S:TENANT#7#2025-03-04", "S:x")]
     [InlineData("rev_DateTimeOffset", "S:2025-03-04T12:30:45.1230000+00:00", "S:R#r1#3")]
     [InlineData("rev_int", "N:42", "S:R#r1#3")]
+    [InlineData("cpk1_DateTime", "S:TENANT#7", "S:2025-03-04T12:30:45.1230000Z")]
+    [InlineData("cpk1_int", "S:TENANT#7", "N:42")]
+    [InlineData("rev1_DateTime", "S:2025-03-04T12:30:45.1230000Z", "S:SEQ#3")]
     public void TypedGetAndDelete_WriteTheKeyTextOfTheKeyTypeInEveryCulture(string id, string expectedPk, string expectedSk)
     {
         foreach (var culture in new[] { "en-US", "de-DE" })
