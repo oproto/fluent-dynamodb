@@ -1,3 +1,4 @@
+#pragma warning disable DYNDB021, CS8629 // "rank" is a reserved word, and the tests read .Value of a nullable property on purpose
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Attributes;

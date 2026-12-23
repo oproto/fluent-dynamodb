@@ -43,6 +43,7 @@ namespace Oproto.FluentDynamoDb.Expressions;
 /// <item><term>Between()</term><description>BETWEEN</description><description>x => x.Age.Between(18, 65)</description></item>
 /// <item><term>AttributeExists()</term><description>attribute_exists()</description><description>x => x.OptionalField.AttributeExists()</description></item>
 /// <item><term>AttributeNotExists()</term><description>attribute_not_exists()</description><description>x => x.DeletedAt.AttributeNotExists()</description></item>
+/// <item><term>HasValue</term><description>attribute_exists(), attribute_not_exists() when negated</description><description>x => x.Age.HasValue, x => !x.Age.HasValue</description></item>
 /// <item><term>Size()</term><description>size()</description><description>x => x.Items.Size() &gt; 0</description></item>
 /// </list>
 /// 
@@ -246,6 +247,11 @@ public partial class ExpressionTranslator
             && actualBody.Type == typeof(bool)
             && IsEntityPropertyAccess(actualBody, entityParameter))
         {
+            // x => x.Age.HasValue is attribute_exists(age) (issue #443)
+            if (TryGetHasValueOfProperty(actualBody, entityParameter, out var hasValueProperty))
+            {
+                return TranslateHasValue(hasValueProperty, exists: true, entityParameter, context);
+            }
             // Visit the body to get the attribute path, then translate as equality with true
             var attributePath = Visit(body, entityParameter, context);
             return TranslateBooleanMemberAsCondition(attributePath, true, context);
@@ -510,6 +516,12 @@ public partial class ExpressionTranslator
         // Any other reference to an encrypted property in the comparison (a value, another property, a range operator) throws in Visit.
         // The non-entity operand is evaluated once here and replaced by a null constant, so the translation below
         // cannot evaluate it again (a stateful operand could return null first and the plaintext second).
+        // x.Age.HasValue == true, != false, == flag: an existence check of the property (issue #443)
+        if (TryTranslateHasValueComparison(node, entityParameter, context, out var hasValueComparison))
+        {
+            return hasValueComparison;
+        }
+
         var previousAllow = context.AllowEncryptedPropertyRead;
         if (TryTranslateBlindIndexSearch(ref node, entityParameter, context, out var searchTranslation, out var nullComparison))
         {
@@ -642,8 +654,13 @@ public partial class ExpressionTranslator
         // the compiler to Convert(x.Prop, T?), so that wrapper is looked through, issues #378 and #394)
         // A short, byte, sbyte or ushort property with a Format that the compiler promoted to int is looked through as well, so its
         // Format is applied to the value (issue #436)
-        var leftProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Left, node.Right), entityParameter, context);
-        var rightProperty = UnwrapFormattedNumberWidening(UnwrapLiftedProperty(node.Right, node.Left), entityParameter, context);
+        var leftLifted = UnwrapLiftedProperty(node.Left, node.Right);
+        var rightLifted = UnwrapLiftedProperty(node.Right, node.Left);
+        // x.Status.Value == Status.Shipped is converted to numbers by the compiler, which the translator cannot tell from a cast (issue #443)
+        RejectNullableEnumValueConvertedToANumber(leftLifted, entityParameter);
+        RejectNullableEnumValueConvertedToANumber(rightLifted, entityParameter);
+        var leftProperty = UnwrapFormattedNumberWidening(leftLifted, entityParameter, context);
+        var rightProperty = UnwrapFormattedNumberWidening(rightLifted, entityParameter, context);
         if (IsEntityPropertyAccess(leftProperty, entityParameter) && context.EntityMetadata != null)
         {
             propertyMetadata = GetPropertyMetadata(leftProperty, entityParameter, context);
@@ -975,8 +992,13 @@ public partial class ExpressionTranslator
         // Check if this is entity property access (x.PropertyName or x.Address.City)
         if (IsEntityPropertyAccess(node, entityParameter))
         {
-            // x.ShortN.Value and x.ShortN.HasValue of a nullable short, byte, sbyte or ushort property with a Format are not children of the stored text (issue #436)
-            ThrowForNullableValueOfFormattedNumber(node, entityParameter, context);
+            // x.Age.Value is the property x.Age, and HasValue is translated where a condition is built (issue #443). Neither is a child attribute of the stored value
+            // (for a short, byte, sbyte or ushort property with a Format that was issue #436), and nothing can be read below Value.
+            ThrowForMemberBelowNullableValue(node);
+            if (IsNullableMember(node, out _))
+            {
+                return VisitNullableMember(node, entityParameter, context);
+            }
             // Check if this is nested property access (x.Address.City)
             if (IsNestedPropertyAccess(node, entityParameter))
             {
@@ -1056,37 +1078,268 @@ public partial class ExpressionTranslator
     }
 
     /// <summary>
-    /// Rejects <c>x.Prop.Value</c> and <c>x.Prop.HasValue</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c>
-    /// (issue #436). Both would be rendered as the document path of a child of the stored text (<c>#prop.#Value</c>, <c>#prop.#HasValue</c>) although the attribute is a scalar text,
-    /// so the request would be wrong without a failure. The property itself (<c>x.Prop == 7</c>), <c>AttributeExists()</c> and <c>== null</c> are supported.
+    /// Returns true when the node is the <c>Value</c> or <c>HasValue</c> member of a <see cref="Nullable{T}"/> (<c>x.Age.Value</c>, <c>x.Age.HasValue</c>,
+    /// <c>x.Items[0].Value</c>). The member of a captured local (<c>maybe.HasValue</c>) is also matched: the callers check that the operand reads the entity.
     /// </summary>
-    private void ThrowForNullableValueOfFormattedNumber(MemberExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    private static bool IsNullableMember(Expression node, out MemberExpression member)
     {
-        if (context.EntityMetadata == null
-            || node.Member.Name is not ("Value" or "HasValue")
-            || node.Expression is not MemberExpression property
-            || Nullable.GetUnderlyingType(property.Type) is not { } underlying
-            || !FormattedNumberValue.IsSmallIntegerType(underlying)
-            || !IsEntityPropertyAccess(property, entityParameter))
+        if (node is MemberExpression { Member.Name: "Value" or "HasValue", Expression: { } operand } candidate
+            && Nullable.GetUnderlyingType(operand.Type) != null)
+        {
+            member = candidate;
+            return true;
+        }
+        member = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns true when the node is <c>x.Prop.HasValue</c> and <c>Prop</c> is a nullable property of the entity (or of a nested map): the property is returned.
+    /// </summary>
+    private bool TryGetHasValueOfProperty(Expression node, ParameterExpression entityParameter, out MemberExpression property)
+    {
+        if (IsNullableMember(node, out var member)
+            && member.Member.Name == "HasValue"
+            && member.Expression is MemberExpression owner
+            && IsEntityPropertyAccess(owner, entityParameter))
+        {
+            property = owner;
+            return true;
+        }
+        property = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// <c>x.Prop.HasValue</c> is the existence of the attribute: <c>attribute_exists(#prop)</c>, or <c>attribute_not_exists(#prop)</c> when it is negated
+    /// (issue #443). The property is visited like the operand of <c>AttributeExists()</c> (an <c>[Encrypted]</c> property is allowed, nothing of its value is sent).
+    /// </summary>
+    private string TranslateHasValue(MemberExpression property, bool exists, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        if (context.ValidationMode == ExpressionValidationMode.KeysOnly)
+        {
+            throw HasValueInKeyCondition(property);
+        }
+        return TranslateAttributeExistence(property, exists, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Builds <c>attribute_exists(path)</c> or <c>attribute_not_exists(path)</c> for a property. <c>AttributeExists()</c>, <c>AttributeNotExists()</c> and
+    /// <c>HasValue</c> build the same text here.
+    /// </summary>
+    private string TranslateAttributeExistence(Expression property, bool exists, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        // An existence check sends no value, so it is allowed on an [Encrypted] property itself,
+        // and throws for a path below it (x.Ssn.Length)
+        var attributeName = VisitExistenceOperand(property, entityParameter, context);
+
+        // Use StringBuilder to minimize allocations
+        var sb = new StringBuilder(attributeName.Length + 23);
+        sb.Append(exists ? "attribute_exists(" : "attribute_not_exists(").Append(attributeName).Append(')');
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Translates <c>x.Prop.HasValue == true</c>, <c>== false</c>, <c>!= true</c>, <c>!= false</c> and a comparison with a <c>bool</c> variable (either operand order)
+    /// into an existence check. Any other comparison of <c>HasValue</c> (with another property or condition of the entity, with a <c>bool?</c> that is null, with
+    /// an operator that is not <c>==</c> or <c>!=</c>) throws, because the request that it would build is not the one that the C# expression means (issue #443).
+    /// </summary>
+    private bool TryTranslateHasValueComparison(BinaryExpression node, ParameterExpression entityParameter, ExpressionContext context, out string translation)
+    {
+        translation = string.Empty;
+        var leftIsHasValue = TryGetHasValueOfProperty(StripConvert(node.Left), entityParameter, out var leftProperty);
+        var rightIsHasValue = TryGetHasValueOfProperty(StripConvert(node.Right), entityParameter, out var rightProperty);
+        if (!leftIsHasValue && !rightIsHasValue)
+        {
+            return false;
+        }
+
+        var property = leftIsHasValue ? leftProperty : rightProperty;
+        var path = GetNestedPropertyPath(property);
+        var other = leftIsHasValue ? node.Right : node.Left;
+        if (context.ValidationMode == ExpressionValidationMode.KeysOnly)
+        {
+            throw HasValueInKeyCondition(property);
+        }
+        if (node.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual))
+        {
+            throw HasValueComparisonNotSupported(path, $"the operator '{node.NodeType}' is not supported", node);
+        }
+        if (leftIsHasValue && rightIsHasValue || ReferencesEntityParameter(other, entityParameter))
+        {
+            throw HasValueComparisonNotSupported(path, "it is compared with another property or condition of the entity", node);
+        }
+
+        var value = EvaluateExpression(other);
+        if (value is not bool expected)
+        {
+            throw HasValueComparisonNotSupported(path, "it is compared with a value that is not true or false", node);
+        }
+
+        var exists = node.NodeType == ExpressionType.Equal ? expected : !expected;
+        translation = TranslateAttributeExistence(property, exists, entityParameter, context);
+        return true;
+    }
+
+    private static UnsupportedExpressionException HasValueComparisonNotSupported(string propertyPath, string reason, Expression node) =>
+        new(
+            $"HasValue of the nullable property '{propertyPath}' can be tested with x.{propertyPath}.HasValue, !x.{propertyPath}.HasValue, or by comparing it with true, false or a bool variable " +
+            $"(== or !=), but {reason}. HasValue is translated to attribute_exists, so it cannot be combined with another value in a comparison. " +
+            $"Write the conditions separately, for example x.{propertyPath}.HasValue && x.Other == value.",
+            node);
+
+    private static InvalidKeyExpressionException HasValueInKeyCondition(MemberExpression property)
+    {
+        var path = GetNestedPropertyPath(property);
+        return new InvalidKeyExpressionException(
+            $"HasValue of the nullable property '{path}' is not valid in a key condition: a key condition compares the partition key and the sort key, " +
+            $"and DynamoDB has no existence test there. Test the attribute in a filter or a condition instead, " +
+            $"for example .WithFilter(x => x.{path}.HasValue) on the query, or Where(x => x.{path}.HasValue) on a Put, Update or Delete.",
+            path,
+            property);
+    }
+
+    /// <summary>
+    /// Translates the <c>Value</c> or <c>HasValue</c> member of a nullable that Visit reaches (the shapes that are not handled where a condition is built).
+    /// <c>x.Prop.Value</c> is the property <c>x.Prop</c>, with its value conversion, <c>Format</c> and <c>DateTimeKind</c> (issue #443). <c>HasValue</c> here is
+    /// a shape that no existence check can express, and a nullable list element or dictionary value has no property to name: both throw.
+    /// </summary>
+    private string VisitNullableMember(MemberExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        var operand = node.Expression!;
+        if (operand is not MemberExpression property || !IsEntityPropertyAccess(property, entityParameter))
+        {
+            var element = DescribeEntityPath(operand);
+            throw new UnsupportedExpressionException(
+                $"The {node.Member.Name} member of the nullable element '{element}' cannot be used in an expression: only the {node.Member.Name} member of a nullable property is translated " +
+                "(a list element or a dictionary value is not an attribute of the item). Compare the list or dictionary in application code, or use a list function.",
+                node);
+        }
+
+        if (node.Member.Name == "HasValue")
+        {
+            if (context.ValidationMode == ExpressionValidationMode.KeysOnly)
+            {
+                throw HasValueInKeyCondition(property);
+            }
+            var path = GetNestedPropertyPath(property);
+            throw HasValueComparisonNotSupported(path, "it is used here as a value", node);
+        }
+
+        return VisitMember(property, entityParameter, context);
+    }
+
+    /// <summary>
+    /// Rejects a member read below <c>Value</c> of a nullable (<c>x.Created.Value.Year</c>). DynamoDB stores the nullable property as one attribute, so the path
+    /// <c>created.Value.Year</c> never exists and the condition would never match (issue #443).
+    /// </summary>
+    private static void ThrowForMemberBelowNullableValue(MemberExpression node)
+    {
+        Expression? current = node.Expression;
+        while (current != null)
+        {
+            if (IsNullableMember(current, out var nullableMember))
+            {
+                var owner = nullableMember.Expression is MemberExpression property ? GetNestedPropertyPath(property) : DescribeEntityPath(nullableMember.Expression!);
+                throw new UnsupportedExpressionException(
+                    $"'{node.Member.Name}' cannot be read from the {nullableMember.Member.Name} member of the nullable property '{owner}': DynamoDB stores '{owner}' as one attribute, " +
+                    $"so the path '{owner}.{nullableMember.Member.Name}.{node.Member.Name}' does not exist. Compare the property itself, for example x.{owner} == value.",
+                    node);
+            }
+            current = current switch
+            {
+                MemberExpression member => member.Expression,
+                MethodCallExpression { Method.Name: "get_Item" } call => call.Object,
+                IndexExpression index => index.Object,
+                _ => null
+            };
+        }
+    }
+
+    /// <summary>
+    /// Rejects the operand <c>Convert(x.Prop.Value, int)</c> where <c>Prop</c> is a nullable enum property. The C# compiler writes the comparison of an enum
+    /// as a comparison of its numbers (<c>x.Status.Value == Status.Shipped</c> is <c>Convert(x.Status.Value, int) == 1</c>), which is also the tree of
+    /// an explicit <c>(int)x.Status.Value == 1</c>. The enum is stored as its name or number text, so the number would be compared with the wrong text. The comparison
+    /// of the property itself (<c>x.Status == Status.Shipped</c>) is translated with the stored text. A comparison with an enum variable that <see cref="UnwrapLiftedProperty"/>
+    /// looks through (<c>x.Status.Value == maybeStatus</c>) is not rejected.
+    /// </summary>
+    private void RejectNullableEnumValueConvertedToANumber(Expression operand, ParameterExpression entityParameter)
+    {
+        if (operand is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion
+            || !IsNullableMember(StripConvert(conversion), out var member)
+            || member.Member.Name != "Value"
+            || member.Expression is not MemberExpression property
+            || Nullable.GetUnderlyingType(property.Type) is not { IsEnum: true }
+            || !ReferencesEntityParameter(property, entityParameter))
         {
             return;
         }
-        var metadata = GetPropertyMetadata(property, entityParameter, context);
-        if (metadata?.Format != null)
+        var path = GetNestedPropertyPath(property);
+        throw new UnsupportedExpressionException(
+            $"x.{path}.Value of the nullable enum property '{path}' is compared as a number: the C# compiler converts an enum to its integer type in a comparison, " +
+            $"so the stored name (or number text) would be compared with a number. Compare the property itself, for example x.{path} == value.",
+            operand);
+    }
+
+    /// <summary>The path of members below the entity parameter for a message, with <c>[...]</c> for an index (<c>Scores[...]</c>).</summary>
+    private static string DescribeEntityPath(Expression node)
+    {
+        var parts = new List<string>();
+        Expression? current = node;
+        while (current != null)
         {
-            var advice = node.Member.Name == "Value"
-                ? $"Use the property itself, for example x.{metadata.PropertyName} == value."
-                : $"Use x.{metadata.PropertyName}.AttributeExists() or x.{metadata.PropertyName} == null to test for the attribute, or the property itself, for example x.{metadata.PropertyName} == value.";
+            switch (current)
+            {
+                case MemberExpression member:
+                    parts.Insert(0, member.Member.Name);
+                    current = member.Expression;
+                    break;
+                case MethodCallExpression { Method.Name: "get_Item" } call:
+                    if (parts.Count > 0)
+                    {
+                        parts[0] = "[...]" + parts[0];
+                    }
+                    else
+                    {
+                        parts.Insert(0, "[...]");
+                    }
+                    current = call.Object;
+                    break;
+                case IndexExpression index:
+                    parts.Insert(0, "[...]");
+                    current = index.Object;
+                    break;
+                default:
+                    current = null;
+                    break;
+            }
+        }
+        return string.Join(".", parts).Replace(".[...]", "[...]");
+    }
+
+    /// <summary>
+    /// Rejects <c>x.Prop.GetValueOrDefault()</c> (with or without a default argument) where <c>Prop</c> is a nullable property (issue #443). A nullable <c>short</c>, <c>byte</c>,
+    /// <c>sbyte</c> or <c>ushort</c> property that declares a <c>Format</c> keeps the message of issue #436, which names the property and the <c>Format</c>.
+    /// </summary>
+    private void ThrowForGetValueOrDefault(MethodCallExpression node, ParameterExpression entityParameter, ExpressionContext context)
+    {
+        ThrowForGetValueOrDefaultOfFormattedNumber(node, entityParameter, context);
+        if (node.Method.Name == "GetValueOrDefault"
+            && node.Object is MemberExpression nullableProperty
+            && Nullable.GetUnderlyingType(nullableProperty.Type) != null
+            && IsEntityPropertyAccess(nullableProperty, entityParameter))
+        {
+            var path = GetNestedPropertyPath(nullableProperty);
             throw new UnsupportedExpressionException(
-                $"Property '{metadata.PropertyName}' of {context.EntityTypeName ?? "the entity"} has the Format '{metadata.Format}' and is stored as text, " +
-                $"so its {node.Member.Name} member cannot be used in an expression: it would be read as a child of the stored attribute and compared without the Format. " +
-                advice,
+                $"GetValueOrDefault of the nullable property '{path}' of {context.EntityTypeName ?? "the entity"} cannot be used in an expression: " +
+                "DynamoDB has no default for an attribute that is not there. " +
+                $"Test the attribute with x.{path}.HasValue or x.{path}.AttributeExists(), or compare the property itself, for example x.{path} == value.",
                 node);
         }
     }
     /// <summary>
-    /// Rejects <c>x.Prop.GetValueOrDefault()</c> (with or without a default argument) where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property
-    /// that declares a <c>Format</c> (issue #436), with the property and the <c>Format</c> named like <see cref="ThrowForNullableValueOfFormattedNumber"/>.
+    /// Rejects <c>x.Prop.GetValueOrDefault()</c> where <c>Prop</c> is a nullable <c>short</c>, <c>byte</c>, <c>sbyte</c> or <c>ushort</c> property
+    /// that declares a <c>Format</c> (issue #436), with the property and the <c>Format</c> named.
     /// </summary>
     private void ThrowForGetValueOrDefaultOfFormattedNumber(MethodCallExpression node, ParameterExpression entityParameter, ExpressionContext context)
     {
@@ -1114,7 +1367,7 @@ public partial class ExpressionTranslator
     /// </summary>
     /// <param name="node">The member expression.</param>
     /// <returns>A string like "Address.City".</returns>
-    private string GetNestedPropertyPath(MemberExpression node)
+    private static string GetNestedPropertyPath(MemberExpression node)
     {
         var parts = new List<string>();
         Expression? current = node;
@@ -1209,6 +1462,11 @@ public partial class ExpressionTranslator
             && actualOperand.Type == typeof(bool)
             && IsEntityPropertyAccess(actualOperand, entityParameter))
         {
+            // x.Age.HasValue in && and || is attribute_exists(age) (issue #443)
+            if (TryGetHasValueOfProperty(actualOperand, entityParameter, out var hasValueProperty))
+            {
+                return TranslateHasValue(hasValueProperty, exists: true, entityParameter, context);
+            }
             var attributePath = Visit(operand, entityParameter, context);
             return TranslateBooleanMemberAsCondition(attributePath, true, context);
         }
@@ -1238,6 +1496,11 @@ public partial class ExpressionTranslator
                 && actualOperand.Type == typeof(bool)
                 && IsEntityPropertyAccess(actualOperand, entityParameter))
             {
+                // !x.Age.HasValue is attribute_not_exists(age) (issue #443)
+                if (TryGetHasValueOfProperty(actualOperand, entityParameter, out var hasValueProperty))
+                {
+                    return TranslateHasValue(hasValueProperty, exists: false, entityParameter, context);
+                }
                 // Visit the operand to get the attribute path (e.g., "#attr0" or "#attr0.#attr1")
                 var attributePath = Visit(node.Operand, entityParameter, context);
                 // Translate as equality comparison with false
@@ -1549,8 +1812,8 @@ public partial class ExpressionTranslator
                 }
             }
         }
-        // x.ShortN.GetValueOrDefault() of a nullable short, byte, sbyte or ushort property with a Format is not a function of the stored text (issue #436)
-        ThrowForGetValueOrDefaultOfFormattedNumber(node, entityParameter, context);
+        // x.Age.GetValueOrDefault() has no DynamoDB counterpart (issues #436 and #443)
+        ThrowForGetValueOrDefault(node, entityParameter, context);
         // Reject method calls that reference the entity parameter
         if (ReferencesEntityParameter(node, entityParameter))
         {
@@ -1691,12 +1954,7 @@ public partial class ExpressionTranslator
             {
                 // An existence check sends no value, so it is allowed on an [Encrypted] property itself,
                 // and throws for a path below it (x.Ssn.Length)
-                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
-                
-                // Use StringBuilder to minimize allocations
-                var sb = new StringBuilder(attributeName.Length + 19);
-                sb.Append("attribute_exists(").Append(attributeName).Append(')');
-                dynamoDbFunction = sb.ToString();
+                dynamoDbFunction = TranslateAttributeExistence(node.Arguments[0], exists: true, entityParameter, context);
                 return true;
             }
         }
@@ -1709,12 +1967,7 @@ public partial class ExpressionTranslator
             // The argument is the property (x.OptionalField)
             if (IsEntityPropertyAccess(node.Arguments[0], entityParameter))
             {
-                var attributeName = VisitExistenceOperand(node.Arguments[0], entityParameter, context);
-                
-                // Use StringBuilder to minimize allocations
-                var sb = new StringBuilder(attributeName.Length + 23);
-                sb.Append("attribute_not_exists(").Append(attributeName).Append(')');
-                dynamoDbFunction = sb.ToString();
+                dynamoDbFunction = TranslateAttributeExistence(node.Arguments[0], exists: false, entityParameter, context);
                 return true;
             }
         }
@@ -1967,6 +2220,11 @@ public partial class ExpressionTranslator
     /// </summary>
     private PropertyMetadata? GetPropertyMetadata(Expression node, ParameterExpression entityParameter, ExpressionContext context)
     {
+        // x.Age.Value has the metadata of x.Age (issue #443)
+        if (IsNullableMember(node, out var valueMember) && valueMember.Member.Name == "Value" && valueMember.Expression is MemberExpression valueOwner)
+        {
+            node = valueOwner;
+        }
         if (!IsEntityPropertyAccess(node, entityParameter) || context.EntityMetadata == null)
         {
             return null;

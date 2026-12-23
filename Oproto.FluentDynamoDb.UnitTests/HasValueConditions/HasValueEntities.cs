@@ -1,3 +1,4 @@
+#pragma warning disable DYNDB021, DYNDB023, DYNDB027 // test entities use reserved words, a nested map and a list of nested maps on purpose
 using Oproto.FluentDynamoDb.Attributes;
 namespace Oproto.FluentDynamoDb.UnitTests.HasValueConditions;
 /// <summary>The enum of <see cref="HvItem"/>.</summary>

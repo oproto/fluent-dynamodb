@@ -52,6 +52,22 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+
+## [2026-12-23]
+
+### Newly Documented: `HasValue` and `.Value` of a nullable property in a lambda condition
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("HasValue and Value of a Nullable Property", "Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Lambda Expression Functions", "Values Compared With a Property")
+
+- `x.P.HasValue` of a nullable property (also `== true`, `== false`, `!=`, `!`, joined with `&&` and `||`, also a nested map member) is translated to `attribute_exists(#p)`, and its negation to `attribute_not_exists(#p)`, in filters and in Put, Update, Delete and transaction conditions. `x.P.Value` is the property itself, with the value conversion, `Format`, `DateTimeKind` and TTL conversion of `x.P`. Before, both were built as the path to a child attribute and matched nothing.
+- `HasValue` means "the attribute exists". An attribute that holds an explicit DynamoDB `NULL` exists, so `HasValue` is true for it; the mapper leaves a `null` property out of the item, and `Remove()` deletes the attribute. `x.P == null` matches only an explicit `NULL`.
+- `GetValueOrDefault()`, `HasValue` compared with another property or condition, a member read below `Value`, `HasValue` or `Value` of a list element and `x.Status.Value == Status.Shipped` of a nullable enum throw `UnsupportedExpressionException` that names the property. `HasValue` in a key condition throws `InvalidKeyExpressionException`.
+
+### Corrected Behavior: `HasValue` and `Value` of a nullable `short`, `byte`, `sbyte` or `ushort` property with a `Format` are translated (supersedes the 2026-12-16 entry on those members)
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
+
+- The pages said that `x.ShortN.Value` and `x.ShortN.HasValue` throw. They are translated like those of every other nullable property: `HasValue` is `attribute_exists`, and `Value` is the property with its `Format` (`x.ShortN.Value == 7` compares with `00007`). A narrowing cast, `CompareTo` and `GetValueOrDefault()` still throw.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`
