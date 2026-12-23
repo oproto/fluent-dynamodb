@@ -110,6 +110,21 @@ public class ResultErrorMappingThroughTerminalsTests
                 (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)),
             c => Box(new DynamoDbIndex(GeoTable(c), "gsi1").SpatialQueryAsyncResult<GeoTestEntity>(e => e.Location, SpatialIndexType.GeoHash, 5, Center, 1.0,
                 (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)))),
+        new("Table.SpatialQueryAsyncResult (custom cells)", true,
+            c => GeoTable(c).SpatialQueryAsync<GeoTestEntity>(e => e.Location, new[] { "9q8yy" },
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)),
+            c => Box(GeoTable(c).SpatialQueryAsyncResult<GeoTestEntity>(e => e.Location, new[] { "9q8yy" },
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)))),
+        new("Index.SpatialQueryAsyncResult (bounding box)", true,
+            c => new DynamoDbIndex(GeoTable(c), "gsi1").SpatialQueryAsync<GeoTestEntity>(e => e.Location, SpatialIndexType.GeoHash, 5, Box1,
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)),
+            c => Box(new DynamoDbIndex(GeoTable(c), "gsi1").SpatialQueryAsyncResult<GeoTestEntity>(e => e.Location, SpatialIndexType.GeoHash, 5, Box1,
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)))),
+        new("Index.SpatialQueryAsyncResult (custom cells)", true,
+            c => new DynamoDbIndex(GeoTable(c), "gsi1").SpatialQueryAsync<GeoTestEntity>(e => e.Location, new[] { "9q8yy" },
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)),
+            c => Box(new DynamoDbIndex(GeoTable(c), "gsi1").SpatialQueryAsyncResult<GeoTestEntity>(e => e.Location, new[] { "9q8yy" },
+                (q, cell, p) => q.Where("pk = :pk").WithValue(":pk", cell)))),
     };
     private static readonly Failure[] Failures =
     {
