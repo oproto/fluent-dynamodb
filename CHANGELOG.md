@@ -7,6 +7,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed condition in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, and the other AWS errors (a missing table, throttling, a transaction conflict, an idempotency mismatch, a collection size limit, a service error, an expired iterator) keep their own error types: the Result methods map the AWS exception inside the `DynamoDbMappingException` that the typed terminals throw. This applies to every Result method that goes through a typed terminal (get, query and scan lists and composite reads, put, update, delete, the PartiQL select, the spatial queries and the generated convenience methods). Before, every such failure was a `MappingError` (#460). Code that matches `MappingError` for a conditional failure stops matching. An AWS exception that has no error type of its own (a `ValidationException`, for example) is now an `UnexpectedError`, as it already was in the batch, transaction and PartiQL statement methods. The `DynamoDbMappingException` stays in `error.Reasons`, and the throwing methods are unchanged.
+
 ### Changed
 
 - The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the complete samples have the `using` they need to compile, the stream record names are INSERT, MODIFY and REMOVE, the composite entity text states the one-page limit, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
