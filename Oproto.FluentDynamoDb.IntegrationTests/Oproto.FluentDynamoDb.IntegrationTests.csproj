@@ -66,6 +66,8 @@
         <ProjectReference Include="..\Oproto.FluentDynamoDb.Streams\Oproto.FluentDynamoDb.Streams.csproj" />
         <!-- Blob provider package so [BlobStorage] entities in TestEntities/GeneratorSamples compile (DYNDB103) -->
         <ProjectReference Include="..\Oproto.FluentDynamoDb.BlobStorage.S3\Oproto.FluentDynamoDb.BlobStorage.S3.csproj" />
+        <!-- Result API (...AsyncResult terminals) against DynamoDB Local: the error type of a failed condition (#460) -->
+        <ProjectReference Include="..\Oproto.FluentDynamoDb.FluentResults\Oproto.FluentDynamoDb.FluentResults.csproj" />
         <!-- KmsBlindIndexHasher behind a substitute KMS client in the blind index search tests (no AWS call) -->
         <ProjectReference Include="..\Oproto.FluentDynamoDb.Encryption.Kms\Oproto.FluentDynamoDb.Encryption.Kms.csproj" />
     </ItemGroup>

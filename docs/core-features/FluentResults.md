@@ -557,6 +557,12 @@ if (result.IsFailed)
 }
 ```
 
+### Which Error a Failed AWS Call Returns
+
+Every `...AsyncResult` method returns the error type of the AWS exception that failed the call, whether the call goes through a builder, a generated convenience method or a spatial query. A failed condition (`Where`, `IfExists`, `IfNotExists`) is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and throttling is a `ProvisionedThroughputExceededError` or a `RequestLimitExceededError`. An AWS exception that has no error type of its own, such as a `ValidationException`, is an `UnexpectedError`. `InnerException` of the error is the AWS exception.
+
+The methods that throw are unchanged: the typed terminals (`GetItemAsync()`, `ToListAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()` and the PartiQL select) throw a `DynamoDbMappingException` that has the AWS exception as its inner exception. The Result maps that inner exception and keeps the `DynamoDbMappingException` in `error.Reasons`. A `MappingError` is what remains when the cause is not a failure of the DynamoDB service: a value that does not convert, a failed encryption, blob or blind index operation, or an item that does not match the entity.
+
 ### Error Code Reference
 
 | Error Code | Error Type | Description |
