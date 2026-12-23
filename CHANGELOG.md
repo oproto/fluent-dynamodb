@@ -11,6 +11,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the complete samples have the `using` they need to compile, the stream record names are INSERT, MODIFY and REMOVE, the composite entity text states the one-page limit, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
 
+### Fixed
+- The `MicrosoftExtensionsLoggingAdapter` renders the named placeholders of the library's log messages (`{EntityType}`, ...) and keeps them as structured properties. Before, the raw template was logged and the arguments were lost (#444). Values are formatted with the invariant culture, as in every `ILogger` message, and a call with fewer arguments than placeholders logs `(null)` for the missing ones.
+
 ## [1.2.0] - 2026-12-19
 
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
