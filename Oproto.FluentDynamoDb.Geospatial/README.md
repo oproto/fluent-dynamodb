@@ -261,10 +261,10 @@ double distanceKm = sanFrancisco.DistanceToKilometers(newYork);      // ~4,130 k
 double distanceMiles = sanFrancisco.DistanceToMiles(newYork);        // ~2,566 miles
 
 // Encode to GeoHash
-string hash = sanFrancisco.ToGeoHash(7); // "9q8yy9r"
+string hash = sanFrancisco.ToGeoHash(7); // "9q8yyk8"
 
 // Decode from GeoHash (center point of the cell)
-var location = GeoHashExtensions.FromGeoHash("9q8yy9r");
+var location = GeoHashExtensions.FromGeoHash("9q8yyk8");
 
 // Understanding the SpatialIndex Property
 // When created from coordinates, SpatialIndex is null
@@ -277,10 +277,10 @@ using Oproto.FluentDynamoDb.Requests.Extensions;
 // When deserialized from DynamoDB, SpatialIndex contains the stored value
 // This enables efficient query comparisons without recalculation
 var store = (await table.Stores.Query(x => x.Region == "west").Take(1).ToListAsync()).First();
-Console.WriteLine(store.Location.SpatialIndex); // "9q8yy9r" (or S2 token/H3 index)
+Console.WriteLine(store.Location.SpatialIndex); // "9q8yyk8" (or S2 token/H3 index)
 
 // The implicit cast enables natural comparison syntax
-if (store.Location == "9q8yy9r")
+if (store.Location == "9q8yyk8")
 {
     Console.WriteLine("Location matches the expected cell");
 }
@@ -468,7 +468,7 @@ GeoLocation location = store.Location;  // read from DynamoDB
 string? index1 = location.SpatialIndex;  // Explicit property access
 string? index2 = location;               // Implicit cast
 
-// Both return the same value (e.g., "9q8yy9r" for GeoHash)
+// Both return the same value (e.g., "9q8yyk8" for GeoHash)
 ```
 
 ### Using in Lambda Expressions
@@ -491,7 +491,7 @@ The implicit cast enables natural comparison syntax in spatial queries:
 
 ```csharp
 var location = store.Location;  // read from DynamoDB
-string cell = "9q8yy9r";
+string cell = "9q8yyk8";
 
 // All of these work:
 if (location == cell) { }                    // Implicit cast
@@ -513,6 +513,7 @@ With the `SpatialIndex` property:
 4. ✅ IntelliSense support in IDEs
 
 ### Example: Complete Flow
+This flow uses the S2 `Store` of Option B (`SpatialIndexType.S2`, `S2Level = 16`), so the stored value and the cells of the query are S2 tokens of level 16.
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
@@ -529,7 +530,7 @@ var newStore = new Store
     Name = "Downtown Store"
 };
 await table.Stores.PutAsync(newStore);
-// DynamoDB now contains: { "location": "9q8yy9r", ... }
+// DynamoDB now contains: { "location": "8085809e9", ... }
 
 // 2. Query using spatial index
 var center = new GeoLocation(37.7749, -122.4194);
@@ -551,10 +552,10 @@ foreach (var store in result.Items)
 {
     Console.WriteLine($"Store: {store.Name}");
     Console.WriteLine($"Coordinates: {store.Location.Latitude}, {store.Location.Longitude}");
-    Console.WriteLine($"Spatial Index: {store.Location.SpatialIndex}"); // "9q8yy9r"
+    Console.WriteLine($"Spatial Index: {store.Location.SpatialIndex}"); // "8085809e9"
     
     // Can compare directly
-    if (store.Location == "9q8yy9r")
+    if (store.Location == "8085809e9")
     {
         Console.WriteLine("This is the exact cell we queried!");
     }
