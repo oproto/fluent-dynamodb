@@ -11,7 +11,6 @@
     <PackageVersion Include="AWSSDK.S3" Version="[4.0.0,5.0.0)" />
     <PackageVersion Include="AWSSDK.KeyManagementService" Version="[4.0.9.4,5.0.0)" />
     <PackageVersion Include="AWS.Cryptography.EncryptionSDK" Version="[5.0.0,6.0.0)" />
-    <PackageVersion Include="Amazon.Lambda.DynamoDBEvents" Version="[3.1.1,4.0.0)" />
   </ItemGroup>
   
   <!-- Microsoft Packages - minimum versions only, deliberately no upper bound: the library must not force a consumer
@@ -23,6 +22,10 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="8.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
   </ItemGroup>
+  <!-- Lambda Stream Events - minimum version only, deliberately no upper bound (same reason as the Microsoft packages) -->
+  <ItemGroup>
+    <PackageVersion Include="Amazon.Lambda.DynamoDBEvents" Version="3.1.1" />
+  </ItemGroup>
   
   <!-- Source Generator Dependencies -->
   <ItemGroup>
@@ -30,10 +33,10 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
   </ItemGroup>
   
-  <!-- Serialization Packages -->
+  <!-- Serialization Packages - minimum versions only, deliberately no upper bound (same reason as the Microsoft packages) -->
   <ItemGroup>
-    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3,14.0.0)" />
-    <PackageVersion Include="FluentResults" Version="[4.0.0,5.0.0)" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageVersion Include="FluentResults" Version="4.0.0" />
   </ItemGroup>
   
   <!-- Test Framework Packages -->

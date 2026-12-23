@@ -87,6 +87,90 @@ public class DynamoDbErrorsPropertyTests
     }
 
     /// <summary>
+    /// GitHub issue #460: *for any* failure of the DynamoDB service inside the <see cref="DynamoDbMappingException"/> that the typed
+    /// terminals throw, FromException SHALL return the error that the direct exception gets (same type, code and message), with the
+    /// service exception as its cause.
+    /// </summary>
+    [Property(MaxTest = 100)]
+    public Property WrappedDynamoDbExceptions_MapLikeTheDirectException()
+    {
+        return Prop.ForAll(
+            WrappableServiceExceptionArbitrary(),
+            Arb.From(Gen.Elements("Failed to execute PutItem operation. Error: x", "Failed to execute Query operation and map to Order. Error: y")),
+            (cause, wrapperMessage) =>
+            {
+                var direct = DynamoDbErrors.FromException(cause);
+                var wrapped = DynamoDbErrors.FromException(new DynamoDbMappingException(wrapperMessage, cause));
+                return wrapped.GetType() == direct.GetType() &&
+                       wrapped.ErrorCode == direct.ErrorCode &&
+                       wrapped.Message == direct.Message &&
+                       ReferenceEquals(wrapped.InnerException, cause);
+            });
+    }
+    /// <summary>
+    /// GitHub issue #460: *for any* cause that is not a failure of the DynamoDB service, the wrapper stays a MappingError with its own
+    /// message, entity and property, and itself as the cause.
+    /// </summary>
+    [Property(MaxTest = 100)]
+    public Property WrappedOtherCauses_StayMappingErrors()
+    {
+        return Prop.ForAll(
+            NonServiceCauseArbitrary(),
+            Arb.From(Gen.Elements<Type?>(null, typeof(string))),
+            Arb.From(Gen.Elements<string?>(null, "Prop")),
+            (cause, entityType, property) =>
+            {
+                var wrapper = new DynamoDbMappingException("Failed to map", entityType, MappingOperation.FromDynamoDb, propertyName: property, innerException: cause);
+                var error = DynamoDbErrors.FromException(wrapper);
+                return error is MappingError mapping &&
+                       mapping.GetType() == typeof(MappingError) &&
+                       mapping.Message == wrapper.Message &&
+                       mapping.EntityType == entityType?.FullName &&
+                       mapping.FieldName == property &&
+                       ReferenceEquals(mapping.InnerException, wrapper);
+            });
+    }
+    private static Arbitrary<Exception> WrappableServiceExceptionArbitrary()
+    {
+        var generators = new[]
+        {
+            Gen.Constant<Exception>(new TransactionCanceledException("Test")),
+            Gen.Constant<Exception>(new TransactionConflictException("Test")),
+            Gen.Constant<Exception>(new TransactionInProgressException("Test")),
+            Gen.Constant<Exception>(new ProvisionedThroughputExceededException("Test")),
+            Gen.Constant<Exception>(new RequestLimitExceededException("Test")),
+            Gen.Constant<Exception>(new ResourceNotFoundException("Test")),
+            Gen.Constant<Exception>(new IdempotentParameterMismatchException("Test")),
+            Gen.Constant<Exception>(new ConditionalCheckFailedException("Test")),
+            Gen.Constant<Exception>(new ItemCollectionSizeLimitExceededException("Test")),
+            Gen.Constant<Exception>(new LimitExceededException("Test")),
+            Gen.Constant<Exception>(new AmazonDynamoDBException("Test", Amazon.Runtime.ErrorType.Receiver, "InternalServerError", "req", System.Net.HttpStatusCode.InternalServerError)),
+            Gen.Constant<Exception>(new AmazonDynamoDBException("Test", Amazon.Runtime.ErrorType.Sender, "ExpiredIterator", "req", System.Net.HttpStatusCode.BadRequest)),
+            Gen.Constant<Exception>(new AmazonDynamoDBException("Test", Amazon.Runtime.ErrorType.Sender, "ValidationException", "req", System.Net.HttpStatusCode.BadRequest)),
+        };
+        return Arb.From(Gen.OneOf(generators));
+    }
+    private static Arbitrary<Exception> NonServiceCauseArbitrary()
+    {
+        var generators = new[]
+        {
+            Gen.Constant<Exception>(new Exception("Generic error")),
+            Gen.Constant<Exception>(new FormatException("Invalid format")),
+            Gen.Constant<Exception>(new InvalidOperationException("Some other error")),
+            Gen.Constant<Exception>(new InvalidOperationException("maximum of 25")),
+            Gen.Constant<Exception>(new ArgumentException("empty", "items")),
+            Gen.Constant<Exception>(new DiscriminatorMismatchException("Test")),
+            Gen.Constant<Exception>(new ExpressionTranslationException("Test")),
+            Gen.Constant<Exception>(new BlobStorageException("Test")),
+            Gen.Constant<Exception>(new Oproto.FluentDynamoDb.Mapping.FieldEncryptionException("Test")),
+            Gen.Constant<Exception>(DynamoDbErrorsWrappedExceptionTests.BlindIndex("Test")),
+            Gen.Constant<Exception>(new Amazon.Runtime.AmazonServiceException("Test")),
+            Gen.Constant<Exception>(new Amazon.Runtime.AmazonClientException("Test")),
+            Gen.Constant<Exception>(new DynamoDbMappingException("Inner mapping failure")),
+        };
+        return Arb.From(Gen.OneOf(generators));
+    }
+    /// <summary>
     /// Generates arbitrary exceptions for testing.
     /// </summary>
     private static Arbitrary<Exception> ExceptionArbitrary()

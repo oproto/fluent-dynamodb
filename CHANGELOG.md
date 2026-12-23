@@ -9,11 +9,16 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- A failed condition in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, and the other AWS errors (a missing table, throttling, a transaction conflict, an idempotency mismatch, a collection size limit, a service error, an expired iterator) keep their own error types: the Result methods map the AWS exception inside the `DynamoDbMappingException` that the typed terminals throw. This applies to every Result method that goes through a typed terminal (get, query and scan lists and composite reads, put, update, delete, the PartiQL select, the spatial queries and the generated convenience methods). Before, every such failure was a `MappingError` (#460). Code that matches `MappingError` for a conditional failure stops matching. An AWS exception that has no error type of its own (a `ValidationException`, for example) is now an `UnexpectedError`, as it already was in the batch, transaction and PartiQL statement methods. The `DynamoDbMappingException` stays in `error.Reasons`, and the throwing methods are unchanged.
 - `HasValue` and `.Value` of a nullable property in a lambda condition are translated (`attribute_exists` and the property itself). Before, they built a path to a child attribute that does not exist, so the condition matched nothing without an error. `GetValueOrDefault()` is rejected with an error ([#443](https://github.com/oproto/fluent-dynamodb/issues/443)).
 
 ### Changed
 
+- The dependency ranges of `Newtonsoft.Json`, `FluentResults` and `Amazon.Lambda.DynamoDBEvents` have no upper bound any more, so an application can use a newer major version of these packages without a restore warning. The minimum versions (13.0.3, 4.0.0 and 3.1.1) are unchanged, and the ranges of the `AWSSDK.*` packages and `AWS.Cryptography.EncryptionSDK` are unchanged (#306).
 - The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the complete samples have the `using` they need to compile, the stream record names are INSERT, MODIFY and REMOVE, the composite entity text states the one-page limit, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
+
+### Fixed
+- The `MicrosoftExtensionsLoggingAdapter` renders the named placeholders of the library's log messages (`{EntityType}`, ...) and keeps them as structured properties. Before, the raw template was logged and the arguments were lost (#444). Values are formatted with the invariant culture, as in every `ILogger` message, and a call with fewer arguments than placeholders logs `(null)` for the missing ones.
 
 ## [1.2.0] - 2026-12-19
 
