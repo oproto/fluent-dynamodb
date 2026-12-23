@@ -11,6 +11,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the complete samples have the `using` they need to compile, the stream record names are INSERT, MODIFY and REMOVE, the composite entity text states the one-page limit, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
 
+### Fixed
+- An entity whose partition key is computed or prefixed and whose sort key is a bare non-string type (`DateTime`, `DateTimeOffset`, `DateOnly`, ...) generates typed `Get`/`Delete` overloads that compile. Before, the generated table class did not compile (CS1503) (#433).
 ## [1.2.0] - 2026-12-19
 
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.

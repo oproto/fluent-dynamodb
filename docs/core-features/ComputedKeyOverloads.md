@@ -93,10 +93,10 @@ The source generator produces typed overloads when **all** of the following cond
 | Key Configuration | Overload Parameters |
 |---|---|
 | Computed PK (≥2 sources), no SK | PK source property params only |
-| Computed PK (≥2 sources) + simple SK | PK source params + SK string |
-| Simple PK + computed SK (≥2 sources) | PK string + SK source params |
+| Computed PK (≥2 sources) + simple SK | PK source params + SK in its own type (`string`, or the type of a bare non-string key) |
+| Simple PK + computed SK (≥2 sources) | PK in its own type (`string`, or the type of a bare non-string key) + SK source params |
 | Both PK and SK computed | All PK source params + all SK source params |
-| One computed + one non-computed | Computed source params + single string for non-computed |
+| One computed + one non-computed | Computed source params + one parameter for the non-computed key, of the type described in [A Bare Non-String Key](#a-bare-non-string-key) |
 
 ### When Overloads Are NOT Generated
 
@@ -141,6 +141,29 @@ Key points:
 - Nullable types (`int?`, `DateTime?`) are preserved
 - Enum types use their full namespace-qualified type
 
+## A Bare Non-String Key
+A key that is neither computed nor prefixed takes one parameter in the typed overload, and that parameter has the type of the key property. A `string` key, or a key with a `Prefix`, is a `string`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps that type, with or without a `Format`. The typed overload hands the value unchanged to the standard overload of the same key type, which writes the stored text of the type (see [Stored Formats](../reference/StoredFormats.md)), so the key is the same one that `Put` writes. The same holds when the partition key is the bare non-string key and the sort key is computed.
+```csharp
+[DynamoDbTable("daykeys")]
+public partial class DayKey
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("TenantId", "Day", Format = "TENANT#{0}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int TenantId { get; set; }
+    [Extracted("Pk", 1)]
+    public DateOnly Day { get; set; }
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public DateTimeOffset At { get; set; }
+}
+// Typed overload: the sort key is a DateTimeOffset, the partition key is "TENANT#7#2025-03-04"
+var at = new DateTimeOffset(2025, 3, 4, 12, 30, 45, TimeSpan.Zero);
+var dayKey = await table.DayKeys.Get(7, new DateOnly(2025, 3, 4), at).GetItemAsync();
+await table.DayKeys.DeleteAsync(7, new DateOnly(2025, 3, 4), at);
+```
 ## Computed Key with Prefix
 
 A computed key does not take a `Prefix` on its `[PartitionKey]` or `[SortKey]` attribute: the generator reports diagnostic FDDB125 ("Prefixes are not applied to computed keys"). To get a prefix, embed it in the `[Computed]` format. The typed overload composes the key with `Keys.Pk(...)`, which applies the format, so the prefix is included:
