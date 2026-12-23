@@ -173,11 +173,6 @@
       "detail": "CS0119: 'DocsTable.Query<TEntity>()' is a method, which is not valid in the given context"
     },
     {
-      "key": "README.md|df804a9df95a",
-      "line": 291,
-      "detail": "CS8635: Unexpected character sequence '...'"
-    },
-    {
       "key": "docs/CodeExamples.md|35b109171ea2",
       "line": 673,
       "detail": "CS0246: The type or namespace name 'DynamoDbTableBase' could not be found (are you missing a using directive or an assembly reference?)"
