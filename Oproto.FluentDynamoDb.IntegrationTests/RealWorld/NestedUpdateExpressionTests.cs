@@ -701,7 +701,7 @@ public class NestedUpdateExpressionTests : IntegrationTestBase
             .Set(x => new NestedPropertyTestEntityUpdateModel
             {
                 Name = "Renamed",
-                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : new TestAddressUpdateModel { }
+                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : x.Address.NoUpdate()
             })
             .UpdateAsync();
 
@@ -724,7 +724,7 @@ public class NestedUpdateExpressionTests : IntegrationTestBase
             .Set(x => new NestedPropertyTestEntityUpdateModel
             {
                 Name = "Renamed",
-                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : new TestAddressUpdateModel { }
+                Address = updateAddress ? new TestAddressUpdateModel { City = "Portland" } : x.Address.NoUpdate()
             })
             .UpdateAsync();
 

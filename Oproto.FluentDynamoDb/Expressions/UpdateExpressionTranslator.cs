@@ -1035,8 +1035,33 @@ public class UpdateExpressionTranslator
     /// </remarks>
     private bool IsNoUpdateMethodCall(MethodCallExpression methodCall)
     {
-        return methodCall.Method.Name == "NoUpdate" &&
-               methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions);
+        if (methodCall.Method.Name != "NoUpdate")
+        {
+            return false;
+        }
+        return methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions) || IsNestedNoUpdateMethodCall(methodCall);
+    }
+    /// <summary>
+    /// True for <c>x.MailingAddress.NoUpdate()</c>: the instance method that the generator emits on the update expressions class of a
+    /// nested map type (<c>AddressUpdateExpressions.NoUpdate()</c> returns <c>AddressUpdateModel</c>), which skips the nested map (issue #452).
+    /// </summary>
+    private static bool IsNestedNoUpdateMethodCall(MethodCallExpression methodCall)
+    {
+        const string ExpressionsSuffix = "UpdateExpressions";
+        const string ModelSuffix = "UpdateModel";
+        var method = methodCall.Method;
+        if (methodCall.Object == null || method.IsStatic || method.GetParameters().Length != 0)
+        {
+            return false;
+        }
+        var declaringName = method.DeclaringType?.Name;
+        var modelName = method.ReturnType.Name;
+        return declaringName != null
+               && declaringName.EndsWith(ExpressionsSuffix, StringComparison.Ordinal)
+               && modelName.EndsWith(ModelSuffix, StringComparison.Ordinal)
+               && declaringName.Length - ExpressionsSuffix.Length == modelName.Length - ModelSuffix.Length
+               && string.CompareOrdinal(declaringName, 0, modelName, 0, declaringName.Length - ExpressionsSuffix.Length) == 0
+               && method.DeclaringType!.Namespace == method.ReturnType.Namespace;
     }
 
     /// <summary>
@@ -1151,7 +1176,7 @@ public class UpdateExpressionTranslator
         var value = EvaluateExpression(valueExpression);
         // A nested update model reaches this point only when it was not written inline (an inline one is a MemberInitExpression and
         // becomes nested paths): the value would be stored as the type name (issue #452)
-        RejectNestedUpdateModelValue(value, propertyName, pathPrefix);
+        RejectNestedUpdateModelValue(value, valueExpression, propertyName, pathPrefix, propertyMetadata);
         // DateTimeEnforcement.Strict: the raw value (a scalar, a whole List<DateTime> or a whole Dictionary<string, DateTime>), before the
         // declared-kind conversion, Format and the AttributeValue conversion. An assignment into a nested map has no metadata of the
         // type it belongs to and is not checked (decision D12, b1).
@@ -1204,27 +1229,49 @@ public class UpdateExpressionTranslator
     /// <c>ToString()</c>, the type name, as an <c>S</c> attribute that the mapper cannot read back as a map (issue #452).
     /// A <c>null</c> value is not rejected: it stays <c>SET attr = NULL</c>. The message names the member and the type and never a value.
     /// </summary>
-    private static void RejectNestedUpdateModelValue(object? value, string propertyName, string[] pathPrefix)
+    /// <remarks>
+    /// The member is a nested map when its generated metadata has nested metadata: then any other value is an update model. Otherwise (hand-written
+    /// metadata) the declared type of the assigned expression, and the type of the value with its base types, decide: a class named
+    /// <c>*UpdateModel</c>. A subclass of a generated model is found through its base type, whatever its own name.
+    /// </remarks>
+    private static void RejectNestedUpdateModelValue(
+        object? value, Expression valueExpression, string propertyName, string[] pathPrefix, PropertyMetadata? propertyMetadata)
     {
         if (value == null)
         {
             return;
         }
-        var type = value.GetType();
-        // The generator names the model of every entity and nested type <Name>UpdateModel
-        if (!type.IsClass || type == typeof(string) || !type.Name.EndsWith("UpdateModel", StringComparison.Ordinal))
+        var modelName = FindGeneratedUpdateModelName(valueExpression.Type) ?? FindGeneratedUpdateModelName(value.GetType());
+        if (modelName == null && propertyMetadata?.NestedMetadata == null)
         {
             return;
         }
+        modelName ??= value.GetType().Name;
         var member = string.Join(".", pathPrefix.Append(propertyName));
-        var modelName = type.Name;
+        var skipPath = "x." + member;
         throw new UnsupportedExpressionException(
             $"Member '{member}' is assigned an instance of {modelName} that is not built inline in the Set() lambda (a variable, field, property or method result). " +
             $"Only an inline 'new {modelName} {{ ... }}' becomes nested paths. Any other instance would be written as the text \"{modelName}\", not as a map. " +
             $"Build it inline: {propertyName} = new {modelName} {{ ... }}. " +
-            $"To update it only sometimes, use a conditional with an empty initializer in the other branch: " +
-            $"{propertyName} = flag ? new {modelName} {{ ... }} : new {modelName} {{ }} (an empty initializer writes nothing), or leave the member out. " +
+            $"To update it only sometimes, skip it with {skipPath}.NoUpdate(): " +
+            $"{propertyName} = flag ? new {modelName} {{ ... }} : {skipPath}.NoUpdate(). " +
             $"A null value is still written as DynamoDB NULL.");
+    }
+    /// <summary>
+    /// The name of the generated update model (a class named <c>*UpdateModel</c>) that <paramref name="type"/> is or derives from, or null.
+    /// The base-most match wins, so a subclass of a generated model reports the generated type.
+    /// </summary>
+    private static string? FindGeneratedUpdateModelName(Type type)
+    {
+        string? found = null;
+        for (var current = type; current != null && current != typeof(object); current = current.BaseType)
+        {
+            if (current.IsClass && current != typeof(string) && current.Name.EndsWith("UpdateModel", StringComparison.Ordinal))
+            {
+                found = current.Name;
+            }
+        }
+        return found;
     }
 
     private Operation TranslateBinaryOperation(

@@ -873,6 +873,7 @@ await usersTable.Update("user123")
 - When condition is `true`: The value is set normally
 - When condition is `false` with `NoUpdate()`: The property is **skipped entirely**
 - No SET, ADD, or REMOVE operation is generated for skipped properties
+- A nested map member has its own `NoUpdate()`: `Address = flag ? new AddressUpdateModel { City = "Portland" } : x.Address.NoUpdate()`. The nested model must be built inline; see [Build the Nested Model Inline](MapsAndLists.md#build-the-nested-model-inline)
 
 ### Null Assignment Sets DynamoDB NULL
 

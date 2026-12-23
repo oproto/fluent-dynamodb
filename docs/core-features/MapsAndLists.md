@@ -498,16 +498,16 @@ await table.Customers.Update(customerId)
 ```
 
 ### Build the Nested Model Inline
-A nested update model becomes nested paths only when it is written inline, as `new AddressUpdateModel { ... }` inside the `Set` lambda, because the translator reads the assigned members from the object initializer. A generated `*UpdateModel` instance that comes from anywhere else (a variable that the lambda captures, a field or property of another object, the result of a method, a conditional branch that yields one, or `new AddressUpdateModel()` without an object initializer) throws `UnsupportedExpressionException` when `Set` is called, before any request is built. The message names the member and the type. Earlier versions wrote the type name of the model as a string into the map attribute.
+A nested update model becomes nested paths only when it is written inline, as `new AddressUpdateModel { ... }` inside the `Set` lambda, because the translator reads the assigned members from the object initializer. A generated `*UpdateModel` instance that comes from anywhere else (a variable that the lambda captures, a field or property of another object, the result of a method, a subclass of the model, or `new AddressUpdateModel()` without an object initializer) throws `UnsupportedExpressionException` when `Set` is called, before any request is built. The message names the member and the type and shows the two ways out: build the model inline, or skip the member with `x.ShippingAddress.NoUpdate()`. Earlier versions wrote the type name of the model as a string into the map attribute.
 ```csharp skip
 var address = new AddressUpdateModel { City = "Portland" };
 await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel { ShippingAddress = address })  // ❌ throws UnsupportedExpressionException: build the model inline
     .UpdateAsync();
 ```
-A captured `null` is still `SET attr = NULL` (see [Null vs NoUpdate() vs Remove()](ExpressionBasedUpdates.md#null-vs-noupdate-vs-remove)), which replaces the stored map with NULL. `NoUpdate()` is not available on a nested map member (`x.ShippingAddress` is the generated update expressions class of the map, not an `UpdateExpressionProperty<T>`).
+A captured `null` is still `SET attr = NULL` (see [Null vs NoUpdate() vs Remove()](ExpressionBasedUpdates.md#null-vs-noupdate-vs-remove)), which replaces the stored map with NULL.
 
-To update a nested map only sometimes, write the inline model in one branch of a conditional and an empty initializer in the other. The condition must not read the entity parameter `x`: it is evaluated while `Set` translates the lambda. An empty initializer writes nothing, so the stored map keeps all its members.
+To update a nested map only sometimes, write the inline model in one branch of a conditional and `x.ShippingAddress.NoUpdate()` in the other. `NoUpdate()` writes nothing, so the stored map keeps all its members. The condition must not read the entity parameter `x`: it is evaluated while `Set` translates the lambda. The model in the branch must be inline too. `NoUpdate()` exists on the update expressions class of every entity, so it also skips a map inside an inline nested model (`x.ShippingAddress.Country.NoUpdate()`). If an entity has its own property named `NoUpdate`, the generator emits no method and the property keeps its place.
 ```csharp fixture=maps-lists
 // Update the address only when the request carries one
 var updateAddress = true;
@@ -515,7 +515,7 @@ await table.Customers.Update(customerId)
     .Set(x => new CustomerUpdateModel
     {
         Name = "John Doe",
-        ShippingAddress = updateAddress ? new AddressUpdateModel { City = "Portland" } : new AddressUpdateModel { }
+        ShippingAddress = updateAddress ? new AddressUpdateModel { City = "Portland" } : x.ShippingAddress.NoUpdate()
     })
     .UpdateAsync();
 // updateAddress = true:  SET #name = :v0, #address.#city = :v1
@@ -1218,7 +1218,7 @@ await table.Products.Update(productId).Set(x => x.Tags.Append("new")).UpdateAsyn
 ### Error: Nested Update Model Is Not Built Inline
 **Problem**: `Set` throws `UnsupportedExpressionException` with "is assigned an instance of AddressUpdateModel that is not built inline".
 
-**Solution**: Write the nested model inside the lambda, `ShippingAddress = new AddressUpdateModel { City = "Portland" }`, or use the conditional with an empty initializer to skip the member. See [Build the Nested Model Inline](#build-the-nested-model-inline).
+**Solution**: Write the nested model inside the lambda, `ShippingAddress = new AddressUpdateModel { City = "Portland" }`, or skip the member with `ShippingAddress = flag ? new AddressUpdateModel { City = "Portland" } : x.ShippingAddress.NoUpdate()`. See [Build the Nested Model Inline](#build-the-nested-model-inline).
 
 ### Error: Missing UpdateModel for Nested Type
 

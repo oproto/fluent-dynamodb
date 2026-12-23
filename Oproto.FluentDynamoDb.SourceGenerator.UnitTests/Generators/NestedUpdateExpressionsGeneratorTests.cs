@@ -160,6 +160,56 @@ namespace TestNamespace
             .Should().NotContain("Encrypted");
         Compile(source).Should().BeEmpty();
     }
+    // GitHub issue #452: NoUpdate() on the expressions class of a map type skips the nested map in a conditional.
+    [Fact]
+    public void ExpressionsClass_HasANoUpdateMethodThatReturnsItsUpdateModel()
+    {
+        var code = GetGenerated(NestedMapSource, "MetaUpdateExpressions.g.cs");
+        code.Should().Contain("public MetaUpdateModel NoUpdate()");
+        code.Should().Contain("[global::Oproto.FluentDynamoDb.Expressions.ExpressionOnly]");
+        GetGenerated(NestedMapSource, "InnerUpdateExpressions.g.cs").Should().Contain("public InnerUpdateModel NoUpdate()");
+    }
+    [Fact]
+    public void NoUpdate_InAConditionalOfANestedMap_Compiles()
+    {
+        var source = NestedMapSource + @"
+namespace TestNamespace
+{
+    public static class Probe
+    {
+        public static ProductUpdateModel Build(bool flag, ProductUpdateExpressions x) =>
+            new ProductUpdateModel { Meta = flag ? new MetaUpdateModel { Counter = 1 } : x.Meta.NoUpdate() };
+    }
+}";
+        Compile(source).Should().BeEmpty();
+    }
+    [Fact]
+    public void ANoUpdateProperty_KeepsItsPlace_AndNoMethodIsEmitted()
+    {
+        var source = @"
+using Oproto.FluentDynamoDb.Attributes;
+namespace TestNamespace
+{
+    [DynamoDbEntity]
+    public partial class Flags
+    {
+        [DynamoDbAttribute(""noUpdate"")] public string NoUpdate { get; set; } = string.Empty;
+        [DynamoDbAttribute(""other"")] public string Other { get; set; } = string.Empty;
+    }
+    [DynamoDbTable(""flagged"")]
+    public partial class FlagHost
+    {
+        [PartitionKey] [DynamoDbAttribute(""pk"")] public string Id { get; set; } = string.Empty;
+        [DynamoDbMap] [DynamoDbAttribute(""flags"")] public Flags Flags { get; set; } = new();
+    }
+}";
+        var code = GetGenerated(source, "FlagsUpdateExpressions.g.cs");
+        code.Should().Contain("UpdateExpressionProperty<string> NoUpdate { get; }");
+        code.Should().NotContain("NoUpdate()");
+        Compile(source).Should().BeEmpty();
+        // The host class and its other types are not affected
+        GetGenerated(source, "FlagHostUpdateExpressions.g.cs").Should().Contain("public FlagHostUpdateModel NoUpdate()");
+    }
     private static string GetGenerated(string source, string fileName)
     {
         var (_, outputCompilation, sourceTreeCount) = Run(source);

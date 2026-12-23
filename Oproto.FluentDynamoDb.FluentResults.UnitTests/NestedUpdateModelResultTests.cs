@@ -54,7 +54,7 @@ public class NestedUpdateModelResultTests
         var flag = true;
 
         var result = await table.RnComps.Update("p")
-            .Set(x => new RnCompUpdateModel { MailingAddress = flag ? new RnAddrUpdateModel { City = "Dover" } : new RnAddrUpdateModel { } })
+            .Set(x => new RnCompUpdateModel { MailingAddress = flag ? new RnAddrUpdateModel { City = "Dover" } : x.MailingAddress.NoUpdate() })
             .UpdateAsyncResult();
 
         result.IsSuccess.Should().BeTrue();
@@ -71,7 +71,7 @@ public class NestedUpdateModelResultTests
         var flag = false;
 
         var result = await table.RnComps.Update("p")
-            .Set(x => new RnCompUpdateModel { Dba = "Smoke", MailingAddress = flag ? new RnAddrUpdateModel { City = "Dover" } : new RnAddrUpdateModel { } })
+            .Set(x => new RnCompUpdateModel { Dba = "Smoke", MailingAddress = flag ? new RnAddrUpdateModel { City = "Dover" } : x.MailingAddress.NoUpdate() })
             .UpdateAsyncResult();
 
         result.IsSuccess.Should().BeTrue();

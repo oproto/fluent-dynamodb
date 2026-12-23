@@ -69,7 +69,7 @@ public class NestedUpdateModelShapeTests
             .Set(x => new NmCompUpdateModel
             {
                 Dba = "Smoke",
-                MailingAddress = flag ? new NmAddrUpdateModel { Street1 = "1 Main St", City = "Dover" } : new NmAddrUpdateModel { }
+                MailingAddress = flag ? new NmAddrUpdateModel { Street1 = "1 Main St", City = "Dover" } : x.MailingAddress.NoUpdate()
             })
             .ToUpdateItemRequest();
         Describe(request).Should().Be("SET dba = S(Smoke), mailingAddress.street1 = S(1 Main St), mailingAddress.city = S(Dover)");
@@ -83,7 +83,7 @@ public class NestedUpdateModelShapeTests
             .Set(x => new NmCompUpdateModel
             {
                 Dba = "Smoke",
-                MailingAddress = flag ? new NmAddrUpdateModel { Street1 = "1 Main St", City = "Dover" } : new NmAddrUpdateModel { }
+                MailingAddress = flag ? new NmAddrUpdateModel { Street1 = "1 Main St", City = "Dover" } : x.MailingAddress.NoUpdate()
             })
             .ToUpdateItemRequest();
         Describe(request).Should().Be("SET dba = S(Smoke)");
@@ -98,7 +98,7 @@ public class NestedUpdateModelShapeTests
             .Set(x => new NmCompUpdateModel
             {
                 Dba = "Smoke",
-                MailingAddress = flag ? new NmAddrUpdateModel { City = "Dover" } : new NmAddrUpdateModel { },
+                MailingAddress = flag ? new NmAddrUpdateModel { City = "Dover" } : x.MailingAddress.NoUpdate(),
                 PhysicalAddress = new NmAddrUpdateModel { City = "Austin" }
             })
             .ToUpdateItemRequest();
@@ -169,7 +169,7 @@ public class NestedUpdateModelShapeTests
         var message = act.Should().Throw<UnsupportedExpressionException>().Which.Message;
         message.Should().Contain("'MailingAddress'").And.Contain("NmAddrUpdateModel");
         message.Should().Contain("inline").And.Contain("new NmAddrUpdateModel { ... }");
-        message.Should().Contain("new NmAddrUpdateModel { }");
+        message.Should().Contain("x.MailingAddress.NoUpdate()");
         message.Should().Contain("null");
         message.Should().NotContain("1 Main St").And.NotContain("Dover");
     }
@@ -218,7 +218,7 @@ public class NestedUpdateModelShapeTests
     {
         var flag = true;
         var captured = new NmAddrUpdateModel { City = "Dover" };
-        var act = () => _table.NmComps.Update("p").Set(x => new NmCompUpdateModel { MailingAddress = flag ? captured : new NmAddrUpdateModel { } });
+        var act = () => _table.NmComps.Update("p").Set(x => new NmCompUpdateModel { MailingAddress = flag ? captured : x.MailingAddress.NoUpdate() });
         act.Should().Throw<UnsupportedExpressionException>();
     }
 
@@ -249,6 +249,69 @@ public class NestedUpdateModelShapeTests
         act.Should().Throw<UnsupportedExpressionException>().Which.Message.Should().Contain("'PhysicalAddress'");
     }
 
+    [Fact]
+    public void CapturedSubclassOfAGeneratedModel_Throws_WhateverItsName()
+    {
+        // The generated update models are public and not sealed: a subclass has another name but is written the same way.
+        var captured = new Fancy { City = "Dover" };
+        var act = () => _table.NmComps.Update("p").Set(x => new NmCompUpdateModel { MailingAddress = captured });
+        var message = act.Should().Throw<UnsupportedExpressionException>().Which.Message;
+        message.Should().Contain("'MailingAddress'").And.Contain("NmAddrUpdateModel");
+    }
+    [Fact]
+    public void CapturedSubclassTypedAsTheSubclass_Throws()
+    {
+        Fancy? captured = new Fancy { City = "Dover" };
+        var flag = true;
+        var act = () => _table.NmComps.Update("p").Set(x => new NmCompUpdateModel { MailingAddress = flag ? captured : x.MailingAddress.NoUpdate() });
+        act.Should().Throw<UnsupportedExpressionException>().Which.Message.Should().Contain("NmAddrUpdateModel");
+    }
+    private sealed class Fancy : NmAddrUpdateModel { }
+    // ---- NoUpdate() on a nested map member -----------------------------------------------------------------------------------------
+    [Fact]
+    public void NoUpdateOnTheMember_WritesNothingForIt()
+    {
+        var request = _table.NmComps.Update("p")
+            .Set(x => new NmCompUpdateModel { Dba = "Smoke", MailingAddress = x.MailingAddress.NoUpdate() })
+            .ToUpdateItemRequest();
+        Describe(request).Should().Be("SET dba = S(Smoke)");
+        request.ExpressionAttributeNames.Values.Should().NotContain("mailingAddress");
+    }
+    [Theory]
+    [InlineData(true, "SET mailingAddress.city = S(Dover), mailingAddress.country.code = S(US)")]
+    [InlineData(false, "SET mailingAddress.city = S(Dover)")]
+    public void NoUpdateOnANestedMemberOfAnInlineModel_SkipsOnlyThatMember(bool flag, string expected)
+    {
+        var request = _table.NmComps.Update("p")
+            .Set(x => new NmCompUpdateModel
+            {
+                MailingAddress = new NmAddrUpdateModel
+                {
+                    City = "Dover",
+                    Country = flag ? new NmCountryUpdateModel { Code = "US" } : x.MailingAddress.Country.NoUpdate()
+                }
+            })
+            .ToUpdateItemRequest();
+        Describe(request).Should().Be(expected);
+    }
+    [Fact]
+    public void NoUpdateOnOneMember_DoesNotAffectTheOtherNestedMember()
+    {
+        var request = _table.NmComps.Update("p")
+            .Set(x => new NmCompUpdateModel
+            {
+                MailingAddress = x.MailingAddress.NoUpdate(),
+                PhysicalAddress = new NmAddrUpdateModel { City = "Austin" }
+            })
+            .ToUpdateItemRequest();
+        Describe(request).Should().Be("SET physicalAddress.city = S(Austin)");
+    }
+    [Fact]
+    public void NoUpdate_CalledOutsideAnExpression_Throws()
+    {
+        var act = () => new NmAddrUpdateExpressions().NoUpdate();
+        act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("only for use in update expressions");
+    }
     // ---- the transaction path shares the translator --------------------------------------------------------------------------------
 
     [Fact]
@@ -261,7 +324,7 @@ public class NestedUpdateModelShapeTests
         await DynamoDbTransactions.Write
             .Add(_table.NmComps.Update("p").Set(x => new NmCompUpdateModel
             {
-                MailingAddress = flag ? new NmAddrUpdateModel { City = "Dover" } : new NmAddrUpdateModel { }
+                MailingAddress = flag ? new NmAddrUpdateModel { City = "Dover" } : x.MailingAddress.NoUpdate()
             }))
             .ExecuteAsync();
         var update = sent!.TransactItems.Should().ContainSingle().Which.Update;
