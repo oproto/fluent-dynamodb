@@ -8,11 +8,22 @@ FluentResults extensions for [Oproto.FluentDynamoDb](https://www.nuget.org/packa
 dotnet add package Oproto.FluentDynamoDb.FluentResults
 ```
 
+The package targets .NET 8 and .NET 10. It depends on `Oproto.FluentDynamoDb` and `Oproto.FluentDynamoDb.Geospatial` of the same version, and NuGet installs both with it.
+
 ## Overview
 
 This package integrates [FluentResults](https://github.com/altmann/FluentResults) with Oproto.FluentDynamoDb, allowing you to use the Result pattern for error handling instead of exceptions. All DynamoDB operations have Result-returning equivalents that wrap exceptions in typed error objects.
 
 ## Quick Start
+
+Most examples below use these namespaces:
+
+```csharp
+using Oproto.FluentDynamoDb;                      // DynamoDbBatch, DynamoDbTransactions
+using Oproto.FluentDynamoDb.Expressions;          // AttributeNotExists() and the other lambda functions
+using Oproto.FluentDynamoDb.FluentResults;        // the ...AsyncResult terminals and the error types
+using Oproto.FluentDynamoDb.Requests.Extensions;  // Where, WithFilter, ToListAsync and the other builder extensions
+```
 
 ```csharp
 using Oproto.FluentDynamoDb.FluentResults;
@@ -35,8 +46,10 @@ else
     {
         if (error is TransactionCancelledError tce)
             Console.WriteLine($"Transaction cancelled: {string.Join(", ", tce.CancellationReasons)}");
+        else if (error is DynamoDbError dbError)
+            Console.WriteLine($"Error [{dbError.ErrorCode}]: {dbError.Message}");
         else
-            Console.WriteLine($"Error [{error.ErrorCode}]: {error.Message}");
+            Console.WriteLine($"Error: {error.Message}");
     }
 }
 ```
@@ -48,9 +61,6 @@ else
 ```csharp
 // Single item retrieval
 var result = await table.Users.Get(userId).GetItemAsyncResult();
-
-// With blob storage support
-var result = await table.Users.Get(userId).GetItemAsyncResult(blobProvider);
 
 // With consistent read
 var result = await table.Users.Get(userId)
@@ -69,8 +79,6 @@ var result = await table.Users.Put(user)
     .Where(x => x.UserId.AttributeNotExists())
     .PutAsyncResult();
 
-// With blob storage
-var result = await table.Users.Put(user).PutAsyncResult(blobProvider);
 ```
 
 ### Update Operations
@@ -225,6 +233,9 @@ var result = await table.ExecutePartiQL(
 ## Geospatial Operations
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 // Proximity query
 var result = await table.SpatialQueryAsyncResult<Store>(
     locationSelector: s => s.Location,
@@ -234,7 +245,7 @@ var result = await table.SpatialQueryAsyncResult<Store>(
     radiusKilometers: 10.0,
     queryBuilder: (builder, cell, pagination) => builder
         .Where(x => x.GeoHashCell == cell)
-        .Take(pagination.PageSize ?? 100));
+        .Take(pagination.PageSize));
 
 // Bounding box query
 var result = await table.SpatialQueryAsyncResult<Store>(
@@ -264,9 +275,9 @@ All errors inherit from `DynamoDbError`, which provides:
 |----------|-------------|-------------|
 | **Transaction** | `TransactionCancelledError`, `TransactionConflictError`, `TransactionInProgressError`, `OptimisticLockingError` | Transaction-related failures |
 | **Configuration** | `MissingClientError`, `ClientMismatchError`, `EmptyOperationError`, `OperationLimitExceededError` | Configuration and setup errors |
-| **Mapping** | `MappingError`, `DiscriminatorMismatchError`, `ProjectionValidationError`, `ExpressionTranslationError` | Entity mapping failures |
+| **Mapping** | `MappingError`, `DiscriminatorMismatchError`, `ExpressionTranslationError` | Entity mapping and expression translation failures |
 | **Validation** | `SchemaValidationError`, `EmptyCollectionError`, `FormatStringError` | Input validation errors |
-| **Storage** | `BlobStorageError`, `EncryptionError`, `DecryptionError` | Storage and encryption failures |
+| **Storage** | `BlobStorageError`, `EncryptionError` | Blob storage failures and field encryption or decryption failures |
 | **Geospatial** | `SpatialQueryError`, `InvalidCoordinatesError`, `InvalidBoundingBoxError` | Geospatial query errors |
 
 ### Pattern Matching on Errors
@@ -325,8 +336,7 @@ if (result.IsFailed)
 | `OPERATION_LIMIT_EXCEEDED` | `OperationLimitExceededError` | Too many operations |
 | `MAPPING_ERROR` | `MappingError` | Entity mapping failed |
 | `SCHEMA_VALIDATION_FAILED` | `SchemaValidationError` | Schema validation failed |
-| `ENCRYPTION_FAILED` | `EncryptionError` | Field encryption failed |
-| `DECRYPTION_FAILED` | `DecryptionError` | Field decryption failed |
+| `ENCRYPTION_FAILED` | `EncryptionError` | Field encryption or decryption failed |
 | `BLOB_STORAGE_ERROR` | `BlobStorageError` | Blob storage operation failed |
 | `SPATIAL_QUERY_ERROR` | `SpatialQueryError` | Geospatial query failed |
 | `INVALID_COORDINATES` | `InvalidCoordinatesError` | Invalid lat/long coordinates |
@@ -415,7 +425,7 @@ if (result.IsSuccess)
 - **Typed Errors**: All exceptions map to specific error types with relevant context
 - **Error Aggregation**: Collect multiple errors from batch and transaction operations
 - **Cancellation Support**: Proper cancellation token handling
-- **AOT Compatible**: Full support for Native AOT compilation
+- **Trim and AOT analyzers**: The package builds with the trim and AOT analyzers enabled
 - **Type Safe**: Strongly-typed results with `Result<T>`
 
 ## Links
