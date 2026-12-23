@@ -53,6 +53,10 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-23]
+### Newly Documented: which error a failed AWS call returns from a Result method
+**Affected pages:** `docs/core-features/FluentResults.md` ("Which Error a Failed AWS Call Returns"), `Oproto.FluentDynamoDb.FluentResults/README.md`
+- A failed condition (`Where`, `IfExists`, `IfNotExists`) in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and an AWS exception without an error type of its own is an `UnexpectedError`. The pages already showed the `OptimisticLockingError` handling; the library returned a `MappingError` for it until this fix (#460).
+- A `MappingError` is the error of a failure that is not an AWS failure (a value that does not convert, a failed encryption, blob or blind index operation, an item that does not match the entity). The `DynamoDbMappingException` that the typed terminals throw stays in `error.Reasons`.
 ### Corrected Behavior: the typed `Get`/`Delete`/`Update` overloads of a computed key take a bare non-string key in its own type
 **Affected pages:** `docs/core-features/ComputedKeyOverloads.md` ("When Typed Overloads Are Generated", "A Bare Non-String Key")
 - The page said that the non-computed key of a typed overload is a `string`. It is a `string` for a string key or a key with a `Prefix`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps its type: `Get(int tenantId, DateOnly day, DateTimeOffset sK)`. The same holds for a bare non-string partition key with a computed sort key: `Get(DateTime pK, string region, int seq)`.
