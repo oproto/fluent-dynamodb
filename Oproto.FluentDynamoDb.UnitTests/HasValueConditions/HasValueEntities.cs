@@ -67,3 +67,14 @@ public partial class HvEncryptedItem
     [DynamoDbAttribute("name")] public string? Name { get; set; }
     [Encrypted] [DynamoDbAttribute("secret_n")] public int? SecretN { get; set; }
 }
+/// <summary>Generated table class for <see cref="HvStrictItem"/> (GitHub issue #443).</summary>
+public partial class HvStrictTable;
+/// <summary>An entity with <c>DateTimeEnforcement.Strict</c>: a <c>DateTime</c> value of another <c>Kind</c> than the declared one is rejected.</summary>
+[DynamoDbTable(typeof(HvStrictTable), DateTimeEnforcement = DateTimeEnforcement.Strict)]
+[Scannable]
+public partial class HvStrictItem
+{
+    [PartitionKey] [DynamoDbAttribute("pk")] public string Pk { get; set; } = string.Empty;
+    [DynamoDbAttribute("name")] public string? Name { get; set; }
+    [DynamoDbAttribute("dt_n", DateTimeKind = DateTimeKind.Utc)] public DateTime? DateTimeN { get; set; }
+}

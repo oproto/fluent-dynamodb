@@ -389,9 +389,11 @@ table.Users.Scan()
 
 **Shapes that are rejected.** Each one throws `UnsupportedExpressionException` that names the property when the condition is built, before any request:
 
-- `GetValueOrDefault()`, with or without an argument. DynamoDB has no default for an attribute that is not there. Use `HasValue`, or compare the property itself.
+- `GetValueOrDefault()`, with or without an argument, also on a converted property (`((long?)x.Count).GetValueOrDefault()`). DynamoDB has no default for an attribute that is not there. Use `HasValue`, or compare the property itself.
 - `HasValue` compared with another property or condition of the entity (`x.A.HasValue == x.B.HasValue`), with a `bool?` that is `null`, or combined with `&`, `|` or `^`.
 - A member read below `Value` (`x.CreatedAt.Value.Year`). DynamoDB stores the property as one attribute.
+- `Value` of a property with a `Format` that is converted to another type in the comparison (`x.Count.Value == 7L` with `Format = "D5"`, `(long)x.Count.Value == 7`), because the compared value could not be formatted like the stored text. Compare with a value of the property type.
+- `Value` or `HasValue` inside any other expression that is not a condition on the property, for example in an array or a lambda (`new[] { x.Count.Value }.Contains(1)`).
 - `HasValue` or `Value` of a nullable list element or dictionary value (`x.Scores[0].HasValue`).
 - `Value` of a nullable enum compared with an enum value (`x.Status.Value == Status.Shipped`), because the compiler compares the numbers of the enum. Compare the property itself: `x.Status == Status.Shipped`.
 

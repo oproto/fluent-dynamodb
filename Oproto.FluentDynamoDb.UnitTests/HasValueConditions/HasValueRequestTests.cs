@@ -462,6 +462,177 @@ public class HasValueRequestTests
             ex.Message.Should().Contain(condition.ToString().Contains("HasValue") ? "HasValue member" : "Value member");
         }
     }
+    // ---- converted .Value, and nullable members that hide in other nodes (review of issue #443) ----
+    [Fact]
+    public void ConvertedValueOfAFormattedNullable_IsRejected_AndNamesThePropertyAndTheFormat()
+    {
+        long sevenLong = 7;
+        decimal sevenDecimal = 7m;
+        foreach (var place in Places)
+        {
+            // the compiler writes Convert(x.IntND5.Value, long) for these: no metadata would be found, and the number would be sent where the item stores "00007"
+            ShouldThrowNaming(place, x => x.IntND5.Value == 7L, "'IntND5'", "'D5'");
+            ShouldThrowNaming(place, x => 7L == x.IntND5.Value, "'IntND5'", "'D5'");
+            ShouldThrowNaming(place, x => x.IntND5.Value > sevenLong, "'IntND5'", "'D5'");
+            ShouldThrowNaming(place, x => (long)x.IntND5.Value == 7, "'IntND5'", "'D5'");
+            ShouldThrowNaming(place, x => (decimal)x.IntND5.Value == sevenDecimal, "'IntND5'", "'D5'");
+            ShouldThrowNaming(place, x => x.Address.Zip5.Value == 7L, "'Address.Zip5'", "'D5'");
+            ShouldThrowNaming(place, x => x.Lines[0].Qty.Value == 7L && x.IntND5.Value <= 9L, "'IntND5'", "'D5'");
+            // Between of a converted value is no function of the property
+            ShouldThrowNaming(place, x => ((long)x.IntND5.Value).Between(1L, 9L), "'IntND5'");
+        }
+    }
+    [Fact]
+    public void ConvertedValueOfANullableWithoutAFormat_IsThePropertyItself()
+    {
+        long sevenLong = 7;
+        var pairs = new (Expression<Func<HvItem, bool>> ValueForm, Expression<Func<HvItem, bool>> PropertyForm)[]
+        {
+            (x => x.IntN.Value == 7L, x => x.IntN == 7L),
+            (x => x.IntN.Value > sevenLong, x => x.IntN > sevenLong),
+            (x => (long)x.IntN.Value == 7, x => (long)x.IntN == 7),
+            (x => x.Address.Zip.Value == 7L, x => x.Address.Zip == 7L),
+        };
+        foreach (var place in Places)
+        {
+            foreach (var (valueForm, propertyForm) in pairs)
+            {
+                var actual = Raw(place, valueForm);
+                var expected = Raw(place, propertyForm);
+                actual.Text.Should().Be(expected.Text, $"{place}: {valueForm}");
+                actual.Names.Should().BeEquivalentTo(expected.Names, $"{place}: {valueForm}");
+                actual.Values.Should().BeEquivalentTo(expected.Values, $"{place}: {valueForm}");
+            }
+        }
+    }
+    [Fact]
+    public void ConvertedGetValueOrDefault_IsRejected_AndNamesTheProperty()
+    {
+        foreach (var place in Places)
+        {
+            ShouldThrowNaming(place, x => ((long?)x.IntN).GetValueOrDefault() == 7L, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => ((long?)x.IntN).GetValueOrDefault(7L) == 7L, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => ((decimal?)x.DecimalN).GetValueOrDefault() > 1m, "'DecimalN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => ((long?)x.Address.Zip).GetValueOrDefault() == 7L, "'Address.Zip'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => ((int?)x.ShortND5).GetValueOrDefault() == 7, "'ShortND5'", "GetValueOrDefault");
+        }
+    }
+    private sealed class Wrapper
+    {
+        public int V { get; set; }
+    }
+    private static int CallWith(int value) => value;
+    [Fact]
+    public void NullableMembersInOtherNodeKinds_AreRejected_AndNameTheProperty()
+    {
+        var other = new[] { 1, 2 };
+        foreach (var place in Places)
+        {
+            // an array, a list initializer, a member initializer, an invocation and a nested lambda hide the member from a partial walk
+            ShouldThrowNaming(place, x => new[] { x.IntN.Value }.Contains(1), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => new[] { 1, x.Age.Value }.Contains(1), "'Age'", "Value");
+            ShouldThrowNaming(place, x => new List<int> { x.IntN.Value }.Contains(1), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => new Wrapper { V = x.IntN.Value }.V == 1, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => other.Any(v => v == x.Age.Value), "'Age'", "Value");
+            ShouldThrowNaming(place, x => ((Func<int>)(() => x.IntN.Value))() == 1, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => new[] { x.IntN.HasValue }.Contains(true), "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => CallWith(x.IntN.Value) == 1, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => new[] { x.Address.Zip.Value }.Contains(1), "'Address.Zip'", "Value");
+        }
+    }
+
+    // ---- DateTimeEnforcement.Strict ----
+    private static (string? Text, Dictionary<string, string>? Names, Dictionary<string, AttributeValue>? Values) RawStrict(Place place, Expression<Func<HvStrictItem, bool>> condition)
+    {
+        var table = new HvStrictTable(Substitute.For<IAmazonDynamoDB>(), "hvs");
+        switch (place)
+        {
+            case Place.Scan:
+            {
+                var r = table.HvStrictItems.Scan().WithFilter(condition).ToScanRequest();
+                return (r.FilterExpression, r.ExpressionAttributeNames, r.ExpressionAttributeValues);
+            }
+            case Place.QueryFilter:
+            {
+                var r = table.HvStrictItems.Query(x => x.Pk == "a").WithFilter(condition).ToQueryRequest();
+                return (r.FilterExpression, r.ExpressionAttributeNames, r.ExpressionAttributeValues);
+            }
+            case Place.Put:
+            {
+                var r = table.HvStrictItems.Put(new HvStrictItem { Pk = "a" }).Where(condition).ToPutItemRequest();
+                return (r.ConditionExpression, r.ExpressionAttributeNames, r.ExpressionAttributeValues);
+            }
+            case Place.Update:
+            {
+                var r = table.HvStrictItems.Update("a").Set(x => new HvStrictItemUpdateModel { Name = "n" }).Where(condition).ToUpdateItemRequest();
+                return (r.ConditionExpression, r.ExpressionAttributeNames, r.ExpressionAttributeValues);
+            }
+            case Place.Delete:
+            {
+                var r = table.HvStrictItems.Delete("a").Where(condition).ToDeleteItemRequest();
+                return (r.ConditionExpression, r.ExpressionAttributeNames, r.ExpressionAttributeValues);
+            }
+            default:
+            {
+                var check = (ITransactableConditionCheckBuilder)table.HvStrictItems.ConditionCheck("a").Where(condition);
+                return (check.GetConditionExpression(), check.GetExpressionAttributeNames(), check.GetExpressionAttributeValues());
+            }
+        }
+    }
+    [Fact]
+    public void Value_OfAStrictDateTime_AcceptsTheDeclaredKind_AndBuildsTheRequestOfThePropertyForm()
+    {
+        var utc = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        DateTime? utcMaybe = utc;
+        var pairs = new (Expression<Func<HvStrictItem, bool>> ValueForm, Expression<Func<HvStrictItem, bool>> PropertyForm)[]
+        {
+            (x => x.DateTimeN.Value == utc, x => x.DateTimeN == utc),
+            (x => x.DateTimeN.Value > utcMaybe, x => x.DateTimeN > utcMaybe),
+            (x => utc < x.DateTimeN.Value, x => utc < x.DateTimeN),
+            (x => x.DateTimeN.Value.Between(utc, utc.AddDays(1)), x => x.DateTimeN.Between(utc, utc.AddDays(1))),
+        };
+        foreach (var place in Places)
+        {
+            foreach (var (valueForm, propertyForm) in pairs)
+            {
+                var actual = RawStrict(place, valueForm);
+                var expected = RawStrict(place, propertyForm);
+                actual.Text.Should().NotBeNullOrEmpty($"{place}: {valueForm}");
+                actual.Text.Should().Be(expected.Text, $"{place}: {valueForm}");
+                actual.Names.Should().BeEquivalentTo(expected.Names, $"{place}: {valueForm}");
+                actual.Values.Should().BeEquivalentTo(expected.Values, $"{place}: {valueForm}");
+            }
+        }
+    }
+    [Fact]
+    public void Value_OfAStrictDateTime_RejectsAnotherKind_LikeTheProperty()
+    {
+        var local = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Local);
+        var unspecified = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Unspecified);
+        DateTime? localMaybe = local;
+        var pairs = new (Expression<Func<HvStrictItem, bool>> ValueForm, Expression<Func<HvStrictItem, bool>> PropertyForm)[]
+        {
+            (x => x.DateTimeN.Value == local, x => x.DateTimeN == local),
+            (x => x.DateTimeN.Value != unspecified, x => x.DateTimeN != unspecified),
+            (x => x.DateTimeN.Value > localMaybe, x => x.DateTimeN > localMaybe),
+            (x => unspecified < x.DateTimeN.Value, x => unspecified < x.DateTimeN),
+            (x => x.DateTimeN.Value.Between(local, local.AddDays(1)), x => x.DateTimeN.Between(local, local.AddDays(1))),
+        };
+        foreach (var place in Places)
+        {
+            foreach (var (valueForm, propertyForm) in pairs)
+            {
+                var expected = Record.Exception(() => RawStrict(place, propertyForm));
+                expected.Should().NotBeNull($"{place}: the property form {propertyForm} rejects a value of another Kind");
+                var actual = Record.Exception(() => RawStrict(place, valueForm));
+                actual.Should().NotBeNull($"{place}: {valueForm}");
+                actual!.GetType().Should().Be(expected!.GetType(), $"{place}: {valueForm}");
+                actual.Message.Should().Be(expected.Message, $"{place}: {valueForm}");
+                actual.Message.Should().Contain("DateTimeN", $"{place}: {valueForm}");
+            }
+        }
+    }
+
     // ---- [Encrypted] ----
     private static (string? Text, Dictionary<string, string>? Names, Dictionary<string, AttributeValue>? Values) RawEncrypted(Place place, Expression<Func<HvEncryptedItem, bool>> condition)
     {
@@ -531,6 +702,25 @@ public class HasValueRequestTests
                 ex!.Message.Should().Contain("'SecretN'").And.Contain("[Encrypted]", $"{place}: {condition}");
             }
         }
+    }
+    [Fact]
+    public void ValueOfAnEncryptedProperty_IsRejectedWhenAPutConditionIsBuilt_LikeTheProperty()
+    {
+        var table = new HvEncryptedTable(Substitute.For<IAmazonDynamoDB>(), "hve");
+        foreach (Expression<Func<HvEncryptedItem, bool>> condition in new Expression<Func<HvEncryptedItem, bool>>[]
+        {
+            x => x.SecretN.Value == 7,
+            x => x.SecretN.Value > 7,
+            x => x.SecretN.Value.Between(1, 9),
+            x => x.SecretN.HasValue && x.SecretN.Value == 7,
+        })
+        {
+            var ex = Record.Exception(() => table.HvEncryptedItems.Put(new HvEncryptedItem { Pk = "a" }).Where(condition));
+            ex.Should().BeOfType<UnsupportedExpressionException>(condition.ToString());
+            ex!.Message.Should().Contain("'SecretN'").And.Contain("[Encrypted]", condition.ToString());
+        }
+        // the existence check builds in a Put condition, as in the other places
+        Record.Exception(() => table.HvEncryptedItems.Put(new HvEncryptedItem { Pk = "a" }).Where(x => !x.SecretN.HasValue)).Should().BeNull();
     }
     // ---- key conditions ----
     [Fact]
