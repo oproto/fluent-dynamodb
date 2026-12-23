@@ -97,6 +97,9 @@ public partial class Store
 **Option B: S2 (Global Coverage, Better at Poles)**
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 [DynamoDbTable("stores")]
 public partial class Store
 {
@@ -119,6 +122,9 @@ public partial class Store
 **Option C: H3 (Hexagonal, Most Uniform Coverage)**
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 [DynamoDbTable("stores")]
 public partial class Store
 {
