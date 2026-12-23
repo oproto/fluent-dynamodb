@@ -694,7 +694,8 @@ public partial class ExpressionTranslator
             ExpressionType.LessThanOrEqual => "<=",
             ExpressionType.GreaterThan => ">",
             ExpressionType.GreaterThanOrEqual => ">=",
-            _ => throw new UnsupportedExpressionException(
+            _ => throw ThrowForNullableMemberIn(node, entityParameter, $"the operator '{node.NodeType}'")
+                ?? new UnsupportedExpressionException(
                 $"Binary operator '{node.NodeType}' is not supported in DynamoDB expressions. " +
                 $"Supported operators: ==, !=, <, >, <=, >=, &&, ||.",
                 node)
@@ -1281,6 +1282,66 @@ public partial class ExpressionTranslator
             operand);
     }
 
+    /// <summary>
+    /// For an expression that no translation exists for (an operator, a conditional test or a method call that reads the entity): when it reads the <c>Value</c> or
+    /// <c>HasValue</c> member of a nullable property of the entity, returns the exception that names that property (issue #443). Returns null when it does not,
+    /// so the caller throws its own message. Nothing is translated here: the shapes stay unsupported, the error says which property made the expression unsupported.
+    /// </summary>
+    private UnsupportedExpressionException? ThrowForNullableMemberIn(Expression node, ParameterExpression entityParameter, string use)
+    {
+        var member = FindNullableMemberOfEntity(node, entityParameter);
+        if (member == null)
+        {
+            return null;
+        }
+        var owner = member.Expression is MemberExpression property ? GetNestedPropertyPath(property) : DescribeEntityPath(member.Expression!);
+        return new UnsupportedExpressionException(
+            $"The {member.Member.Name} member of the nullable property '{owner}' cannot be used in {use}: this shape is not translated to DynamoDB. " +
+            $"Test the attribute with x.{owner}.HasValue or x.{owner}.AttributeExists(), or compare the property itself, for example x.{owner} == value " +
+            $"(x.{owner}.Value can be compared with ==, !=, <, <=, > and >=, and used with Between).",
+            node);
+    }
+
+    private static MemberExpression? FindNullableMemberOfEntity(Expression? node, ParameterExpression entityParameter)
+    {
+        switch (node)
+        {
+            case null:
+                return null;
+            case MemberExpression member:
+                if (IsNullableMember(member, out _) && member.Expression != null && ReferencesEntity(member.Expression, entityParameter))
+                {
+                    return member;
+                }
+                return FindNullableMemberOfEntity(member.Expression, entityParameter);
+            case MethodCallExpression call:
+                return FindNullableMemberOfEntity(call.Object, entityParameter)
+                    ?? call.Arguments.Select(argument => FindNullableMemberOfEntity(argument, entityParameter)).FirstOrDefault(found => found != null);
+            case UnaryExpression unary:
+                return FindNullableMemberOfEntity(unary.Operand, entityParameter);
+            case BinaryExpression binary:
+                return FindNullableMemberOfEntity(binary.Left, entityParameter) ?? FindNullableMemberOfEntity(binary.Right, entityParameter);
+            case ConditionalExpression conditional:
+                return FindNullableMemberOfEntity(conditional.Test, entityParameter)
+                    ?? FindNullableMemberOfEntity(conditional.IfTrue, entityParameter)
+                    ?? FindNullableMemberOfEntity(conditional.IfFalse, entityParameter);
+            case IndexExpression index:
+                return FindNullableMemberOfEntity(index.Object, entityParameter);
+            default:
+                return null;
+        }
+    }
+
+    private static bool ReferencesEntity(Expression node, ParameterExpression entityParameter) =>
+        node == entityParameter || node switch
+        {
+            MemberExpression member => member.Expression != null && ReferencesEntity(member.Expression, entityParameter),
+            MethodCallExpression call => (call.Object != null && ReferencesEntity(call.Object, entityParameter)) || call.Arguments.Any(argument => ReferencesEntity(argument, entityParameter)),
+            UnaryExpression unary => ReferencesEntity(unary.Operand, entityParameter),
+            IndexExpression index => index.Object != null && ReferencesEntity(index.Object, entityParameter),
+            _ => false
+        };
+
     /// <summary>The path of members below the entity parameter for a message, with <c>[...]</c> for an index (<c>Scores[...]</c>).</summary>
     private static string DescribeEntityPath(Expression node)
     {
@@ -1531,7 +1592,8 @@ public partial class ExpressionTranslator
             return Visit(node.Operand, entityParameter, context);
         }
 
-        throw new UnsupportedExpressionException(
+        throw ThrowForNullableMemberIn(node, entityParameter, $"the operator '{node.NodeType}'")
+            ?? new UnsupportedExpressionException(
             $"Unary operator '{node.NodeType}' is not supported in DynamoDB expressions. " +
             $"Supported operators: ! (NOT).",
             node);
@@ -1566,7 +1628,8 @@ public partial class ExpressionTranslator
         // The condition must not reference the entity parameter - it must be evaluable at translation time
         if (ReferencesEntityParameter(node.Test, entityParameter))
         {
-            throw new UnsupportedExpressionException(
+            throw ThrowForNullableMemberIn(node.Test, entityParameter, "the test of a conditional expression")
+                ?? new UnsupportedExpressionException(
                 "Conditional test cannot reference entity properties. " +
                 "Use captured variables or constants for the condition. " +
                 "Example: 'x => someFlag ? x.Field == value : true' is valid, " +
@@ -1817,7 +1880,8 @@ public partial class ExpressionTranslator
         // Reject method calls that reference the entity parameter
         if (ReferencesEntityParameter(node, entityParameter))
         {
-            throw new UnsupportedExpressionException(
+            throw ThrowForNullableMemberIn(node, entityParameter, $"a call of the method '{node.Method.Name}'")
+                ?? new UnsupportedExpressionException(
                 $"Method '{node.Method.Name}' cannot reference the entity parameter or its properties. " +
                 $"DynamoDB expressions cannot execute C# methods with entity data. " +
                 $"Only constants and captured variables are allowed on the right side of comparisons. " +

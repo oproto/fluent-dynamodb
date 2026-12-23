@@ -390,17 +390,27 @@ public class HasValueRequestTests
         }
     }
     [Fact]
-    public void OtherShapesOfHasValueAndValue_StillThrow()
+    public void OtherShapesOfHasValueAndValue_StillThrow_AndNameTheProperty()
     {
         foreach (var place in Places)
         {
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.IntN.HasValue.Equals(true))!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => (x.IntN.HasValue ? x.Name == "a" : x.Name == "b"))!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.IntN.Value.Equals(7))!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.IntN.Value.CompareTo(7) > 0)!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.IntN.Value.ToString() == "7")!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.IntN.Value + 1 > 5)!);
-            Assert.IsAssignableFrom<ExpressionTranslationException>(ThrownIn(place, x => x.ShortND5.Value.CompareTo((short)7) >= 0)!);
+            ShouldThrowNaming(place, x => x.IntN.HasValue.Equals(true), "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => (x.IntN.HasValue ? x.Name == "a" : x.Name == "b"), "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => x.IntN.Value.Equals(7), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value.CompareTo(7) > 0, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value.ToString() == "7", "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value + 1 > 5, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value % 2 == 1, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => -x.IntN.Value > 5, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.ShortND5.Value.CompareTo((short)7) >= 0, "'ShortND5'", "CompareTo");
+            ShouldThrowNaming(place, x => x.DecimalN.Value.Equals(1m), "'DecimalN'", "Value");
+            ShouldThrowNaming(place, x => x.Flag.HasValue.Equals(false), "'Flag'", "HasValue");
+            // a nested member names the whole path
+            ShouldThrowNaming(place, x => x.Address.Zip.Value.Equals(7), "'Address.Zip'", "Value");
+            ShouldThrowNaming(place, x => x.Address.Zip.Value + 1 > 5, "'Address.Zip'", "Value");
+            ShouldThrowNaming(place, x => (x.Address.Zip.HasValue ? x.Name == "a" : x.Name == "b"), "'Address.Zip'", "HasValue");
+            // a nullable member under a method that is otherwise unsupported
+            ShouldThrowNaming(place, x => x.Name.Equals(x.IntN.Value.ToString()), "'IntN'", "Value");
         }
     }
     [Fact]
