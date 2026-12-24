@@ -365,6 +365,58 @@ public class HasValueRequestTests
         }
     }
     [Fact]
+    public void NullableMembersUnderAnOuterCallOperatorOrConditional_AreRejected_AndNameTheProperty()
+    {
+        // HasValue, .Value and GetValueOrDefault() of a nullable property, each under a call (ToString, Between, Equals, CompareTo), an arithmetic operator and a ternary:
+        // every unsupported shape is rejected by an error that names the full path of the property and the member, never by a generic method or operator error
+        foreach (var place in Places)
+        {
+            // GetValueOrDefault()
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault().ToString() == "7", "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault().Between(1, 9), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault(5).Between(1, 9), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault().Equals(7), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault().CompareTo(7) > 0, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault() + 1 > 5, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => (x.IntN.GetValueOrDefault() > 5 ? x.Name == "a" : x.Name == "b"), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => ((long?)x.IntN).GetValueOrDefault().ToString() == "7", "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Address.Zip.GetValueOrDefault().ToString() == "7", "'Address.Zip'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Address.Zip.GetValueOrDefault().Between(1, 9), "'Address.Zip'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntND5.GetValueOrDefault().Between(1, 9), "'IntND5'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.ShortND5.GetValueOrDefault().ToString() == "7", "'ShortND5'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.DecimalN.GetValueOrDefault().Equals(1m), "'DecimalN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Name.Equals(x.IntN.GetValueOrDefault().ToString()), "'IntN'", "GetValueOrDefault");
+            // .Value
+            ShouldThrowNaming(place, x => (x.IntN.Value + 1).Between(1, 9), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value.ToString().Equals("7"), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.Value.CompareTo(7).Between(-1, 1), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => (x.IntN.Value > 5 ? x.Name == "a" : x.Name == "b"), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => (x.Address.Zip.Value + 1).Between(1, 9), "'Address.Zip'", "Value");
+            ShouldThrowNaming(place, x => x.Address.Zip.Value.ToString().Equals("7"), "'Address.Zip'", "Value");
+            ShouldThrowNaming(place, x => x.IntND5.Value.Equals(7).Equals(true), "'IntND5'", "Value");
+            // HasValue
+            ShouldThrowNaming(place, x => x.IntN.HasValue.ToString() == "True", "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => x.IntN.HasValue.Equals(true), "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => x.IntN.HasValue.CompareTo(true) == 0, "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => (x.IntN.HasValue ? 1 : 2).Between(1, 2), "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => (x.IntN.HasValue ? 1 : 2) + 1 > 1, "'IntN'", "HasValue");
+            ShouldThrowNaming(place, x => x.Address.Zip.HasValue.ToString() == "True", "'Address.Zip'", "HasValue");
+            ShouldThrowNaming(place, x => x.Address.Zip.HasValue.CompareTo(false) > 0, "'Address.Zip'", "HasValue");
+            // as an operand or receiver in other positions
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault() == x.Age.GetValueOrDefault(), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => !x.Flag.GetValueOrDefault(), "'Flag'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Flag.GetValueOrDefault() && x.Name == "a", "'Flag'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => -x.IntN.GetValueOrDefault() > 5, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.IntN.GetValueOrDefault() % 2 == 1, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Name.StartsWith(x.IntN.GetValueOrDefault().ToString()), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => new[] { 1, 2 }.Contains(x.IntN.GetValueOrDefault()), "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Lines[x.IntN.GetValueOrDefault()].Qty == 1, "'IntN'", "GetValueOrDefault");
+            ShouldThrowNaming(place, x => x.Lines[x.IntN.Value].Qty == 1, "'IntN'", "Value");
+            ShouldThrowNaming(place, x => new[] { 1, 2 }.Contains(x.IntN.Value), "'IntN'", "Value");
+            ShouldThrowNaming(place, x => x.IntN.HasValue == (x.Age.GetValueOrDefault() > 3), "'IntN'", "HasValue");
+        }
+    }
+    [Fact]
     public void HasValueComparedWithAnythingButABoolValue_IsRejected_AndNamesTheProperty()
     {
         bool? none = null;

@@ -422,7 +422,7 @@ public partial class ExpressionTranslator
                 var nullableInOr = FindNullableMemberOfEntity(node, entityParameter);
                 if (nullableInOr != null)
                 {
-                    if (nullableInOr.Member.Name == "HasValue" && nullableInOr.Expression is MemberExpression hasValueOwner)
+                    if (nullableInOr.Name == "HasValue" && nullableInOr.Owner is MemberExpression hasValueOwner)
                     {
                         throw HasValueInKeyCondition(hasValueOwner);
                     }
@@ -610,7 +610,8 @@ public partial class ExpressionTranslator
                 ExpressionType.LessThanOrEqual => "<=", // CompareOrdinal(...) <= 0 -> attr <= value
                 ExpressionType.GreaterThan => ">",     // CompareOrdinal(...) > 0 -> attr > value
                 ExpressionType.GreaterThanOrEqual => ">=", // CompareOrdinal(...) >= 0 -> attr >= value
-                _ => throw new UnsupportedExpressionException(
+                _ => throw ThrowForNullableMemberIn(node, entityParameter, $"the operator '{node.NodeType}'")
+                    ?? new UnsupportedExpressionException(
                     $"Binary operator '{node.NodeType}' is not supported with string.CompareOrdinal.",
                     node)
             };
@@ -647,7 +648,8 @@ public partial class ExpressionTranslator
                 ExpressionType.LessThanOrEqual => "<=", // CompareTo(...) <= 0 -> attr <= value
                 ExpressionType.GreaterThan => ">",     // CompareTo(...) > 0 -> attr > value
                 ExpressionType.GreaterThanOrEqual => ">=", // CompareTo(...) >= 0 -> attr >= value
-                _ => throw new UnsupportedExpressionException(
+                _ => throw ThrowForNullableMemberIn(node, entityParameter, $"the operator '{node.NodeType}'")
+                    ?? new UnsupportedExpressionException(
                     $"Binary operator '{node.NodeType}' is not supported with string.CompareTo.",
                     node)
             };
@@ -1427,30 +1429,42 @@ public partial class ExpressionTranslator
     /// </summary>
     private UnsupportedExpressionException? ThrowForNullableMemberIn(Expression node, ParameterExpression entityParameter, string use)
     {
-        var member = FindNullableMemberOfEntity(node, entityParameter);
-        if (member == null)
+        var found = FindNullableMemberOfEntity(node, entityParameter);
+        if (found == null)
         {
             return null;
         }
-        return NullableMemberNotSupported(member, use, node);
+        return NullableMemberNotSupported(found, use, node);
     }
 
-    private static UnsupportedExpressionException NullableMemberNotSupported(MemberExpression member, string use, Expression node)
+    private static UnsupportedExpressionException NullableMemberNotSupported(NullableUse use, string where, Expression node)
     {
-        var owner = member.Expression is MemberExpression property ? GetNestedPropertyPath(property) : DescribeEntityPath(member.Expression!);
+        var owner = use.Owner is MemberExpression property ? GetNestedPropertyPath(property) : DescribeEntityPath(use.Owner);
+        if (use.Name == "GetValueOrDefault")
+        {
+            return new UnsupportedExpressionException(
+                $"The GetValueOrDefault method of the nullable property '{owner}' cannot be used in {where}: DynamoDB has no default for an attribute that is not there. " +
+                $"Test the attribute with x.{owner}.HasValue or x.{owner}.AttributeExists(), or compare the property itself, for example x.{owner} == value.",
+                node);
+        }
         return new UnsupportedExpressionException(
-            $"The {member.Member.Name} member of the nullable property '{owner}' cannot be used in {use}: this shape is not translated to DynamoDB. " +
+            $"The {use.Name} member of the nullable property '{owner}' cannot be used in {where}: this shape is not translated to DynamoDB. " +
             $"Test the attribute with x.{owner}.HasValue or x.{owner}.AttributeExists(), or compare the property itself, for example x.{owner} == value " +
             $"(x.{owner}.Value can be compared with ==, !=, <, <=, > and >=, and used with Between).",
             node);
     }
-
     /// <summary>
-    /// Finds the first <c>Value</c> or <c>HasValue</c> member of a nullable that reads the entity, anywhere in an expression tree (every node type, nested lambdas included).
-    /// With no <paramref name="entityParameter"/>, a member that reads a parameter which no lambda inside the expression declares is found (the entity of an expression
+    /// A use of a nullable that reads the entity: its <c>Value</c> or <c>HasValue</c> member, or a call of its <c>GetValueOrDefault</c> method (issue #443).
+    /// <see cref="Owner"/> is the nullable operand (conversions of the property are looked through for the method).
+    /// </summary>
+    private sealed record NullableUse(string Name, Expression Owner);
+    /// <summary>
+    /// Finds the first <c>Value</c> or <c>HasValue</c> member, or <c>GetValueOrDefault</c> call, of a nullable that reads the entity, anywhere in an expression tree
+    /// (every node type, nested lambdas included).
+    /// With no <paramref name="entityParameter"/>, a use that reads a parameter which no lambda inside the expression declares is found (the entity of an expression
     /// that reached value capture).
     /// </summary>
-    private static MemberExpression? FindNullableMemberOfEntity(Expression? node, ParameterExpression? entityParameter)
+    private static NullableUse? FindNullableMemberOfEntity(Expression? node, ParameterExpression? entityParameter)
     {
         if (node == null)
         {
@@ -1460,18 +1474,13 @@ public partial class ExpressionTranslator
         finder.Visit(node);
         return finder.Found;
     }
-
     private sealed class NullableMemberFinder : ExpressionVisitor
     {
         private readonly ParameterExpression? _entityParameter;
         private readonly List<ParameterExpression> _bound = new();
-
         public NullableMemberFinder(ParameterExpression? entityParameter) => _entityParameter = entityParameter;
-
-        public MemberExpression? Found { get; private set; }
-
+        public NullableUse? Found { get; private set; }
         public override Expression? Visit(Expression? node) => Found != null ? node : base.Visit(node);
-
         protected override Expression VisitLambda<T>(Expression<T> node)
         {
             var count = _bound.Count;
@@ -1485,17 +1494,28 @@ public partial class ExpressionTranslator
                 _bound.RemoveRange(count, _bound.Count - count);
             }
         }
-
         protected override Expression VisitMember(MemberExpression node)
         {
             if (Found == null && IsNullableMember(node, out _) && ReadsEntity(node.Expression))
             {
-                Found = node;
+                Found = new NullableUse(node.Member.Name, node.Expression!);
                 return node;
             }
             return base.VisitMember(node);
         }
-
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (Found == null
+                && node.Method.Name == "GetValueOrDefault"
+                && node.Object != null
+                && Nullable.GetUnderlyingType(node.Object.Type) != null
+                && ReadsEntity(node.Object))
+            {
+                Found = new NullableUse("GetValueOrDefault", StripConvert(node.Object));
+                return node;
+            }
+            return base.VisitMethodCall(node);
+        }
         private bool ReadsEntity(Expression? node)
         {
             var reader = new EntityReader(_entityParameter, _bound);
@@ -1503,7 +1523,6 @@ public partial class ExpressionTranslator
             return reader.Reads;
         }
     }
-
     private sealed class EntityReader : ExpressionVisitor
     {
         private readonly ParameterExpression? _entityParameter;
@@ -3599,7 +3618,8 @@ public partial class ExpressionTranslator
             return BuildListIndexPath(node.Object!, listIndex!.Value, entityParameter, context);
         }
 
-        throw new UnsupportedExpressionException(
+        throw ThrowForNullableMemberIn(node, entityParameter, "an index expression")
+            ?? new UnsupportedExpressionException(
             $"Index expression is not supported in DynamoDB expressions. " +
             $"Supported patterns: DynamicFields indexer (x.DynamicFields[\"fieldName\"]) and list index access (x.Tags[0]).",
             node);
@@ -3653,7 +3673,8 @@ public partial class ExpressionTranslator
         // Check if expression references entity parameter
         if (ParameterReferenceVisitor.ContainsReference(indexExpr, entityParameter))
         {
-            throw new UnsupportedExpressionException(
+            throw ThrowForNullableMemberIn(indexExpr, entityParameter, "a list index")
+                ?? new UnsupportedExpressionException(
                 "List index cannot reference the entity parameter. " +
                 "Use a local variable, property, or method call that doesn't depend on the entity. " +
                 "Example: int idx = GetIndex(); .WithFilter(x => x.Tags[idx] == \"value\")",
