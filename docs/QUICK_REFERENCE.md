@@ -282,6 +282,8 @@ var session = new Session { SessionId = "session-1", ExpiresAt = DateTime.UtcNow
 ```csharp
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.SystemTextJson; // or NewtonsoftJson
 
 // 1. Define entity with [JsonBlob] property
@@ -328,7 +330,11 @@ static FluentDynamoDbOptions CreateAotOptions(JsonSerializerContext context) =>
 ### Blob Storage (S3)
 
 ```csharp
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Entity: the property is BlobData<T>, only a reference key is stored in DynamoDB
 [DynamoDbTable("attachments")]
@@ -445,6 +451,7 @@ if (found != null)
 
 ```csharp fixture=quick-reference
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Expression-based (type-safe, recommended)
 await usersTable.Update(userId)
@@ -700,6 +707,7 @@ await usersTable.Update(userId)
 
 ```csharp fixture=quick-reference
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 await usersTable.Update(userId)
     .Set(x => new UserUpdateModel
@@ -782,6 +790,7 @@ Filter conditions as lambda expressions:
 
 ```csharp fixture=quick-reference
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 
 // Equality
 Expression<Func<Product, bool>> equality = x => x.Category == "electronics";
@@ -1166,6 +1175,8 @@ var found = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789"
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -1212,6 +1223,7 @@ catch (ResourceNotFoundException)
 ### Create Custom Client
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
 

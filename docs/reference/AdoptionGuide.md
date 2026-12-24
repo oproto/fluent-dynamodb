@@ -168,6 +168,9 @@ var users = await table.Users.Query()
 #### Manual Approach
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+using Oproto.FluentDynamoDb.Storage;
 
 // No entity attributes needed, but manual mapping required
 public class User

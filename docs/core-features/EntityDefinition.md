@@ -613,6 +613,8 @@ A `null` nullable value is not written, as for every other nullable property. A 
 ```csharp
 using System.Globalization;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // The Race entity from above, abridged
 [DynamoDbTable("races")]

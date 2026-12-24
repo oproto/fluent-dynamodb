@@ -109,6 +109,7 @@ a company building modern SaaS solutions for small business finance and accounti
 ```csharp
 // Brief comment explaining what this example demonstrates
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Setup code if needed: create the generated table class once and reuse it
 // var table = new OrdersTable(dynamoDbClient);
@@ -239,6 +240,7 @@ Known failures are recorded in `tools/docs-validate/allowlist/*.json`, and only 
 
 - Follow the API Style Priority above: lambda expression first, then format string, then manual.
 - Do not add a sentence saying that a setting or API does not exist, except in troubleshooting entries and migration pages.
+- A snippet that shows at least one `using` line is a complete sample and shows every `using` it needs. `docs-validate` compiles it a second time with only its own usings and reports the missing lines (cause `missing-using`). Fragments and entity-only snippets without `using` lines are not held to this.
 - Do not invent helper classes only to wrap a trivial call.
 - The concept-level changelog policy in "Documentation Changelog Requirements" applies to these changes.
 - New public API or changed behavior also needs the documentation, `fluentdynamodb.md` and `ApiConsistencyTests` updates described in "Steering Document Synchronization" below.

@@ -434,6 +434,7 @@ After: a dictionary, stored under a new attribute name while the old JSON string
 
 ```csharp
 using System.Text.Json;
+using Oproto.FluentDynamoDb.Attributes;
 
 [DynamoDbTable("products")]
 public partial class Product
@@ -531,6 +532,10 @@ After: a reference to S3. `[BlobStorage]` with `BlobData<T>` replaces the remove
 
 ```csharp
 using System.Text;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("documents")]
 public partial class Document

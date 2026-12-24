@@ -404,6 +404,7 @@ Schema validation uses dedicated log event IDs:
 Perform schema validation during application startup, not on every request:
 
 ```csharp fixture=schema-validation
+using Amazon.DynamoDBv2;
 using Microsoft.Extensions.DependencyInjection;
 
 // ✅ Good: Validate once at startup

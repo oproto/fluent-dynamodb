@@ -227,6 +227,8 @@ Look in `obj/Debug/net8.0/generated/` for files like:
 Generated code uses the same namespace as your entity. Ensure you're using the correct namespace:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 namespace YourNamespace
 {
     [DynamoDbTable("users")]

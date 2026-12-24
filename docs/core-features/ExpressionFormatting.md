@@ -260,6 +260,7 @@ Separators are text, so format the number yourself:
 
 ```csharp fixture=expression-formatting
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Thousands separator
 await table.Accounts.Update(Account.Keys.Pk("acct123"))
@@ -278,6 +279,7 @@ await table.Accounts.Update(Account.Keys.Pk("acct123"))
 
 ```csharp fixture=expression-formatting
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Currency format (culture-dependent, so pass the culture you want)
 await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
@@ -290,6 +292,7 @@ await table.Orders.Update(Order.Keys.Pk("customer123"), "order123")
 
 ```csharp fixture=expression-formatting
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Store the fraction as a number
 await table.Metrics.Update(Metric.Keys.Pk("metric123"))

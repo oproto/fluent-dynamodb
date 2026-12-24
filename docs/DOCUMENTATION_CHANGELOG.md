@@ -55,6 +55,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 ## [2026-12-23]
 
+### Corrected Behavior: samples that show `using` lines show every namespace they need
+
+**Affected pages:** 50 pages under `docs/`, `.kiro/steering/documentation.md` and `.kiro/steering/fluentdynamodb.md`; the most changed are `docs/examples/ProjectionModelsExamples.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/reference/ErrorHandling.md`, `docs/advanced-topics/ClientConfiguration.md` and `docs/core-features/QueryingData.md`
+
+- The builder terminals and expression methods that a sample calls on a request builder (`GetItemAsync`, `PutAsync`, `ToListAsync`, `WithFilter`, `WithAttribute`, `WithValue`, ...) are extension methods in `Oproto.FluentDynamoDb.Requests.Extensions`. A complete sample that calls them has `using Oproto.FluentDynamoDb.Requests.Extensions;`, next to `using Oproto.FluentDynamoDb;` (the table, options and `DynamoDbBatch` types), `using Oproto.FluentDynamoDb.Attributes;` (entity attributes) and `using Amazon.DynamoDBv2;` or `using Amazon.DynamoDBv2.Model;` when it names an SDK type.
+- A sample that lists only some of these lines does not compile in a project that has none of them as global usings. Before, such samples listed the unusual namespaces (`Amazon.DynamoDBv2.Model`, `Oproto.FluentDynamoDb.Expressions`) and left out the one every builder call needs. Every sample with `using` lines now lists all of the namespaces it uses. Samples without `using` lines (fragments and entity-only samples) stay as they were.
+
 ### Newly Documented: `HasValue` and `.Value` of a nullable property in a lambda condition
 
 **Affected pages:** `docs/core-features/LinqExpressions.md` ("HasValue and Value of a Nullable Property", "Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Lambda Expression Functions", "Values Compared With a Property")
