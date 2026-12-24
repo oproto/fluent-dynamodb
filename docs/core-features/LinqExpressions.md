@@ -393,11 +393,12 @@ table.Users.Scan()
 - `HasValue` compared with another property or condition of the entity (`x.A.HasValue == x.B.HasValue`), with a `bool?` that is `null`, or combined with `&`, `|` or `^`.
 - A member read below `Value` (`x.CreatedAt.Value.Year`). DynamoDB stores the property as one attribute.
 - `Value` of a property with a `Format` that is converted to another type in the comparison (`x.Count.Value == 7L` with `Format = "D5"`, `(long)x.Count.Value == 7`), because the compared value could not be formatted like the stored text. Compare with a value of the property type.
+- `Value` under a conversion that can change the number: a narrowing or checked cast (`(byte)x.Count.Value == 1`, `checked((int)x.Total.Value) == 7`), a rounding conversion (`(float)x.Count.Value`, or `(double)` of a `long` property) or a conversion to another kind of type. C# compares the converted number, DynamoDB compares the stored one, so the condition would match other items. Lossless widening (`(long)x.Count.Value`, `(double)x.Count.Value`, `(decimal)x.Count.Value`) and the lifting to `T?` are the property itself.
 - `Value` or `HasValue` inside any other expression that is not a condition on the property, for example in an array or a lambda (`new[] { x.Count.Value }.Contains(1)`).
 - `HasValue` or `Value` of a nullable list element or dictionary value (`x.Scores[0].HasValue`).
 - `Value` of a nullable enum compared with an enum value (`x.Status.Value == Status.Shipped`), because the compiler compares the numbers of the enum. Compare the property itself: `x.Status == Status.Shipped`.
 
-`HasValue` is not valid in a key condition (`Query().Where(...)`), because a key condition compares the partition key and the sort key. It throws `InvalidKeyExpressionException`. Put it in the filter instead: `Query(x => x.PartitionKey == userId, x => x.DeletedAt.HasValue)`.
+`HasValue` is not valid in a key condition (`Query().Where(...)`), because a key condition compares the partition key and the sort key. It throws `InvalidKeyExpressionException`, also when it is combined with `||` (`x.Pk == a || x.Count.HasValue`). Put it in the filter instead: `Query(x => x.PartitionKey == userId, x => x.DeletedAt.HasValue)`.
 
 ### Size
 

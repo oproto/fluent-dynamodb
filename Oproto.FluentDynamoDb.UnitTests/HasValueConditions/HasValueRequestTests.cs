@@ -517,6 +517,54 @@ public class HasValueRequestTests
             ShouldThrowNaming(place, x => ((int?)x.ShortND5).GetValueOrDefault() == 7, "'ShortND5'", "GetValueOrDefault");
         }
     }
+    [Fact]
+    public void ConversionOfValueThatCanChangeTheNumber_IsRejected_AndNamesTheProperty()
+    {
+        foreach (var place in Places)
+        {
+            // (byte)257 is 1 in C# and 257 in DynamoDB: the stripped cast would match other items
+            ShouldThrowNaming(place, x => (byte)x.IntN.Value == (byte)1, "'IntN'", "Value", "conver");
+            ShouldThrowNaming(place, x => checked((byte)x.IntN.Value) == (byte)1, "'IntN'", "Value", "conver");
+            ShouldThrowNaming(place, x => (short)x.IntN.Value > 5, "'IntN'");
+            ShouldThrowNaming(place, x => (int)x.LongN.Value == 7, "'LongN'");
+            ShouldThrowNaming(place, x => checked((int)x.LongN.Value) == 7, "'LongN'");
+            ShouldThrowNaming(place, x => (int)x.DecimalN.Value == 7, "'DecimalN'");
+            ShouldThrowNaming(place, x => (long)x.DoubleN.Value == 7L, "'DoubleN'");
+            ShouldThrowNaming(place, x => (float)x.IntN.Value == 7f, "'IntN'");
+            ShouldThrowNaming(place, x => (double)x.LongN.Value == 7d, "'LongN'");
+            ShouldThrowNaming(place, x => (int)(long)x.IntN.Value == 7, "'IntN'");
+            ShouldThrowNaming(place, x => (byte)x.Address.Zip.Value == (byte)1, "'Address.Zip'");
+            ShouldThrowNaming(place, x => x.Pk == "a" && (byte)x.IntN.Value == (byte)1, "'IntN'");
+            ShouldThrowNaming(place, x => ((byte)x.IntN.Value).Between((byte)1, (byte)9), "'IntN'");
+            ShouldThrowNaming(place, x => (object)x.IntN.Value != null, "'IntN'");
+        }
+    }
+    [Fact]
+    public void LosslessConversionOfValue_IsThePropertyItself()
+    {
+        long sevenLong = 7;
+        var pairs = new (Expression<Func<HvItem, bool>> ValueForm, Expression<Func<HvItem, bool>> PropertyForm)[]
+        {
+            (x => (double)x.IntN.Value == 7d, x => (double)x.IntN == 7d),
+            (x => (decimal)x.IntN.Value == 7m, x => (decimal)x.IntN == 7m),
+            (x => (long?)x.IntN.Value == sevenLong, x => (long?)x.IntN == sevenLong),
+            (x => (int?)x.IntN.Value == 7, x => x.IntN == 7),
+            (x => x.ShortN.Value == 7, x => x.ShortN == 7),
+            (x => (decimal)x.LongN.Value == 7m, x => (decimal)x.LongN == 7m),
+            (x => x.CharN.Value == 'a', x => x.CharN == 'a'),
+        };
+        foreach (var place in Places)
+        {
+            foreach (var (valueForm, propertyForm) in pairs)
+            {
+                var actual = Raw(place, valueForm);
+                var expected = Raw(place, propertyForm);
+                actual.Text.Should().Be(expected.Text, $"{place}: {valueForm}");
+                actual.Names.Should().BeEquivalentTo(expected.Names, $"{place}: {valueForm}");
+                actual.Values.Should().BeEquivalentTo(expected.Values, $"{place}: {valueForm}");
+            }
+        }
+    }
     private sealed class Wrapper
     {
         public int V { get; set; }
@@ -742,6 +790,33 @@ public class HasValueRequestTests
                 .And.NotContain("Nested property access", "the old text read 'Property 'Nested property access ...' is not a key attribute'")
                 .And.Contain("key condition");
         }
+    }
+    [Fact]
+    public void HasValue_UnderOrInAKeyCondition_IsRejected_AndNamesTheProperty()
+    {
+        var table = Table();
+        foreach (Expression<Func<HvItem, bool>> keyCondition in new Expression<Func<HvItem, bool>>[]
+        {
+            x => x.Pk == "a" || x.IntN.HasValue,
+            x => x.IntN.HasValue || x.Pk == "a",
+            x => x.Pk == "a" || !x.IntN.HasValue,
+            x => x.Pk == "a" || x.IntN.HasValue == true,
+            x => x.Pk == "a" || x.Address.Zip.HasValue,
+        })
+        {
+            var ex = Record.Exception(() => table.HvItems.Query(keyCondition));
+            ex.Should().BeAssignableTo<Exception>(keyCondition.ToString());
+            ex!.Message.Should().Contain("HasValue", keyCondition.ToString()).And.Contain("key condition");
+            ex.Message.Should().MatchRegex("'(IntN|Address\\.Zip)'", keyCondition.ToString());
+        }
+    }
+    [Fact]
+    public void Value_UnderOrInAKeyCondition_IsRejected_AndNamesTheProperty()
+    {
+        var table = Table();
+        var ex = Record.Exception(() => table.HvItems.Query(x => x.Pk == "a" || x.IntN.Value > 5));
+        ex.Should().BeOfType<UnsupportedExpressionException>();
+        ex!.Message.Should().Contain("'IntN'").And.Contain("OR");
     }
     [Fact]
     public void ValueOfANonKeyProperty_InAKeyCondition_IsRejected_LikeTheProperty()

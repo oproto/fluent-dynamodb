@@ -233,6 +233,8 @@ public partial class ExpressionTranslator
     {
         // Get the entity parameter (the 'x' in 'x => x.Id == value')
         var entityParameter = expression.Parameters[0];
+        // A conversion of x.Prop.Value that can change the number is rejected before anything is translated (issue #443)
+        RejectValueChangingConversionOfNullableValue(expression.Body, entityParameter);
 
         // Check if the body is a bare boolean member expression (e.g., x => x.IsActive)
         var body = expression.Body;
@@ -416,6 +418,16 @@ public partial class ExpressionTranslator
             // Only throw for key expressions (KeysOnly mode) - filter expressions support OR between entity conditions
             if (node.NodeType == ExpressionType.OrElse && context.ValidationMode == ExpressionValidationMode.KeysOnly)
             {
+                // HasValue or Value of a nullable property under OR in a key condition: the error names the property (issue #443)
+                var nullableInOr = FindNullableMemberOfEntity(node, entityParameter);
+                if (nullableInOr != null)
+                {
+                    if (nullableInOr.Member.Name == "HasValue" && nullableInOr.Expression is MemberExpression hasValueOwner)
+                    {
+                        throw HasValueInKeyCondition(hasValueOwner);
+                    }
+                    throw NullableMemberNotSupported(nullableInOr, "a key condition combined with OR (DynamoDB key expressions do not support OR)", node);
+                }
                 // Check if this is actually a valid OR pattern (one side is a ternary that will evaluate to empty)
                 // If both sides truly reference entity properties directly, throw
                 var leftIsDirectEntityRef = IsDirectEntityPropertyComparison(node.Left, entityParameter);
@@ -1315,6 +1327,99 @@ public partial class ExpressionTranslator
         }
     }
 
+    /// <summary>
+    /// Rejects a conversion around <c>x.Prop.Value</c> of a nullable property that can change the value: a narrowing or checked cast (<c>(byte)x.IntN.Value</c>),
+    /// a conversion to a floating point type that rounds, or a conversion to a type that is not a number. The translator drops conversions, so the condition would compare
+    /// the stored number where the C# expression compares the converted one and match other items (issue #443). Only the identity, the lifting to <c>T?</c> and
+    /// the lossless widening of a number are looked through. A nullable enum <c>Value</c> that the compiler converts to its number is rejected where the comparison is built.
+    /// </summary>
+    private static void RejectValueChangingConversionOfNullableValue(Expression body, ParameterExpression entityParameter)
+    {
+        new ValueConversionChecker(entityParameter).Visit(body);
+    }
+    private static bool IsValuePreservingConversion(Type from, Type to)
+    {
+        if (from == to || Nullable.GetUnderlyingType(to) == from)
+        {
+            return true;
+        }
+        if (from.IsEnum)
+        {
+            // Left to the check of the comparison, which says why the number of an enum cannot be compared
+            return true;
+        }
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+        if (from == typeof(char))
+        {
+            return target == typeof(ushort) || target == typeof(int) || target == typeof(uint) || target == typeof(long) || target == typeof(ulong)
+                || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        }
+        if (from == typeof(sbyte)) return target == typeof(short) || target == typeof(int) || target == typeof(long) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(byte)) return target == typeof(short) || target == typeof(ushort) || target == typeof(int) || target == typeof(uint) || target == typeof(long) || target == typeof(ulong) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(short)) return target == typeof(int) || target == typeof(long) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(ushort)) return target == typeof(int) || target == typeof(uint) || target == typeof(long) || target == typeof(ulong) || target == typeof(float) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(int)) return target == typeof(long) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(uint)) return target == typeof(long) || target == typeof(ulong) || target == typeof(double) || target == typeof(decimal);
+        if (from == typeof(long) || from == typeof(ulong)) return target == typeof(decimal);
+        if (from == typeof(float)) return target == typeof(double);
+        return false;
+    }
+    private sealed class ValueConversionChecker : ExpressionVisitor
+    {
+        private readonly ParameterExpression _entityParameter;
+        private readonly List<ParameterExpression> _bound = new();
+        public ValueConversionChecker(ParameterExpression entityParameter) => _entityParameter = entityParameter;
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            var count = _bound.Count;
+            _bound.AddRange(node.Parameters);
+            try
+            {
+                return base.VisitLambda(node);
+            }
+            finally
+            {
+                _bound.RemoveRange(count, _bound.Count - count);
+            }
+        }
+        protected override Expression VisitUnary(UnaryExpression node)
+        {
+            if (node.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked)
+            {
+                // A checked conversion throws in C# for a value that does not fit, which a condition cannot do: only the lossless conversions are looked through
+                var current = (Expression)node;
+                var preserving = true;
+                while (current is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
+                {
+                    if (!IsValuePreservingConversion(conversion.Operand.Type, conversion.Type))
+                    {
+                        preserving = false;
+                    }
+                    current = conversion.Operand;
+                }
+                if (!preserving
+                    && IsNullableMember(current, out var member)
+                    && member.Member.Name == "Value"
+                    && member.Expression is MemberExpression property
+                    && ReadsEntity(property))
+                {
+                    var path = GetNestedPropertyPath(property);
+                    throw new UnsupportedExpressionException(
+                        $"The Value member of the nullable property '{path}' is converted to {node.Type.Name} in this expression, and the conversion can change the number " +
+                        $"(a narrowing, checked or rounding cast, or a conversion to another kind of type), so the condition would compare other values than the C# expression does. " +
+                        $"Compare the property with a value of its own type, without a cast, for example x.{path}.Value == value.",
+                        node);
+                }
+            }
+            return base.VisitUnary(node);
+        }
+        private bool ReadsEntity(Expression node)
+        {
+            var reader = new EntityReader(_entityParameter, _bound);
+            reader.Visit(node);
+            return reader.Reads;
+        }
+    }
     /// <summary>
     /// For an expression that no translation exists for (an operator, a conditional test or a method call that reads the entity): when it reads the <c>Value</c> or
     /// <c>HasValue</c> member of a nullable property of the entity, returns the exception that names that property (issue #443). Returns null when it does not,
