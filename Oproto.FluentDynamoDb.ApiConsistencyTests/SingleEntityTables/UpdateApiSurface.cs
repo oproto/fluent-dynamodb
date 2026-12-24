@@ -176,6 +176,33 @@ public class UpdateApiSurface
     }
 
     [Fact(Skip = "API Surface Validation")]
+    public async Task NestedMapNoUpdate_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        NestedReadHostTable table = new NestedReadHostTable(client, "nestedReadHost", options: null);
+        var updateMeta = true;
+        // NoUpdate() on a nested map member: the other branch of a conditional that builds the nested model inline (GitHub issue #452)
+        await table.NestedReadHosts.Update("1")
+            .Set(x => new NestedReadHostUpdateModel
+            {
+                Name = "renamed",
+                Meta = updateMeta ? new NestedReadMetaUpdateModel { Counter = 1 } : x.Meta.NoUpdate()
+            })
+            .UpdateAsync();
+        // NoUpdate() on a map inside an inline nested model
+        await table.NestedReadHosts.Update("1")
+            .Set(x => new NestedReadHostUpdateModel
+            {
+                Meta = new NestedReadMetaUpdateModel
+                {
+                    Counter = 1,
+                    Inner = updateMeta ? new NestedReadInnerUpdateModel { Hits = 1 } : x.Meta.Inner.NoUpdate()
+                }
+            })
+            .UpdateAsync();
+    }
+
+    [Fact(Skip = "API Surface Validation")]
     public async Task RawSdkOverloads_Update_ShouldCompile()
     {
         var client = Substitute.For<IAmazonDynamoDB>();

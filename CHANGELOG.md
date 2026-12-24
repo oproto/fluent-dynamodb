@@ -7,6 +7,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- `NoUpdate()` on a nested map member of an update lambda: `Set(x => new Model { Address = flag ? new AddressUpdateModel { ... } : x.Address.NoUpdate() })` writes the nested paths when `flag` is true and nothing when it is false. The source generator emits the method on the update expressions class of every entity; an entity with its own property named `NoUpdate` gets no method (#452).
+
 ### Fixed
 
 - A failed condition in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, and the other AWS errors (a missing table, throttling, a transaction conflict, an idempotency mismatch, a collection size limit, a service error, an expired iterator) keep their own error types: the Result methods map the AWS exception inside the `DynamoDbMappingException` that the typed terminals throw. This applies to every Result method that goes through a typed terminal (get, query and scan lists and composite reads, put, update, delete, the PartiQL select, the spatial queries and the generated convenience methods). Before, every such failure was a `MappingError` (#460). Code that matches `MappingError` for a conditional failure stops matching. An AWS exception that has no error type of its own (a `ValidationException`, for example) is now an `UnexpectedError`, as it already was in the batch, transaction and PartiQL statement methods. The `DynamoDbMappingException` stays in `error.Reasons`, and the throwing methods are unchanged.
@@ -20,6 +24,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - A documentation sample that shows `using` lines is a complete sample and shows every `using` it needs, and `tools/docs-validate` checks that. Before, the snippet check imported the library and `Amazon.DynamoDBv2` namespaces for every snippet, so 171 samples in 52 files compiled without the `using Oproto.FluentDynamoDb.Requests.Extensions;`, `using Amazon.DynamoDBv2;` and other lines a reader needs. Those lines are added. A snippet with at least one `using` directive is now compiled a second time with only its own usings and fails with the cause `missing-using` that names the lines to add. Fragments and entity-only snippets without `using` lines are unchanged (#462).
 
 ### Fixed
+- A nested update model held in a variable (captured by the lambda) in `Update().Set(x => new Model { ... })` throws `UnsupportedExpressionException` instead of writing the type name of the model as a string. Build the nested model inline or skip it with `x.Member.NoUpdate()` (#452).
 - The `MicrosoftExtensionsLoggingAdapter` renders the named placeholders of the library's log messages (`{EntityType}`, ...) and keeps them as structured properties. Before, the raw template was logged and the arguments were lost (#444). Values are formatted with the invariant culture, as in every `ILogger` message, and a call with fewer arguments than placeholders logs `(null)` for the missing ones.
 
 - An entity whose partition key is computed or prefixed and whose sort key is a bare non-string type (`DateTime`, `DateTimeOffset`, `DateOnly`, ...) generates typed `Get`/`Delete` overloads that compile. Before, the generated table class did not compile (CS1503) (#433).

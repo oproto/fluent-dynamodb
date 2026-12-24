@@ -54,6 +54,13 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 <!-- Add new entries below this line, with most recent at the top -->
 
 ## [2026-12-23]
+### Corrected Behavior: a nested update model must be built inline in `Set(x => new Model { ... })`
+**Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline", "Nested Updates vs Full Replacement", Troubleshooting)
+- A nested update model (`ShippingAddress = new AddressUpdateModel { City = "Portland" }`) becomes nested paths only when it is written inline in the lambda. A generated `*UpdateModel` instance from a variable, a field or property of another object, a method result, a subclass of the model or `new AddressUpdateModel()` without an object initializer now throws `UnsupportedExpressionException` from `Set()`. It used to be written as the type name of the model in a string attribute.
+- The "replace the entire nested object" example assigned a captured `AddressUpdateModel`. It did not replace the map: it wrote the type name. An inline model with every member updates one path per member and keeps other members of the stored map. `Put` replaces the whole map.
+### Newly Documented: `NoUpdate()` on a nested map member
+**Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline"), `docs/core-features/ExpressionBasedUpdates.md`, `.kiro/steering/fluentdynamodb.md`
+- `x.ShippingAddress.NoUpdate()` skips a nested map in an update lambda, as `x.Name.NoUpdate()` skips a scalar. Use it as the other branch of a conditional: `ShippingAddress = flag ? new AddressUpdateModel { City = "Portland" } : x.ShippingAddress.NoUpdate()` writes nested paths when `flag` is true and nothing when it is false. A captured `null` stays `SET attr = NULL`.
 
 ### Corrected Behavior: samples that show `using` lines show every namespace they need
 

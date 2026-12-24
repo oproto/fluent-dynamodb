@@ -1174,6 +1174,12 @@ await table.Products.Update(productId).Set(x => x.Metadata.Keywords.Append("sale
 // Assigning a literal still works: SET #stats.#viewCount = :v0
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = 5 } }).UpdateAsync();
 ```
+A nested update model must be built inline (`Stats = new StatsUpdateModel { ... }`). A generated `*UpdateModel` held in a variable, a field, a property or a method result (or a subclass of one) throws `UnsupportedExpressionException` from `Set()`; a captured `null` is still `SET attr = NULL`. To skip a nested map conditionally use the generated `x.Stats.NoUpdate()` as the other branch (the condition must not read `x`; an entity with its own `NoUpdate` property gets no such method).
+```csharp fixture=maps-lists
+var updateStats = true;
+// updateStats = true: SET #stats.#viewCount = :v0. false: no write for stats
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = updateStats ? new StatsUpdateModel { ViewCount = 5 } : x.Stats.NoUpdate() }).UpdateAsync();
+```
 ## Set Operations
 
 ```csharp fixture=maps-lists

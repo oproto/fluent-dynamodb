@@ -53,7 +53,9 @@ namespace TestNamespace
         var code = updateExpressionsFile!.SourceText.ToString();
         
         // Verify compilation
-        CompilationVerifier.AssertGeneratedCodeCompiles(code, source);
+        // NoUpdate() of the expressions class returns the update model, which is generated beside it
+        var updateModelCode = result.GeneratedSources.First(s => s.FileName.Contains("TestEntityUpdateModel.g.cs")).SourceText.ToString();
+        CompilationVerifier.AssertGeneratedCodeCompiles(code, source, updateModelCode);
         
         // Verify class structure
         code.ShouldContainClass("TestEntityUpdateExpressions");

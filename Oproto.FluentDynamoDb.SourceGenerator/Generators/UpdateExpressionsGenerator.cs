@@ -118,6 +118,13 @@ internal static class UpdateExpressionsGenerator
             }
         }
 
+        // Skips this member of the parent when the class is the type of a nested map: x.MailingAddress.NoUpdate() (issue #452).
+        // A property named NoUpdate keeps its place: the method is not emitted, so the generated class always compiles.
+        if (!entity.Properties.Any(p => p.PropertyName == NoUpdateMethodName))
+        {
+            GenerateNoUpdateMethod(sb, entity);
+        }
+
         // Close class
         sb.AppendLine("    }");
 
@@ -125,6 +132,34 @@ internal static class UpdateExpressionsGenerator
         NamespaceBlock.Close(sb, entity.Namespace);
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The name of the method that skips a nested map member in an update lambda.
+    /// </summary>
+    internal const string NoUpdateMethodName = "NoUpdate";
+
+    /// <summary>
+    /// Emits <c>NoUpdate()</c>, which returns the update model of the class so that a conditional such as
+    /// <c>flag ? new AddressUpdateModel { ... } : x.MailingAddress.NoUpdate()</c> has one type. The translator skips the member.
+    /// </summary>
+    private static void GenerateNoUpdateMethod(StringBuilder sb, EntityModel entity)
+    {
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>");
+        sb.AppendLine("        /// Skips this nested map in an update expression: no operation is generated for it and the stored map is left unchanged.");
+        sb.AppendLine("        /// </summary>");
+        sb.AppendLine("        /// <returns>Never returns - this method throws if called directly.</returns>");
+        sb.AppendLine("        /// <exception cref=\"global::System.InvalidOperationException\">Always thrown - this method is only for use in update expressions.</exception>");
+        sb.AppendLine("        /// <remarks>");
+        sb.AppendLine("        /// Use it as the other branch of a conditional, for example <c>MailingAddress = flag ? new AddressUpdateModel { ... } : x.MailingAddress.NoUpdate()</c>.");
+        sb.AppendLine("        /// This is different from assigning <c>null</c>, which sets the attribute to the DynamoDB NULL type.");
+        sb.AppendLine("        /// </remarks>");
+        sb.AppendLine("        [global::Oproto.FluentDynamoDb.Expressions.ExpressionOnly]");
+        sb.AppendLine($"        public {entity.ClassName}UpdateModel NoUpdate()");
+        sb.AppendLine("            => throw new global::System.InvalidOperationException(");
+        sb.AppendLine("                \"This method is only for use in update expressions and should not be called directly. \" +");
+        sb.AppendLine("                \"Use it within a Set() lambda to skip updating a nested map conditionally.\");");
     }
 
     /// <summary>
