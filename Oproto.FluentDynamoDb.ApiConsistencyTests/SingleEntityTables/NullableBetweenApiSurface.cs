@@ -1,3 +1,4 @@
+#pragma warning disable CS8629 // the patterns read .Value of a nullable property on purpose
 using Amazon.DynamoDBv2;
 using NSubstitute;
 using Oproto.FluentDynamoDb.ApiConsistencyTests.Entities;
@@ -31,5 +32,32 @@ public class NullableBetweenApiSurface
 
         // === Conditions of the write builders ===
         await table.NullableBetweenEntitys.Put(new NullableBetweenEntity { Pk = "p" }).Where(x => x.AgeMaybe.Between(1, 5)).PutAsync();
+    }
+
+    [Fact(Skip = "API Surface Validation")]
+    public async Task HasValueAndValueOfNullableProperties_ShouldCompile()
+    {
+        var client = Substitute.For<IAmazonDynamoDB>();
+        NullableBetweenTable table = new NullableBetweenTable(client, "nullableBetween", options: null);
+        var from = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // === HasValue is attribute_exists, !HasValue is attribute_not_exists ===
+        var results = await table.NullableBetweenEntitys.Query(x => x.Pk == "p")
+            .WithFilter(x => x.AgeMaybe.HasValue)
+            .ToListAsync();
+        results = await table.NullableBetweenEntitys.Query(x => x.Pk == "p")
+            .WithFilter(x => !x.AgeMaybe.HasValue || x.PriceMaybe.HasValue == false)
+            .ToListAsync();
+        results = await table.NullableBetweenEntitys.Query(x => x.Pk == "p", x => x.SeenMaybe.HasValue)
+            .ToListAsync();
+
+        // === .Value is the property itself ===
+        results = await table.NullableBetweenEntitys.Query(x => x.Pk == "p")
+            .WithFilter(x => x.AgeMaybe.HasValue && x.AgeMaybe.Value > 18 && x.SeenMaybe.Value >= from)
+            .ToListAsync();
+
+        // === Conditions of the write builders ===
+        await table.NullableBetweenEntitys.Put(new NullableBetweenEntity { Pk = "p" }).Where(x => !x.AgeMaybe.HasValue).PutAsync();
+        await table.NullableBetweenEntitys.Delete("p").Where(x => x.AgeMaybe.HasValue && x.AgeMaybe.Value < 5).DeleteAsync();
     }
 }

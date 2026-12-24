@@ -195,7 +195,7 @@ table.Users.Query(x => x.PartitionKey == userId).WithFilter(x => x.Score >= 50);
 // Translates to: #attr0 >= :p0
 ```
 
-A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property is compared with a value of its own type or with a nullable value of its own type (`x.Count == nullableCount`). Both are written like a Put writes the property: the `Format` of the property is applied to the value, so a number with `Format = "D5"` is compared with the text `00007`, whether the value is an `int` or an `int?`. An enum property with `Format = "D"` is formatted when it is compared with an `enum?` value. An `enum?` property with a `Format` is formatted whether it is compared with an `enum?` value, an enum local or an enum constant. An `enum` property (not nullable) compared with an enum local or constant does not apply the `Format`. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is compared as the formatted text in every shape. C# promotes such a property to `int` in a comparison, the translator looks through that conversion, and the `Format` is applied to the value converted to the type of the property, whether the value is a `T`, a `T?`, an `int` constant or variable, or a wider type. A value that does not fit the type of the property (`x.Short == 70000`, a negative value for a `byte`, a `double` with a fraction) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called, before any request. A cast that narrows such a property (`(byte)x.Short`), `CompareTo` on it and the `Value` member, the `HasValue` member and `GetValueOrDefault()` of a nullable one (`x.ShortN.Value`, `x.ShortN.HasValue`) throw `UnsupportedExpressionException` that names the property and its `Format`. A property of another number type is formatted when the value has the type of the property; a value that C# widens the property to (an `int` property compared with a `long`) is sent as the number. A property without a `Format` is compared as the number, as before.
+A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property is compared with a value of its own type or with a nullable value of its own type (`x.Count == nullableCount`). Both are written like a Put writes the property: the `Format` of the property is applied to the value, so a number with `Format = "D5"` is compared with the text `00007`, whether the value is an `int` or an `int?`. An enum property with `Format = "D"` is formatted when it is compared with an `enum?` value. An `enum?` property with a `Format` is formatted whether it is compared with an `enum?` value, an enum local or an enum constant. An `enum` property (not nullable) compared with an enum local or constant does not apply the `Format`. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is compared as the formatted text in every shape. C# promotes such a property to `int` in a comparison, the translator looks through that conversion, and the `Format` is applied to the value converted to the type of the property, whether the value is a `T`, a `T?`, an `int` constant or variable, or a wider type. A value that does not fit the type of the property (`x.Short == 70000`, a negative value for a `byte`, a `double` with a fraction) throws `ExpressionTranslationException` when `Where` or `WithFilter` is called, before any request. A cast that narrows such a property (`(byte)x.Short`), `CompareTo` on it and `GetValueOrDefault()` of a nullable one throw `UnsupportedExpressionException` that names the property and its `Format`. The `HasValue` and `Value` members of a nullable one are translated like those of every other nullable property (see [HasValue and Value of a Nullable Property](#hasvalue-and-value-of-a-nullable-property)). A property of another number type is formatted when the value has the type of the property; a value that C# widens the property to (an `int` property compared with a `long`) is sent as the number. A property without a `Format` is compared as the number, as before.
 
 ### String Comparison Operators
 
@@ -333,6 +333,72 @@ table.Users.Scan()
     .ToListAsync();
 // Translates to: attribute_not_exists(#attr0)
 ```
+
+### HasValue and Value of a Nullable Property
+
+`HasValue` of a nullable property (`int?`, `DateTime?`, `decimal?`, an enum, `Guid?` and so on, also a member of a nested map) tests whether the attribute exists. It builds the same expression as `AttributeExists()`, and its negation builds the same expression as `AttributeNotExists()`:
+
+```csharp fixture=linq-expressions
+// Items that have a DeletedAt attribute
+table.Users.Scan()
+    .WithFilter(x => x.DeletedAt.HasValue)
+    .ToListAsync();
+// Translates to: attribute_exists(#attr0)
+
+// Items that have none
+table.Users.Scan()
+    .WithFilter(x => !x.DeletedAt.HasValue)
+    .ToListAsync();
+// Translates to: attribute_not_exists(#attr0)
+```
+
+These shapes are translated in a filter and in the condition of a Put, Update, Delete or transaction condition check (the FluentResults terminals send the same request):
+
+| Lambda | Translates to |
+|--------|---------------|
+| `x.P.HasValue`, `x.P.HasValue == true`, `x.P.HasValue != false` | `attribute_exists(#p)` |
+| `!x.P.HasValue`, `x.P.HasValue == false`, `x.P.HasValue != true` | `attribute_not_exists(#p)` |
+| `x.P.HasValue == flag` with a `bool` variable | one of the two, by the value of `flag` |
+| `x.P.HasValue && x.Q == value`, `\|\|`, `!(...)` | the existence check joined with the other condition |
+| `x.P.Value > 5`, `x.P.Value == 5`, `x.P.Value.Between(1, 9)` | `#p > :p0`, `#p = :p0`, `#p BETWEEN :p0 AND :p1` |
+
+`x.P.Value` is the property itself. The value is converted as it is for `x.P`: the `Format` of the property is applied (`x.Count.Value == 7` with `Format = "D5"` compares with the text `00007`), a `DateTime?` takes its declared `DateTimeKind`, a `[TimeToLive]` property is compared as Unix seconds, and an `[Encrypted]` property is rejected. Use `HasValue` to guard a comparison that must not match items without the attribute:
+
+```csharp fixture=linq-expressions
+var cutoff = DateTime.UtcNow.AddDays(-30);
+table.Users.Scan()
+    .WithFilter(x => x.DeletedAt.HasValue && x.DeletedAt.Value < cutoff)
+    .ToListAsync();
+// Translates to: (attribute_exists(#attr0)) AND (#attr0 < :p0)
+
+// Create the user only while DeletedAt is not set
+var user = new User { PartitionKey = userId, SortKey = "PROFILE" };
+table.Users.Put(user)
+    .Where(x => !x.DeletedAt.HasValue)
+    .PutAsync();
+```
+
+**What `HasValue` means.** `HasValue` is "the attribute exists in the item", the answer of `attribute_exists`. The mapper leaves a property that is `null` out of the item when it writes it (`Put`, and a put in a batch or a transaction), so for an item that the library wrote, `HasValue` is false exactly when the property is `null`. An attribute that holds an explicit DynamoDB `NULL` exists, so `HasValue` is true for it. A `NULL` comes from `Set(x => new Model { DeletedAt = null })` in an update, or from another writer. To clear a value so that `HasValue` becomes false, remove the attribute with `x.DeletedAt.Remove()` in the update instead of assigning `null`. `x.P == null` is a comparison with the DynamoDB `NULL` and matches only an attribute that holds an explicit `NULL`, never an absent one. `x.P != null` matches every item that does not hold an explicit `NULL`, absent attributes included. Neither is "has a value" or "has no value". To find the items that hold a value and leave out an explicit `NULL`, use a format string:
+
+```csharp fixture=linq-expressions
+table.Users.Scan()
+    .WithFilter("attribute_exists(#p) AND NOT attribute_type(#p, {0})", "NULL")
+    .WithAttribute("#p", "deletedAt")
+    .ToListAsync();
+```
+
+**Shapes that are rejected.** Each one throws `UnsupportedExpressionException` that names the property when the condition is built, before any request:
+
+- `GetValueOrDefault()`, with or without an argument, also on a converted property (`((long?)x.Count).GetValueOrDefault()`). DynamoDB has no default for an attribute that is not there. Use `HasValue`, or compare the property itself.
+- `HasValue` compared with another property or condition of the entity (`x.A.HasValue == x.B.HasValue`), with a `bool?` that is `null`, or combined with `&`, `|` or `^`.
+- A member read below `Value` (`x.CreatedAt.Value.Year`). DynamoDB stores the property as one attribute.
+- `Value` of a property with a `Format` that is converted to another type in the comparison (`x.Count.Value == 7L` with `Format = "D5"`, `(long)x.Count.Value == 7`), because the compared value could not be formatted like the stored text. Compare with a value of the property type.
+- `Value` under a conversion that can change the number: a narrowing or checked cast (`(byte)x.Count.Value == 1`, `checked((int)x.Total.Value) == 7`), a rounding conversion (`(float)x.Count.Value`, or `(double)` of a `long` property) or a conversion to another kind of type. C# compares the converted number, DynamoDB compares the stored one, so the condition would match other items. Lossless widening (`(long)x.Count.Value`, `(double)x.Count.Value`, `(decimal)x.Count.Value`) and the lifting to `T?` are the property itself.
+- `Value` or `HasValue` inside any other expression that is not a condition on the property, for example in an array or a lambda (`new[] { x.Count.Value }.Contains(1)`).
+- `HasValue` or `Value` of a nullable list element or dictionary value (`x.Scores[0].HasValue`).
+- `Value` of a nullable enum compared with an enum value (`x.Status.Value == Status.Shipped`), because the compiler compares the numbers of the enum. Compare the property itself: `x.Status == Status.Shipped`.
+
+`HasValue` is not valid in a key condition (`Query().Where(...)`), because a key condition compares the partition key and the sort key. It throws `InvalidKeyExpressionException`, also when it is combined with `||` (`x.Pk == a || x.Count.HasValue`). Put it in the filter instead: `Query(x => x.PartitionKey == userId, x => x.DeletedAt.HasValue)`.
 
 ### Size
 
@@ -1035,6 +1101,7 @@ The entity expression is inspected, never executed. Captured values and method r
 
 ```csharp fixture=linq-expressions
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 
 var userId = "USER#123";
 var user = new User { PartitionKey = "USER#123" };
@@ -1105,6 +1172,7 @@ The corrected versions:
 
 ```csharp fixture=linq-expressions
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 
 // Compare with ==
 Expression<Func<User, bool>> equals = x => x.PartitionKey == "123"; // ✓ Correct

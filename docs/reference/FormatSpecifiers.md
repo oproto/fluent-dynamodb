@@ -236,6 +236,7 @@ Numeric values (`int`, `long`, `decimal`, `double`, and so on) are sent to Dynam
 
 ```csharp fixture=format-specifiers
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Fixed-point for prices: sent as the DynamoDB number 19.99
 await table.Products.Update(productId)
@@ -323,6 +324,7 @@ You can use any valid .NET custom format string for DateTime and numeric types.
 
 ```csharp fixture=format-specifiers
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Year-month for partitioning
 await table.Events.Update(eventId)
@@ -346,6 +348,7 @@ await table.Users.Update(userId)
 
 ```csharp fixture=format-specifiers
 using System.Globalization;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Custom decimal places: sent as the number 1.235
 await table.Products.Update(productId)

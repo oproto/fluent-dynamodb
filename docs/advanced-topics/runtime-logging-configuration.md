@@ -135,6 +135,8 @@ builder.Services.AddLogging(logging =>
 Ensure your application works correctly with both logging enabled and disabled:
 
 ```csharp fixture=logging
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Logging;
 using Xunit;
 
 // Test double that ignores every message

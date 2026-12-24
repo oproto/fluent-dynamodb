@@ -1817,6 +1817,8 @@ Catch specific exceptions for better error handling:
 
 ```csharp fixture=expression-updates
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {

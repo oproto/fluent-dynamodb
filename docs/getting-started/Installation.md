@@ -198,6 +198,7 @@ You can chain configuration methods to enable multiple features:
 
 ```csharp fixture=getting-started
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Logging.Extensions;

@@ -23,6 +23,7 @@ Client configuration is typically applied when creating your table instance. The
 ```csharp fixture=client-configuration
 // Create a configured client
 using Amazon;
+using Amazon.DynamoDBv2;
 
 var config = new AmazonDynamoDBConfig
 {
@@ -64,6 +65,7 @@ var user = await table.Users.Get(userId).GetItemAsync();
 LocalStack provides a fully functional local AWS cloud stack for development.
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 
 public class LocalStackSetup
@@ -187,6 +189,7 @@ var client = new AmazonDynamoDBClient(config);
 Configure retry behavior for transient failures:
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 
 var config = new AmazonDynamoDBConfig
@@ -239,6 +242,7 @@ Route requests to specific regions based on configuration:
 
 ```csharp
 using Amazon;
+using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 
 public class MultiRegionClientFactory
@@ -330,6 +334,7 @@ Configure proxy settings for corporate environments:
 
 ```csharp
 using Amazon;
+using Amazon.DynamoDBv2;
 
 var config = new AmazonDynamoDBConfig
 {
@@ -347,6 +352,7 @@ var client = new AmazonDynamoDBClient(config);
 ```csharp
 using System.Net;
 using Amazon;
+using Amazon.DynamoDBv2;
 
 var config = new AmazonDynamoDBConfig
 {
@@ -368,6 +374,7 @@ To bypass the proxy for local addresses, create the `HttpClient` yourself with a
 ```csharp
 using System.Net;
 using Amazon;
+using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 
 var config = new AmazonDynamoDBConfig
@@ -509,6 +516,7 @@ config.ServiceURL = "http://localhost:4566";
 **Solution:** Verify proxy settings and credentials:
 ```csharp
 using System.Net;
+using Amazon.DynamoDBv2;
 
 var config = new AmazonDynamoDBConfig();
 

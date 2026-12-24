@@ -1053,8 +1053,11 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 | `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)`; also on `int?`, `decimal?`, `DateTime?` (bounds not nullable) |
 | `.AttributeExists()` | `attribute_exists()` | `x => x.Field.AttributeExists()` |
 | `.AttributeNotExists()` | `attribute_not_exists()` | `x => x.Id.AttributeNotExists()` |
+| `.HasValue` of a nullable property | `attribute_exists()`, negated `attribute_not_exists()` | `x => x.Age.HasValue`, `x => !x.Age.HasValue`; `x.Age.Value > 5` is the property itself |
 | `.Size()` | `size()` | `x => x.Items.Size() > 5` |
 | `.CompareTo(value)` | `<`, `>`, `<=`, `>=` | `x => x.SortKey.CompareTo("2024-01-01") >= 0` |
+
+`HasValue` (also `== true`, `== false`, `!=`, `!`, joined with `&&`, `||`) and `.Value` of a nullable property, also a nested map member, are translated in filters and in Put, Update, Delete and transaction conditions. `HasValue` means "the attribute exists": an attribute that holds an explicit DynamoDB `NULL` (`= null` in an update, or another writer) exists, while the mapper leaves a `null` property out of the item and `Remove()` deletes the attribute. `x.P == null` matches only an explicit `NULL`. `x.P.Value` is `x.P` with its `Format`, `DateTimeKind` and TTL conversion, and an `[Encrypted]` property is rejected. `GetValueOrDefault()`, `HasValue` compared with another property or condition, a member below `Value` (`x.At.Value.Year`), `Value` under a narrowing, checked or rounding cast (`(byte)x.Count.Value`), `HasValue` or `Value` of a list element and `x.Status.Value == Status.Shipped` of a nullable enum (use `x.Status == Status.Shipped`) throw `UnsupportedExpressionException` that names the property. `HasValue` in a key condition (also under `||`) throws `InvalidKeyExpressionException`: use it in the filter (`Query(keyCondition, x => x.P.HasValue)`).
 
 ### String Comparison Operators
 
@@ -1085,7 +1088,7 @@ C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `Comp
 
 ## Values Compared With a Property
 
-A lambda condition, filter or update value is written like a Put writes the property. A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property compared with a value of its type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`). An enum with `Format = "D"` (`1`) is formatted when compared with an `enum?` value, and an `enum?` property also against an enum local or constant; an `enum` property compared with an enum local or constant is not. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is formatted in every shape, although C# promotes it to `int` in a comparison: the value is converted to the property type first (`T`, `T?`, an `int` constant or variable, a wider value), and a value that does not fit it (`x.Short == 70000`) throws `ExpressionTranslationException` when the condition is built. A narrowing cast on the property, `CompareTo` on it and `x.ShortN.Value`, `x.ShortN.HasValue` and `x.ShortN.GetValueOrDefault()` throw `UnsupportedExpressionException`. A value that C# widens another number property to (an `int` property compared with a `long`) is sent as the number. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970, for `DateTime` and `DateTimeOffset`, and has no upper bound).
+A lambda condition, filter or update value is written like a Put writes the property. A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property compared with a value of its type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`). An enum with `Format = "D"` (`1`) is formatted when compared with an `enum?` value, and an `enum?` property also against an enum local or constant; an `enum` property compared with an enum local or constant is not. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is formatted in every shape, although C# promotes it to `int` in a comparison: the value is converted to the property type first (`T`, `T?`, an `int` constant or variable, a wider value), and a value that does not fit it (`x.Short == 70000`) throws `ExpressionTranslationException` when the condition is built. A narrowing cast on the property, `CompareTo` on it and `x.ShortN.GetValueOrDefault()` throw `UnsupportedExpressionException`. A value that C# widens another number property to (an `int` property compared with a `long`) is sent as the number. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970, for `DateTime` and `DateTimeOffset`, and has no upper bound).
 
 ```csharp fixture=advanced-types
 await table.Sessions.Query(x => x.SessionId == "sess-123").WithFilter(x => x.ExpiresAt < DateTime.UtcNow).ToListAsync();
@@ -1126,6 +1129,7 @@ await table.Customers.Update(customerId)
 
 ```csharp fixture=maps-lists
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
@@ -1275,6 +1279,8 @@ The index property must be a mapped `string`, cannot be `[Encrypted]`, the base 
 Hashers, tenant and rotation (guide: `docs/core-features/searchable-encryption.md`): `WithBlindIndex(hasher)` registers the default provider and `WithBlindIndex(name, hasher)` a named one that `[BlindIndex(Provider = name)]` selects; the two shipped hashers (`LocalBlindIndexHasher`, `KmsBlindIndexHasher`) are alternatives, one per index, and switching is a new index. Each hasher offers a set of key versions, and an index whose provider or key version is missing fails at its first write or search with `InvalidOperationException`. The tenant is the ambient `DynamoDbOperationContext.EncryptionContextId` read when the write or search runs. `KeyVersion` (default 1), `Provider`, `Normalization`, `Bits` and the attribute name are not stored in the item and never change in place. **Rotation** declares a second index on the same source with another `KeyVersion` and its own GSI (the same version is BIDX007): every write computes both hashes, a search names one index property (one hash, one request), and `x.Ssn == v` is ambiguous while two exist. The stored text is the lowercase hex of the (truncated) tag with no version prefix. A writer that does not use the mapper (`WithItem`, `WithRequest`, a manual `Set("SET ...")`, PartiQL, non-.NET) writes the index itself in the same request, with `BlindIndexAlgorithm.ComputeStoredValueAsync`. A backfill finds items with `attribute_type(#src, {0}) AND attribute_not_exists(#idx)` (`"B"`), one tenant at a time with the ambient tenant set per tenant, and puts them back or writes the index alone under the condition `#src = :src AND attribute_not_exists(#idx)`. Raw items for the conditioned write come from `ToDynamoDbResponseAsync()` of a query or scan without a search.
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 IFieldEncryptor fieldEncryptor = null!;
@@ -1294,7 +1300,10 @@ DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of th
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Streams.Extensions;
 
 [DynamoDbTable("StreamOrders", DiscriminatorProperty = "entity_type", DiscriminatorValue = "ORDER")]
 [GenerateStreamConversion]

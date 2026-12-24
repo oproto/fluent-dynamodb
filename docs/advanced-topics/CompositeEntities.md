@@ -826,6 +826,8 @@ Check `builder.Response.LastEvaluatedKey` after calling `ToCompositeEntityAsync(
 
 ```csharp fixture=composite-entities
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var query = table.Orders
     .Query(x => x.OrderId == Order.Keys.Pk("order123"));

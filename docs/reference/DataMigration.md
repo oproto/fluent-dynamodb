@@ -163,7 +163,9 @@ The snippets below continue from this setup: `client`, `encryptor` and `context`
 To see the symptoms before you migrate, read through the library. The scan throws on the first item that holds old encrypted text, and the lookup of the timesheet misses the old key. After the migration the same code reads every item.
 
 ```csharp fixture=data-migration
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var options = new FluentDynamoDbOptions().WithEncryption(encryptor);
 var employees = new EmployeesTable(client, "employees", options);
@@ -697,6 +699,8 @@ The job scans for the clear text with a raw request (the old shape cannot be rea
 
 ```csharp fixture=data-migration
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 var dryRun = true;
 var customers = new CustomersTable(client, "customers", new FluentDynamoDbOptions().WithEncryption(encryptor));
 var request = new ScanRequest

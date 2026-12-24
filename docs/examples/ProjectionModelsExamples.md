@@ -22,6 +22,8 @@ A product has many attributes. A list view needs four of them. The projection na
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Full entity with all properties
 [DynamoDbTable("Products")]
@@ -104,6 +106,7 @@ One entity can have a projection for each screen:
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Products")]
 public partial class Product
@@ -184,6 +187,7 @@ A projection property that is a non-nullable value type (a number, a `DateTime`,
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Orders")]
 public partial class Order
@@ -258,6 +262,7 @@ A projection property takes its DynamoDB attribute name from the source property
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Transactions")]
 public partial class Transaction
@@ -304,6 +309,7 @@ A projection reads a `DateTime` with the kind and the format of the source prope
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Appointments")]
 public partial class Appointment
@@ -350,9 +356,11 @@ A projection reads encrypted, blob and JSON blob properties the way its source e
 The directory lists names and departments. The profile adds a social security number (encrypted) and a resume (a blob that loads on demand). Two projections keep the directory free of decrypts and blob reads.
 
 ```csharp fixture=projection-models
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Staff")]
 public partial class StaffMember
@@ -434,8 +442,10 @@ The entity query terminals keep the ambient context id for their decrypt in the 
 A `[JsonBlob]` property is serialized to a blob. The projection reads it back with the serializer of the table options:
 
 ```csharp fixture=projection-models
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
 public class ContractTerms
@@ -496,6 +506,7 @@ Two indexes of one entity, each with the projection that its screen needs. The s
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Orders")]
 public partial class Order
@@ -566,6 +577,7 @@ A keys-only index returns the key attributes only. `ProjectionType.KeysOnly` gen
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Shipments")]
 public partial class Shipment
@@ -607,6 +619,7 @@ An index that the entity does not declare can be added to a partial class of the
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 // Entity without a GSI declaration: the table has a global secondary index "CategoryIndex" on category
@@ -755,6 +768,7 @@ A table that holds several entity types separates them with a discriminator. A p
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public partial class BillingTable;
 
@@ -843,6 +857,7 @@ Two entities of one table share the index `CategoryIndex`. A query on the index 
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public partial class CatalogTable;
 
@@ -930,6 +945,7 @@ One product entity, three projections: grid, card and search result. The detail 
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Full product entity
 [DynamoDbTable("Products")]
@@ -1045,6 +1061,7 @@ Customers see their order history, the warehouse sees the orders that wait to be
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbEntity]
 public partial class Address
@@ -1147,6 +1164,7 @@ An aggregation reads a few attributes of many items. The entity attributes `date
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("Transactions")]
 public partial class Transaction

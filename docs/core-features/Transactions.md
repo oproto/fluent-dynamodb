@@ -675,6 +675,8 @@ await DynamoDbTransactions.Write
 
 ```csharp fixture=batch-transactions
 using Amazon;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb;
 
 var scopedClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1); // e.g., created from STS credentials
 
@@ -709,8 +711,10 @@ The client is determined in this order (highest to lowest precedence):
 
 **STS Credentials (Scoped IAM):**
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
+using Oproto.FluentDynamoDb;
 
 // Assume role for cross-account access
 var stsClient = new AmazonSecurityTokenServiceClient();
@@ -736,6 +740,8 @@ await DynamoDbTransactions.Write
 **Multi-Region Setup:**
 ```csharp fixture=batch-transactions
 using Amazon;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb;
 
 var usEastClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
 var euWestClient = new AmazonDynamoDBClient(RegionEndpoint.EUWest1);
@@ -801,6 +807,8 @@ If no client can be determined (no explicit client and no builder to infer one f
 
 ```csharp fixture=batch-transactions
 using Amazon;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb;
 
 var client1 = new AmazonDynamoDBClient(RegionEndpoint.USEast1);
 var client2 = new AmazonDynamoDBClient(RegionEndpoint.USWest2);
@@ -999,6 +1007,7 @@ The most common exception when a transaction fails:
 
 ```csharp fixture=batch-transactions
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
 
 try
 {

@@ -292,6 +292,8 @@ var evt2 = await table.Get(2024, 12, 25, "EVT#party").GetItemAsync();
 When an entity has `[UseFluentResults]`, the generator also produces `GetAsyncResult` and `DeleteAsyncResult` methods that return `Result<T?>` and `Result` instead of throwing exceptions:
 
 ```csharp
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.FluentResults;
 
 [DynamoDbTable("events")]

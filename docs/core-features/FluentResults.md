@@ -20,7 +20,10 @@ dotnet add package Oproto.FluentDynamoDb.FluentResults
 ## Quick Start
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Traditional async pattern (throws exceptions)
 try
@@ -500,6 +503,7 @@ DynamoDbError (abstract)
 
 ```csharp fixture=fluent-results
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
 
 var result = await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { Version = x.Version + 1 })
@@ -699,7 +703,11 @@ catch (OperationCanceledException)
 ### From Traditional Async
 
 ```csharp fixture=fluent-results
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Before: Traditional async with try/catch
 try
@@ -836,6 +844,7 @@ foreach (var error in result.Errors.OfType<DynamoDbError>())
 
 ```csharp fixture=fluent-results
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
 
 var result = await table.Users.Get(userId).GetItemAsyncResult();
 

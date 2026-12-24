@@ -421,6 +421,8 @@ All generated methods support scoped clients for tenant isolation:
 
 ```csharp fixture=source-generator-guide
 using System.Security.Claims;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Your own service that returns a DynamoDB client scoped to a tenant (see the Scoped Security guide)
 public interface IStsTokenService

@@ -1954,6 +1954,9 @@ JSON serialization is configured at runtime via `FluentDynamoDbOptions`:
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Newtonsoft.Json;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.NewtonsoftJson;
+using Oproto.FluentDynamoDb.SystemTextJson;
 
 // Using System.Text.Json (recommended for AOT)
 var options = new FluentDynamoDbOptions()

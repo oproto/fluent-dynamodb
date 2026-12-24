@@ -62,6 +62,27 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline"), `docs/core-features/ExpressionBasedUpdates.md`, `.kiro/steering/fluentdynamodb.md`
 - `x.ShippingAddress.NoUpdate()` skips a nested map in an update lambda, as `x.Name.NoUpdate()` skips a scalar. Use it as the other branch of a conditional: `ShippingAddress = flag ? new AddressUpdateModel { City = "Portland" } : x.ShippingAddress.NoUpdate()` writes nested paths when `flag` is true and nothing when it is false. A captured `null` stays `SET attr = NULL`.
 
+### Corrected Behavior: samples that show `using` lines show every namespace they need
+
+**Affected pages:** 50 pages under `docs/`, `.kiro/steering/documentation.md` and `.kiro/steering/fluentdynamodb.md`; the most changed are `docs/examples/ProjectionModelsExamples.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/reference/ErrorHandling.md`, `docs/advanced-topics/ClientConfiguration.md` and `docs/core-features/QueryingData.md`
+
+- The builder terminals and expression methods that a sample calls on a request builder (`GetItemAsync`, `PutAsync`, `ToListAsync`, `WithFilter`, `WithAttribute`, `WithValue`, ...) are extension methods in `Oproto.FluentDynamoDb.Requests.Extensions`. A complete sample that calls them has `using Oproto.FluentDynamoDb.Requests.Extensions;`, next to `using Oproto.FluentDynamoDb;` (the table, options and `DynamoDbBatch` types), `using Oproto.FluentDynamoDb.Attributes;` (entity attributes) and `using Amazon.DynamoDBv2;` or `using Amazon.DynamoDBv2.Model;` when it names an SDK type.
+- A sample that lists only some of these lines does not compile in a project that has none of them as global usings. Before, such samples listed the unusual namespaces (`Amazon.DynamoDBv2.Model`, `Oproto.FluentDynamoDb.Expressions`) and left out the one every builder call needs. Every sample with `using` lines now lists all of the namespaces it uses. Samples without `using` lines (fragments and entity-only samples) stay as they were.
+
+### Newly Documented: `HasValue` and `.Value` of a nullable property in a lambda condition
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("HasValue and Value of a Nullable Property", "Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Lambda Expression Functions", "Values Compared With a Property")
+
+- `x.P.HasValue` of a nullable property (also `== true`, `== false`, `!=`, `!`, joined with `&&` and `||`, also a nested map member) is translated to `attribute_exists(#p)`, and its negation to `attribute_not_exists(#p)`, in filters and in Put, Update, Delete and transaction conditions. `x.P.Value` is the property itself, with the value conversion, `Format`, `DateTimeKind` and TTL conversion of `x.P`. Before, both were built as the path to a child attribute and matched nothing.
+- `HasValue` means "the attribute exists". An attribute that holds an explicit DynamoDB `NULL` exists, so `HasValue` is true for it; the mapper leaves a `null` property out of the item, and `Remove()` deletes the attribute. `x.P == null` matches only an explicit `NULL`.
+- `GetValueOrDefault()` (also of a converted property), `HasValue` compared with another property or condition, a member read below `Value`, `Value` of a property with a `Format` under a conversion (`x.Count.Value == 7L`), `Value` under a narrowing, checked or rounding conversion (`(byte)x.Count.Value == 1`), `Value` or `HasValue` inside an array, list initializer or lambda, `HasValue` or `Value` of a list element and `x.Status.Value == Status.Shipped` of a nullable enum throw `UnsupportedExpressionException` that names the property. `HasValue` in a key condition throws `InvalidKeyExpressionException`.
+
+### Corrected Behavior: `HasValue` and `Value` of a nullable `short`, `byte`, `sbyte` or `ushort` property with a `Format` are translated (supersedes the 2026-12-16 entry on those members)
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
+
+- The pages said that `x.ShortN.Value` and `x.ShortN.HasValue` throw. They are translated like those of every other nullable property: `HasValue` is `attribute_exists`, and `Value` is the property with its `Format` (`x.ShortN.Value == 7` compares with `00007`). A narrowing cast, `CompareTo` and `GetValueOrDefault()` still throw.
+
 ### Corrected Behavior: key prefixes are applied to the key values of `Get`, `Put`, `Update` and `Delete`
 
 **Affected pages:** `.kiro/steering/fluentdynamodb.md`

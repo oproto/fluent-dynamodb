@@ -65,6 +65,7 @@ Configure logging using the `ToDynamoDbLogger()` extension method:
 
 ```csharp fixture=configuration
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
 
 // From ILogger
@@ -145,6 +146,7 @@ dotnet add package Oproto.FluentDynamoDb.BlobStorage.S3
 
 ```csharp fixture=configuration
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 
 var s3Client = new AmazonS3Client();
@@ -178,6 +180,7 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 ### Configuration
 
 ```csharp fixture=configuration
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 
 var keyResolver = new DefaultKmsKeyResolver("arn:aws:kms:us-east-1:123456789012:key/my-key");
@@ -192,6 +195,7 @@ var table = new SecretsTable(client, "secrets", options);
 ### With Caching Options
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 
 var keyResolver = new DefaultKmsKeyResolver("arn:aws:kms:us-east-1:123456789012:key/my-key");
@@ -343,6 +347,8 @@ The order of method calls doesn't matter - each method returns a new instance wi
 Each table instance has its own configuration, which provides excellent test isolation:
 
 ```csharp fixture=configuration
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Logging;
 using Xunit;
 
 // Test double that records every message instead of writing it anywhere
@@ -389,6 +395,9 @@ public async Task Test_WithoutLogging()
 Because configuration is instance-based rather than static, tests can run in parallel without interference:
 
 ```csharp fixture=configuration
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Logging;
+using Oproto.FluentDynamoDb.Logging.Extensions;
 using Xunit;
 
 // These tests can run in parallel safely

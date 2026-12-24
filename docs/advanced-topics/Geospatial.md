@@ -173,7 +173,9 @@ var location = GeoHashExtensions.FromGeoHash("9q8yy9r");
 ### GeoHash Queries (Lambda Expression API)
 
 ```csharp fixture=geospatial
+using Oproto.FluentDynamoDb.Geospatial;
 using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Find stores within 5 kilometers
 var center = new GeoLocation(37.7749, -122.4194);
@@ -190,7 +192,10 @@ var sortedStores = nearbyStores
 ### S2 and H3 Queries (SpatialQueryAsync API)
 
 ```csharp fixture=geospatial
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var center = new GeoLocation(37.7749, -122.4194);
 var result = await table.SpatialQueryAsync<Store>(
@@ -330,6 +335,7 @@ if (result.ContinuationToken != null)
 For testing or custom implementations, use a custom provider:
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Geospatial;
 
 var options = new FluentDynamoDbOptions()
