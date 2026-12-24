@@ -4,7 +4,7 @@ This guide explains the convenience overloads generated for entities with comput
 
 ## Overview
 
-When an entity has a computed key with two or more source properties, the source generator produces additional overloads that accept the individual component values as typed parameters. This eliminates boilerplate and provides compile-time type safety for key composition.
+When an entity has a computed key, the source generator produces additional overloads that accept the individual component values as typed parameters. This eliminates boilerplate and provides compile-time type safety for key composition.
 
 ## Before and After
 
@@ -85,23 +85,23 @@ The generated overloads call `Event.Keys.Pk(year, month, day)` internally and pa
 
 The source generator produces typed overloads when **all** of the following conditions are met:
 
-1. At least one key (partition key or sort key) has a `[Computed]` attribute with **two or more source properties**
-2. The generated overload signature would **not be ambiguous** with the existing string overload (i.e., not all source properties resolve to `string` with the same parameter count as the standard overload)
+1. At least one key (partition key or sort key) has a `[Computed]` attribute, with one or more source properties
+2. The generated overload signature would **not be ambiguous** with the existing standard overload: the parameter types of the full signature differ from the standard `(string)` or `(string, string)` signature, with a bare non-string key counted as its own type (a single `string` source gives the same signature)
 
 ### Scenarios That Generate Typed Overloads
 
 | Key Configuration | Overload Parameters |
 |---|---|
-| Computed PK (≥2 sources), no SK | PK source property params only |
-| Computed PK (≥2 sources) + simple SK | PK source params + SK string |
-| Simple PK + computed SK (≥2 sources) | PK string + SK source params |
+| Computed PK, no SK | PK source property params only (one source of a type other than `string`, or two or more sources) |
+| Computed PK + simple SK | PK source params + SK in its own type (`string`, or the type of a bare non-string key) |
+| Simple PK + computed SK | PK in its own type (`string`, or the type of a bare non-string key) + SK source params |
 | Both PK and SK computed | All PK source params + all SK source params |
-| One computed + one non-computed | Computed source params + single string for non-computed |
+| One computed + one non-computed | Computed source params + one parameter for the non-computed key, of the type described in [A Bare Non-String Key](#a-bare-non-string-key) |
 
 ### When Overloads Are NOT Generated
 
 - Neither key is computed (no `[Computed]` attribute)
-- Computed key has only one source property (signature would be `(string)` — same as standard overload)
+- The full typed signature has the same parameter types as the standard overload. A computed key with one `string` source gives `(string)` or `(string, <type of the other key>)`, which is the standard signature, so an entity with such a key keeps the standard overload only (for a `DateTime` sort key, `Get(string pK, DateTime sK)`). A computed key with one source of another type, such as `int`, differs from the standard signature and gets a typed overload, also next to a bare non-string key (`Get(int tenantNo, DateTime sK)`)
 - All source properties are `string` and the parameter count matches the existing overload (ambiguous signature)
 
 When a typed overload cannot be generated due to ambiguity, the entity falls through to `KeyInputMode` parameter injection instead (see [KeyInputMode](KeyInputMode.md)).
@@ -141,6 +141,29 @@ Key points:
 - Nullable types (`int?`, `DateTime?`) are preserved
 - Enum types use their full namespace-qualified type
 
+## A Bare Non-String Key
+A key that is neither computed nor prefixed takes one parameter in the typed overload, and that parameter has the type of the key property. A `string` key, or a key with a `Prefix`, is a `string`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps that type, with or without a `Format`. The typed overload hands the value unchanged to the standard overload of the same key type, which writes the stored text of the type (see [Stored Formats](../reference/StoredFormats.md)), so the key is the same one that `Put` writes. The same holds when the partition key is the bare non-string key and the sort key is computed.
+```csharp
+[DynamoDbTable("daykeys")]
+public partial class DayKey
+{
+    [PartitionKey]
+    [DynamoDbAttribute("pk")]
+    [Computed("TenantId", "Day", Format = "TENANT#{0}#{1}")]
+    public string Pk { get; set; } = string.Empty;
+    [Extracted("Pk", 0)]
+    public int TenantId { get; set; }
+    [Extracted("Pk", 1)]
+    public DateOnly Day { get; set; }
+    [SortKey]
+    [DynamoDbAttribute("sk")]
+    public DateTimeOffset At { get; set; }
+}
+// Typed overload: the sort key is a DateTimeOffset, the partition key is "TENANT#7#2025-03-04"
+var at = new DateTimeOffset(2025, 3, 4, 12, 30, 45, TimeSpan.Zero);
+var dayKey = await table.DayKeys.Get(7, new DateOnly(2025, 3, 4), at).GetItemAsync();
+await table.DayKeys.DeleteAsync(7, new DateOnly(2025, 3, 4), at);
+```
 ## Computed Key with Prefix
 
 A computed key does not take a `Prefix` on its `[PartitionKey]` or `[SortKey]` attribute: the generator reports diagnostic FDDB125 ("Prefixes are not applied to computed keys"). To get a prefix, embed it in the `[Computed]` format. The typed overload composes the key with `Keys.Pk(...)`, which applies the format, so the prefix is included:

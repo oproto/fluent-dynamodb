@@ -19,6 +19,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Fixed
 - The `MicrosoftExtensionsLoggingAdapter` renders the named placeholders of the library's log messages (`{EntityType}`, ...) and keeps them as structured properties. Before, the raw template was logged and the arguments were lost (#444). Values are formatted with the invariant culture, as in every `ILogger` message, and a call with fewer arguments than placeholders logs `(null)` for the missing ones.
 
+- An entity whose partition key is computed or prefixed and whose sort key is a bare non-string type (`DateTime`, `DateTimeOffset`, `DateOnly`, ...) generates typed `Get`/`Delete` overloads that compile. Before, the generated table class did not compile (CS1503) (#433).
 ## [1.2.0] - 2026-12-19
 
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.
