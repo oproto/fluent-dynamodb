@@ -303,7 +303,7 @@ Hierarchical sort keys enable single-query retrieval. Query with `begins_with(sk
 
 A `Prefix` is only valid on a `string` key. On `int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` or any other non-string key property it is the build error DYNDB129 (the prefixed text cannot be read back). To prefix a typed value, use a `[Computed("CUSTOMER#{CustomerId}")]` string key with an `[Extracted]` component.
 
-When you define a key with a prefix, the source generator creates helper methods but does NOT automatically apply prefixes in CRUD operations:
+When you define a key with a prefix, the source generator creates the `Keys` helper methods, and `Get`, `Put`, `Update` and `Delete` add the prefix to a key value that lacks it (`KeyInputMode`, see "Get/Put/Update/Delete Apply the Prefix" below):
 
 ```csharp
 [DynamoDbTable("Orders")]
@@ -328,19 +328,34 @@ Order.Keys.Sk("abc")             // Returns "META#abc" (if SK has prefix)
 Order.Keys.ExtractPkComponents("ORDER#12345")  // Returns "12345"
 ```
 
-### CRITICAL: Get/Update/Delete Take RAW Values
+### Get/Put/Update/Delete Apply the Prefix (`KeyInputMode`)
 
-The generated convenience methods pass values directly to DynamoDB - they do NOT prepend prefixes:
+`KeyInputMode` (default `Auto`, set with `FluentDynamoDbOptions.UseKeyInputMode(...)`) decides what `Get`, `Put` (the key properties of the entity), `Update` and `Delete` do with a key value on a string key that has a `Prefix`. Guide: `docs/core-features/KeyInputMode.md`.
 
-```csharp
-// ❌ WRONG - This looks for pk="12345", not "ORDER#12345"
-var order = await table.Orders.Get("12345").GetItemAsync();
+| Mode | `"12345"` is sent as | `"ORDER#12345"` is sent as |
+|------|----------------------|----------------------------|
+| `Auto` (default) | `ORDER#12345` | `ORDER#12345` (a value that already starts with prefix + separator is not prefixed twice) |
+| `Raw` | `12345` | `ORDER#12345` |
+| `Value` | `ORDER#12345` | `ORDER#ORDER#12345` |
 
-// ✅ CORRECT - Use Keys.Pk() to build the prefixed key
-var order = await table.Orders.Get(Order.Keys.Pk("12345")).GetItemAsync();
+A key without a `Prefix` is always sent as given. A sort key with a `Prefix` follows the same rule.
 
-// ✅ CORRECT - Or use the full prefixed value directly
-var order = await table.Orders.Get("ORDER#12345").GetItemAsync();
+```csharp fixture=key-input-mode
+// Default KeyInputMode.Auto: a raw value gets the prefix (Order: Pk prefix "ORDER", Sk prefix "LINE")
+var order = await table.Orders.Get("12345", "abc").GetItemAsync();                 // pk = "ORDER#12345", sk = "LINE#abc"
+// Idempotent in Auto and Raw: an already prefixed value is not prefixed again
+var same = await table.Orders.Get(Order.Keys.Pk("12345"), Order.Keys.Sk("abc")).GetItemAsync();  // same key
+var alsoSame = await table.Orders.Get("ORDER#12345", "LINE#abc").GetItemAsync();   // same key
+// Opt out: Raw sends the value as given
+var rawTable = new OrdersTable(client, "orders", new FluentDynamoDbOptions().UseKeyInputMode(KeyInputMode.Raw));
+var notFound = await rawTable.Orders.Get("12345", "abc").GetItemAsync();           // pk = "12345", sk = "abc"
+```
+
+A value in a lambda, format string or manual condition (`Query`, `Where`, `WithFilter`, `Update(...).Where`) is never prefixed, in any mode. Build the key with `Keys.Pk()` / `Keys.Sk()`:
+
+```csharp fixture=key-input-mode
+var orders = await table.Orders.Query(x => x.Pk == Order.Keys.Pk("12345")).ToListAsync();   // pk = "ORDER#12345"
+var none = await table.Orders.Query(x => x.Pk == "12345").ToListAsync();                    // pk = "12345", never prefixed
 ```
 
 ### When Reading Back: Full Prefixed Value
@@ -510,34 +525,38 @@ Pass UTC values for key components: a `DateTime` key is its clock time with a li
 
 | Operation | What You Pass | What's Stored in DynamoDB |
 |-----------|---------------|---------------------------|
-| `Get(value)` | Raw value OR prefixed value | N/A (read operation) |
-| `Put(entity)` | Entity with `Pk` set | Whatever is in `entity.Pk` |
+| `Get(value)`, `Update(value)`, `Delete(value)` | Raw value OR prefixed value | Prefixed value (`Auto`), the value as given (`Raw`) |
+| `Put(entity)` | Entity with `Pk` set to a raw or a prefixed value | Prefixed value (`Auto`), `entity.Pk` as given (`Raw`) |
+| `Query(x => x.Pk == value)` | Prefixed value (`Keys.Pk()`) | The value as given, in every mode |
 | `entity.Pk` after read | N/A | Full prefixed value |
 | `Keys.Pk(value)` | Raw value | Returns prefixed value |
 | `Keys.ExtractPkComponents(pk)` | Full prefixed value | Returns raw value(s) |
 
-### Best Practice: Always Use Keys Class
+### Best Practice: Use the Keys Class for Conditions
 
-```csharp
-// Building keys for operations - ALWAYS use Keys.Pk() for prefixed keys
+```csharp fixture=key-input-mode
+var lineId = "abc";
+var newOrderId = "67890";
+
+// Building keys: use Keys.Pk() / Keys.Sk() wherever a value is sent as written (queries, filters, conditions)
 var pk = Order.Keys.Pk(orderId);                    // "ORDER#12345"
 var sk = Order.Keys.Sk(lineId);                     // "LINE#abc"
 
-// CRUD operations with prefixed keys
-var order = await table.Orders.Get(Order.Keys.Pk(orderId)).GetItemAsync();
+// CRUD operations: a raw or a prefixed value works in Auto mode, and Keys.Pk() also works in Raw mode
+var order = await table.Orders.Get(Order.Keys.Pk(orderId), Order.Keys.Sk(lineId)).GetItemAsync();
 await table.Orders.Delete(Order.Keys.Pk(orderId), Order.Keys.Sk(lineId)).DeleteAsync();
 
-// Creating new entities - set the prefixed key value
-var newOrder = new Order 
-{ 
-    Pk = Order.Keys.Pk(newOrderId),  // "ORDER#newId"
-    Sk = Order.Keys.Sk(lineId),      // "LINE#lineId"
-    // ... other properties
+// Creating new entities - in Auto mode a raw or a prefixed value is stored with the prefix
+var newOrder = new Order
+{
+    Pk = Order.Keys.Pk(newOrderId),  // "ORDER#67890"
+    Sk = Order.Keys.Sk(lineId),      // "LINE#abc"
+    Status = "open"
 };
 await table.Orders.Put(newOrder).PutAsync();
 
 // Extracting raw values from prefixed keys (manual)
-var rawOrderId = order.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
+var rawOrderId = order!.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
 ```
 
 ## Get Operations

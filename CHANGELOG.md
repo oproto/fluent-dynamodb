@@ -16,10 +16,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - The dependency ranges of `Newtonsoft.Json`, `FluentResults` and `Amazon.Lambda.DynamoDBEvents` have no upper bound any more, so an application can use a newer major version of these packages without a restore warning. The minimum versions (13.0.3, 4.0.0 and 3.1.1) are unchanged, and the ranges of the `AWSSDK.*` packages and `AWS.Cryptography.EncryptionSDK` are unchanged (#306).
 - The README reflects 1.2.0 and was reviewed: the feature maturity lists describe each feature in one clause, the Native AOT, key prefix and generated class statements match the library, the complete samples have the `using` they need to compile, the stream record names are INSERT, MODIFY and REMOVE, the composite entity text states the one-page limit, and the documentation section is shorter. It also lists the supported frameworks and the nine packages, and points to the upgrade notes.
+- Documentation fixes: package READMEs, QuickStart and Installation samples, key prefix text, documentation hub (#461).
 
 ### Fixed
 - The `MicrosoftExtensionsLoggingAdapter` renders the named placeholders of the library's log messages (`{EntityType}`, ...) and keeps them as structured properties. Before, the raw template was logged and the arguments were lost (#444). Values are formatted with the invariant culture, as in every `ILogger` message, and a call with fewer arguments than placeholders logs `(null)` for the missing ones.
 
+- An entity whose partition key is computed or prefixed and whose sort key is a bare non-string type (`DateTime`, `DateTimeOffset`, `DateOnly`, ...) generates typed `Get`/`Delete` overloads that compile. Before, the generated table class did not compile (CS1503) (#433).
 ## [1.2.0] - 2026-12-19
 
 These notes use the Keep a Changelog headings (Added, Changed, Removed, Fixed, Security) and add two blocks of their own: **Before you upgrade** after Security, and **Known limitations** at the end. The breaking changes of this release cut across the Keep a Changelog headings, and a reader who moves from 1.1.1 needs them in one place, grouped by what breaks.

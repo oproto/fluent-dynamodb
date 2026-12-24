@@ -68,11 +68,40 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 **Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
 
 - The pages said that `x.ShortN.Value` and `x.ShortN.HasValue` throw. They are translated like those of every other nullable property: `HasValue` is `attribute_exists`, and `Value` is the property with its `Format` (`x.ShortN.Value == 7` compares with `00007`). A narrowing cast, `CompareTo` and `GetValueOrDefault()` still throw.
-## [2026-12-23]
+
+### Corrected Behavior: key prefixes are applied to the key values of `Get`, `Put`, `Update` and `Delete`
+
+**Affected pages:** `.kiro/steering/fluentdynamodb.md`
+
+- The steering reference said that the generated methods "do NOT automatically apply prefixes" and that `Get`, `Update` and `Delete` "take RAW values". With the default `KeyInputMode.Auto` a key value without the prefix gets the prefix (`Get("12345")` sends `ORDER#12345`), and a value that already starts with the prefix and separator is not prefixed twice (`Get(Order.Keys.Pk("12345"))` and `Put` of an entity whose `Pk` is already `ORDER#12345`). `KeyInputMode.Raw` sends the value as given, and `KeyInputMode.Value` always prepends.
+- A value in a lambda, format-string or manual condition (`Query`, `Where`, `WithFilter`, `Update(...).Where`) is never prefixed in any mode: build it with `Keys.Pk()` and `Keys.Sk()`. The guide that covers the modes is `docs/core-features/KeyInputMode.md`.
+
+### Removed or Renamed: install lines and package APIs that do not exist
+
+**Affected pages:** `Oproto.FluentDynamoDb/README.md`, `docs/getting-started/Installation.md`, `Oproto.FluentDynamoDb.Streams/README.md`, `Oproto.FluentDynamoDb.BlobStorage.S3/README.md`, `Oproto.FluentDynamoDb.Geospatial/README.md`, `Oproto.FluentDynamoDb.FluentResults/README.md`
+
+- `dotnet add package Oproto.FluentDynamoDb.SourceGenerator` does not exist. The source generator and the analyzer ship inside `Oproto.FluentDynamoDb`.
+- Stream processing is installed with `Oproto.FluentDynamoDb.Streams` (it brings `Amazon.Lambda.DynamoDBEvents`), not with `Amazon.Lambda.DynamoDBEvents` alone.
+- `new StreamProcessor<T>()` and `MultiEntityStreamProcessor` do not exist. A record is processed with `record.Process<T>()` (`OnInsert`, `OnUpdate`, `OnDelete`, `ProcessAsync`) and, in a single-table design, with `record.Process().WithDiscriminator(...).For<T>(...)`.
+- `FluentDynamoDbOptions.BlobStorageProvider` and `S3BlobStorageProvider` do not exist. Use `WithBlobStorage(new S3BlobProvider(...))` and `BlobData<T>` properties.
+- `GetItemAsyncResult(blobProvider)` and `PutAsyncResult(blobProvider)` do not exist: the blob provider comes from the options of the table.
+- Geospatial: `storeTable.Query.Where<Store>(...).ExecuteAsync()` and `SpatialQueryAsync` without a type argument are the pre-1.0 forms. Use `table.Stores.Query(x => ...)...ToListAsync()` and `table.SpatialQueryAsync<Store>(locationSelector, spatialIndexType, precision, ...)`. `GeoLocation.FromGeoHash` is `GeoHashExtensions.FromGeoHash`, and a decoded location has no `SpatialIndex`. A proximity query needs the location property as the sort key (or the sort key of a GSI).
+- FluentResults: `ProjectionValidationError` and `DecryptionError` exist as classes, but `DynamoDbErrors.FromException` never returns them. They are no longer listed in the error tables of the package README.
+
+### Corrected Behavior: Native AOT support is bounded
+
+**Affected pages:** `docs/getting-started/Installation.md`, `docs/README.md`, `Oproto.FluentDynamoDb/README.md` and the package READMEs
+
+- The pages said that the library is "fully compatible with AOT compilation" and has "zero runtime reflection". The generated mappers use no reflection, and the AOT test application of the repository (`Oproto.FluentDynamoDb.AotTests`) publishes as Native AOT and passes (run by hand, no CI job). Known exceptions: the `[BlobStorage]` helper (IL2075, IL2091, IL3050), `DynamoDbMappingException.ToString()` (IL2026, IL3050) and `Oproto.FluentDynamoDb.NewtonsoftJson` use reflection, and a lambda update shows IL2026 at the call site.
 ### Newly Documented: which error a failed AWS call returns from a Result method
 **Affected pages:** `docs/core-features/FluentResults.md` ("Which Error a Failed AWS Call Returns"), `Oproto.FluentDynamoDb.FluentResults/README.md`
 - A failed condition (`Where`, `IfExists`, `IfNotExists`) in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and an AWS exception without an error type of its own is an `UnexpectedError`. The pages already showed the `OptimisticLockingError` handling; the library returned a `MappingError` for it until this fix (#460).
 - A `MappingError` is the error of a failure that is not an AWS failure (a value that does not convert, a failed encryption, blob or blind index operation, an item that does not match the entity). The `DynamoDbMappingException` that the typed terminals throw stays in `error.Reasons`.
+### Corrected Behavior: the typed `Get`/`Delete`/`Update` overloads of a computed key take a bare non-string key in its own type
+**Affected pages:** `docs/core-features/ComputedKeyOverloads.md` ("When Typed Overloads Are Generated", "A Bare Non-String Key")
+- The page said that the non-computed key of a typed overload is a `string`. It is a `string` for a string key or a key with a `Prefix`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps its type: `Get(int tenantId, DateOnly day, DateTimeOffset sK)`. The same holds for a bare non-string partition key with a computed sort key: `Get(DateTime pK, string region, int seq)`.
+- The value is written like `Put` writes the key (see `docs/reference/StoredFormats.md`). The overload did not compile for such an entity before.
+- A computed key with one source is not excluded from typed overloads. It gets one when the full typed signature differs from the standard overload: one `int` source gives `Get(int tenantNo)`, and with a bare non-string other key `Get(int tenantNo, DateTime sK)`. One `string` source gives the standard signature, so no typed overload is generated.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`
