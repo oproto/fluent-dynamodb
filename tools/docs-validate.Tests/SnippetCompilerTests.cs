@@ -107,6 +107,107 @@ public class SnippetCompilerTests
         Assert.Equal("missing-type", strict[0].Cause);
     }
 
+    // ---- own usings: a block that shows `using` lines must not need the harness's usings --------------------------
+
+    const string BuilderCall = "var user = await table.Users.Get(userId).GetItemAsync();\n";
+
+    [Fact]
+    public void BlockWithUsings_ThatNeedsAnUnimportedLibraryNamespace_FailsAsMissingUsing()
+    {
+        // GetItemAsync lives in Oproto.FluentDynamoDb.Requests.Extensions, which the harness imports on its own
+        var md = "```csharp\nusing Amazon.DynamoDBv2.Model;\n\n" + BuilderCall + "```\n";
+        var result = CompileInline(md).Single();
+        Assert.Equal("fail", result.Status);
+        Assert.Equal(Causes.MissingUsing, result.Cause);
+        Assert.Equal("DOCS001", result.Diagnostics[0].Id);
+        Assert.Contains("using Oproto.FluentDynamoDb.Requests.Extensions;", result.Diagnostics[0].Message);
+        Assert.Equal(new[] { "Oproto.FluentDynamoDb.Requests.Extensions" }, result.MissingUsings);
+        Assert.Contains(result.Diagnostics, d => d.Id == "CS1061" && d.Line == 4); // the compiler error stays, on the markdown line
+    }
+
+    [Fact]
+    public void BlockWithUsings_ListsEveryMissingNamespace()
+    {
+        var md = "```csharp\nusing System.Text;\n\nvar request = new GetItemRequest();\n" + BuilderCall + "var client2 = new AmazonDynamoDBClient();\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.Equal(Causes.MissingUsing, result.Cause);
+        Assert.Equal(
+            new[] { "Amazon.DynamoDBv2", "Amazon.DynamoDBv2.Model", "Oproto.FluentDynamoDb.Requests.Extensions" },
+            result.MissingUsings);
+    }
+
+    [Fact]
+    public void BlockWithUsings_PassesWhenItImportsWhatItUses()
+    {
+        var md = "```csharp\nusing Oproto.FluentDynamoDb.Requests.Extensions;\n\n" + BuilderCall + "```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void AliasAndStaticUsings_CountAsOwnUsings()
+    {
+        var alias = CompileInline("```csharp\nusing Text = System.Text.StringBuilder;\n\n" + BuilderCall + "```\n").Single();
+        var stat = CompileInline("```csharp\nusing static System.Math;\n\n" + BuilderCall + "```\n").Single();
+        Assert.Equal(Causes.MissingUsing, alias.Cause);
+        Assert.Equal(Causes.MissingUsing, stat.Cause);
+    }
+
+    [Fact]
+    public void BlockWithoutUsings_StillRelyOnTheHarnessUsings()
+    {
+        // Fragments and entity-only blocks have no `using` lines: the lenient default applies
+        var fragment = CompileInline("```csharp\n" + BuilderCall + "```\n").Single();
+        Assert.True(fragment.Status == "pass", Describe(fragment));
+        var entity = CompileInline("```csharp\n[DynamoDbTable(\"t\")]\npublic partial class Thing\n{\n    [PartitionKey]\n    [DynamoDbAttribute(\"pk\")]\n    public string Id { get; set; } = \"\";\n}\n```\n").Single();
+        Assert.True(entity.Status == "pass", Describe(entity));
+    }
+
+    [Fact]
+    public void UsingStatement_IsNotAUsingDirective()
+    {
+        var md = "```csharp\nusing var stream = new MemoryStream();\n" + BuilderCall + "```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void BlockWithUsings_ThatAlsoFailsLenient_KeepsItsOwnCause()
+    {
+        // The ratchet tracks this block already; the strict check does not run and does not change its cause
+        var md = "```csharp\nusing Amazon.DynamoDBv2.Model;\n\nvar user = await table.Users.Get(userId).UseConsistentRead(false).GetItemAsync();\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.Equal("fail", result.Status);
+        Assert.Equal(Causes.WrongApi, result.Cause);
+        Assert.Empty(result.MissingUsings);
+    }
+
+    [Fact]
+    public void QualifiedName_NeedsNoUsing()
+    {
+        var md = "```csharp\nusing System.Text;\n\nvar request = new Amazon.DynamoDBv2.Model.GetItemRequest();\n```\n";
+        var result = CompileInline(md).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void CheckOwnUsingsOff_RestoresTheLenientBehaviour()
+    {
+        var blocks = FenceExtractor.Extract("off.md", "```csharp\nusing System.Text;\n\n" + BuilderCall + "```\n");
+        var result = new SnippetCompiler(TestPaths.Harness, new CompileOptions { CheckOwnUsings = false }).Run(blocks).Single();
+        Assert.True(result.Status == "pass", Describe(result));
+    }
+
+    [Fact]
+    public void StrictUsings_ReportsTheFirstFailureWithItsOwnCause_NotMissingUsing()
+    {
+        // --strict-usings stays a global switch with its original causes
+        var blocks = FenceExtractor.Extract("strict2.md", "```csharp\nusing System.Text;\n\n" + BuilderCall + "```\n");
+        var result = new SnippetCompiler(TestPaths.Harness, new CompileOptions { StrictUsings = true }).Run(blocks).Single();
+        Assert.Equal("fail", result.Status);
+        Assert.Equal(Causes.WrongApi, result.Cause);
+    }
+
     [Fact]
     public void MissingContext_IsTaggedWhenAnotherBlockOnThePageDeclaresTheName()
     {

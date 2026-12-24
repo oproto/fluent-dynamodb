@@ -411,6 +411,7 @@ DynamoDB provides several functions for filter expressions. The lambda forms `At
 
 ```csharp
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Expression-based: Only return items with a discount attribute
 var discounted = await table.Orders
@@ -494,6 +495,7 @@ var premiumFormat = await table.Orders
 
 ```csharp
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Expression-based: Filter items where a list has a specific size
 var manyTags = await table.Orders
@@ -553,6 +555,8 @@ DynamoDB limits query responses to 1MB of data. Use pagination to retrieve all r
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var allOrders = new List<Order>();
 Dictionary<string, AttributeValue>? lastKey = null;
@@ -607,6 +611,8 @@ if (query.Response?.HasMorePages == true)
 
 ```csharp
 using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public async Task<(List<Order> Orders, string? NextPageToken)> GetOrdersPage(
     string customerId,
@@ -948,6 +954,8 @@ var errorsFormat = await table.Logs
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var allLogs = new List<LogEntry>();
 Dictionary<string, AttributeValue>? lastKey = null;
@@ -976,6 +984,8 @@ Improve scan throughput on large tables by scanning in parallel:
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public async Task<List<LogEntry>> ParallelScanAsync(int segments = 4)
 {
@@ -1142,6 +1152,8 @@ var scanned = await table.Logs
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // ✅ Good - handles large result sets
 var query = table.Orders.Query(x => x.CustomerId == customerId);
@@ -1192,6 +1204,8 @@ Here's a comprehensive example combining multiple techniques. The key condition 
 
 ```csharp
 using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public async Task<(List<Order> Orders, string? NextPageToken)> GetCustomerOrders(
     string customerId,

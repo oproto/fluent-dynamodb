@@ -1126,6 +1126,7 @@ await table.Customers.Update(customerId)
 
 ```csharp fixture=maps-lists
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
@@ -1269,6 +1270,8 @@ The index property must be a mapped `string`, cannot be `[Encrypted]`, the base 
 Hashers, tenant and rotation (guide: `docs/core-features/searchable-encryption.md`): `WithBlindIndex(hasher)` registers the default provider and `WithBlindIndex(name, hasher)` a named one that `[BlindIndex(Provider = name)]` selects; the two shipped hashers (`LocalBlindIndexHasher`, `KmsBlindIndexHasher`) are alternatives, one per index, and switching is a new index. Each hasher offers a set of key versions, and an index whose provider or key version is missing fails at its first write or search with `InvalidOperationException`. The tenant is the ambient `DynamoDbOperationContext.EncryptionContextId` read when the write or search runs. `KeyVersion` (default 1), `Provider`, `Normalization`, `Bits` and the attribute name are not stored in the item and never change in place. **Rotation** declares a second index on the same source with another `KeyVersion` and its own GSI (the same version is BIDX007): every write computes both hashes, a search names one index property (one hash, one request), and `x.Ssn == v` is ambiguous while two exist. The stored text is the lowercase hex of the (truncated) tag with no version prefix. A writer that does not use the mapper (`WithItem`, `WithRequest`, a manual `Set("SET ...")`, PartiQL, non-.NET) writes the index itself in the same request, with `BlindIndexAlgorithm.ComputeStoredValueAsync`. A backfill finds items with `attribute_type(#src, {0}) AND attribute_not_exists(#idx)` (`"B"`), one tenant at a time with the ambient tenant set per tenant, and puts them back or writes the index alone under the condition `#src = :src AND attribute_not_exists(#idx)`. Raw items for the conditioned write come from `ToDynamoDbResponseAsync()` of a query or scan without a search.
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 IFieldEncryptor fieldEncryptor = null!;
@@ -1288,7 +1291,10 @@ DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of th
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Streams.Extensions;
 
 [DynamoDbTable("StreamOrders", DiscriminatorProperty = "entity_type", DiscriminatorValue = "ORDER")]
 [GenerateStreamConversion]

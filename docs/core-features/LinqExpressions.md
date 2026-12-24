@@ -1035,6 +1035,7 @@ The entity expression is inspected, never executed. Captured values and method r
 
 ```csharp fixture=linq-expressions
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 
 var userId = "USER#123";
 var user = new User { PartitionKey = "USER#123" };
@@ -1105,6 +1106,7 @@ The corrected versions:
 
 ```csharp fixture=linq-expressions
 using System.Linq.Expressions;
+using Oproto.FluentDynamoDb.Expressions;
 
 // Compare with ==
 Expression<Func<User, bool>> equals = x => x.PartitionKey == "123"; // ✓ Correct

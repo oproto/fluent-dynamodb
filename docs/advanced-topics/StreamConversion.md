@@ -111,6 +111,7 @@ An entity with such a property (except dynamic fields) gets a second form of eac
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
@@ -232,6 +233,7 @@ The `Process<T>()` pipeline of the Streams package prefers `FromStreamImageAsync
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 using Oproto.FluentDynamoDb.Streams.Extensions;
 

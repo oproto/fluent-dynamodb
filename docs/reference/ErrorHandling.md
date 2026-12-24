@@ -34,6 +34,8 @@ DynamoDB operations can fail for various reasons: conditional checks, throughput
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var currentVersion = 1;
 
@@ -161,6 +163,7 @@ var found = await ExecuteWithRetry(async () =>
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -207,6 +210,9 @@ async Task<bool> TableExistsAsync(IAmazonDynamoDB dynamoDbClient, string tableNa
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -280,7 +286,10 @@ async Task TransferFundsAsync(string fromAccount, string toAccount, decimal amou
 **Example Scenarios:**
 
 ```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -340,6 +349,7 @@ public partial class Document
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var orderItem = new OrderLine { CustomerId = customerId, LineId = "line-1" };
 
@@ -369,6 +379,7 @@ Implement exponential backoff for transient errors:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Usage
 var retryPolicy = new RetryPolicy(maxRetries: 5, baseDelayMs: 100);
@@ -513,6 +524,7 @@ public class CircuitBreaker
 
 ```csharp fixture=quick-reference
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -554,7 +566,9 @@ For applications using the FluentResults pattern, the library provides optional 
 
 ```csharp fixture=quick-reference
 using FluentResults;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // The *AsyncResult methods return a Result instead of throwing
 var result = await usersTable.Put(user)
@@ -603,7 +617,9 @@ dotnet add package Oproto.FluentDynamoDb.FluentResults
 Always catch specific exceptions rather than generic `Exception`:
 
 ```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // ✅ Good - specific exception handling
 try
@@ -641,6 +657,8 @@ Convert DynamoDB exceptions to domain-specific errors:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 async Task CreateUserAsync(User newUser)
 {
@@ -672,6 +690,7 @@ Log errors with context for debugging:
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public class UserRepository
 {
@@ -715,6 +734,7 @@ Make operations idempotent where possible:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Idempotent put with timestamp
 async Task SaveUserAsync(User toSave)
@@ -753,6 +773,7 @@ Set up monitoring for error rates:
 ```csharp fixture=quick-reference
 using System.Diagnostics;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public interface IMetrics
 {

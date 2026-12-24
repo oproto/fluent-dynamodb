@@ -1234,6 +1234,7 @@ if (!product.DynamicFields.TryGetString("nonexistent", out var value))
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("products")]
 [EnableDynamicFields]

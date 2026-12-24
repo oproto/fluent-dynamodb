@@ -110,6 +110,7 @@ var encryptor = new AwsEncryptionSdkFieldEncryptor(
 
 ```csharp
 using System.Security.Cryptography;
+using Oproto.FluentDynamoDb.Providers.Encryption;
 
 public class AesFieldEncryptor : IFieldEncryptor
 {
@@ -461,6 +462,8 @@ A `[BlindIndex]` property makes an `[Encrypted]` string property searchable by e
 ```csharp
 using System.Security.Cryptography;
 using System.Text;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("customers")]
 public partial class Customer

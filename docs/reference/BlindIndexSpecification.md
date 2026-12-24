@@ -245,6 +245,7 @@ The HMAC of a message whose value field is empty: key `af3bbbda97a38db435b3fc2d4
 `BlindIndexAlgorithm` and `LocalBlindIndexHasher` (profile L, BCL only) compute the text of the vectors. `ComputeStoredValueAsync` returns `null` for a value that has no index and does not call the hasher.
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 
@@ -288,6 +289,7 @@ The generated mapper makes this call for each index of an entity on a write (see
 
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 
@@ -310,8 +312,12 @@ Writing is implemented, through `Put` (and the put of a transaction or a batch) 
 An entity declares the index with `[BlindIndex]` on a string property next to its `[Encrypted]` source, and the options register the hasher (the default provider, or the named provider that `Provider` names). The generated mapper then writes the index.
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Context;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("employees")]
 public partial class Employee
@@ -404,6 +410,7 @@ What is not covered: a text under another attribute name than a declared index a
 ## Searching a blind index in .NET
 A search by equality is implemented for `ToListAsync()` of an entity `Query` and `Scan` and for the projection terminals of a projection that lists the source property. The search names the source property (`x.Ssn == value`) or the index property (`x.SsnIndex == value`); in both cases `value` is the plain text, never a hash.
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 [DynamoDbTable("employees")]
@@ -428,6 +435,7 @@ var byScan = await employees.Employees.Scan().WithFilter(x => x.Ssn == "123-45-6
 ```
 A projection that lists the source property answers the same search, and requests only the attributes that it lists:
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 [DynamoDbTable("people")]

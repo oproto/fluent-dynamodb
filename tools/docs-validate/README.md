@@ -28,9 +28,17 @@ Fragments are wrapped automatically. The block is parsed as a file (usings, type
 
 The wrapper class derives from a prelude with ready-made variables: `client`, `table` (the harness table), string ids (`userId`, `orderId`, `customerId`, `tenantId`, `pk`, `sk` and more) and sample entities (`user`, `order`, `product`, ...). A snippet's own locals and members shadow them. A snippet that declares its own `[DynamoDbTable]` entities gets `table` rebound to the table class generated for them when that gives fewer errors.
 
-`--strict-usings` puts only the SDK's implicit usings in scope. Without it, the namespaces of the library and `Amazon.DynamoDBv2[.Model]` are imported too, because the goal is to find wrong APIs, not missing `using` lines.
+A block is compiled with the SDK's implicit usings (`System`, `System.Linq`, ...), the `DocsHarness` namespace of its fixture, and, by default, the namespaces of the library and `Amazon.DynamoDBv2[.Model]`. Fragments and entity-only blocks have no `using` lines of their own and rely on those namespaces, because for them the goal is to find wrong APIs, not missing `using` lines.
 
-Each failure gets a cause (`syntax`, `wrong-api`, `missing-type`, `missing-name`, `generator`, `other`) and a `missingContext` marker. The marker means every error is a name that another block of the same page declares. v1 does not share types between blocks of one page.
+A block that has at least one `using` directive presents itself as a complete sample, so it must also compile with only its own usings. After the block compiles with the harness's usings, it is compiled again with only the implicit usings and `DocsHarness`. If that fails, the block fails with the cause `missing-using`. The first diagnostic, `DOCS001`, names the `using` lines to add, and the compiler errors follow on the lines they occur. The classification rule is:
+
+- A directive counts when it is a `using` directive anywhere in the block: plain, alias (`using X = ...;`) and static (`using static ...;`) usings, in a block of types or in a top-level program. A `using` statement (`using var x = ...;`) is not a directive.
+- Blocks without a directive keep the lenient default. Blocks that fail the lenient compile keep their own cause and stay on the ratchet. They get no second compile, so a `using` they lack is not reported until their other defect is fixed.
+- There is no flag and no allowlist for this check: it is part of `snippets`, `all` and `all --ci`, and a failing block is a new failure. The extra compile costs a few seconds.
+
+`--strict-usings` is the global form: every block, with or without usings, is compiled with only the implicit usings. It fails most fragments by design and is not run in CI.
+
+Each failure gets a cause (`syntax`, `wrong-api`, `missing-type`, `missing-name`, `generator`, `missing-using`, `other`) and a `missingContext` marker. The marker means every error is a name that another block of the same page declares. v1 does not share types between blocks of one page.
 
 Results of the last run, with all diagnostics: `tools/docs-validate/out/snippets-results.json`.
 
@@ -80,7 +88,7 @@ The .NET source generator is cached in memory by the build server. After you cha
 | `--show-new <n>` | all | How many new failures to print (default 40). |
 | `--list` | snippets | Only list the fenced blocks by language. |
 | `--fixture-dir <dir>` | snippets, harness | Fixture directory. Default: `Fixtures` next to the tool. |
-| `--strict-usings` | snippets | Only the SDK's implicit usings are in scope. |
+| `--strict-usings` | snippets | Compile every block with only the SDK's implicit usings in scope, not only the blocks that have `using` lines. |
 | `--parallelism <n>` | snippets | Compile threads. Default: processor count. |
 | `--rules <file>` | banned | Pattern file. Default: `tools/docs-validate/banned-patterns.json`. |
 | `--external` | links | Also check external URLs, informational. |

@@ -575,6 +575,7 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -1299,6 +1300,7 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -1496,6 +1498,7 @@ See [Batch Operations](BatchOperations.md) for detailed batch operation patterns
 ```csharp
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -1599,6 +1602,9 @@ You can freely mix both patterns in the same codebase:
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("users")]
 public partial class User

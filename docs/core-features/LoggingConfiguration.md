@@ -61,6 +61,7 @@ using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Create logger from ILoggerFactory
 var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
@@ -88,6 +89,7 @@ var table = new ProductsTable(client, "products", options);
 Implement the `IDynamoDbLogger` interface:
 
 ```csharp fixture=logging
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Logging;
 
 public class ConsoleLogger : IDynamoDbLogger
@@ -258,6 +260,8 @@ The `Oproto.FluentDynamoDb.Logging.Extensions` package provides extension method
 
 ```csharp fixture=logging
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Logging;
+using Oproto.FluentDynamoDb.Logging.Extensions;
 
 // From ILogger
 ILogger logger = loggerFactory.CreateLogger<MyTable>();
@@ -426,6 +430,8 @@ See the [Advanced Topics](../advanced-topics/README.md) section for more details
 Each table instance has its own configuration, providing excellent test isolation:
 
 ```csharp fixture=logging
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Logging;
 using Xunit;
 
 // Test double that records every message instead of writing it anywhere
@@ -472,6 +478,9 @@ public async Task Test_WithoutLogging()
 Because configuration is instance-based rather than static, tests can run in parallel without interference:
 
 ```csharp fixture=logging
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Logging;
+using Oproto.FluentDynamoDb.Logging.Extensions;
 using Xunit;
 
 // These tests can run in parallel safely

@@ -130,6 +130,8 @@ if (response != null)
 ### Dynamic Table Names
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
 
@@ -261,6 +263,7 @@ Manual scan implementation is appropriate when:
 ### Basic Manual Scan Implementation
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Requests;
 using Oproto.FluentDynamoDb.Requests.Extensions;
@@ -312,6 +315,7 @@ If you don't want to create a custom table class, use `DynamicTable` directly, o
 ```csharp
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 var table = new DynamicTable(client, "users");
@@ -566,6 +570,8 @@ await table.Users.Put(user)
 ```csharp
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class DynamicQueryService
@@ -626,6 +632,7 @@ var results = await service.SearchUsersAsync(filters);
 ### Runtime Schema Discovery
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
@@ -671,7 +678,9 @@ var item = await service.GetItemAsync(
 ### Migration Scenarios
 
 ```csharp fixture=manual-patterns
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class MigrationService
@@ -718,6 +727,7 @@ public class MigrationService
 ### Example 1: Multi-Tenant Dynamic Tables
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
@@ -787,6 +797,7 @@ public class MultiTenantRepository
 ```csharp
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class GenericDynamoDbRepository<T> where T : class
@@ -873,6 +884,8 @@ var user = await userRepository.GetAsync("USER#user123");
 ```csharp
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class UserInputQueryBuilder
@@ -1017,7 +1030,9 @@ var response = await table.Query()
 ### Scenario 3: Gradual Migration
 
 ```csharp fixture=manual-patterns
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class HybridUserService
@@ -1082,6 +1097,7 @@ public class HybridUserService
 ### Optimization Tips for Manual Patterns
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
 
@@ -1183,6 +1199,7 @@ var literalKeyOptions = new DynamicTableKeyOptions
 
 ```csharp
 using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class UserSearchService
@@ -1223,6 +1240,8 @@ public class UserSearchService
 ### 4. Document Manual Patterns
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Entities;
 using Oproto.FluentDynamoDb.Storage;
 

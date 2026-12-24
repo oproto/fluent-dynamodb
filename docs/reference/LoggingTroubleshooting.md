@@ -325,6 +325,9 @@ Exception: System.Text.Json.JsonException: The JSON value could not be converted
 
 ```csharp fixture=logging
 using System.Text.Json.Serialization;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.SystemTextJson;
 
 public class MyData
 {

@@ -228,6 +228,7 @@ var product = new Product
 
 ```csharp
 using System.Security.Cryptography;
+using Oproto.FluentDynamoDb.Attributes;
 
 [DynamoDbTable("files")]
 public partial class FileMetadata
@@ -538,6 +539,8 @@ var table = new DocumentsTable(dynamoDbClient, "documents", options);
 
 ```csharp fixture=advanced-types
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
 // 1. Install package
@@ -601,6 +604,8 @@ Customize serialization behavior by passing `JsonSerializerOptions`:
 ```csharp
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.SystemTextJson;
 
 var jsonOptions = new JsonSerializerOptions
 {
@@ -656,6 +661,8 @@ Customize serialization behavior by passing `JsonSerializerSettings`:
 ```csharp
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.NewtonsoftJson;
 
 var settings = new JsonSerializerSettings
 {
