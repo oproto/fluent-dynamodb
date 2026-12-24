@@ -624,22 +624,17 @@ Pre-release versions use suffixes:
    git push origin v1.2.0
    ```
 
-5. **Automated release workflow**:
+5. **Automated release workflow** (`.github/workflows/release.yml`, started by the tag):
    - GitHub Actions will automatically:
-     - Build all NuGet packages
-     - Create a GitHub Release
-     - Attach packages to the release
-     - Extract release notes from CHANGELOG.md
+     - Validate the tag (`v{MAJOR}.{MINOR}.{PATCH}[-{PRERELEASE}]`) and take the version from it
+     - Take the release notes from CHANGELOG.md: the `## [<version>]` section of the tag, or `## [Unreleased]` when there is no section for the version (`.github/scripts/extract-release-notes.sh`). The workflow fails when the chosen section is missing or empty
+     - Build and pack all nine NuGet packages and check that they depend on the released version
+     - Create a GitHub Release and attach the packages
+     - Publish the packages and the symbol packages to NuGet.org (the `publish-nuget` job, with Trusted Publishing)
 
-6. **Publish to NuGet.org** (manual for now):
-   - Download packages from GitHub Release
-   - Verify package contents
-   - Publish using `dotnet nuget push`:
-   ```bash
-   dotnet nuget push Oproto.FluentDynamoDb.1.2.0.nupkg \
-     --api-key YOUR_API_KEY \
-     --source https://api.nuget.org/v3/index.json
-   ```
+6. **Check the publication** (see [Verifying Packages Before Publishing](#verifying-packages-before-publishing), and [Manual NuGet Publishing Steps](#manual-nuget-publishing-steps) if the `publish-nuget` job fails):
+   - Open the packages on NuGet.org
+   - Install the new version in a test project
 
 7. **Merge main back to develop**:
    ```bash
@@ -687,15 +682,12 @@ Pre-releases are typically created from the `develop` branch for testing.
    ```
 
 5. **Automated workflow**:
-   - GitHub Actions will create a pre-release on GitHub
-   - Packages will be marked as pre-release
+   - GitHub Actions will create a pre-release on GitHub (a version with a hyphen is a pre-release)
+   - The release notes are taken from `## [2.0.0-beta.1]`, or from `## [Unreleased]` when there is no such section
 
-6. **Publish to NuGet.org** (optional):
-   ```bash
-   dotnet nuget push Oproto.FluentDynamoDb.2.0.0-beta.1.nupkg \
-     --api-key YOUR_API_KEY \
-     --source https://api.nuget.org/v3/index.json
-   ```
+6. **Publish to NuGet.org**:
+   - The `publish-nuget` job of the workflow publishes a pre-release as it does a stable release
+   - Push by hand only when that job failed (see [Manual NuGet Publishing Steps](#manual-nuget-publishing-steps))
 
 ### Hotfix Process
 
@@ -757,7 +749,7 @@ For critical bugs in production that need immediate fixes:
 
 ### Verifying Packages Before Publishing
 
-Before publishing to NuGet.org, thoroughly verify the packages to ensure quality and correctness.
+The release workflow validates the packages (the DLLs of both target frameworks and the dependency versions) and then publishes them. Use these steps to verify the packages of a release, or before you publish by hand.
 
 #### 1. Download Packages from GitHub Release
 
@@ -845,11 +837,10 @@ dotnet build
 ```csharp
 // Program.cs
 using Amazon.DynamoDBv2;
-using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb;
 
 var client = new AmazonDynamoDBClient();
-var builder = new QueryRequestBuilder(client, "TestTable");
-
+var options = new FluentDynamoDbOptions();
 Console.WriteLine("Package loaded successfully!");
 ```
 
@@ -890,7 +881,7 @@ dotnet tool install -g NuGetPackageExplorer
 
 ### Manual NuGet Publishing Steps
 
-Once packages are verified, publish them to NuGet.org manually.
+The `publish-nuget` job of the release workflow publishes the packages. Use these steps only when that job failed or you publish by hand. The workflow pushes with `--skip-duplicate`, so a package that is already on NuGet.org is not an error.
 
 #### Prerequisites
 
@@ -916,32 +907,8 @@ Once packages are verified, publish them to NuGet.org manually.
 # Navigate to the directory with downloaded packages
 cd ~/Downloads/release-packages
 
-# Publish each package
+# Publish one package (the release has nine .nupkg files, see the loop below)
 dotnet nuget push Oproto.FluentDynamoDb.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.BlobStorage.S3.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.Encryption.Kms.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.FluentResults.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.Logging.Extensions.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.NewtonsoftJson.1.2.0.nupkg \
-  --api-key YOUR_API_KEY \
-  --source https://api.nuget.org/v3/index.json
-
-dotnet nuget push Oproto.FluentDynamoDb.SystemTextJson.1.2.0.nupkg \
   --api-key YOUR_API_KEY \
   --source https://api.nuget.org/v3/index.json
 ```
@@ -1027,7 +994,7 @@ After publishing, verify the packages are available:
    ```
 
 3. **Check all packages**:
-   - Verify all 7 packages are published
+   - Verify all 9 packages are published
    - Check dependencies are resolved correctly
    - Verify README and license are displayed
 
@@ -1071,22 +1038,19 @@ Error: Invalid version tag format: v1.0
 
 **Problem**: Changelog entry missing
 ```
-Error: Changelog entry not found for version 1.2.0
+extract-release-notes: error: CHANGELOG.md has neither a '## [1.2.0]' nor a '## [Unreleased]' section
+extract-release-notes: error: the '## [1.2.0]' section of CHANGELOG.md is empty
 ```
-
 **Solution**:
 - Add a section in CHANGELOG.md for the version
 - Format: `## [1.2.0] - 2025-11-01`
-- Ensure the version number matches exactly
-- Place it above the `[Unreleased]` section
+- Ensure the version number matches the tag exactly
+- Place it below the `[Unreleased]` section
 
-**Problem**: Version mismatch between tag and changelog
-```
-Error: Tag version 1.2.0 does not match changelog version 1.2.1
-```
-
+**Problem**: The release notes are those of `[Unreleased]` or of another version
+The workflow does not compare the tag with the changelog. It looks for `## [<version of the tag>]` and falls back to `## [Unreleased]` when that section does not exist.
 **Solution**:
-- Ensure CHANGELOG.md version matches the git tag
+- Ensure CHANGELOG.md has a section for the version of the git tag
 - Update CHANGELOG.md and commit before tagging
 - Delete and recreate the tag if needed:
   ```bash

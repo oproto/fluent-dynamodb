@@ -8,6 +8,8 @@ Microsoft.Extensions.Logging adapter for [Oproto.FluentDynamoDb](https://www.nug
 dotnet add package Oproto.FluentDynamoDb.Logging.Extensions
 ```
 
+The package targets .NET 8 and .NET 10. It depends on `Oproto.FluentDynamoDb` of the same version and on `Microsoft.Extensions.Logging.Abstractions`.
+
 ## Overview
 
 This package bridges `IDynamoDbLogger` to `Microsoft.Extensions.Logging.ILogger`, allowing you to use your existing logging configuration with Oproto.FluentDynamoDb. All DynamoDB operations will be logged through your configured logging providers (Console, Application Insights, Serilog, etc.).

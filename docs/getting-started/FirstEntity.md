@@ -107,6 +107,8 @@ public partial class User
 The source generator supports standard .NET types:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("examples")]
 public partial class TypeExamples
 {
@@ -170,6 +172,8 @@ public partial class TypeExamples
 Every entity must have exactly one partition key:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("users")]
 public partial class User
 {
@@ -186,6 +190,8 @@ The `[PartitionKey]` attribute tells the source generator which property is the 
 Add a sort key for composite primary keys:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("orders")]
 public partial class Order
 {
@@ -315,19 +321,25 @@ A class marked `[DynamoDbProjection(typeof(User))]` maps some of the attributes 
 ### Pattern 1: Simple Entity (Partition Key Only)
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("users")]
 public partial class User
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string UserId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("email")]
     public string Email { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("name")]
     public string Name { get; set; } = string.Empty;
 }
+```
+
+```csharp
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Usage
 await table.Get<User>()
@@ -338,23 +350,29 @@ await table.Get<User>()
 ### Pattern 2: Composite Key Entity
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("orders")]
 public partial class Order
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
     public string CustomerId { get; set; } = string.Empty;
-    
+
     [SortKey]
     [DynamoDbAttribute("sk")]
     public string OrderId { get; set; } = string.Empty;
-    
+
     [DynamoDbAttribute("total")]
     public decimal Total { get; set; }
-    
+
     [DynamoDbAttribute("status")]
     public string Status { get; set; } = "pending";
 }
+```
+
+```csharp
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Usage - requires both partition and sort key
 await table.Get<Order>()
@@ -367,6 +385,8 @@ await table.Get<Order>()
 Use the `Prefix` property on `[PartitionKey]` and `[SortKey]` for simple key formatting:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("orders")]
 public partial class Order
 {
@@ -409,6 +429,8 @@ public string UserId { get; set; } = string.Empty;
 Use `[Computed]` attribute for complex keys with dynamic formatting:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("products")]
 public partial class Product
 {
@@ -452,6 +474,8 @@ public partial class Product
 Use `[Extracted]` to expose the components of a `[Computed]` key as typed properties. The key is built from the components with `Keys.Pk(...)`, and the components are populated from the key when an item is read:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("events")]
 public partial class Event
 {
@@ -501,7 +525,9 @@ find obj -name "*.g.cs"
 Here's a complete entity with all common features:
 
 ```csharp
+using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("users")]
 public partial class User
@@ -542,48 +568,53 @@ public partial class User
 }
 
 // Generated code usage: the generator creates UsersTable (from the table name "users") with a Users accessor
-var client = new AmazonDynamoDBClient();
-var table = new UsersTable(client, "users");
-
-
-// Create user
-var user = new User
+class Program
 {
-    UserId = "user123",
-    Email = "john@example.com",
-    Name = "John Doe",
-    Roles = new List<string> { "admin", "user" },
-    Preferences = new Dictionary<string, string>
+    static async Task Main()
     {
-        ["theme"] = "dark",
-        ["language"] = "en"
+        var client = new AmazonDynamoDBClient();
+        var table = new UsersTable(client, "users");
+
+        // Create user
+        var user = new User
+        {
+            UserId = "user123",
+            Email = "john@example.com",
+            Name = "John Doe",
+            Roles = new List<string> { "admin", "user" },
+            Preferences = new Dictionary<string, string>
+            {
+                ["theme"] = "dark",
+                ["language"] = "en"
+            }
+        };
+
+        await table.Users.PutAsync(user);
+
+        // Retrieve user (the prefix is applied for you; the sort key is constant)
+        var retrieved = await table.Users.GetAsync("user123");
+
+        // Query with filter, lambda style (preferred)
+        var activeUsers = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
+            .WithFilter(x => x.Status == "active")
+            .ToListAsync();
+
+        // Same query with a format string and the generated field names
+        var activeUsersAlt = await table.Users.Query($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
+            .WithFilter($"{User.Fields.Status} = {{0}}", "active")
+            .ToListAsync();
+
+        // Update, lambda style (preferred)
+        await table.Users.Update("user123")
+            .Set(x => new UserUpdateModel { Name = "Jane Doe", UpdatedAt = DateTime.UtcNow })
+            .UpdateAsync();
+
+        // Same update with a format string and the generated field names
+        await table.Users.Update("user123")
+            .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}", "Jane Doe", DateTime.UtcNow)
+            .UpdateAsync();
     }
-};
-
-await table.Users.PutAsync(user);
-
-// Retrieve user (the prefix is applied for you; the sort key is constant)
-var retrieved = await table.Users.GetAsync("user123");
-
-// Query with filter, lambda style (preferred)
-var activeUsers = await table.Users.Query(x => x.UserId == User.Keys.Pk("user123"))
-    .WithFilter(x => x.Status == "active")
-    .ToListAsync();
-
-// Same query with a format string and the generated field names
-var activeUsersAlt = await table.Users.Query($"{User.Fields.UserId} = {{0}}", User.Keys.Pk("user123"))
-    .WithFilter($"{User.Fields.Status} = {{0}}", "active")
-    .ToListAsync();
-
-// Update, lambda style (preferred)
-await table.Users.Update("user123")
-    .Set(x => new UserUpdateModel { Name = "Jane Doe", UpdatedAt = DateTime.UtcNow })
-    .UpdateAsync();
-
-// Same update with a format string and the generated field names
-await table.Users.Update("user123")
-    .Set($"SET {User.Fields.Name} = {{0}}, {User.Fields.UpdatedAt} = {{1:o}}", "Jane Doe", DateTime.UtcNow)
-    .UpdateAsync();
+}
 ```
 
 ## Best Practices

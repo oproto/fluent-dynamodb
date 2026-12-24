@@ -12,7 +12,7 @@ Geospatial query support for Oproto.FluentDynamoDb with multiple spatial indexin
 - **Bounding Box Support**: Create rectangular geographic areas for queries
 - **Coordinate Storage**: Optional full-resolution coordinate storage alongside spatial indices
 - **Pagination Support**: Efficient paginated queries with spiral ordering
-- **AOT Compatible**: Works with Native AOT compilation
+- **Trim and AOT analyzers**: The package builds with the trim and AOT analyzers enabled and reports no trim or AOT warnings. The Native AOT test application of the repository does not use this package
 - **Zero External Dependencies**: Custom implementations with no external geospatial libraries
 
 ## Installation
@@ -21,11 +21,13 @@ Geospatial query support for Oproto.FluentDynamoDb with multiple spatial indexin
 dotnet add package Oproto.FluentDynamoDb.Geospatial
 ```
 
-Or add to your `.csproj` file:
+Or add to your `.csproj` file (use the current version from [NuGet](https://www.nuget.org/packages/Oproto.FluentDynamoDb.Geospatial)):
 
 ```xml
-<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.0.0" />
+<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.2.0" />
 ```
+
+The package depends on `Oproto.FluentDynamoDb` of the same version, and NuGet installs it with the package. Keep both packages on the same version.
 
 ## Configuration
 
@@ -65,9 +67,10 @@ var table = new StoresTable(client, "stores", options);
 
 ### 1. Define Your Entity
 
-Choose your spatial index type based on your needs:
+A proximity query matches the partition key exactly and ranges over the location, so the location property is the sort key (or the sort key of a GSI) and the partition key groups the items that are searched together, here a `Region`. Choose your spatial index type based on your needs:
 
 **Option A: GeoHash (Simple, Fast)**
+
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Geospatial;
@@ -77,47 +80,67 @@ public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", GeoHashPrecision = 7)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
 **Option B: S2 (Global Coverage, Better at Poles)**
+
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 [DynamoDbTable("stores")]
 public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", SpatialIndexType = SpatialIndexType.S2, S2Level = 16)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
 **Option C: H3 (Hexagonal, Most Uniform Coverage)**
+
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 [DynamoDbTable("stores")]
 public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
+    public string Region { get; set; } = string.Empty;
+
+    [SortKey]
     [DynamoDbAttribute("location", SpatialIndexType = SpatialIndexType.H3, H3Resolution = 9)]
     public GeoLocation Location { get; set; }
-    
+
+    [DynamoDbAttribute("store_id")]
+    public string StoreId { get; set; } = string.Empty;
+
     [DynamoDbAttribute("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 ```
 
@@ -128,25 +151,28 @@ using Oproto.FluentDynamoDb.Geospatial;
 
 var store = new Store
 {
+    Region = "west",
     StoreId = "STORE#123",
     Location = new GeoLocation(37.7749, -122.4194), // San Francisco
     Name = "Downtown Store"
 };
 
-await storeTable.PutAsync(store);
+await table.Stores.PutAsync(store);
 ```
 
 ### 3. Query by Proximity
 
-**GeoHash (Legacy Lambda Expression API):**
+**GeoHash (lambda expression API):**
+
 ```csharp
 using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Find stores within 5 kilometers
 var center = new GeoLocation(37.7749, -122.4194);
-var nearbyStores = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5))
-    .ExecuteAsync();
+var nearbyStores = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5))
+    .ToListAsync();
 
 // Sort by actual distance
 var sortedStores = nearbyStores
@@ -154,20 +180,26 @@ var sortedStores = nearbyStores
     .ToList();
 ```
 
-**S2 and H3 (New SpatialQueryAsync API with Lambda Expressions):**
+**S2 and H3 (`SpatialQueryAsync` with lambda expressions):**
+
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Find ALL stores within 5km (non-paginated - fastest)
 var center = new GeoLocation(37.7749, -122.4194);
-var result = await storeTable.SpatialQueryAsync(
-    spatialAttributeName: "location",
+var result = await table.SpatialQueryAsync<Store>(
+    locationSelector: store => store.Location,
+    spatialIndexType: SpatialIndexType.S2,
+    precision: 16,
     center: center,
     radiusKilometers: 5,
     queryBuilder: (query, cell, pagination) => query
         // Lambda expression: x.Location == cell works due to implicit cast
         // The GeoLocation.SpatialIndex property is compared to the cell token
-        .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+        .Where(x => x.Region == "west" && x.Location == cell)
         .Paginate(pagination),
     pageSize: null  // No pagination - queries all cells in parallel
 );
@@ -180,6 +212,8 @@ foreach (var store in result.Items)
 }
 ```
 
+For H3, pass `SpatialIndexType.H3` and the resolution (for example `9`) as `precision`.
+
 **Understanding the Lambda Expression Syntax:**
 
 The `x.Location == cell` syntax works because:
@@ -191,17 +225,19 @@ The `x.Location == cell` syntax works because:
 
 ```csharp
 // 1. Implicit cast (recommended - most concise)
-.Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+.Where(x => x.Region == "west" && x.Location == cell)
 
 // 2. Explicit property access (also works)
-.Where<Store>(x => x.PartitionKey == "STORE" && x.Location.SpatialIndex == cell)
+.Where(x => x.Region == "west" && x.Location.SpatialIndex == cell)
 
-// 3. Format string (works without lambda expressions)
-.Where("pk = {0} AND location = {1}", "STORE", cell)
+// 3. Format string. "location" is a DynamoDB reserved word, so alias it
+.Where("pk = {0} AND #loc = {1}", "west", cell)
+    .WithAttribute("#loc", "location")
 
-// 4. Plain text with parameters (works without lambda expressions)
-.Where("pk = :pk AND location = :loc")
-    .WithValue(":pk", "STORE")
+// 4. Plain text with parameters
+.Where("pk = :pk AND #loc = :loc")
+    .WithAttribute("#loc", "location")
+    .WithValue(":pk", "west")
     .WithValue(":loc", cell)
 ```
 
@@ -212,6 +248,9 @@ All four approaches produce the same DynamoDB query, but lambda expressions prov
 ### Working with GeoLocation
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+
 // Create a location from coordinates
 var sanFrancisco = new GeoLocation(37.7749, -122.4194);
 var newYork = new GeoLocation(40.7128, -74.0060);
@@ -222,22 +261,26 @@ double distanceKm = sanFrancisco.DistanceToKilometers(newYork);      // ~4,130 k
 double distanceMiles = sanFrancisco.DistanceToMiles(newYork);        // ~2,566 miles
 
 // Encode to GeoHash
-string hash = sanFrancisco.ToGeoHash(7); // "9q8yy9r"
+string hash = sanFrancisco.ToGeoHash(7); // "9q8yyk8"
 
-// Decode from GeoHash
-var location = GeoLocation.FromGeoHash("9q8yy9r");
+// Decode from GeoHash (center point of the cell)
+var location = GeoHashExtensions.FromGeoHash("9q8yyk8");
 
 // Understanding the SpatialIndex Property
 // When created from coordinates, SpatialIndex is null
 Console.WriteLine(sanFrancisco.SpatialIndex); // null
+```
+
+```csharp
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // When deserialized from DynamoDB, SpatialIndex contains the stored value
 // This enables efficient query comparisons without recalculation
-var store = await storeTable.GetAsync("STORE#123");
-Console.WriteLine(store.Location.SpatialIndex); // "9q8yy9r" (or S2 token/H3 index)
+var store = (await table.Stores.Query(x => x.Region == "west").Take(1).ToListAsync()).First();
+Console.WriteLine(store.Location.SpatialIndex); // "9q8yyk8" (or S2 token/H3 index)
 
 // The implicit cast enables natural comparison syntax
-if (store.Location == "9q8yy9r")
+if (store.Location == "9q8yyk8")
 {
     Console.WriteLine("Location matches the expected cell");
 }
@@ -246,55 +289,67 @@ if (store.Location == "9q8yy9r")
 ### Proximity Queries (All Distance Units)
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
 var center = new GeoLocation(37.7749, -122.4194);
 
 // Query with meters
-var storesInMeters = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceMeters(center, 5000))
-    .ExecuteAsync();
+var storesInMeters = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceMeters(center, 5000))
+    .ToListAsync();
 
 // Query with kilometers
-var storesInKm = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceKilometers(center, 5))
-    .ExecuteAsync();
+var storesInKm = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceKilometers(center, 5))
+    .ToListAsync();
 
 // Query with miles
-var storesInMiles = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinDistanceMiles(center, 3.1))
-    .ExecuteAsync();
+var storesInMiles = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinDistanceMiles(center, 3.1))
+    .ToListAsync();
 ```
 
 ### Bounding Box Queries
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
 // Define a rectangular area
 var southwest = new GeoLocation(37.7, -122.5);
 var northeast = new GeoLocation(37.8, -122.4);
 
-var storesInArea = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinBoundingBox(southwest, northeast))
-    .ExecuteAsync();
+var storesInArea = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinBoundingBox(southwest, northeast))
+    .ToListAsync();
 
 // Or create from center and distance
+var center = new GeoLocation(37.7749, -122.4194);
 var bbox = GeoBoundingBox.FromCenterAndDistanceKilometers(center, 5);
-var storesInBbox = await storeTable.Query
-    .Where<Store>(x => x.Location.WithinBoundingBox(bbox.Southwest, bbox.Northeast))
-    .ExecuteAsync();
+var storesInBbox = await table.Stores
+    .Query(x => x.Region == "west" && x.Location.WithinBoundingBox(bbox.Southwest, bbox.Northeast))
+    .ToListAsync();
 ```
 
 ### Manual Query Pattern
 
 ```csharp
+using Oproto.FluentDynamoDb.Geospatial.GeoHash;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
 // For advanced scenarios
 var center = new GeoLocation(37.7749, -122.4194);
 var bbox = GeoBoundingBox.FromCenterAndDistanceKilometers(center, 5);
 var (minHash, maxHash) = bbox.GetGeoHashRange(7);
 
-var stores = await storeTable.Query
-    .Where("location BETWEEN :minHash AND :maxHash")
+var stores = await table.Stores.Query()
+    .Where("pk = :pk AND #loc BETWEEN :minHash AND :maxHash")
+    .WithAttribute("#loc", "location")
+    .WithValue(":pk", "west")
     .WithValue(":minHash", minHash)
     .WithValue(":maxHash", maxHash)
-    .ExecuteAsync();
+    .ToListAsync();
 ```
 
 ## Choosing a Spatial Index Type
@@ -396,10 +451,10 @@ The `GeoLocation` struct includes a `SpatialIndex` property that stores the orig
 **SpatialIndex is NULL when:**
 - Creating a location directly from coordinates: `new GeoLocation(37.7749, -122.4194)`
 - Using extension methods: `location.ToGeoHash(7)` returns a string, not a GeoLocation with SpatialIndex
+- Decoding a cell with `GeoHashExtensions.FromGeoHash()`, `S2Extensions.FromS2Token()` or `H3Extensions.FromH3Index()` (the result is the cell center)
 
 **SpatialIndex is POPULATED when:**
 - Deserializing from DynamoDB (source generator automatically includes it)
-- Using `FromGeoHash()`, `FromS2Token()`, or `FromH3Index()` methods
 - The value matches what's stored in the DynamoDB attribute
 
 ### Implicit Cast Behavior
@@ -407,13 +462,13 @@ The `GeoLocation` struct includes a `SpatialIndex` property that stores the orig
 `GeoLocation` has an implicit cast to `string?` that returns the `SpatialIndex` value:
 
 ```csharp
-GeoLocation location = await GetLocationFromDynamoDB();
+GeoLocation location = store.Location;  // read from DynamoDB
 
 // These are equivalent:
 string? index1 = location.SpatialIndex;  // Explicit property access
 string? index2 = location;               // Implicit cast
 
-// Both return the same value (e.g., "9q8yy9r" for GeoHash)
+// Both return the same value (e.g., "9q8yyk8" for GeoHash)
 ```
 
 ### Using in Lambda Expressions
@@ -422,10 +477,10 @@ The implicit cast enables natural comparison syntax in spatial queries:
 
 ```csharp
 // ✅ Recommended: Implicit cast (most concise)
-.Where<Store>(x => x.Location == cell)
+.Where(x => x.Region == "west" && x.Location == cell)
 
 // ✅ Also works: Explicit property access
-.Where<Store>(x => x.Location.SpatialIndex == cell)
+.Where(x => x.Region == "west" && x.Location.SpatialIndex == cell)
 
 // Both compile to the same DynamoDB expression: location = :cell
 ```
@@ -435,8 +490,8 @@ The implicit cast enables natural comparison syntax in spatial queries:
 `GeoLocation` provides equality operators for comparing with spatial index strings:
 
 ```csharp
-var location = await GetLocationFromDynamoDB();
-string cell = "9q8yy9r";
+var location = store.Location;  // read from DynamoDB
+string cell = "9q8yyk8";
 
 // All of these work:
 if (location == cell) { }                    // Implicit cast
@@ -458,28 +513,37 @@ With the `SpatialIndex` property:
 4. ✅ IntelliSense support in IDEs
 
 ### Example: Complete Flow
+This flow uses the S2 `Store` of Option B (`SpatialIndexType.S2`, `S2Level = 16`), so the stored value and the cells of the query are S2 tokens of level 16.
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
 // 1. Create and store a location
 var newStore = new Store
 {
+    Region = "west",
     StoreId = "STORE#123",
     Location = new GeoLocation(37.7749, -122.4194), // SpatialIndex is null
     Name = "Downtown Store"
 };
-await storeTable.PutAsync(newStore);
-// DynamoDB now contains: { "location": "9q8yy9r", ... }
+await table.Stores.PutAsync(newStore);
+// DynamoDB now contains: { "location": "8085809e9", ... }
 
 // 2. Query using spatial index
 var center = new GeoLocation(37.7749, -122.4194);
-var result = await storeTable.SpatialQueryAsync(
-    spatialAttributeName: "location",
+var result = await table.SpatialQueryAsync<Store>(
+    locationSelector: store => store.Location,
+    spatialIndexType: SpatialIndexType.S2,
+    precision: 16,
     center: center,
     radiusKilometers: 5,
     queryBuilder: (query, cell, pagination) => query
-        // cell = "9q8yy9r" (or similar)
-        // x.Location == cell works because SpatialIndex is populated during deserialization
-        .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+        // cell is an S2 token of level 16
+        // x.Location == cell works because the implicit cast of the GeoLocation returns its SpatialIndex
+        .Where(x => x.Region == "west" && x.Location == cell)
         .Paginate(pagination)
 );
 
@@ -488,10 +552,10 @@ foreach (var store in result.Items)
 {
     Console.WriteLine($"Store: {store.Name}");
     Console.WriteLine($"Coordinates: {store.Location.Latitude}, {store.Location.Longitude}");
-    Console.WriteLine($"Spatial Index: {store.Location.SpatialIndex}"); // "9q8yy9r"
+    Console.WriteLine($"Spatial Index: {store.Location.SpatialIndex}"); // "8085809e9"
     
     // Can compare directly
-    if (store.Location == "9q8yy9r")
+    if (store.Location == "8085809e9")
     {
         Console.WriteLine("This is the exact cell we queried!");
     }
@@ -505,12 +569,20 @@ foreach (var store in result.Items)
 For large result sets, use pagination:
 
 ```csharp
-var result = await storeTable.SpatialQueryAsync(
-    spatialAttributeName: "location",
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+using Oproto.FluentDynamoDb.Pagination;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
+var center = new GeoLocation(37.7749, -122.4194);
+var result = await table.SpatialQueryAsync<Store>(
+    locationSelector: store => store.Location,
+    spatialIndexType: SpatialIndexType.S2,
+    precision: 16,
     center: center,
     radiusKilometers: 10,
     queryBuilder: (query, cell, pagination) => query
-        .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+        .Where(x => x.Region == "west" && x.Location == cell)
         .Paginate(pagination),
     pageSize: 50  // Paginated - queries cells sequentially in spiral order
 );
@@ -521,12 +593,14 @@ Console.WriteLine($"Has more: {result.ContinuationToken != null}");
 // Get next page
 if (result.ContinuationToken != null)
 {
-    var nextPage = await storeTable.SpatialQueryAsync(
-        spatialAttributeName: "location",
+    var nextPage = await table.SpatialQueryAsync<Store>(
+        locationSelector: store => store.Location,
+        spatialIndexType: SpatialIndexType.S2,
+        precision: 16,
         center: center,
         radiusKilometers: 10,
         queryBuilder: (query, cell, pagination) => query
-            .Where<Store>(x => x.PartitionKey == "STORE" && x.Location == cell)
+            .Where(x => x.Region == "west" && x.Location == cell)
             .Paginate(pagination),
         pageSize: 50,
         continuationToken: result.ContinuationToken
@@ -536,31 +610,31 @@ if (result.ContinuationToken != null)
 
 ### Storing Exact Coordinates
 
-Preserve full-resolution coordinates alongside spatial indices:
+Preserve full-resolution coordinates alongside spatial indices with `[StoreCoordinates]`:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Geospatial;
+
 [DynamoDbTable("stores")]
 public partial class Store
 {
     [PartitionKey]
     [DynamoDbAttribute("pk")]
-    public string StoreId { get; set; }
-    
-    // Spatial index for queries
+    public string Region { get; set; } = string.Empty;
+
+    // Spatial index for queries, plus the exact coordinates in two more attributes
+    [SortKey]
     [DynamoDbAttribute("location", SpatialIndexType = SpatialIndexType.S2, S2Level = 16)]
+    [StoreCoordinates(LatitudeAttributeName = "lat", LongitudeAttributeName = "lon")]
     public GeoLocation Location { get; set; }
-    
-    // Store exact coordinates
-    [DynamoDbAttribute("location_lat")]
-    public double LocationLatitude => Location.Latitude;
-    
-    [DynamoDbAttribute("location_lon")]
-    public double LocationLongitude => Location.Longitude;
 }
 
 // Deserialization automatically uses exact coordinates if available
 // Falls back to spatial index (cell center) if coordinates are missing
 ```
+
+The [Coordinate Storage Guide](COORDINATE_STORAGE_GUIDE.md) describes the storage modes.
 
 ### Working with Cells Directly
 
@@ -594,9 +668,8 @@ For comprehensive documentation, examples, and advanced usage patterns, see:
 
 ## Requirements
 
-- .NET 8.0 or later
-- Oproto.FluentDynamoDb 1.0.0 or later
-- AOT compatible
+- .NET 8 or .NET 10 (the package targets `net8.0` and `net10.0`)
+- `Oproto.FluentDynamoDb` of the same version as this package (a dependency, installed with it)
 
 ## Acknowledgments
 

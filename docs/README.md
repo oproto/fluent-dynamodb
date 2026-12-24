@@ -15,6 +15,7 @@ New to the library? Start here to get up and running quickly.
 - **[Installation](getting-started/Installation.md)** - Detailed installation and setup
 - **[First Entity](getting-started/FirstEntity.md)** - Deep dive into entity definition
 - **[Single-Entity Tables](getting-started/SingleEntityTables.md)** - Simple one-entity-per-table pattern
+- **[Getting Started index](getting-started/README.md)** - The contents of this section
 
 ### 🔧 Core Features
 Learn the essential features you'll use every day.
@@ -24,14 +25,22 @@ Learn the essential features you'll use every day.
 - **[Basic Operations](core-features/BasicOperations.md)** - CRUD operations (Put, Get, Update, Delete)
 - **[Querying Data](core-features/QueryingData.md)** - Query and scan operations
 - **[Expression Formatting](core-features/ExpressionFormatting.md)** - String.Format-style expressions
+- **[LINQ Expressions](core-features/LinqExpressions.md)** - Lambda expressions for key conditions, filters and conditions
 - **[Expression-Based Updates](core-features/ExpressionBasedUpdates.md)** - Type-safe update operations with IntelliSense
+- **[Key Input Mode](core-features/KeyInputMode.md)** - How `Get`, `Put`, `Update` and `Delete` treat key values that have a prefix
+- **[Computed Key Overloads](core-features/ComputedKeyOverloads.md)** - Typed parameter overloads for computed keys
+- **[DateTime Kind Guide](core-features/datetime-kind-guide.md)** - `DateTimeKind` and `DateTimeEnforcement` for `DateTime` values
 - **[Batch Operations](core-features/BatchOperations.md)** - Batch get and write operations
 - **[Transactions](core-features/Transactions.md)** - DynamoDB transactions
 - **[Projection Models](core-features/ProjectionModels.md)** - Optimize queries with automatic projections
+- **[Dynamic Fields](core-features/DynamicFields.md)** - Work with attributes that the entity does not declare
+- **[Named Blob Providers](core-features/NamedBlobProviders.md)** - Several blob storage providers, chosen per property
+- **[FluentResults Integration](core-features/FluentResults.md)** - `Result<T>` alternatives to exceptions
 - **[Searchable Encryption](core-features/searchable-encryption.md)** - Search an encrypted property by equality with a blind index
 - **[Logging Configuration](core-features/LoggingConfiguration.md)** - Configure logging and diagnostics
 - **[Log Levels and Event IDs](core-features/LogLevelsAndEventIds.md)** - Understand and filter logs
 - **[Structured Logging](core-features/StructuredLogging.md)** - Query and analyze structured logs
+- **[Core Features index](core-features/README.md)** - The contents of this section
 
 ### 🎯 Advanced Topics
 Explore advanced patterns and optimizations.
@@ -48,6 +57,10 @@ Explore advanced patterns and optimizations.
 - **[Scoped Security](advanced-topics/ScopedSecurity.md)** - Per-request clients and STS-scoped credentials for multi-tenancy
 - **[Performance Optimization](advanced-topics/PerformanceOptimization.md)** - Performance tuning guide
 - **[Manual Patterns](advanced-topics/ManualPatterns.md)** - Lower-level manual approaches
+- **[PartiQL](advanced-topics/PartiQL.md)** - PartiQL statements with entity hydration
+- **[Stream Conversion](advanced-topics/StreamConversion.md)** - Map DynamoDB Streams records to entities in Lambda
+- **[Schema Versioning](advanced-topics/SchemaVersioning.md)** - Declare the shape of the generated code
+- **[Advanced Topics index](advanced-topics/README.md)** - The contents of this section
 
 ### 📚 Reference
 Detailed reference documentation for attributes, format specifiers, and troubleshooting.
@@ -61,6 +74,10 @@ Detailed reference documentation for attributes, format specifiers, and troubles
 - **[Logging Troubleshooting](reference/LoggingTroubleshooting.md)** - Logging issues and debugging
 - **[Advanced Types Migration](reference/AdvancedTypesMigration.md)** - Migrate to advanced types
 - **[Blind Index Specification](reference/BlindIndexSpecification.md)** - Stored-format rules and test vectors of the blind index
+- **[Data Migration](reference/DataMigration.md)** - One-time rewrites of stored data after upgrading from 1.1.1
+- **[Changelog 1.2 Detail](reference/Changelog-1.2-Detail.md)** - The per-pull-request log of the 1.2 work
+- **[Diagnostics](diagnostics/README.md)** - Every diagnostic code of the source generator and analyzer
+- **[Reference index](reference/README.md)** - The contents of this section
 
 ### 💡 Examples
 Practical code examples for common scenarios.
@@ -79,6 +96,9 @@ Complete, runnable applications demonstrating real-world patterns.
 ### 📑 Additional Resources
 
 - **[INDEX](INDEX.md)** - Alphabetical index of all topics
+- **[Developer Guide](DeveloperGuide.md)** - Source generation and expression formatting in one guide
+- **[Source Generator Guide](SourceGeneratorGuide.md)** - What the source generator creates and how to use it
+- **[Code Examples](CodeExamples.md)** - Real-world code examples
 - **[QUICK_REFERENCE](QUICK_REFERENCE.md)** - Quick lookup for common operations
 
 ## 🎯 Quick Navigation
@@ -190,8 +210,8 @@ var recentActive = await table.Users.Query(x => x.UserId == userId)
 - **Composite keys** - Computed and extracted key components
 
 ### Performance & Compatibility
-- Zero runtime reflection - all code generated at compile time
-- AOT compatible - works with Native AOT and trimming
+- Generated mappers use no reflection - the code is generated at compile time
+- Native AOT - the AOT test application of the repository publishes as Native AOT and passes. The known exceptions are listed in [Installation](getting-started/Installation.md#aot-compatibility-optional)
 - Optimized for DynamoDB best practices
 
 ## 🔧 Installation
