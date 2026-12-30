@@ -699,9 +699,9 @@ namespace TestNamespace
         entityCode.Should().Contain("item[\"readOnlyNames\"].IsLSet = true;");
         entityCode.Should().Contain("item[\"sequence\"].IsLSet = true;");
         entityCode.Should().NotMatchRegex(@"IsLSet = true,\s*L = ", "an IsLSet before L is reset by the L setter of AWSSDK 4.0.0");
-        // The read side keeps an empty L as an empty list
-        entityCode.Should().Contain("if (titlesValue.L != null)");
-        entityCode.Should().NotContain("titlesValue.L.Count > 0");
+        // The read side keeps a real empty L (IsLSet true) as an empty list. A NULL or string value that the SDK
+        // gives an empty L under AWSConfigs.InitializeCollections has IsLSet false and is not a list.
+        entityCode.Should().Contain("if (titlesValue.L != null && (titlesValue.L.Count > 0 || titlesValue.IsLSet))");
         // Sets are not changed: DynamoDB rejects an empty SS, NS or BS
         entityCode.Should().Contain("if (typedEntity.Tags != null && typedEntity.Tags.Count > 0)");
         entityCode.Should().Contain("if (typedEntity.Numbers != null && typedEntity.Numbers.Count > 0)");

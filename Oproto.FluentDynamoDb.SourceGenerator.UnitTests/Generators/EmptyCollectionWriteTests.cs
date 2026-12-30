@@ -192,4 +192,50 @@ public class EmptyCollectionWriteTests
         ((System.Collections.IEnumerable)Get(readNulls, "Map")!).Cast<object>().Should().BeEmpty("a NULL attribute leaves the initializer");
         ((System.Collections.IEnumerable)Get(readNulls, "Names")!).Cast<object>().Should().BeEmpty();
     }
+    [Fact]
+    public void Read_OfAnEmptyListThatTheSdkInitializedForANullValue_IsNotAnEmptyList()
+    {
+        // With AWSConfigs.InitializeCollections the SDK gives every AttributeValue that is not a list an empty L, with IsLSet false.
+        // A value read from the wire as L: [] has IsLSet true. The two states are built here without touching the global switch.
+        var ns = NextNamespace("InitializedCollections");
+        var source = BuildMatrixSource(ns, new MatrixProperty[]
+        {
+            new("List<string>", "Names", "new List<string> { \"keep\" }", Initializer: " = new() { \"keep\" };"),
+            new("List<string>?", "OptionalNames", "new List<string>()"),
+            new("List<int>?", "OptionalNumbers", "new List<int>()"),
+        });
+        var sample = Compile(source, ns);
+        static AttributeValue Initialized(Action<AttributeValue> configure)
+        {
+            var value = new AttributeValue();
+            configure(value);
+            value.L = new List<AttributeValue>();
+            value.IsLSet = false;
+            value.L.Should().NotBeNull();
+            value.IsLSet.Should().BeFalse("this is the state AWSConfigs.InitializeCollections gives a value that is not a list");
+            return value;
+        }
+        var notLists = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new() { S = "p1" },
+            ["m_names"] = Initialized(v => v.NULL = true),
+            ["m_optionalnames"] = Initialized(v => v.NULL = true),
+            ["m_optionalnumbers"] = Initialized(v => v.S = "text"),
+        };
+        var readNotLists = sample.ReadEntity(notLists);
+        ((System.Collections.IEnumerable)Get(readNotLists, "Names")!).Cast<object>().Should().Equal("keep");
+        Get(readNotLists, "OptionalNames").Should().BeNull("a NULL value is not a list, whatever the SDK put in L");
+        Get(readNotLists, "OptionalNumbers").Should().BeNull();
+        var empty = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = new() { S = "p1" },
+            ["m_names"] = new() { L = new List<AttributeValue>(), IsLSet = true },
+            ["m_optionalnames"] = new() { L = new List<AttributeValue>(), IsLSet = true },
+            ["m_optionalnumbers"] = new() { L = new List<AttributeValue>(), IsLSet = true },
+        };
+        var readEmpty = sample.ReadEntity(empty);
+        ((System.Collections.IEnumerable)Get(readEmpty, "Names")!).Cast<object>().Should().BeEmpty();
+        ((System.Collections.IEnumerable)Get(readEmpty, "OptionalNames")!).Cast<object>().Should().BeEmpty();
+        ((System.Collections.IEnumerable)Get(readEmpty, "OptionalNumbers")!).Cast<object>().Should().BeEmpty();
+    }
 }

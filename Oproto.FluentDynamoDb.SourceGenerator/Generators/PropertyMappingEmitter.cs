@@ -1085,7 +1085,9 @@ internal static partial class PropertyMappingEmitter
         
         // Handle List (L) for all List types
         sb.AppendLine($"                    // Convert DynamoDB List (L) to List<{collectionElementType}>");
-        sb.AppendLine($"                    if ({propertyName.ToLowerInvariant()}Value.L != null)");
+        // A real empty list (L: []) read from DynamoDB has IsLSet true; only that one, or a non-empty L, is a list.
+        // With AWSConfigs.InitializeCollections the SDK gives a NULL or string value an empty L with IsLSet false.
+        sb.AppendLine($"                    if ({propertyName.ToLowerInvariant()}Value.L != null && ({propertyName.ToLowerInvariant()}Value.L.Count > 0 || {propertyName.ToLowerInvariant()}Value.IsLSet))");
         sb.AppendLine("                    {");
         
         // Generate logging for List conversion

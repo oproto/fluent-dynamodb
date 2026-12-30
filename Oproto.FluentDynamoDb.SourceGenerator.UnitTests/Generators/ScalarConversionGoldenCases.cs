@@ -765,7 +765,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<string>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<string>(goldenpropValue.L.Select(x => x.S));
             """),
@@ -780,7 +780,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<int>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -796,7 +796,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<long>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<long>(goldenpropValue.L.Select(x => long.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -812,7 +812,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<decimal>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<decimal>(goldenpropValue.L.Select(x => decimal.Parse(x.N, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -828,7 +828,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<double>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<double>(goldenpropValue.L.Select(x => double.Parse(x.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -844,7 +844,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<float>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<float>(goldenpropValue.L.Select(x => float.Parse(x.N, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -860,7 +860,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<short>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<short>(goldenpropValue.L.Select(x => short.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -876,7 +876,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<byte>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<byte>(goldenpropValue.L.Select(x => byte.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -892,7 +892,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<sbyte>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<sbyte>(goldenpropValue.L.Select(x => sbyte.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -905,7 +905,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<uint>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<uint>(goldenpropValue.L.Select(x => uint.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -921,7 +921,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<ulong>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<ulong>(goldenpropValue.L.Select(x => ulong.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -937,7 +937,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<ushort>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<ushort>(goldenpropValue.L.Select(x => ushort.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -952,7 +952,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<bool>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { BOOL = x }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<bool>(goldenpropValue.L.Select(x => x.BOOL ?? false));
             """),
@@ -964,7 +964,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O") }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)));
             """),
@@ -977,7 +977,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTimeOffset>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O") }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTimeOffset>(goldenpropValue.L.Select(x => DateTimeOffset.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -989,7 +989,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateOnly>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateOnly>(goldenpropValue.L.Select(x => DateOnly.ParseExact(x.S, "O", System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -1001,7 +1001,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<TimeOnly>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.TimeOnly>(goldenpropValue.L.Select(x => TimeOnly.ParseExact(x.S, "O", System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -1013,7 +1013,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<TimeSpan>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.TimeSpan>(goldenpropValue.L.Select(x => TimeSpan.FromTicks(long.Parse(x.N, System.Globalization.CultureInfo.InvariantCulture))));
             """),
@@ -1025,7 +1025,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<char>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString() }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<char>(goldenpropValue.L.Select(x => char.Parse(x.S)));
             """),
@@ -1037,7 +1037,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<Guid>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString() }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.Guid>(goldenpropValue.L.Select(x => Guid.Parse(x.S)));
             """),
@@ -1049,7 +1049,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<Ulid>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString() }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.Ulid>(goldenpropValue.L.Select(x => Ulid.Parse(x.S)));
             """),
@@ -1061,7 +1061,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<byte[]>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { B = new MemoryStream(x) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<byte[]>(goldenpropValue.L.Select(x => x.B.ToArray()));
             """),
@@ -1077,7 +1077,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<Color>", null, null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString() }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<Gold.Color>(goldenpropValue.L.Select(x => Enum.Parse<Gold.Color>(x.S)));
             """),
@@ -1089,21 +1089,21 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Local", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local)));
             """),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", null, "yyyy-MM-dd",
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTimeOffset.ParseExact(x.S, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal).DateTime));
             """),
@@ -1116,7 +1116,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<int>", null, "D5",
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<int>(goldenpropValue.L.Select(x => int.Parse(x.N, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)));
             """),
@@ -1155,14 +1155,14 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Unspecified", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified)));
             """),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", "o",
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """),
@@ -1170,7 +1170,7 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", null, "o",
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select(x => new AttributeValue { S = x.ToString("o", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal)));
             """),
@@ -4402,35 +4402,35 @@ internal static class ScalarConversionGoldenCases
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """, Strict: true),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Local", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Local, typeof(<Entity>), "GoldenProp", i).ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal), DateTimeKind.Local)));
             """, Strict: true),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Unspecified", null,
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Unspecified, typeof(<Entity>), "GoldenProp", i).ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Unspecified)));
             """, Strict: true),
         new(ScalarConversionForm.AttributeValue, "List<DateTime>", "Utc", "o",
             """
             Entity.ToDynamoDb | L = typedEntity.GoldenProp.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """, Strict: true),
         new(ScalarConversionForm.AttributeValue, "IEnumerable<DateTime>", "Utc", null,
             """
             Entity.ToDynamoDb | L = goldenpropSnapshot.Select((x, i) => new AttributeValue { S = Oproto.FluentDynamoDb.Utility.DateTimeKindGuard.RequireElement(x, DateTimeKind.Utc, typeof(<Entity>), "GoldenProp", i).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) }).ToList()
-            Entity.FromDynamoDb | if (goldenpropValue.L != null)
+            Entity.FromDynamoDb | if (goldenpropValue.L != null && (goldenpropValue.L.Count > 0 || goldenpropValue.IsLSet))
             Entity.FromDynamoDb | "GoldenProp", goldenpropValue.L.Count);
             Entity.FromDynamoDb | entity.GoldenProp = new List<System.DateTime>(goldenpropValue.L.Select(x => DateTime.SpecifyKind(DateTime.Parse(x.S, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal), DateTimeKind.Utc)));
             """, Strict: true),
