@@ -97,7 +97,7 @@ public class ListIntegrationTests : IntegrationTestBase
     }
     
     [Fact]
-    public async Task List_WithEmptyList_OmitsFromDynamoDBItem()
+    public async Task List_WithEmptyList_IsStoredAsAnEmptyList()
     {
         // Arrange
         var entity = new ListTestEntity
@@ -111,11 +111,17 @@ public class ListIntegrationTests : IntegrationTestBase
         // Act - Convert to DynamoDB item
         var item = ListTestEntity.ToDynamoDb(entity);
         
-        // Assert - Empty lists should not be stored in DynamoDB
-        // DynamoDB doesn't support empty lists, so they should be omitted
+        // Assert - Issue #471: an empty (not null) list is an empty list, and only null drops the attribute
         item.Should().ContainKey("pk", "partition key should always be present");
-        item.Should().NotContainKey("item_ids", "empty List<string> should be omitted");
-        item.Should().NotContainKey("quantities", "empty List<int> should be omitted");
-        item.Should().NotContainKey("prices", "empty List<decimal> should be omitted");
+        foreach (var attribute in new[] { "item_ids", "quantities", "prices" })
+        {
+            item[attribute].L.Should().NotBeNull().And.BeEmpty($"empty list {attribute} is stored as an empty list");
+            item[attribute].IsLSet.Should().BeTrue();
+        }
+        // The empty list is accepted by DynamoDB and read back as an empty list, not null
+        var loaded = await SaveAndLoadAsync(entity);
+        loaded.ItemIds.Should().NotBeNull().And.BeEmpty();
+        loaded.Quantities.Should().NotBeNull().And.BeEmpty();
+        loaded.Prices.Should().NotBeNull().And.BeEmpty();
     }
 }

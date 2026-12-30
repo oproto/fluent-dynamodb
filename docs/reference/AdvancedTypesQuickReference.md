@@ -263,10 +263,11 @@ await table.Products.Update(productId)
 ## Empty Collection Handling
 
 ```csharp fixture=advanced-types
-// Empty collections are automatically omitted
+// An empty dictionary or list is stored as an empty map or list, an empty set is omitted, null is omitted
 var newProduct = new Product
 {
-    Tags = new HashSet<string>() // Empty - will be omitted
+    Metadata = new Dictionary<string, string>(), // Empty - stored as M {}
+    Tags = new HashSet<string>()                 // Empty set - omitted
 };
 
 // Format strings validate empty collections

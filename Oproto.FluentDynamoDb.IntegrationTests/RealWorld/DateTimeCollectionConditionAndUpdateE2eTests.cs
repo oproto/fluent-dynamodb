@@ -231,9 +231,10 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
     private Task<bool> DictionaryHoldsAsync(string pk, System.Linq.Expressions.Expression<Func<DateTimeDictionaryE2eItem, bool>> condition) =>
         HoldsAsync(() => _dictionaries.DateTimeDictionaryE2eItems.Update(pk).Set(x => new DateTimeDictionaryE2eItemUpdateModel { Marker = "hit" }).Where(condition).UpdateAsync());
 
-    // Proves: a whole list in a condition matches what a Put wrote for every state of the list: stored (3 elements), empty (the mapper
-    // omits the attribute), null (omitted too) and a whole-value Set of an empty list (NULL). An empty list is equal to an absent
-    // attribute and to NULL, never to a stored list; != is the opposite. A list of another length or order is not equal.
+    // Proves: a whole list in a condition matches what a Put wrote for every state of the list: stored (3 elements), empty (an empty L
+    // since issue #471), null (the attribute is omitted), a whole-value Set of an empty list (an empty L) and a Set of null (NULL, also
+    // what an earlier version stored for an empty list). An empty list is equal to an empty L, an absent attribute and NULL, never to a
+    // stored list; != is the opposite. A list of another length or order is not equal.
     [Theory]
     [MemberData(nameof(Zones))]
     public async Task WholeListCondition_EmptyNullAndDifferentLists_FollowWhatAPutWrote(string zone)
@@ -249,12 +250,15 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
             await _lists.DateTimeListE2eItems.Update("set")
                 .Set(x => new DateTimeListE2eItemUpdateModel { SlotsUtc = empty, SlotsLocal = empty })
                 .UpdateAsync();
-
-            (await RawAsync(TableName, "empty")).Should().NotContainKey("slots_utc", "a Put omits an empty list");
+            await _lists.DateTimeListE2eItems.Put(new DateTimeListE2eItem { Pk = "nullvalue" }).PutAsync();
+            await _lists.DateTimeListE2eItems.Update("nullvalue")
+                .Set(x => new DateTimeListE2eItemUpdateModel { SlotsUtc = null!, SlotsLocal = null! })
+                .UpdateAsync();
+            Describe((await RawAsync(TableName, "empty"))["slots_utc"]).Should().Be("[]", "a Put writes an empty list as an empty L");
             (await RawAsync(TableName, "null")).Should().NotContainKey("slots_utc", "a Put omits a null list");
-            Describe((await RawAsync(TableName, "set"))["slots_utc"]).Should().Be("NULL", "a whole-value Set of an empty list stores NULL");
-
-            foreach (var pk in new[] { "empty", "null", "set" })
+            Describe((await RawAsync(TableName, "set"))["slots_utc"]).Should().Be("[]", "a whole-value Set of an empty list stores an empty L");
+            Describe((await RawAsync(TableName, "nullvalue"))["slots_utc"]).Should().Be("NULL", "a whole-value Set of null stores NULL");
+            foreach (var pk in new[] { "empty", "null", "set", "nullvalue" })
             {
                 (await ListHoldsAsync(pk, x => x.SlotsUtc == empty)).Should().BeTrue($"an empty list equals what a Put or a Set wrote for '{pk}' ({zone})");
                 (await ListHoldsAsync(pk, x => empty == x.SlotsLocal)).Should().BeTrue($"operand order does not matter for '{pk}' ({zone})");
@@ -279,8 +283,8 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
         });
     }
 
-    // Proves: the same for a whole dictionary: stored, empty (omitted), null (omitted), a whole-value Set of an empty dictionary (NULL),
-    // another number of entries, other keys and other values.
+    // Proves: the same for a whole dictionary: stored, empty (an empty M since issue #471), null (omitted), a whole-value Set of an empty
+    // dictionary (an empty M), a Set of null (NULL), another number of entries, other keys and other values.
     [Theory]
     [MemberData(nameof(Zones))]
     public async Task WholeDictionaryCondition_EmptyNullAndDifferentDictionaries_FollowWhatAPutWrote(string zone)
@@ -296,12 +300,15 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
             await _dictionaries.DateTimeDictionaryE2eItems.Update("set")
                 .Set(x => new DateTimeDictionaryE2eItemUpdateModel { MomentsUtc = empty, MomentsLocalFormat = empty })
                 .UpdateAsync();
-
-            (await RawAsync(_dictionaryTableName, "empty")).Should().NotContainKey("moments_utc", "a Put omits an empty dictionary");
+            await _dictionaries.DateTimeDictionaryE2eItems.Put(new DateTimeDictionaryE2eItem { Pk = "nullvalue" }).PutAsync();
+            await _dictionaries.DateTimeDictionaryE2eItems.Update("nullvalue")
+                .Set(x => new DateTimeDictionaryE2eItemUpdateModel { MomentsUtc = null!, MomentsLocalFormat = null! })
+                .UpdateAsync();
+            Describe((await RawAsync(_dictionaryTableName, "empty"))["moments_utc"]).Should().Be("{}", "a Put writes an empty dictionary as an empty M");
             (await RawAsync(_dictionaryTableName, "null")).Should().NotContainKey("moments_utc", "a Put omits a null dictionary");
-            Describe((await RawAsync(_dictionaryTableName, "set"))["moments_utc"]).Should().Be("NULL", "a whole-value Set of an empty dictionary stores NULL");
-
-            foreach (var pk in new[] { "empty", "null", "set" })
+            Describe((await RawAsync(_dictionaryTableName, "set"))["moments_utc"]).Should().Be("{}", "a whole-value Set of an empty dictionary stores an empty M");
+            Describe((await RawAsync(_dictionaryTableName, "nullvalue"))["moments_utc"]).Should().Be("NULL", "a whole-value Set of null stores NULL");
+            foreach (var pk in new[] { "empty", "null", "set", "nullvalue" })
             {
                 (await DictionaryHoldsAsync(pk, x => x.MomentsUtc == empty)).Should().BeTrue($"an empty dictionary equals what a Put or a Set wrote for '{pk}' ({zone})");
                 (await DictionaryHoldsAsync(pk, x => empty == x.MomentsLocalFormat)).Should().BeTrue($"operand order does not matter for '{pk}' ({zone})");
@@ -407,7 +414,7 @@ public class DateTimeCollectionConditionAndUpdateE2eTests : IntegrationTestBase
         HoldsAsync(() => _nested.DateTimeNestedColE2eItems.Update(pk).Set(x => new DateTimeNestedColE2eItemUpdateModel { Marker = "hit" }).Where(condition).UpdateAsync());
 
     // Proves: a whole list or dictionary of a nested map is compared like a top-level one: the nested mapper writes the same L and M
-    // (with the declared kind of the nested property) and omits them when empty.
+    // (with the declared kind of the nested property) and writes them empty as an empty L and an empty M (issue #471).
     [Theory]
     [MemberData(nameof(Zones))]
     public async Task NestedWholeCollectionCondition_FollowsWhatAPutWrote(string zone)

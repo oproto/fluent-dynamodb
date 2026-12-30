@@ -52,6 +52,12 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-29]
+### Corrected Behavior: an empty dictionary or list is stored as an empty map or list
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` ("Empty Collection Handling"), `docs/reference/AdvancedTypesQuickReference.md`, `docs/core-features/MapsAndLists.md` ("Assign a Whole Dictionary"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md` (group 10), `docs/core-features/LogLevelsAndEventIds.md`, `docs/reference/LoggingTroubleshooting.md`, `.kiro/steering/fluentdynamodb.md`
+- The pages said that DynamoDB does not support empty maps and lists and that the library omits them. DynamoDB accepts `M: {}` and `L: []`. An empty (not null) `Dictionary<string, T>` or list is written as `M: {}` or `L: []` by `Put` and by an update that assigns the whole value, and it reads back as an empty collection. `null` is not written (`Put`) or `NULL` (update). An empty set is still not written, because DynamoDB rejects an empty string, number or binary set.
+- A condition that used `attribute_not_exists` on such an attribute to mean "empty" is false for an item written with an empty collection: use `attribute_not_exists(#attr) OR #attr = :empty`.
+- The debug log line `Skipping empty collection Tags` is not a message of the library. The skip message is `Skipping property Tags: null value`.
 
 ## [2026-12-23]
 ### Corrected Behavior: a nested update model must be built inline in `Set(x => new Model { ... })`

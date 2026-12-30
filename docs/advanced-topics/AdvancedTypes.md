@@ -895,22 +895,35 @@ public BlobData<byte[]> Data { get; set; } = default!;
 
 ## Empty Collection Handling
 
-DynamoDB does not support empty Maps, Sets, or Lists. The library automatically handles this:
-
-### Automatic Omission
-
+An empty `Dictionary<string, T>` or list (not `null`) is stored as an empty map (`M: {}`) or an empty list (`L: []`). `null` means "do not write the attribute". DynamoDB rejects an empty string, number or binary set, so an empty set is not written.
+| Property value | `Put` | Update that assigns the whole value |
+|----------------|-------|-------------------------------------|
+| Empty `Dictionary<string, T>` | `M: {}` | `SET attr = :v` with `M: {}` |
+| Empty list (`List<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`, an array ...) | `L: []` | `SET attr = :v` with `L: []` |
+| Empty set (`HashSet<T>`) | attribute omitted | `NULL` |
+| `null` | attribute omitted | `NULL` |
+Reading `M: {}` or `L: []` gives an empty dictionary or list, not `null`. An absent attribute reads as before: `null`, or the value of the property initializer. An item that was written with an empty collection by an earlier release has no attribute, and keeps having none until it is written again.
+### Writing an Empty Map
+A counter in a map (`ADD #usage.#type :n`) needs the map to exist. Write the empty map first:
 ```csharp fixture=advanced-types
 var product = new Product
 {
     Id = "prod-123",
-    Tags = new HashSet<string>() // Empty set
+    Metadata = new Dictionary<string, string>(), // Empty dictionary: stored as M {}
+    Tags = new HashSet<string>()                 // Empty set: the attribute is omitted
 };
-
-await table.Products.PutAsync(product);
-
-// The 'tags' attribute is automatically omitted from the DynamoDB item
+await table.Products.Put(product).IfNotExists().PutAsync();
+// The map exists, so an entry can be set with a nested path
+await table.Products.Update("prod-123")
+    .Set("SET #metadata.#color = :color")
+    .WithAttribute("#metadata", "metadata")
+    .WithAttribute("#color", "color")
+    .WithValue(":color", "blue")
+    .Where("attribute_exists(#metadata)")
+    .UpdateAsync();
 ```
-
+An update does the same: `Set(x => new ProductUpdateModel { Metadata = new Dictionary<string, string>() })` stores `M: {}`, also for a dictionary or list of a nested `[DynamoDbMap]` type (`SET #address.#attr = :v`).
+Because the attribute now exists, `attribute_not_exists(#metadata)` is false for an item that was written with an empty dictionary. A filter or condition that used `attribute_not_exists` on such an attribute to mean "empty" needs `attribute_not_exists(#metadata) OR #metadata = :empty` for items written from now on, with `:empty` an empty map.
 ### Format String Validation
 
 ```csharp

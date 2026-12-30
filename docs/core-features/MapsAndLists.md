@@ -523,7 +523,7 @@ await table.Customers.Update(customerId)
 ```
 ### Assign a Whole Dictionary
 
-A `Dictionary<string, T>` property is a DynamoDB map. An update that assigns the whole dictionary stores a map with the values converted as `Put` converts them: strings, numbers in invariant text, `bool`, `Guid`, enums (their name), dates and times, `char`, `TimeSpan` (its ticks), `byte[]` and `AttributeValue`. A `DateTime` value takes the `DateTimeKind` and `Format` that the property declares. An empty dictionary stores `NULL`, as an empty list or set does. A dictionary with another value type (a list, a nested entity) throws `UnsupportedExpressionException`; write the item with `Put` or update the entries through a nested map path.
+A `Dictionary<string, T>` property is a DynamoDB map. An update that assigns the whole dictionary stores a map with the values converted as `Put` converts them: strings, numbers in invariant text, `bool`, `Guid`, enums (their name), dates and times, `char`, `TimeSpan` (its ticks), `byte[]` and `AttributeValue`. A `DateTime` value takes the `DateTimeKind` and `Format` that the property declares. An empty dictionary stores an empty map (`M: {}`), and an empty list stores an empty list (`L: []`), as a `Put` does; an empty set stores `NULL`, because DynamoDB rejects an empty set. `null` stores `NULL`. A dictionary with another value type (a list, a nested entity) throws `UnsupportedExpressionException`; write the item with `Put` or update the entries through a nested map path.
 
 ```csharp fixture=maps-lists
 // Build the dictionary first: an expression tree cannot contain a dictionary initializer

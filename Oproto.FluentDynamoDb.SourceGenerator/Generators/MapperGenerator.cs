@@ -1742,7 +1742,6 @@ internal static class MapperGenerator
         // Use List (L) for all List types
         sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
         sb.AppendLine("                {");
-        sb.AppendLine("                    IsLSet = true,");
         
         // Generate the appropriate conversion based on element type
         var elementCheck = ScalarConversionEmitter.IsDateTime(baseElementType) ? DateTimeKindCheck.ForProperty(entity, property) : null;
@@ -1751,6 +1750,8 @@ internal static class MapperGenerator
         var elementParameter = elementCheck != null ? "(x, i)" : "x";
         sb.AppendLine($"                    L = {source.Expression}.Select({elementParameter} => {conversionExpression}).ToList()");
         sb.AppendLine("                };");
+        // The flag is set after L: the L setter of AWSSDK.DynamoDBv2 4.0.0 resets it, and DynamoDB rejects an empty L that is not marked as set
+        sb.AppendLine($"                item[\"{attributeName}\"].IsLSet = true;");
     }
     
     /// <summary>

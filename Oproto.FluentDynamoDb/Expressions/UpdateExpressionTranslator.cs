@@ -4237,8 +4237,9 @@ public class UpdateExpressionTranslator
                     : ConvertToAttributeValue(value);
 
         // An empty collection came out as NULL (the conversion above enumerated it once): a whole-value assignment keeps it as an empty M or L
+        // (a [JsonBlob] or [BlobStorage] property is not a native collection and keeps what it had)
         if (wholeAssignmentOf != null && value != null && attributeValue.NULL == true &&
-            !(propertyMetadata != null && IsEncryptedProperty(propertyMetadata)))
+            !(propertyMetadata != null && (IsEncryptedProperty(propertyMetadata) || propertyMetadata.IsBlobStored)))
         {
             attributeValue = ConvertEmptyCollectionAssignment(value, propertyMetadata, wholeAssignmentOf) ?? attributeValue;
         }

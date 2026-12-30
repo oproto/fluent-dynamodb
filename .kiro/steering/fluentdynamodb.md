@@ -150,7 +150,7 @@ public partial class StrictOrder
 }
 ```
 
-A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
+A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. An empty (not null) dictionary or list is written as `M: {}` or `L: []` and read back empty, `null` and an empty set are not written. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
 
 An entity accessor name (`[GenerateEntityProperty(Name = "...")]`, or the class name plus `s`) and an index property name must not be the name of a table member (`Options`, `Name`, `Query`, `Get`, ...) or of each other: DYNDB146.
 
@@ -1193,7 +1193,7 @@ await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categor
 ```
 
 ## Whole Dictionary Assignment
-A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
+A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `M: {}`, an empty list `L: []`, an empty set and `null` are `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
 ```csharp fixture=maps-lists
 var specs = new Dictionary<string, string> { ["color"] = "red" };
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Specs = specs }).UpdateAsync();
