@@ -231,7 +231,7 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         var line = new NelPlainLine { Plain = "p" };
         AssertRejected(x => new ItemUpdateModel { PlainLines = x.PlainLines.Append(line) }, nameof(NelPlainLine));
     }
-    // Lists of scalars, an empty list, null and the other members of the update are not affected.
+    // Lists of scalars, null and the other members of the update are not affected. An empty list is an empty L (issue #471).
     [Fact]
     public void ListsOfScalarsAndNull_AreStillTranslated()
     {
@@ -242,7 +242,9 @@ public class UpdateExpressionTranslatorNestedEntityListTests
         result.Should().Be("SET #attr0 = :p0, #attr1 = :p1, #attr2 = :p2");
         context.AttributeValues.AttributeValues[":p0"].L.Select(v => v.S).Should().Equal("a", "b");
         context.AttributeValues.AttributeValues[":p1"].NULL.Should().BeTrue();
-        context.AttributeValues.AttributeValues[":p2"].NULL.Should().BeTrue();
+        context.AttributeValues.AttributeValues[":p2"].L.Should().NotBeNull().And.BeEmpty();
+        context.AttributeValues.AttributeValues[":p2"].IsLSet.Should().BeTrue();
+        context.AttributeValues.AttributeValues[":p2"].NULL.Should().NotBe(true);
     }
     // A one-shot IEnumerable<string> is a supported list property type. The rejection of a nested entity must not enumerate it
     // before the conversion does (the conversion would then see an empty sequence and store NULL: data loss).

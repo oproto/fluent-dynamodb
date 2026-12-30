@@ -185,7 +185,9 @@ namespace System
         var item = sample.ToItem(sample.CreateEntity());
         item["m_names"].L.Select(v => v.S).Should().Equal("a", "b");
         item["m_addresses"].L.Select(v => v.M["street"].S).Should().Equal("Main", "Side");
-        item.Should().NotContainKey("m_empty", "an empty collection is not stored");
+        // Issue #471: an empty sequence is an empty list, written from the single enumeration of the snapshot
+        item["m_empty"].L.Should().NotBeNull().And.BeEmpty();
+        item["m_empty"].IsLSet.Should().BeTrue();
     }
     [Fact]
     public void IssueReproduction_IListOfString_AndICollectionOfInt_CompileWithoutDiagnostics()

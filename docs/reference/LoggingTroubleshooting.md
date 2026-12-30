@@ -376,13 +376,13 @@ logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 [Trace] Starting FromDynamoDb mapping for Product with 8 attributes
 [Debug] Mapping property Id from String
 [Debug] Mapping property Name from String
-[Debug] Skipping empty collection Tags
+[Debug] Skipping property Tags: null value
 [Trace] Completed FromDynamoDb mapping for Product
 ```
 
 3. **Look for:**
    - Property not mentioned → Not in DynamoDB item
-   - "Skipping" message → Value is null/empty
+   - "Skipping" message → Value is null
    - No error → Mapping succeeded but value is null
 
 **Solutions:**

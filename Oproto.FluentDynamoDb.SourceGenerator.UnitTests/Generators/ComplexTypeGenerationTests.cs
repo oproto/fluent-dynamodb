@@ -52,14 +52,14 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
         // Check ToDynamoDb generates map conversion
-        entityCode.Should().Contain("if (typedEntity.Metadata != null && typedEntity.Metadata.Count > 0)",
-            "should check for null and empty before adding Dictionary to DynamoDB item");
+        entityCode.Should().Contain("if (typedEntity.Metadata != null)",
+            "should check for null only, so that an empty Dictionary is written as an empty map (issue #471)");
         entityCode.ShouldContainAssignment("metadataMap");
         entityCode.Should().Contain("foreach (var kvp in typedEntity.Metadata)",
             "should iterate through dictionary entries");
         entityCode.Should().Contain("{ S = kvp.Value }",
             "should use String (S) attribute type for string dictionary values");
-        entityCode.Should().Contain("{ M = metadataMap }",
+        entityCode.Should().Contain("{ M = metadataMap, IsMSet = true }",
             "should use Map (M) attribute type for Dictionary");
         
         // Check FromDynamoDb reconstructs dictionary
@@ -178,15 +178,15 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source, nestedEntityCode);
         
         // Check ToDynamoDb generates list of maps conversion
-        entityCode.Should().Contain("if (typedEntity.Periods != null && typedEntity.Periods.Count > 0)",
-            "should check for null and empty before processing list of nested entities");
+        entityCode.Should().Contain("if (typedEntity.Periods != null)",
+            "should check for null only, so that an empty list of nested entities is written as an empty list (issue #471)");
         entityCode.Should().Contain("foreach (var element in typedEntity.Periods)",
             "should iterate through list elements");
         entityCode.Should().Contain("TimePeriod.ToDynamoDb(element)",
             "should call nested type's ToDynamoDb method for each element");
         entityCode.Should().Contain("{ M = elementMap }",
             "should wrap each element as a Map (M) attribute");
-        entityCode.Should().Contain("{ L = periodsList }",
+        entityCode.Should().Contain("{ L = periodsList, IsLSet = true }",
             "should use List (L) attribute type for the collection");
         
         // Check FromDynamoDb reconstructs list of nested entities
@@ -199,7 +199,7 @@ namespace TestNamespace
     }
 
     [Fact]
-    public void Generator_WithEmptyDictionary_OmitsAttribute()
+    public void Generator_WithEmptyDictionary_WritesAnEmptyMap()
     {
         // Arrange
         var source = @"
@@ -232,9 +232,9 @@ namespace TestNamespace
         // Verify compilation
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
-        // Verify empty collection check exists
-        entityCode.Should().Contain("if (typedEntity.Metadata != null && typedEntity.Metadata.Count > 0)",
-            "should check for null and empty to omit empty Dictionary from DynamoDB item");
+        // Verify that only null is skipped, so that an empty collection is written (issue #471)
+        entityCode.Should().Contain("if (typedEntity.Metadata != null)",
+            "should check for null only: an empty Dictionary is written as an empty map and a null one omits the attribute (issue #471)");
     }
 
     [Fact]
@@ -272,8 +272,8 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
         // Verify null check exists in ToDynamoDb
-        entityCode.Should().Contain("if (typedEntity.Metadata != null && typedEntity.Metadata.Count > 0)",
-            "should check for null and empty to handle null Dictionary gracefully");
+        entityCode.Should().Contain("if (typedEntity.Metadata != null)",
+            "should check for null only: a null Dictionary omits the attribute (issue #471)");
         
         // Verify FromDynamoDb handles missing attribute
         entityCode.Should().Contain("if (item.TryGetValue(\"metadata\", out var metadataValue) && metadataValue.M != null)",
@@ -456,7 +456,7 @@ namespace TestNamespace
         // Verify compilation
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
-        // Verify empty collection check exists
+        // Verify empty collection check exists: DynamoDB rejects an empty set, so a set stays unwritten when it is empty (issue #471 does not change sets)
         entityCode.Should().Contain("if (typedEntity.Tags != null && typedEntity.Tags.Count > 0)",
             "should check for null and empty to omit empty HashSet from DynamoDB item");
     }
@@ -500,8 +500,8 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
         // Check ToDynamoDb generates L conversion
-        entityCode.Should().Contain("if (typedEntity.ItemIds != null && typedEntity.ItemIds.Count > 0)",
-            "should check for null and empty before adding List to DynamoDB item");
+        entityCode.Should().Contain("if (typedEntity.ItemIds != null)",
+            "should check for null only, so that an empty List is written as an empty list (issue #471)");
         entityCode.Should().Contain("L = typedEntity.ItemIds.Select(x => new AttributeValue { S = x }).ToList()",
             "should use List (L) attribute type for List<string> with String elements");
         
@@ -546,8 +546,8 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
         // Check ToDynamoDb generates L conversion with numeric elements
-        entityCode.Should().Contain("if (typedEntity.Quantities != null && typedEntity.Quantities.Count > 0)",
-            "should check for null and empty before adding List to DynamoDB item");
+        entityCode.Should().Contain("if (typedEntity.Quantities != null)",
+            "should check for null only, so that an empty List is written as an empty list (issue #471)");
         entityCode.Should().Contain("L = typedEntity.Quantities.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()",
             "should use List (L) attribute type for List<int> with Number elements");
         
@@ -592,8 +592,8 @@ namespace TestNamespace
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
         // Check ToDynamoDb generates L conversion with decimal elements
-        entityCode.Should().Contain("if (typedEntity.Prices != null && typedEntity.Prices.Count > 0)",
-            "should check for null and empty before adding List to DynamoDB item");
+        entityCode.Should().Contain("if (typedEntity.Prices != null)",
+            "should check for null only, so that an empty List is written as an empty list (issue #471)");
         entityCode.Should().Contain("L = typedEntity.Prices.Select(x => new AttributeValue { N = x.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList()",
             "should use List (L) attribute type for List<decimal> with Number elements");
         
@@ -604,7 +604,7 @@ namespace TestNamespace
     }
 
     [Fact]
-    public void Generator_WithEmptyList_OmitsAttribute()
+    public void Generator_WithEmptyList_WritesAnEmptyList()
     {
         // Arrange
         var source = @"
@@ -637,9 +637,75 @@ namespace TestNamespace
         // Verify compilation
         CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
         
-        // Verify empty collection check exists
-        entityCode.Should().Contain("if (typedEntity.@Items != null && typedEntity.@Items.Count > 0)",
-            "should check for null and empty to omit empty List from DynamoDB item (Items is a DynamoDB reserved word)");
+        // Verify that only null is skipped, so that an empty collection is written (issue #471)
+        entityCode.Should().Contain("if (typedEntity.@Items != null)",
+            "should check for null only: an empty List is written as an empty list and a null one omits the attribute (issue #471; Items is a DynamoDB reserved word)");
+    }
+    /// <summary>Issue #471: every kind of dictionary and list property writes an empty collection, and the SDK flag that DynamoDB needs for it (AWSSDK 4.0.0 does not set it from the setter).</summary>
+    [Fact]
+    public void Generator_EmptyDictionaryAndListKinds_AreWrittenWithTheSdkSetFlag()
+    {
+        var source = @"
+using System;
+using System.Collections.Generic;
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+namespace TestNamespace
+{
+    [DynamoDbTable(""test-table"")]
+    public partial class TestEntity
+    {
+        [PartitionKey]
+        [DynamoDbAttribute(""pk"")]
+        public string Id { get; set; } = string.Empty;
+        [DynamoDbAttribute(""strings"")]
+        public Dictionary<string, string>? Strings { get; set; }
+        [DynamoDbAttribute(""objects"")]
+        public Dictionary<string, object>? Objects { get; set; }
+        [DynamoDbAttribute(""passthrough"")]
+        public Dictionary<string, AttributeValue>? Passthrough { get; set; }
+        [DynamoDbAttribute(""counts"")]
+        public Dictionary<string, int>? Counts { get; set; }
+        [DynamoDbAttribute(""titles"")]
+        public List<string>? Titles { get; set; }
+        [DynamoDbAttribute(""readOnlyNames"")]
+        public IReadOnlyList<string>? ReadOnlyNames { get; set; }
+        [DynamoDbAttribute(""sequence"")]
+        public IEnumerable<int>? Sequence { get; set; }
+        [DynamoDbAttribute(""tags"")]
+        public HashSet<string>? Tags { get; set; }
+        [DynamoDbAttribute(""numbers"")]
+        public HashSet<int>? Numbers { get; set; }
+    }
+}";
+        var result = GenerateCode(source);
+        result.Diagnostics.Should().NotContain(d => d.Severity == DiagnosticSeverity.Error);
+        var entityCode = GetGeneratedSource(result, "TestEntity.g.cs");
+        CompilationVerifier.AssertGeneratedCodeCompiles(entityCode, source);
+        foreach (var property in new[] { "Strings", "Objects", "Passthrough", "Counts", "Titles", "ReadOnlyNames" })
+        {
+            entityCode.Should().Contain($"if (typedEntity.{property} != null)", $"{property}: only null drops the attribute");
+            entityCode.Should().NotContain($"typedEntity.{property}.Count > 0", $"{property}: an empty collection is written");
+        }
+        entityCode.Should().Contain("if (sequenceSnapshot != null)", "an IEnumerable list is copied once and only null drops the attribute");
+        entityCode.Should().NotContain("sequenceSnapshot.Count > 0");
+        // The maps: the three value kinds and the scalar map each mark the map as set
+        entityCode.Should().Contain("{ M = stringsMap, IsMSet = true }");
+        entityCode.Should().Contain("{ M = objectsMap, IsMSet = true }");
+        entityCode.Should().Contain("{ M = typedEntity.Passthrough, IsMSet = true }");
+        entityCode.Should().Contain("{ M = countsMap, IsMSet = true }");
+        // The lists: the flag is set after L, because the L setter of AWSSDK 4.0.0 resets it when it runs after the flag
+        entityCode.Should().Contain("item[\"titles\"].IsLSet = true;");
+        entityCode.Should().Contain("item[\"readOnlyNames\"].IsLSet = true;");
+        entityCode.Should().Contain("item[\"sequence\"].IsLSet = true;");
+        entityCode.Should().NotMatchRegex(@"IsLSet = true,\s*L = ", "an IsLSet before L is reset by the L setter of AWSSDK 4.0.0");
+        // The read side keeps a real empty L (IsLSet true) as an empty list. A NULL or string value that the SDK
+        // gives an empty L under AWSConfigs.InitializeCollections has IsLSet false and is not a list.
+        entityCode.Should().Contain("if (titlesValue.L != null && (titlesValue.L.Count > 0 || titlesValue.IsLSet))");
+        // Sets are not changed: DynamoDB rejects an empty SS, NS or BS
+        entityCode.Should().Contain("if (typedEntity.Tags != null && typedEntity.Tags.Count > 0)");
+        entityCode.Should().Contain("if (typedEntity.Numbers != null && typedEntity.Numbers.Count > 0)");
+        entityCode.Should().NotContain("SS = typedEntity.Tags.ToList(), IsLSet");
     }
 
     #endregion

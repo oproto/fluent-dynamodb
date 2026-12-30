@@ -2893,10 +2893,12 @@ public partial class ExpressionTranslator
     /// <item><description>A collection with elements is the list (<c>L</c>) or map (<c>M</c>) of the elements, each converted to the declared
     /// <c>DateTimeKind</c> of the property and then formatted with its <c>Format</c> or <c>"O"</c>, in the invariant culture:
     /// <c>attr = :p</c> or <c>attr &lt;&gt; :p</c>.</description></item>
-    /// <item><description>An empty collection has no stored form of its own: a Put omits the attribute (it omits a null collection as well)
-    /// and a whole-value update stores <c>NULL</c>. <c>== empty</c> is <c>(attribute_not_exists(attr) OR attr = :null)</c> and
-    /// <c>!= empty</c> is <c>(attribute_exists(attr) AND attr &lt;&gt; :null)</c>, so both stored forms of "no elements" equal an empty
-    /// collection and neither equals a stored list or map.</description></item>
+    /// <item><description>An empty collection has three stored forms: an empty list (<c>L</c>) or map (<c>M</c>), which a Put and a whole-value
+    /// update write since issue #471, an absent attribute (a null collection, and an item that an earlier version wrote) and <c>NULL</c> (an
+    /// update that assigns <c>null</c>, and an earlier whole-value update). <c>== empty</c> is
+    /// <c>(attribute_not_exists(attr) OR attr = :null OR attr = :empty)</c> and <c>!= empty</c> is
+    /// <c>(attribute_exists(attr) AND attr &lt;&gt; :null AND attr &lt;&gt; :empty)</c>, so every stored form of "no elements" equals an
+    /// empty collection and none equals a stored list or map with elements.</description></item>
     /// </list>
     /// Not handled here (the comparison keeps its translation from before): an <c>[Encrypted]</c> property, a property whose stored shape
     /// is not a native list or map (<c>[JsonBlob]</c> is one JSON string, <c>[BlobStorage]</c> a reference), a scalar property, any other
@@ -2991,9 +2993,14 @@ public partial class ExpressionTranslator
         }
 
         var nullParameter = AddCapturedValue(new AttributeValue { NULL = true }, value, context, propertyMetadata);
+        var emptyParameter = AddCapturedValue(
+            value is IDictionary<string, DateTime>
+                ? new AttributeValue { M = new Dictionary<string, AttributeValue>(), IsMSet = true }
+                : new AttributeValue { L = new List<AttributeValue>(), IsLSet = true },
+            value, context, propertyMetadata);
         translated = isEqual
-            ? "(attribute_not_exists(" + attributeName + ") OR " + attributeName + " = " + nullParameter + ")"
-            : "(attribute_exists(" + attributeName + ") AND " + attributeName + " <> " + nullParameter + ")";
+            ? "(attribute_not_exists(" + attributeName + ") OR " + attributeName + " = " + nullParameter + " OR " + attributeName + " = " + emptyParameter + ")"
+            : "(attribute_exists(" + attributeName + ") AND " + attributeName + " <> " + nullParameter + " AND " + attributeName + " <> " + emptyParameter + ")";
         return true;
     }
 

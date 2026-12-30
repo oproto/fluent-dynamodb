@@ -138,18 +138,18 @@ public class ComplexEntityTests : IntegrationTestBase
         // Act - Convert to DynamoDB item
         var item = ComplexEntity.ToDynamoDb(entity);
         
-        // Assert - Empty collections should be omitted from DynamoDB
+        // Assert - Empty sets are omitted from DynamoDB, empty lists and maps are written (issue #471)
         item.Should().ContainKey("pk");
         item.Should().ContainKey("sk");
         item.Should().ContainKey("name");
-        
-        // DynamoDB doesn't support empty sets or lists, so they should be omitted
+        // DynamoDB doesn't support empty sets, so they should be omitted
         item.Should().NotContainKey("category_ids");
         item.Should().NotContainKey("tags");
-        item.Should().NotContainKey("item_ids");
-        item.Should().NotContainKey("prices");
-        item.Should().NotContainKey("metadata");
-        item.Should().NotContainKey("settings");
+        // An empty list is an empty L and an empty dictionary an empty M
+        item["item_ids"].L.Should().NotBeNull().And.BeEmpty();
+        item["prices"].L.Should().NotBeNull().And.BeEmpty();
+        item["metadata"].M.Should().NotBeNull().And.BeEmpty();
+        item["settings"].M.Should().NotBeNull().And.BeEmpty();
     }
     
     [Fact]
