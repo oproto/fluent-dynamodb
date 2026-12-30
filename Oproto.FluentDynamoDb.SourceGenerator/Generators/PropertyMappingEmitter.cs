@@ -1085,7 +1085,7 @@ internal static partial class PropertyMappingEmitter
         
         // Handle List (L) for all List types
         sb.AppendLine($"                    // Convert DynamoDB List (L) to List<{collectionElementType}>");
-        sb.AppendLine($"                    if ({propertyName.ToLowerInvariant()}Value.L != null && {propertyName.ToLowerInvariant()}Value.L.Count > 0)");
+        sb.AppendLine($"                    if ({propertyName.ToLowerInvariant()}Value.L != null)");
         sb.AppendLine("                    {");
         
         // Generate logging for List conversion
@@ -1100,7 +1100,7 @@ internal static partial class PropertyMappingEmitter
         var conversionExpression = ScalarConversionEmitter.AttributeValueReadElement(baseElementType, property.ComplexType?.ElementIsEnum == true, property.DateTimeKind, property.Format);
         sb.AppendLine($"                        entity.{escapedPropertyName} = new {nonNullablePropertyType}({propertyName.ToLowerInvariant()}Value.L.Select({conversionExpression}));");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    // else: leave as null (DynamoDB null semantics - missing or empty list means null)");
+        sb.AppendLine("                    // else: the attribute is missing or NULL, leave the property as it is");
     }
     
     internal static string GetFromAttributeValueExpression(PropertyModel property, string valueExpression)

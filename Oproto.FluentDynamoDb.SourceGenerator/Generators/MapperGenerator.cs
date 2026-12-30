@@ -1362,7 +1362,7 @@ internal static class MapperGenerator
         if (mapKind == MapValueKind.String)
         {
             // Dictionary<string, string> - simple string map
-            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
             // Generate logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
@@ -1373,7 +1373,7 @@ internal static class MapperGenerator
             sb.AppendLine("                    {");
             sb.AppendLine($"                        {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryStringValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
-            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map, IsMSet = true }};");
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
@@ -1397,7 +1397,7 @@ internal static class MapperGenerator
         else if (mapKind == MapValueKind.Object)
         {
             // Dictionary<string, object> - convert object to AttributeValue
-            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
             // Generate logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
@@ -1411,7 +1411,7 @@ internal static class MapperGenerator
             sb.AppendLine($"                        else");
             sb.AppendLine($"                            {propertyName.ToLowerInvariant()}Map[kvp.Key] = {ScalarConversionEmitter.DictionaryObjectValueWrite("kvp.Value")};");
             sb.AppendLine("                    }");
-            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map }};");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {propertyName.ToLowerInvariant()}Map, IsMSet = true }};");
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
@@ -1435,13 +1435,13 @@ internal static class MapperGenerator
         else if (mapKind == MapValueKind.AttributeValue)
         {
             // Dictionary<string, AttributeValue> - direct map
-            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
             // Generate logging for Map conversion
             sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
             sb.AppendLine("                try");
             sb.AppendLine("                {");
-            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = typedEntity.{escapedPropertyName} }};");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = typedEntity.{escapedPropertyName}, IsMSet = true }};");
             sb.AppendLine("                }");
             sb.AppendLine("                catch (Exception ex)");
             sb.AppendLine("                {");
@@ -1466,7 +1466,7 @@ internal static class MapperGenerator
         {
             var valueType = property.ComplexType!.MapValueType!;
             var mapVar = $"{propertyName.ToLowerInvariant()}Map";
-            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null && typedEntity.{escapedPropertyName}.Count > 0)");
+            sb.AppendLine($"            if (typedEntity.{escapedPropertyName} != null)");
             sb.AppendLine("            {");
             sb.Append(LoggingCodeGenerator.GenerateMapConversionLogging(propertyName, $"typedEntity.{escapedPropertyName}.Count", "ToDynamoDb"));
             sb.AppendLine("                try");
@@ -1476,7 +1476,7 @@ internal static class MapperGenerator
             sb.AppendLine("                    {");
             sb.AppendLine($"                        {mapVar}[kvp.Key] = {ScalarConversionEmitter.MapValueWrite(valueType, property.ComplexType.MapValueIsEnum, "kvp.Value", property.DateTimeKind, property.Format, ScalarConversionEmitter.IsDateTime(valueType) ? DateTimeKindCheck.ForProperty(entity, property) : null)};");
             sb.AppendLine("                    }");
-            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar} }};");
+            sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ M = {mapVar}, IsMSet = true }};");
             sb.AppendLine("                }");
             EmitKindCheckRethrow(sb, ScalarConversionEmitter.IsDateTime(valueType) && DateTimeKindCheck.ForProperty(entity, property) != null, "                ");
             sb.AppendLine("                catch (Exception ex)");
@@ -1548,7 +1548,8 @@ internal static class MapperGenerator
 
         sb.AppendLine($"            // Convert List<{simpleElementType}> with [DynamoDbMap] to DynamoDB List of Maps");
         var source = EmitCollectionSource(sb, property, escapedPropertyName);
-        sb.AppendLine($"            if ({source.Expression} != null && {source.Count} > 0)");
+        // An empty list is written as an empty L (issue #471); only null drops the attribute
+        sb.AppendLine($"            if ({source.Expression} != null)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
@@ -1558,7 +1559,7 @@ internal static class MapperGenerator
         sb.AppendLine($"                        var elementMap = {simpleElementType}.ToDynamoDb(element);");
         sb.AppendLine($"                        {propertyName.ToLowerInvariant()}List.Add(new AttributeValue {{ M = elementMap }});");
         sb.AppendLine("                    }");
-        sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ L = {propertyName.ToLowerInvariant()}List }};");
+        sb.AppendLine($"                    item[\"{attributeName}\"] = new AttributeValue {{ L = {propertyName.ToLowerInvariant()}List, IsLSet = true }};");
         sb.AppendLine("                }");
         EmitKindCheckRethrow(sb, property.NestedHasStrictDateTime && !PropertyMappingEmitter.HidesValue(property), "                ");
         sb.AppendLine("                catch (Exception ex)");
@@ -1584,13 +1585,16 @@ internal static class MapperGenerator
         var escapedPropertyName = EscapePropertyName(propertyName);
         var collectionElementType = GetCollectionElementType(property.PropertyType);
         var source = EmitCollectionSource(sb, property, escapedPropertyName);
-        sb.AppendLine($"            if ({source.Expression} != null && {source.Count} > 0)");
+        // A set type (HashSet): DynamoDB rejects an empty SS, NS or BS, so an empty set stays unwritten.
+        // A list is written as an empty L when it is empty (issue #471); only null drops the attribute.
+        var isSet = CollectionTypeText.IsSet(property.PropertyType);
+        sb.AppendLine(isSet
+            ? $"            if ({source.Expression} != null && {source.Count} > 0)"
+            : $"            if ({source.Expression} != null)");
         sb.AppendLine("            {");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
 
-        // Check if this is a Set type (HashSet)
-        var isSet = CollectionTypeText.IsSet(property.PropertyType);
 
         if (isSet)
         {
@@ -1738,6 +1742,7 @@ internal static class MapperGenerator
         // Use List (L) for all List types
         sb.AppendLine($"                item[\"{attributeName}\"] = new AttributeValue");
         sb.AppendLine("                {");
+        sb.AppendLine("                    IsLSet = true,");
         
         // Generate the appropriate conversion based on element type
         var elementCheck = ScalarConversionEmitter.IsDateTime(baseElementType) ? DateTimeKindCheck.ForProperty(entity, property) : null;
