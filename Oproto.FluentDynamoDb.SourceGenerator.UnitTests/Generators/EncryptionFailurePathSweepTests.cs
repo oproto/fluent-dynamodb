@@ -373,14 +373,14 @@ namespace {ns}
         AssertNoMarker(caught, logger);
     }
     // ---- path 1 audit: the collection element of a sensitive collection ---------------------------------------------------
-    // Proves: the warning of a collection element that fails to map does not write the message of the element exception when
-    // the collection property is [Sensitive], whose contents are its value.
+    // Proves: a collection element that fails to map fails the composite read, and neither the exception nor a log call writes the
+    // value or the message of the element exception when the collection property is [Sensitive], whose contents are its value.
     [Theory]
     [InlineData("en-US", false)]
     [InlineData("en-US", true)]
     [InlineData("de-DE", false)]
     [InlineData("de-DE", true)]
-    public async Task ASensitiveCollectionElementThatFailsToMap_IsNotLoggedWithItsMessage(string culture, bool async)
+    public async Task ASensitiveCollectionElementThatFailsToMap_FailsTheReadAndIsNotLoggedWithItsMessage(string culture, bool async)
     {
         using var _ = new CultureScope(culture);
         var logger = new TestLogger();
@@ -402,24 +402,19 @@ namespace {ns}
         {
             caught = ex;
         }
-        // The element type is an entity of its own: its mapper logs its own failure (event 9000) according to its own
-        // properties, which are not sensitive here. The warning of the collection read is the one that the [Sensitive]
-        // collection property decides.
-        var warnings = logger.LogEntries
+        // The composite read maps the collection property from the primary item exactly as the single-item read does (issue #477):
+        // an element that fails to map throws a DynamoDbMappingException that shows the value as [redacted], and the element is not
+        // dropped with a warning. Neither the exception chain nor any log call holds the value of the [Sensitive] collection.
+        caught.Should().NotBeNull("an element that fails to map fails the read, as in the single-item read");
+        ChainOf(caught!).OfType<DynamoDbMappingException>().Should().NotBeEmpty();
+        logger.LogEntries
             .Where(e => e.EventId == Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed)
-            .ToList();
-        warnings.Should().NotBeEmpty("the failed element is still logged");
-        warnings.Should().OnlyContain(e => e.Message.Contains("collection element"));
-        foreach (var warning in warnings)
-        {
-            var strings = new[] { warning.Message }.Concat(warning.Args.Select(a => a?.ToString() ?? string.Empty));
-            strings.Where(t => Markers.Any(m => t.Contains(m, StringComparison.OrdinalIgnoreCase))).Should().BeEmpty();
-        }
-        if (caught != null)
-        {
-            AssertNoMarker(caught, new TestLogger());
-        }
+            .Should().BeEmpty("the per-element warning that dropped a failed element no longer exists");
+        // The element type is an entity of its own: its mapper logs its own failure (event 9000) according to its own properties,
+        // which are not sensitive here. Everything else, the parent's exception and log calls included, must be free of the value.
+        AssertNoMarker(caught, logger, e => e.Exception is DynamoDbMappingException { EntityType.Name: "Tag" });
     }
+
     // ---- generated text pins ---------------------------------------------------------------------------------------------
     private const string PinSource = @"
 using System;
@@ -523,14 +518,14 @@ namespace PinNs
         await task.ConfigureAwait(false);
     }
     // Every string that the exception chain and the log calls can hold must be free of the marker.
-    private static void AssertNoMarker(Exception? caught, TestLogger logger)
+    private static void AssertNoMarker(Exception? caught, TestLogger logger, Func<LogEntry, bool>? skipEntry = null)
     {
         var strings = new List<(string Where, string Text)>();
         if (caught != null)
         {
             strings.AddRange(ChainStrings(caught));
         }
-        foreach (var entry in logger.LogEntries)
+        foreach (var entry in logger.LogEntries.Where(e => skipEntry == null || !skipEntry(e)))
         {
             strings.Add(($"log message {entry.EventId}", entry.Message));
             foreach (var arg in entry.Args ?? Array.Empty<object>())

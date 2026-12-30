@@ -2209,10 +2209,10 @@ internal static class MapperGenerator
         sb.AppendLine();
 
         // Primary entity identification (same logic as sync path)
-        var nonCollectionProperties = entity.Properties.Where(p => p.HasAttributeMapping && !p.IsCollection).ToArray();
-        if (nonCollectionProperties.Length > 0)
+        var primaryItemProperties = entity.Properties.Where(p => p.HasAttributeMapping).ToArray();
+        if (primaryItemProperties.Length > 0)
         {
-            GenerateAsyncPrimaryEntityIdentification(sb, entity, nonCollectionProperties, target);
+            GenerateAsyncPrimaryEntityIdentification(sb, entity, primaryItemProperties, target);
         }
 
         // Generate extracted key logic for multi-item async path
@@ -2224,12 +2224,6 @@ internal static class MapperGenerator
             PropertyMappingEmitter.EmitExtractedKeys(sb, extractedPropertiesMulti, target);
         }
 
-        // Populate collection properties from items (same as sync)
-        var collectionProperties = entity.Properties.Where(p => p.IsCollection && p.HasAttributeMapping).ToArray();
-        foreach (var collectionProperty in collectionProperties)
-        {
-            GenerateCollectionPropertyFromItems(sb, entity, collectionProperty);
-        }
 
         // Populate related entity properties using async deserialization
         if (entity.Relationships.Length > 0)
@@ -2244,7 +2238,7 @@ internal static class MapperGenerator
     /// Generates async primary entity identification and property deserialization.
     /// Handles encrypted properties with await, delegates non-encrypted to shared method.
     /// </summary>
-    private static void GenerateAsyncPrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties, MappingTarget target)
+    private static void GenerateAsyncPrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] primaryItemProperties, MappingTarget target)
     {
         var sortKeyProperty = entity.SortKeyProperty;
 
@@ -2328,8 +2322,10 @@ internal static class MapperGenerator
         sb.AppendLine();
 
         // Deserialize properties from primaryItem - handle encrypted async, rest via shared
-        sb.AppendLine("                // Populate non-collection properties from primary entity item");
-        foreach (var property in nonCollectionProperties)
+        sb.AppendLine(primaryItemProperties.Any(p => p.IsCollection)
+            ? "                // Populate attribute-mapped properties (collections included) from primary entity item"
+            : "                // Populate non-collection properties from primary entity item");
+        foreach (var property in primaryItemProperties)
         {
             if (property.Security?.IsEncrypted == true)
             {
@@ -2831,10 +2827,10 @@ internal static class MapperGenerator
         sb.AppendLine();
 
         // First, identify and populate from the primary entity item (not related items)
-        var nonCollectionProperties = entity.Properties.Where(p => p.HasAttributeMapping && !p.IsCollection).ToArray();
-        if (nonCollectionProperties.Length > 0)
+        var primaryItemProperties = entity.Properties.Where(p => p.HasAttributeMapping).ToArray();
+        if (primaryItemProperties.Length > 0)
         {
-            GeneratePrimaryEntityIdentification(sb, entity, nonCollectionProperties, target);
+            GeneratePrimaryEntityIdentification(sb, entity, primaryItemProperties, target);
         }
 
         // Generate extracted key logic for multi-item sync path
@@ -2846,14 +2842,8 @@ internal static class MapperGenerator
             PropertyMappingEmitter.EmitExtractedKeys(sb, extractedProperties, target);
         }
 
-        // Then, populate collection properties by grouping items
-        var collectionProperties = entity.Properties.Where(p => p.IsCollection && p.HasAttributeMapping).ToArray();
-        foreach (var collectionProperty in collectionProperties)
-        {
-            GenerateCollectionPropertyFromItems(sb, entity, collectionProperty);
-        }
 
-        // Finally, populate related entity properties based on sort key patterns
+        // Populate related entity properties from the other items, based on sort key patterns
         if (entity.Relationships.Length > 0)
         {
             GenerateRelatedEntityMapping(sb, entity);
@@ -2867,7 +2857,7 @@ internal static class MapperGenerator
     /// The primary entity item is identified by matching the entity's sort key pattern,
     /// which is distinct from related entity patterns.
     /// </summary>
-    private static void GeneratePrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] nonCollectionProperties, MappingTarget target)
+    private static void GeneratePrimaryEntityIdentification(StringBuilder sb, EntityModel entity, PropertyModel[] primaryItemProperties, MappingTarget target)
     {
         var sortKeyProperty = entity.SortKeyProperty;
         
@@ -2914,8 +2904,10 @@ internal static class MapperGenerator
         sb.AppendLine();
         
         // Populate non-collection properties from primary item using shared deserialization logic
-        sb.AppendLine("            // Populate non-collection properties from primary entity item");
-        foreach (var property in nonCollectionProperties)
+        sb.AppendLine(primaryItemProperties.Any(p => p.IsCollection)
+            ? "            // Populate attribute-mapped properties (collections included) from primary entity item"
+            : "            // Populate non-collection properties from primary entity item");
+        foreach (var property in primaryItemProperties)
         {
             // Use the shared property deserialization method to ensure consistent behavior
             // between single-item and multi-item FromDynamoDb methods
@@ -2981,77 +2973,6 @@ internal static class MapperGenerator
             sb.AppendLine("                    primaryItem = item;");
             sb.AppendLine("                    break;");
         }
-    }
-
-    private static void GenerateCollectionPropertyFromItems(StringBuilder sb, EntityModel entity, PropertyModel collectionProperty)
-    {
-        var elementType = GetCollectionElementType(collectionProperty.PropertyType);
-
-        sb.AppendLine($"            // Populate {collectionProperty.PropertyName} collection from items");
-        sb.AppendLine($"            var {collectionProperty.PropertyName.ToLowerInvariant()}List = new List<{elementType}>();");
-        sb.AppendLine();
-
-        // Filter items that contain this collection's attribute
-        sb.AppendLine("            foreach (var item in items)");
-        sb.AppendLine("            {");
-        sb.AppendLine($"                if (item.TryGetValue(\"{collectionProperty.AttributeName}\", out var {collectionProperty.PropertyName.ToLowerInvariant()}Value))");
-        sb.AppendLine("                {");
-
-        if (IsComplexType(elementType))
-        {
-            var varPrefix = collectionProperty.PropertyName.ToLowerInvariant();
-            // Complex type: deserialize from Map AttributeValue
-            sb.AppendLine($"                    if ({varPrefix}Value.M != null && {varPrefix}Value.M.Count > 0)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        try");
-            sb.AppendLine("                        {");
-            sb.AppendLine($"                            var {varPrefix}Item = {elementType}.FromDynamoDb<{elementType}>({varPrefix}Value.M, options);");
-            sb.AppendLine($"                            {varPrefix}List.Add({varPrefix}Item);");
-            sb.AppendLine("                        }");
-            sb.AppendLine("                        catch (Exception ex)");
-            sb.AppendLine("                        {");
-            // The contents of a [Sensitive] collection are its value: the message of the element exception can quote it (issue #349)
-            PropertyMappingEmitter.EmitSanitizedCatch(sb, collectionProperty, "                            ");
-            sb.AppendLine($"                            options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
-            sb.AppendLine($"                                \"Failed to deserialize collection element {{ElementType}}: {{Error}}\",");
-            sb.AppendLine($"                                \"{elementType}\", ex.Message);");
-            sb.AppendLine("                        }");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    else if ({varPrefix}Value.L != null && {varPrefix}Value.L.Count > 0)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        // List of Maps - deserialize each entry");
-            sb.AppendLine($"                        foreach (var listEntry in {varPrefix}Value.L)");
-            sb.AppendLine("                        {");
-            sb.AppendLine("                            if (listEntry.M != null && listEntry.M.Count > 0)");
-            sb.AppendLine("                            {");
-            sb.AppendLine("                                try");
-            sb.AppendLine("                                {");
-            sb.AppendLine($"                                    var {varPrefix}Item = {elementType}.FromDynamoDb<{elementType}>(listEntry.M, options);");
-            sb.AppendLine($"                                    {varPrefix}List.Add({varPrefix}Item);");
-            sb.AppendLine("                                }");
-            sb.AppendLine("                                catch (Exception ex)");
-            sb.AppendLine("                                {");
-            PropertyMappingEmitter.EmitSanitizedCatch(sb, collectionProperty, "                                    ");
-            sb.AppendLine($"                                    options?.Logger?.LogWarning(Oproto.FluentDynamoDb.Logging.LogEventIds.RelatedEntityMappingFailed,");
-            sb.AppendLine($"                                        \"Failed to deserialize collection element {{ElementType}}: {{Error}}\",");
-            sb.AppendLine($"                                        \"{elementType}\", ex.Message);");
-            sb.AppendLine("                                }");
-            sb.AppendLine("                            }");
-            sb.AppendLine("                        }");
-            sb.AppendLine("                    }");
-        }
-        else
-        {
-            // For primitive types, convert directly
-            sb.AppendLine($"                    var {collectionProperty.PropertyName.ToLowerInvariant()}Item = {GetFromAttributeValueExpression(new PropertyModel { PropertyType = elementType, IsNullable = false }, $"{collectionProperty.PropertyName.ToLowerInvariant()}Value")};");
-            sb.AppendLine($"                    {collectionProperty.PropertyName.ToLowerInvariant()}List.Add({collectionProperty.PropertyName.ToLowerInvariant()}Item);");
-        }
-
-        sb.AppendLine("                }");
-        sb.AppendLine("            }");
-        sb.AppendLine();
-        sb.AppendLine($"            entity.{PropertyMappingEmitter.EscapePropertyName(collectionProperty.PropertyName, includeDynamoDbReservedWords: false)} = {collectionProperty.PropertyName.ToLowerInvariant()}List;");
-        sb.AppendLine();
     }
 
     private static void GenerateGetPartitionKeyMethod(StringBuilder sb, EntityModel entity)
@@ -3885,20 +3806,6 @@ internal static class MapperGenerator
 
         sb.AppendLine($"                        IsCollection = {relationship.IsCollection.ToString().ToLowerInvariant()}");
         sb.AppendLine("                    },");
-    }
-
-    private static bool IsComplexType(string typeName)
-    {
-        var baseType = GetBaseType(typeName);
-        var primitiveTypes = new[]
-        {
-            "string", "int", "long", "double", "float", "decimal", "bool", "DateTime", "DateTimeOffset",
-            "Guid", "byte[]", "System.String", "System.Int32", "System.Int64", "System.Double",
-            "System.Single", "System.Decimal", "System.Boolean", "System.DateTime", "System.DateTimeOffset",
-            "System.Guid", "System.Byte[]", "Ulid", "System.Ulid", "object"
-        };
-
-        return !primitiveTypes.Contains(baseType);
     }
 
     private static void GenerateRelatedEntityMapping(StringBuilder sb, EntityModel entity)

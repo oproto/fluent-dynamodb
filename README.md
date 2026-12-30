@@ -376,7 +376,7 @@ FluentDynamoDB is a large library. Here's where each subsystem stands.
 **Production-ready**
 - Entity modeling and source generation: attributes on a `partial` class generate the mapper, key builders and update model at build time ([Entity Definition](docs/core-features/EntityDefinition.md))
 - Single-table design: several entity types share one table, and the generator derives each type's discriminator from its key prefixes and computed key formats ([Multi-Entity Tables](docs/advanced-topics/MultiEntityTables.md), [Discriminators](docs/advanced-topics/Discriminators.md))
-- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query, within one response page ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
+- Composite entities: `[RelatedEntity]` collections load a parent item and its child items with one query, within one response page, and the other properties of the parent, collections included, are read from the parent item ([Composite Entities](docs/advanced-topics/CompositeEntities.md))
 - Lambda expressions: queries, filters, conditions and updates are written as C# lambdas ([LINQ Expressions](docs/core-features/LinqExpressions.md))
 - Format string and manual expressions: the same operations written as DynamoDB expression text, with `{0}` placeholders or explicit names and values ([Expression Formatting](docs/core-features/ExpressionFormatting.md))
 - Key prefixes: the `Prefix` of a key attribute is added to key values on Put, Get, Update and Delete (`KeyInputMode.Auto`, [Key Input Mode](docs/core-features/KeyInputMode.md))

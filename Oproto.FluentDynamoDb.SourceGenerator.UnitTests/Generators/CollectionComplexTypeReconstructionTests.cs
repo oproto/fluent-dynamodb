@@ -61,7 +61,14 @@ public class CollectionComplexTypeReconstructionTests
                     PropertyName = "Addresses",
                     AttributeName = "addresses",
                     PropertyType = "List<Address>",
-                    IsCollection = true
+                    IsCollection = true,
+                    ComplexType = new ComplexTypeInfo
+                    {
+                        PropertyName = "Addresses",
+                        IsList = true,
+                        IsListOfMaps = true,
+                        ElementType = "Address"
+                    }
                 }
             },
             Relationships = new[]
@@ -80,6 +87,11 @@ public class CollectionComplexTypeReconstructionTests
         // Act
         var result = MapperGenerator.GenerateEntityImplementation(entity);
 
+        // The multi-item FromDynamoDb reads the [DynamoDbMap] list from the primary item (issue #477), as the single-item read does.
+        var multi = result.Substring(result.IndexOf("primaryItem", StringComparison.Ordinal));
+        multi.Should().Contain("primaryItem.TryGetValue(\"addresses\"",
+            "the list of maps is the L attribute of the primary item");
+
         // Assert - Verify proper FromDynamoDb deserialization is generated
         result.Should().Contain("Address.FromDynamoDb<Address>(",
             "generated code should call FromDynamoDb to deserialize complex type elements from Map AttributeValues");
@@ -92,18 +104,17 @@ public class CollectionComplexTypeReconstructionTests
         result.Should().NotContain("new Address()",
             "generated code should not create empty Address instances - it should deserialize using FromDynamoDb");
 
-        // Assert - Verify Map null check is present (primary path)
-        result.Should().Contain(".M != null",
-            "generated code should check .M != null for Map AttributeValue deserialization");
-
-        // Assert - Verify List null check is present (fallback path)
+        // Assert - Verify List null check is present
         result.Should().Contain(".L != null",
-            "generated code should check .L != null for List-of-Maps fallback deserialization");
+            "generated code should check .L != null before it reads the list of maps");
 
         // Assert - Verify try/catch error handling is present
         result.Should().Contain("try",
             "generated code should use try/catch for graceful error handling");
         result.Should().Contain("catch (Exception ex)",
             "generated code should catch exceptions during complex type deserialization");
+
+        // The per-item loop of the old multi-item read (one element per item) is gone
+        result.Should().NotContain("Populate Addresses collection from items");
     }
 }
