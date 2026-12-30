@@ -52,6 +52,11 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2026-12-31]
+### Newly Documented: a composite read takes the collection properties from the primary item
+**Affected pages:** `docs/advanced-topics/CompositeEntities.md` ("Related Entities with [RelatedEntity] Attribute"), `docs/reference/AttributeReference.md` ("[RelatedEntity]"), `README.md`, `.kiro/steering/fluentdynamodb.md`
+- A composite read (`ToCompositeEntityAsync`, `ToCompositeEntityListAsync`, `FromDynamoDb` of several items) reads every attribute-mapped property of the parent, a list, set or map included, from the primary item, as a read of that item alone does. Only the `[RelatedEntity]` properties are built from the other items. A collection property with `[DynamoDbAttribute]` is one `L`, `SS`, `NS` or `M` attribute of the primary item and is never spread over the related items.
+- Before the fix, a `List<string>` of such an entity read as `[null]` (one element per item) and other collection kinds threw or read wrong values. See the `CHANGELOG.md` entry for #477.
 ## [2026-12-29]
 ### Corrected Behavior: an empty dictionary or list is stored as an empty map or list
 **Affected pages:** `docs/advanced-topics/AdvancedTypes.md` ("Empty Collection Handling"), `docs/reference/AdvancedTypesQuickReference.md`, `docs/core-features/MapsAndLists.md` ("Assign a Whole Dictionary"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md` (group 10), `docs/core-features/LogLevelsAndEventIds.md`, `docs/reference/LoggingTroubleshooting.md`, `.kiro/steering/fluentdynamodb.md`

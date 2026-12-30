@@ -216,7 +216,7 @@ A projection property may be `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` on i
 
 ## Composite Entity Definition (Multi-Item Entities)
 
-Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships.
+Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships. A composite read takes every attribute-mapped property (a `List<string>`, set, map or `[DynamoDbMap]` list included) from the primary item, as a single-item read does, and builds only the `[RelatedEntity]` properties from the other items.
 
 ```csharp
 // Recommended: Bare [RelatedEntity] — pattern inferred from child entity's key structure
