@@ -44,6 +44,14 @@ public class MultiItemCollectionReadTests
         new("ListEnum", "List<Color>", "", "new()", "new List<Color> { Color.Green, Color.Red }", "new List<Color>()", "L"),
         new("ListChar", "List<char>", "", "new()", "new List<char> { 'a', 'b' }", "new List<char>()", "L"),
         new("ListTimeSpan", "List<TimeSpan>", "", "new()", "new List<TimeSpan> { TimeSpan.FromSeconds(5) }", "new List<TimeSpan>()", "L"),
+        new("ListFloat", "List<float>", "", "new()", "new List<float> { 1.5f, 2.25f }", "new List<float>()", "L"),
+        new("ListShort", "List<short>", "", "new()", "new List<short> { 1, -2 }", "new List<short>()", "L"),
+        new("ListByte", "List<byte>", "", "new()", "new List<byte> { 1, 200 }", "new List<byte>()", "L"),
+        new("ListSByte", "List<sbyte>", "", "new()", "new List<sbyte> { 1, -2 }", "new List<sbyte>()", "L"),
+        new("ListUInt", "List<uint>", "", "new()", "new List<uint> { 1u, 4000000000u }", "new List<uint>()", "L"),
+        new("ListULong", "List<ulong>", "", "new()", "new List<ulong> { 1ul, 18000000000000000000ul }", "new List<ulong>()", "L"),
+        new("ListUShort", "List<ushort>", "", "new()", "new List<ushort> { 1, 60000 }", "new List<ushort>()", "L"),
+        new("ListUlid", "List<Ulid>", "", "new()", "new List<Ulid> { Ulid.Parse(\"01ARZ3NDEKTSV4RRFFQ69G5FAV\") }", "new List<Ulid>()", "L"),
         new("ListByteArray", "List<byte[]>", "", "new()", "new List<byte[]> { new byte[] { 1, 2 } }", "new List<byte[]>()", "L"),
         new("ListMapEntities", "List<Addr>", "[DynamoDbMap]", "new()", "new List<Addr> { new Addr { Street = \"s1\" }, new Addr { Street = \"s2\" } }", "new List<Addr>()", "L"),
         new("IListString", "IList<string>", "", "new List<string>()", "new List<string> { \"x\", \"y\" }", "new List<string>()", "L"),
@@ -56,6 +64,12 @@ public class MultiItemCollectionReadTests
         new("HashSetString", "HashSet<string>", "", "new()", "new HashSet<string> { \"x\", \"y\" }", "new HashSet<string>()", ""),
         new("HashSetInt", "HashSet<int>", "", "new()", "new HashSet<int> { 1, 2 }", "new HashSet<int>()", ""),
         new("ISetString", "ISet<string>", "", "new HashSet<string>()", "new HashSet<string> { \"x\", \"y\" }", "new HashSet<string>()", ""),
+        new("HashSetLong", "HashSet<long>", "", "new()", "new HashSet<long> { 10000000000L, 2L }", "new HashSet<long>()", ""),
+        new("HashSetDecimal", "HashSet<decimal>", "", "new()", "new HashSet<decimal> { 1.5m, 2m }", "new HashSet<decimal>()", ""),
+        new("HashSetDouble", "HashSet<double>", "", "new()", "new HashSet<double> { 1.5, 2.25 }", "new HashSet<double>()", ""),
+        new("HashSetFloat", "HashSet<float>", "", "new()", "new HashSet<float> { 1.5f }", "new HashSet<float>()", ""),
+        new("IReadOnlySetString", "IReadOnlySet<string>", "", "new HashSet<string>()", "new HashSet<string> { \"x\", \"y\" }", "new HashSet<string>()", ""),
+        new("IReadOnlySetDecimal", "IReadOnlySet<decimal>", "", "new HashSet<decimal>()", "new HashSet<decimal> { 1.5m, 2.25m }", "new HashSet<decimal>()", ""),
         new("HashSetByteArray", "HashSet<byte[]>", "", "new()", "new HashSet<byte[]> { new byte[] { 1, 2 } }", "new HashSet<byte[]>()", ""),
         new("DictStringString", "Dictionary<string, string>", "", "new()", "new Dictionary<string, string> { [\"a\"] = \"1\", [\"b\"] = \"2\" }", "new Dictionary<string, string>()", "M"),
         new("DictStringInt", "Dictionary<string, int>", "", "new()", "new Dictionary<string, int> { [\"a\"] = 1, [\"b\"] = 2 }", "new Dictionary<string, int>()", "M"),
@@ -130,6 +144,8 @@ public class MultiItemCollectionReadTests
         }
         sb.AppendLine("    }");
         sb.AppendLine("}");
+        // A stand-in for the Ulid type of the consuming project (the test compilation does not reference the Ulid package)
+        sb.AppendLine(ProjectionSharedEmitterTests.UlidStub);
         return sb.ToString();
     }
     private static readonly Lazy<(Assembly Assembly, string Ns)> Shared = new(() =>
