@@ -1176,6 +1176,7 @@ var found = await employees.SsnIndex.Query<Employee>(x => x.Ssn == "123-45-6789"
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Mapping;
 using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
@@ -1184,7 +1185,7 @@ try
         .Where(x => x.UserId.AttributeNotExists())
         .PutAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     // Item already exists
     Console.WriteLine("Item already exists");

@@ -1003,7 +1003,7 @@ The sync methods still serve entities without encrypted or blob properties. Call
 
 ### TransactionCanceledException
 
-The most common exception when a transaction fails:
+The most common exception when a transaction fails. `ExecuteAsync()` of a write or read transaction throws the AWS `TransactionCanceledException` itself, not wrapped in a `DynamoDbMappingException` (the typed `PutAsync()`, `UpdateAsync()` and `DeleteAsync()` of a single item do wrap, see [A Failed Condition](BasicOperations.md#a-failed-condition)). `ExecuteAsyncResult()` returns a `TransactionCancelledError` instead, see [FluentResults](FluentResults.md#which-error-a-failed-aws-call-returns).
 
 ```csharp fixture=batch-transactions
 using Amazon.DynamoDBv2.Model;

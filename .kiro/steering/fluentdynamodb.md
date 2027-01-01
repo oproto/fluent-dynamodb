@@ -654,6 +654,8 @@ await table.Users.Update(userId)
     .UpdateAsync();
 ```
 
+A failed condition of `UpdateAsync()`, `PutAsync()` or `DeleteAsync()` throws `DynamoDbMappingException` with the AWS `ConditionalCheckFailedException` as `InnerException` (`catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)`); `...AsyncResult` returns `OptimisticLockingError`. A design without the wrapper is tracked in #472.
+
 ### Null vs NoUpdate() vs Remove()
 
 | Method | DynamoDB Result | Use Case |
@@ -978,6 +980,8 @@ var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(t
 // Idempotency
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
 ```
+
+A cancelled `DynamoDbTransactions.Write` throws `TransactionCanceledException` itself (no `DynamoDbMappingException`); `ExecuteAsyncResult()` returns `TransactionCancelledError` whose `CancellationReasons` is a list of text.
 
 The transaction response has the same async twins: `GetItemAsync<T>(i)`, `GetItemsAsync<T>(indices)` and `GetItemsRangeAsync<T>(start, end)`.
 

@@ -13,7 +13,7 @@ dotnet add package Oproto.FluentDynamoDb.Geospatial
 Or add to your `.csproj` file:
 
 ```xml
-<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.0.0" />
+<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.2.1" />
 ```
 
 ## Configuration
