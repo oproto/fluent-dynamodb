@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks the curated release notes section of CHANGELOG.md. The section is named by the second argument or SECTION
-# (default 1.2.0, "## [1.2.0] - 2026-12-19"; "Unreleased" also works for a draft of the notes). The 1.2.0 notes have
-# their own checks (the per-PR log of the 1.2 work is the reference); any other section, for example 1.2.1, is checked
-# by the general checks and by a comparison with the entries it was curated from (see 2b).
+# (default 1.2.1, "## [1.2.1] - 2027-01-01"; "Unreleased" also works for a draft of the notes). The 1.2.0 notes have
+# their own checks (the per-PR log of the 1.2 work is the reference): pass 1.2.0 to run them. Any other section, for
+# example 1.2.1, is checked by the general checks and by a comparison with the entries it was curated from (see 2b).
 #
 # It fails unless:
 #   1. the section has between MIN_LINES and MAX_LINES lines and fewer than MAX_BYTES bytes
@@ -22,7 +22,7 @@
 #      and a section other than Unreleased has a dated heading ("## [1.2.1] - 2027-01-01") and its own
 #      "[1.2.1]: https://github.com/oproto/fluent-dynamodb/compare/v1.2.0...v1.2.1" link reference.
 #
-# Usage: tools/check-changelog-notes.sh [path/to/CHANGELOG.md] [section]      (section default: 1.2.0)
+# Usage: tools/check-changelog-notes.sh [path/to/CHANGELOG.md] [section]      (section default: 1.2.1; use 1.2.0 for the 1.2.0 notes)
 # Environment: OLD_REV (default 7a9b4a3a for 1.2.0, fb5eb462 for 1.2.1), MIN_LINES (300 for 1.2.0, 10 otherwise),
 # MAX_LINES (600), MAX_BYTES (100000), MAX_REF (999).
 # Needs bash, git, awk, sed, grep and wc; works with the BSD tools of macOS and the GNU tools of Linux.
@@ -30,7 +30,7 @@ set -u
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 FILE="${1:-$ROOT/CHANGELOG.md}"
-SECTION="${2:-${SECTION:-1.2.0}}"
+SECTION="${2:-${SECTION:-1.2.1}}"
 case "$SECTION" in
   1.2.0) DEFAULT_OLD_REV=7a9b4a3a; DEFAULT_MIN_LINES=300 ;;
   1.2.1) DEFAULT_OLD_REV=fb5eb462; DEFAULT_MIN_LINES=10 ;;
