@@ -52,7 +52,7 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
-## [2026-12-31]
+## [2027-01-01]
 
 ### Corrected Behavior: a failed condition of `PutAsync()`, `UpdateAsync()` and `DeleteAsync()` is a `DynamoDbMappingException`
 
