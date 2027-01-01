@@ -378,7 +378,7 @@ try
         .Where(x => x.Id.AttributeNotExists())
         .PutAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     throw new InvalidOperationException($"User with ID {user.Id} already exists");
 }
@@ -393,7 +393,7 @@ try
         .Where(x => x.Id.AttributeExists())
         .UpdateAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     throw new InvalidOperationException($"User with ID {userId} not found");
 }
@@ -408,7 +408,7 @@ try
         .Where(x => x.Version == currentVersion)
         .UpdateAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     throw new InvalidOperationException("User was modified by another process. Please refresh and try again.");
 }

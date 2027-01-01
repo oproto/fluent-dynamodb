@@ -239,7 +239,7 @@ Alternatively, add package references directly to your `.csproj` file:
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Oproto.FluentDynamoDb" Version="1.2.0" />
+    <PackageReference Include="Oproto.FluentDynamoDb" Version="1.2.1" />
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.0.0" />
   </ItemGroup>
 </Project>

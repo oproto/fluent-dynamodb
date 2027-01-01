@@ -53,6 +53,16 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 
 <!-- Add new entries below this line, with most recent at the top -->
 ## [2026-12-31]
+
+### Corrected Behavior: a failed condition of `PutAsync()`, `UpdateAsync()` and `DeleteAsync()` is a `DynamoDbMappingException`
+
+**Affected pages:** `docs/core-features/BasicOperations.md` ("A Failed Condition", "Common Exceptions", "Retry Strategy"), `docs/core-features/Transactions.md`, `docs/core-features/FluentResults.md`, `docs/reference/ErrorHandling.md`, `docs/TroubleshootingGuide.md`, `docs/QUICK_REFERENCE.md`, `.kiro/steering/fluentdynamodb.md`
+
+- The pages showed `catch (ConditionalCheckFailedException)` around these calls. The typed terminals wrap the failure of the DynamoDB call in a `DynamoDbMappingException` and keep the AWS exception as `InnerException`, so that catch never runs. The correct form is `catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)`. The same holds for throttling and a missing table.
+- `DynamoDbTransactions.Write ... ExecuteAsync()` is not wrapped: it throws `TransactionCanceledException`. The `...AsyncResult` methods return `OptimisticLockingError` and `TransactionCancelledError`, and `TransactionCancelledError.CancellationReasons` is a list of text.
+- Issue #472 tracks a design in which a failed condition does not arrive as a mapping exception.
+
+## [2026-12-31]
 ### Newly Documented: a composite read takes the collection properties from the primary item
 **Affected pages:** `docs/advanced-topics/CompositeEntities.md` ("Related Entities with [RelatedEntity] Attribute"), `docs/reference/AttributeReference.md` ("[RelatedEntity]"), `README.md`, `.kiro/steering/fluentdynamodb.md`
 - A composite read (`ToCompositeEntityAsync`, `ToCompositeEntityListAsync`, `FromDynamoDb` of several items) reads every attribute-mapped property of the parent, a list, set or map included, from the primary item, as a read of that item alone does. Only the `[RelatedEntity]` properties are built from the other items. A collection property with `[DynamoDbAttribute]` is one `L`, `SS`, `NS` or `M` attribute of the primary item and is never spread over the related items.

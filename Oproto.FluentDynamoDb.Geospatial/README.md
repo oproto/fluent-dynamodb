@@ -24,7 +24,7 @@ dotnet add package Oproto.FluentDynamoDb.Geospatial
 Or add to your `.csproj` file (use the current version from [NuGet](https://www.nuget.org/packages/Oproto.FluentDynamoDb.Geospatial)):
 
 ```xml
-<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.2.0" />
+<PackageReference Include="Oproto.FluentDynamoDb.Geospatial" Version="1.2.1" />
 ```
 
 The package depends on `Oproto.FluentDynamoDb` of the same version, and NuGet installs it with the package. Keep both packages on the same version.
