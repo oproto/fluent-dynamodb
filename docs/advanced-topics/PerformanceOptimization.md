@@ -560,7 +560,11 @@ Console.WriteLine($"Global Secondary Indexes: {capacity?.GlobalSecondaryIndexes?
 
 ```csharp
 using System.Diagnostics;
+using Amazon.DynamoDBv2;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Your application's metrics abstraction
 public interface IMetrics
@@ -735,6 +739,7 @@ public class ShardedWriteService
 
 ```csharp
 using Microsoft.Extensions.Caching.Memory;
+using Oproto.FluentDynamoDb.Attributes;
 
 [DynamoDbTable("users")]
 public partial class User

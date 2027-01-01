@@ -40,8 +40,10 @@ Use AWS Security Token Service (STS) to assume roles with tenant-specific permis
 ### Basic STS Integration
 
 ```csharp fixture=scoped-security
+using Amazon.DynamoDBv2;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public class TenantScopedService
 {
@@ -179,6 +181,9 @@ public class TenantScopedDynamoDbService : ITenantScopedDynamoDbService
 
 ```csharp fixture=scoped-security
 using System.Security.Claims;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public class UserRepository
 {
@@ -448,6 +453,7 @@ A scoped service assumes the role once per request and hands the same client to 
 using Amazon.DynamoDBv2;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Registration: services.AddScoped<ScopedTenantClient>();
 public sealed class ScopedTenantClient : IDisposable

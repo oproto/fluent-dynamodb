@@ -30,6 +30,8 @@ This guide provides comprehensive examples of using entity-specific update build
 
 ```csharp fixture=entity-specific-builders
 using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 public class UserManagementService

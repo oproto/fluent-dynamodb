@@ -130,4 +130,16 @@ public class InvalidKeyExpressionException : ExpressionTranslationException
     {
         PropertyName = propertyName;
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InvalidKeyExpressionException"/> class with a message of its own.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="propertyName">The name of the property that the key condition cannot use.</param>
+    /// <param name="expression">The original expression.</param>
+    internal InvalidKeyExpressionException(string message, string propertyName, Expression? expression)
+        : base(message, expression)
+    {
+        PropertyName = propertyName;
+    }
 }

@@ -186,6 +186,8 @@ var order = new Order
 
 The `[RelatedEntity]` attribute enables automatic population of related data based on sort key patterns. This is a more declarative approach than manual grouping.
 
+A composite read (`ToCompositeEntityAsync`, `ToCompositeEntityListAsync`, `FromDynamoDb` of several items) takes every attribute-mapped property of the entity from the primary item, the one whose sort key is the parent's own, exactly as a read of that item alone does, and builds the `[RelatedEntity]` properties from the other items. A `List<string>`, a `HashSet<int>`, a `Dictionary<string, string>` or a `[DynamoDbMap]` list that has `[DynamoDbAttribute]` is therefore one `L`, `SS`, `NS` or `M` attribute of the primary item and is never spread over the related items. Items that a collection should be spread over are related entities.
+
 ### Bare RelatedEntity (Recommended)
 
 The simplest way to define a related entity relationship is with a bare `[RelatedEntity]` attribute — no pattern string required. The source generator automatically infers the sort key matching pattern from the child entity's key structure, keeping your parent entity definition clean and eliminating pattern duplication.
@@ -826,6 +828,8 @@ Check `builder.Response.LastEvaluatedKey` after calling `ToCompositeEntityAsync(
 
 ```csharp fixture=composite-entities
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var query = table.Orders
     .Query(x => x.OrderId == Order.Keys.Pk("order123"));

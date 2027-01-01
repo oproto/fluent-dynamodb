@@ -462,18 +462,25 @@ public class ExpressionTranslatorFormattedWideningTests
         ShouldThrowUnsupported(x => x.Ushort.CompareTo((ushort)7) > 0, "Ushort", "N0");
     }
     [Fact]
-    public void TheValueMemberOfANullableFormattedProperty_Throws_AndNamesThePropertyAndTheFormat()
+    public void TheValueMemberOfANullableFormattedProperty_IsThePropertyItself_AndIsFormatted()
     {
+        // GitHub issue #443: x.ShortN.Value is the property x.ShortN, with the Format of the property (#436 rejected it)
         short s = 7;
         short? sMaybe = 7;
         int number = 7;
-        ShouldThrowUnsupported(x => x.ShortN.Value == 7, "ShortN", "D5");
-        ShouldThrowUnsupported(x => x.ShortN.Value == s, "ShortN", "D5");
-        ShouldThrowUnsupported(x => x.ShortN.Value != number, "ShortN", "D5");
-        ShouldThrowUnsupported(x => x.ShortN.Value >= sMaybe, "ShortN", "D5");
-        ShouldThrowUnsupported(x => 7 < x.ShortN.Value, "ShortN", "D5");
+        One(x => x.ShortN.Value == 7).Should().Be("S:00007");
+        One(x => x.ShortN.Value == s).Should().Be("S:00007");
+        One(x => x.ShortN.Value != number).Should().Be("S:00007");
+        One(x => x.ShortN.Value >= sMaybe).Should().Be("S:00007");
+        One(x => 7 < x.ShortN.Value).Should().Be("S:00007");
+        Values(x => x.ShortN.Value.Between((short)1, (short)9)).Should().Equal("S:00001", "S:00009");
+        Values(x => x.ShortN == 7 && x.ShortN.Value == 7).Should().Equal("S:00007", "S:00007");
+        Text(x => x.ShortN.Value == 7).Should().Be(Text(x => x.ShortN == 7));
+    }
+    [Fact]
+    public void CompareToOnTheValueMemberOfANullableFormattedProperty_StillThrows_AndNamesThePropertyAndTheFormat()
+    {
+        short s = 7;
         ShouldThrowUnsupported(x => x.ShortN.Value.CompareTo(s) >= 0, "ShortN", "D5");
-        ShouldThrowUnsupported(x => x.ShortN.Value.Between((short)1, (short)9), "ShortN", "D5");
-        ShouldThrowUnsupported(x => x.ShortN == 7 && x.ShortN.Value == 7, "ShortN", "D5");
     }
 }

@@ -253,12 +253,14 @@ public class UpdateWholeDictionaryTests
     }
 
     [Fact]
-    public void EmptyDictionary_IsNull_AsOtherEmptyCollectionsAre()
+    public void EmptyDictionary_IsAnEmptyMap()
     {
+        // Issue #471: an empty dictionary is an empty map, as a Put writes it (it used to be NULL, which ADD #map.#key rejects)
         var empty = new Dictionary<string, string>();
         var value = Translate(x => new TestUpdateModel { Names = empty }).Value;
-
-        value.NULL.Should().BeTrue();
+        value.M.Should().NotBeNull().And.BeEmpty();
+        value.IsMSet.Should().BeTrue("the SDK 4.0.0 setter does not mark an empty map as set, and DynamoDB rejects it then");
+        value.NULL.Should().NotBe(true);
     }
 
     [Fact]

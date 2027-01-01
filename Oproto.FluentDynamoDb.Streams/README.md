@@ -8,61 +8,95 @@ DynamoDB Streams processing support for [Oproto.FluentDynamoDb](https://www.nuge
 dotnet add package Oproto.FluentDynamoDb.Streams
 ```
 
+The package targets .NET 8 and .NET 10. It depends on `Oproto.FluentDynamoDb` of the same version and on `Amazon.Lambda.DynamoDBEvents`. An entity that a stream handler reads needs `[GenerateStreamConversion]` (see [Stream Conversion](https://github.com/oproto/fluent-dynamodb/blob/main/docs/advanced-topics/StreamConversion.md)).
+
 ## Overview
 
-This package provides a fluent API for processing DynamoDB stream events in AWS Lambda functions. It integrates seamlessly with the Oproto.FluentDynamoDb source generator for type-safe entity deserialization.
+This package provides a fluent API for processing DynamoDB stream events in AWS Lambda functions. It uses the stream mapper that the Oproto.FluentDynamoDb source generator writes for an entity with `[GenerateStreamConversion]`, so entities are read without reflection.
 
 ## Usage
 
 ```csharp
-using Oproto.FluentDynamoDb.Streams;
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Streams.Extensions;
+
+[DynamoDbTable("orders")]
+[GenerateStreamConversion]
+public partial class Order
+{
+    [PartitionKey(Prefix = "ORDER")]
+    [DynamoDbAttribute("pk")]
+    public string OrderId { get; set; } = string.Empty;
+
+    [DynamoDbAttribute("total")]
+    public decimal Total { get; set; }
+}
 
 public class StreamHandler
 {
     public async Task HandleAsync(DynamoDBEvent dynamoEvent)
     {
-        var processor = new StreamProcessor<Order>();
-        
-        await processor
-            .OnInsert(async order => 
-            {
-                Console.WriteLine($"New order: {order.OrderId}");
-            })
-            .OnModify(async (oldOrder, newOrder) => 
-            {
-                Console.WriteLine($"Order updated: {newOrder.OrderId}");
-            })
-            .OnRemove(async order => 
-            {
-                Console.WriteLine($"Order deleted: {order.OrderId}");
-            })
-            .ProcessAsync(dynamoEvent);
+        foreach (var record in dynamoEvent.Records)
+        {
+            await record.Process<Order>()
+                .OnInsert((_, order) =>
+                {
+                    Console.WriteLine($"New order: {order.OrderId}");
+                    return Task.CompletedTask;
+                })
+                .OnUpdate((oldOrder, newOrder) =>
+                {
+                    Console.WriteLine($"Order updated: {newOrder.OrderId}");
+                    return Task.CompletedTask;
+                })
+                .OnDelete((oldOrder, _) =>
+                {
+                    Console.WriteLine($"Order deleted: {oldOrder.OrderId}");
+                    return Task.CompletedTask;
+                })
+                .ProcessAsync();
+        }
     }
 }
 ```
 
+`OnInsert`, `OnUpdate` and `OnDelete` handle the stream record events `INSERT`, `MODIFY` and `REMOVE`. A processor that has no handler for the event of a record runs nothing for that record.
+
 ## Features
 
 - **Type-Safe Deserialization**: Automatic entity mapping using source-generated code
-- **LINQ-Style Filtering**: Filter events before processing
+- **Filtering**: `Where(x => ...)` on the entity and `WhereKey(...)` on the keys of the record, before the handlers run
 - **Discriminator Routing**: Route events to handlers based on entity type in single-table designs
-- **AOT Compatible**: Full support for Native AOT compilation
+- **Trim and AOT analyzers**: The package builds with the trim and AOT analyzers enabled and reports no trim or AOT warnings
 - **Fluent API**: Chain handlers for clean, readable code
 
 ## Single-Table Design Support
 
 ```csharp
-// Route events based on entity discriminator
-var processor = new MultiEntityStreamProcessor()
-    .ForEntity<Order>(p => p
-        .OnInsert(async order => { /* handle new order */ })
-        .OnModify(async (old, @new) => { /* handle order update */ }))
-    .ForEntity<Customer>(p => p
-        .OnInsert(async customer => { /* handle new customer */ }));
+using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb.Streams.Extensions;
 
-await processor.ProcessAsync(dynamoEvent);
+public class MultiEntityStreamHandler
+{
+    public async Task HandleAsync(DynamoDBEvent dynamoEvent)
+    {
+        foreach (var record in dynamoEvent.Records)
+        {
+            // Route each record to the handlers of its entity type, by the value of the discriminator attribute
+            await record.Process()
+                .WithDiscriminator("entity_type")
+                .For<Order>("ORDER")
+                    .OnInsert((_, order) => Task.CompletedTask)
+                .For<Customer>("CUSTOMER")
+                    .OnUpdate((oldCustomer, newCustomer) => Task.CompletedTask)
+                .ProcessAsync();
+        }
+    }
+}
 ```
+
+The generated `table.OnStream(record)` of a multi-entity table registers each entity with its discriminator pattern, so `For<T>()` needs no value there.
 
 ## Encrypted Properties
 

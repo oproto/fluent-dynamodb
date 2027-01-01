@@ -1035,8 +1035,33 @@ public class UpdateExpressionTranslator
     /// </remarks>
     private bool IsNoUpdateMethodCall(MethodCallExpression methodCall)
     {
-        return methodCall.Method.Name == "NoUpdate" &&
-               methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions);
+        if (methodCall.Method.Name != "NoUpdate")
+        {
+            return false;
+        }
+        return methodCall.Method.DeclaringType == typeof(UpdateExpressionPropertyExtensions) || IsNestedNoUpdateMethodCall(methodCall);
+    }
+    /// <summary>
+    /// True for <c>x.MailingAddress.NoUpdate()</c>: the instance method that the generator emits on the update expressions class of a
+    /// nested map type (<c>AddressUpdateExpressions.NoUpdate()</c> returns <c>AddressUpdateModel</c>), which skips the nested map (issue #452).
+    /// </summary>
+    private static bool IsNestedNoUpdateMethodCall(MethodCallExpression methodCall)
+    {
+        const string ExpressionsSuffix = "UpdateExpressions";
+        const string ModelSuffix = "UpdateModel";
+        var method = methodCall.Method;
+        if (methodCall.Object == null || method.IsStatic || method.GetParameters().Length != 0)
+        {
+            return false;
+        }
+        var declaringName = method.DeclaringType?.Name;
+        var modelName = method.ReturnType.Name;
+        return declaringName != null
+               && declaringName.EndsWith(ExpressionsSuffix, StringComparison.Ordinal)
+               && modelName.EndsWith(ModelSuffix, StringComparison.Ordinal)
+               && declaringName.Length - ExpressionsSuffix.Length == modelName.Length - ModelSuffix.Length
+               && string.CompareOrdinal(declaringName, 0, modelName, 0, declaringName.Length - ExpressionsSuffix.Length) == 0
+               && method.DeclaringType!.Namespace == method.ReturnType.Namespace;
     }
 
     /// <summary>
@@ -1149,6 +1174,9 @@ public class UpdateExpressionTranslator
         
         // Evaluate the value expression
         var value = EvaluateExpression(valueExpression);
+        // A nested update model reaches this point only when it was not written inline (an inline one is a MemberInitExpression and
+        // becomes nested paths): the value would be stored as the type name (issue #452)
+        RejectNestedUpdateModelValue(value, valueExpression, propertyName, pathPrefix, propertyMetadata);
         // DateTimeEnforcement.Strict: the raw value (a scalar, a whole List<DateTime> or a whole Dictionary<string, DateTime>), before the
         // declared-kind conversion, Format and the AttributeValue conversion. An assignment into a nested map has no metadata of the
         // type it belongs to and is not checked (decision D12, b1).
@@ -1180,8 +1208,9 @@ public class UpdateExpressionTranslator
             }
         }
         
-        // Capture the value (encryption will be marked in CaptureValue if needed)
-        var valuePlaceholder = CaptureValue(value, context, propertyMetadata);
+        // Capture the value (encryption will be marked in CaptureValue if needed). This is the whole value of the property, so an
+        // empty dictionary or list is stored as an empty map or list (issue #471).
+        var valuePlaceholder = CaptureValue(value, context, propertyMetadata, wholeAssignmentOf: propertyName);
         
         // Build SET expression
         var expression = $"{attributeName} = {valuePlaceholder}";
@@ -1191,6 +1220,59 @@ public class UpdateExpressionTranslator
             Type = OperationType.Set,
             Expression = expression
         };
+    }
+
+    /// <summary>
+    /// Throws when the value assigned to a member is an instance of a generated nested update model (<c>AddressUpdateModel</c>) that did not
+    /// come from an inline <c>new AddressUpdateModel { ... }</c>: a variable captured by the lambda, a field or property of another object, the
+    /// result of a method call, or a <c>new AddressUpdateModel()</c> without an object initializer. The translator expands a nested model into
+    /// nested paths only from the object initializer, where it sees which members are assigned. Any other instance would be stored with
+    /// <c>ToString()</c>, the type name, as an <c>S</c> attribute that the mapper cannot read back as a map (issue #452).
+    /// A <c>null</c> value is not rejected: it stays <c>SET attr = NULL</c>. The message names the member and the type and never a value.
+    /// </summary>
+    /// <remarks>
+    /// The member is a nested map when its generated metadata has nested metadata: then any other value is an update model. Otherwise (hand-written
+    /// metadata) the declared type of the assigned expression, and the type of the value with its base types, decide: a class named
+    /// <c>*UpdateModel</c>. A subclass of a generated model is found through its base type, whatever its own name.
+    /// </remarks>
+    private static void RejectNestedUpdateModelValue(
+        object? value, Expression valueExpression, string propertyName, string[] pathPrefix, PropertyMetadata? propertyMetadata)
+    {
+        if (value == null)
+        {
+            return;
+        }
+        var modelName = FindGeneratedUpdateModelName(valueExpression.Type) ?? FindGeneratedUpdateModelName(value.GetType());
+        if (modelName == null && propertyMetadata?.NestedMetadata == null)
+        {
+            return;
+        }
+        modelName ??= value.GetType().Name;
+        var member = string.Join(".", pathPrefix.Append(propertyName));
+        var skipPath = "x." + member;
+        throw new UnsupportedExpressionException(
+            $"Member '{member}' is assigned an instance of {modelName} that is not built inline in the Set() lambda (a variable, field, property or method result). " +
+            $"Only an inline 'new {modelName} {{ ... }}' becomes nested paths. Any other instance would be written as the text \"{modelName}\", not as a map. " +
+            $"Build it inline: {propertyName} = new {modelName} {{ ... }}. " +
+            $"To update it only sometimes, skip it with {skipPath}.NoUpdate(): " +
+            $"{propertyName} = flag ? new {modelName} {{ ... }} : {skipPath}.NoUpdate(). " +
+            $"A null value is still written as DynamoDB NULL.");
+    }
+    /// <summary>
+    /// The name of the generated update model (a class named <c>*UpdateModel</c>) that <paramref name="type"/> is or derives from, or null.
+    /// The base-most match wins, so a subclass of a generated model reports the generated type.
+    /// </summary>
+    private static string? FindGeneratedUpdateModelName(Type type)
+    {
+        string? found = null;
+        for (var current = type; current != null && current != typeof(object); current = current.BaseType)
+        {
+            if (current.IsClass && current != typeof(string) && current.Name.EndsWith("UpdateModel", StringComparison.Ordinal))
+            {
+                found = current.Name;
+            }
+        }
+        return found;
     }
 
     private Operation TranslateBinaryOperation(
@@ -4121,7 +4203,12 @@ public class UpdateExpressionTranslator
         return DateTimeKindChecks.ValidateUpdateValue(value, propertyMetadata, context.EntityMetadata, context.EntityTypeName);
     }
 
-    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata)
+    /// <param name="wholeAssignmentOf">
+    /// The name of the property when <paramref name="value"/> is the whole value that an update assigns to it (<c>Prop = value</c>), or null for
+    /// any other use of a value (the operand of <c>Append</c>, <c>SetAt</c>, <c>Add</c>, <c>IfNotExists</c>, arithmetic, ...). An empty dictionary
+    /// or list that is assigned as a whole value is an empty map (<c>M</c>) or an empty list (<c>L</c>), as a Put writes it (issue #471).
+    /// </param>
+    private string CaptureValue(object? value, ExpressionContext context, PropertyMetadata? propertyMetadata, string? wholeAssignmentOf = null)
     {
         // Before any conversion, capture or logging: the text of a nested entity can hold an [Encrypted] member (issue #392).
         // The elements of a collection are checked while it is converted (ConvertToAttributeValue), in the one enumeration.
@@ -4148,6 +4235,14 @@ public class UpdateExpressionTranslator
                 : value is IEnumerable<DateTime> dateTimes && (propertyMetadata?.DateTimeKind != null || !string.IsNullOrEmpty(propertyMetadata?.Format))
                     ? ConvertDateTimesToList(dateTimes, propertyMetadata)
                     : ConvertToAttributeValue(value);
+
+        // An empty collection came out as NULL (the conversion above enumerated it once): a whole-value assignment keeps it as an empty M or L
+        // (a [JsonBlob] or [BlobStorage] property is not a native collection and keeps what it had)
+        if (wholeAssignmentOf != null && value != null && attributeValue.NULL == true &&
+            !(propertyMetadata != null && (IsEncryptedProperty(propertyMetadata) || propertyMetadata.IsBlobStored)))
+        {
+            attributeValue = ConvertEmptyCollectionAssignment(value, propertyMetadata, wholeAssignmentOf) ?? attributeValue;
+        }
 
         // Generate a unique parameter name
         var parameterName = context.ParameterGenerator.GenerateParameterName();
@@ -4382,11 +4477,97 @@ public class UpdateExpressionTranslator
     }
 
     /// <summary>
+    /// The attribute value of an empty collection that an update assigns as the whole value of a property (issue #471): an empty
+    /// dictionary is an empty map (<c>M</c>, the generated mapper writes the same for a Put) and an empty list, array or other
+    /// sequence is an empty list (<c>L</c>). An empty set stays <c>NULL</c> (returns null), because DynamoDB rejects an empty string,
+    /// number or binary set. A dictionary is checked for what its entries would be checked for when it is not empty: a key type that is
+    /// not <see cref="string"/>, a dictionary whose key and value types are not known, and a value type that the mapper has no
+    /// conversion for throw <see cref="UnsupportedExpressionException"/> and name the property, so that an empty dictionary is
+    /// accepted for the shapes a non-empty one is accepted for and no other. Returns null for a value that is no collection.
+    /// </summary>
+    private static AttributeValue? ConvertEmptyCollectionAssignment(object value, PropertyMetadata? propertyMetadata, string propertyName)
+    {
+        if (value is System.Collections.IDictionary dictionary)
+        {
+            var (keyType, valueType) = GetDictionaryTypes(dictionary.GetType());
+            var name = propertyMetadata?.PropertyName ?? propertyName;
+            if (keyType != typeof(string))
+            {
+                throw new UnsupportedExpressionException(
+                    $"A dictionary assigned to property '{name}' in an update expression must have string keys, because it is stored as a DynamoDB map. " +
+                    (keyType == null
+                        ? $"The key type of '{DescribeType(dictionary.GetType())}' is not known."
+                        : $"Found a key of type '{DescribeType(keyType)}'."));
+            }
+            if (valueType == null || !IsSupportedMapValueType(valueType))
+            {
+                throw new UnsupportedExpressionException(
+                    $"A dictionary with a value of type '{(valueType == null ? DescribeType(dictionary.GetType()) : DescribeType(valueType))}' cannot be assigned to property '{name}' in an update expression. " +
+                    "The mapper stores a dictionary of strings, numbers, bool, Guid, enums, dates and times, char, TimeSpan, byte[] and AttributeValue as a map. " +
+                    "Write the item with Put, or update the entries of the map with a nested map path.");
+            }
+            return new AttributeValue { M = new Dictionary<string, AttributeValue>(), IsMSet = true };
+        }
+        if (value is System.Collections.IEnumerable and not string and not byte[])
+        {
+            if (IsSetValue(value))
+                return null;
+            return new AttributeValue { L = new List<AttributeValue>(), IsLSet = true };
+        }
+        return null;
+    }
+    /// <summary>
+    /// The key and value type of a generic dictionary (<c>Dictionary&lt;K, V&gt;</c>, <c>SortedDictionary&lt;K, V&gt;</c> ...), read from the
+    /// type arguments as <see cref="ConvertDictionaryToMap"/> reads them. A dictionary type that is not generic over its key and value has
+    /// no known types (null), and the caller rejects it.
+    /// </summary>
+    private static (Type? KeyType, Type? ValueType) GetDictionaryTypes(Type dictionaryType)
+    {
+        if (dictionaryType.IsGenericType && dictionaryType.GetGenericArguments().Length == 2)
+        {
+            var arguments = dictionaryType.GetGenericArguments();
+            return (arguments[0], arguments[1]);
+        }
+        return (null, null);
+    }
+    /// <summary>The value types of a dictionary that <see cref="ConvertMapValue"/> converts, also as <see cref="Nullable{T}"/>.</summary>
+    private static bool IsSupportedMapValueType(Type valueType)
+    {
+        valueType = Nullable.GetUnderlyingType(valueType) ?? valueType;
+        return valueType == typeof(object) || valueType == typeof(AttributeValue) || valueType == typeof(string) || valueType == typeof(bool) ||
+               valueType == typeof(byte) || valueType == typeof(sbyte) || valueType == typeof(short) || valueType == typeof(ushort) ||
+               valueType == typeof(int) || valueType == typeof(uint) || valueType == typeof(long) || valueType == typeof(ulong) ||
+               valueType == typeof(float) || valueType == typeof(double) || valueType == typeof(decimal) ||
+               valueType == typeof(DateTime) || valueType == typeof(DateTimeOffset) || valueType == typeof(DateOnly) || valueType == typeof(TimeOnly) ||
+               valueType == typeof(char) || valueType == typeof(TimeSpan) || valueType == typeof(Guid) || valueType.IsEnum ||
+               valueType == typeof(byte[]) || valueType.FullName == "System.Ulid";
+    }
+    /// <summary>
+    /// Whether a collection is a set: a <c>HashSet&lt;T&gt;</c> or <c>SortedSet&lt;T&gt;</c>, or an <c>ISet&lt;T&gt;</c> or
+    /// <c>IReadOnlySet&lt;T&gt;</c> of a string, number or byte array (the element types of a DynamoDB set). Without reflection over the
+    /// interfaces of the type, so that the method is trim and AOT safe.
+    /// </summary>
+    private static bool IsSetValue(object value)
+    {
+        var type = value.GetType();
+        if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition();
+            if (definition == typeof(HashSet<>) || definition == typeof(SortedSet<>))
+                return true;
+        }
+        return value is ISet<string> or ISet<byte[]> or ISet<byte> or ISet<sbyte> or ISet<short> or ISet<ushort> or ISet<int> or ISet<uint>
+                   or ISet<long> or ISet<ulong> or ISet<float> or ISet<double> or ISet<decimal>
+               || value is IReadOnlySet<string> or IReadOnlySet<byte[]> or IReadOnlySet<byte> or IReadOnlySet<sbyte> or IReadOnlySet<short>
+                   or IReadOnlySet<ushort> or IReadOnlySet<int> or IReadOnlySet<uint> or IReadOnlySet<long> or IReadOnlySet<ulong>
+                   or IReadOnlySet<float> or IReadOnlySet<double> or IReadOnlySet<decimal>;
+    }
+    /// <summary>
     /// Converts a whole <c>Dictionary&lt;string, T&gt;</c> that an update assigns to a property to a map (<c>M</c>): the shape
     /// and the value conversions of the generated mapper (issue #385). The generic enumerable branch turned each entry into
     /// the string <c>[key, value.ToString()]</c> of an <c>L</c>, which the entity mapper never reads back as a dictionary and
-    /// whose <see cref="DateTime"/> text depended on the current culture. An empty dictionary is <c>NULL</c> as every other
-    /// empty collection is.
+    /// whose <see cref="DateTime"/> text depended on the current culture. An empty dictionary is <c>NULL</c> here; the whole-value
+    /// assignment of a property turns it into an empty map afterwards (<see cref="ConvertEmptyCollectionAssignment"/>, issue #471).
     /// </summary>
     /// <param name="dictionary">The dictionary to convert.</param>
     /// <param name="propertyMetadata">The property that the dictionary is assigned to, or null (its <c>DateTimeKind</c> and <c>Format</c> apply to a <see cref="DateTime"/> value).</param>
@@ -4465,7 +4646,8 @@ public class UpdateExpressionTranslator
     /// <summary>
     /// Converts a whole list of <see cref="DateTime"/> that an update assigns to a property that declares a
     /// <c>DateTimeKind</c> or a <c>Format</c>: each element is converted as the generated mapper converts it (issue #380). An empty
-    /// list is <c>NULL</c>, as every other empty collection is.
+    /// list is <c>NULL</c> here; the whole-value assignment of a property turns it into an empty list afterwards
+    /// (<see cref="ConvertEmptyCollectionAssignment"/>, issue #471).
     /// </summary>
     private AttributeValue ConvertDateTimesToList(IEnumerable<DateTime> dateTimes, PropertyMetadata? propertyMetadata)
     {

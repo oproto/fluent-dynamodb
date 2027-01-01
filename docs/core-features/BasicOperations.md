@@ -575,6 +575,8 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -584,7 +586,7 @@ try
     
     Console.WriteLine("User created successfully");
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     Console.WriteLine("User already exists");
 }
@@ -1299,6 +1301,8 @@ if (context?.PreOperationValues != null && context.PreOperationValues.Count > 0)
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -1308,11 +1312,11 @@ try
     
     Console.WriteLine("User deleted successfully");
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     Console.WriteLine("User is not inactive, cannot delete");
 }
-catch (ResourceNotFoundException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ResourceNotFoundException)
 {
     Console.WriteLine("Table does not exist");
 }
@@ -1491,40 +1495,69 @@ See [Batch Operations](BatchOperations.md) for detailed batch operation patterns
 
 ## Error Handling
 
+### A Failed Condition
+
+`PutAsync()`, `UpdateAsync()` and `DeleteAsync()`, and the generated convenience methods built on them (such as `table.Users.PutAsync(user, KeyCondition.MustNotExist)`), wrap a failure of the DynamoDB call in a `DynamoDbMappingException` and keep the AWS exception as its `InnerException`. A failed condition (`Where`, `IfExists`, `IfNotExists`) is therefore a `DynamoDbMappingException` whose `InnerException` is a `ConditionalCheckFailedException`, and a `catch (ConditionalCheckFailedException)` around these calls never runs. Cancellation is not wrapped, and neither is an `InvalidOperationException` thrown by `UpdateAsync()`.
+
+```csharp
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+
+try
+{
+    await table.Users.Update(userId)
+        .Set(x => new UserUpdateModel { Name = newName, Version = currentVersion + 1 })
+        .Where(x => x.Version == currentVersion)
+        .UpdateAsync();
+}
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
+{
+    // The condition failed: another writer changed the item
+    Console.WriteLine("The item was modified, reload it and try again");
+}
+```
+
+Every other AWS exception of these calls (throttling, a missing table) arrives the same way, as the `InnerException`. `GetItemAsync()`, `ToListAsync()`, the composite reads and the PartiQL select wrap in the same way. A `DynamoDbMappingException` whose `InnerException` is not an AWS exception is a mapping failure.
+
+`DynamoDbTransactions.Write` does not wrap: its `ExecuteAsync()` throws the `TransactionCanceledException` itself (see [Transactions](Transactions.md#transactioncanceledexception)). The `...AsyncResult` methods return an `OptimisticLockingError` for a failed condition and a `TransactionCancelledError` for a cancelled transaction (see [FluentResults](FluentResults.md#which-error-a-failed-aws-call-returns)). Issue [#472](https://github.com/oproto/fluent-dynamodb/issues/472) tracks a design in which a failed condition is not a mapping exception.
+
 ### Common Exceptions
 
 ```csharp
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
     await table.Users.Put(user).PutAsync();
 }
-catch (ConditionalCheckFailedException ex)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     // Condition expression failed
     Console.WriteLine("Condition not met");
 }
-catch (ProvisionedThroughputExceededException ex)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ProvisionedThroughputExceededException)
 {
     // Too many requests, implement exponential backoff
     Console.WriteLine("Throughput exceeded, retry with backoff");
 }
-catch (ResourceNotFoundException ex)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ResourceNotFoundException)
 {
     // Table doesn't exist
     Console.WriteLine("Table not found");
 }
-catch (AmazonDynamoDBException ex) when (ex.ErrorCode == "ValidationException")
+catch (DynamoDbMappingException ex) when (ex.InnerException is AmazonDynamoDBException { ErrorCode: "ValidationException" } validation)
 {
     // Invalid request parameters
-    Console.WriteLine($"Validation error: {ex.Message}");
+    Console.WriteLine($"Validation error: {validation.Message}");
 }
-catch (AmazonDynamoDBException ex)
+catch (DynamoDbMappingException ex) when (ex.InnerException is AmazonDynamoDBException other)
 {
     // Other DynamoDB errors
-    Console.WriteLine($"DynamoDB error: {ex.Message}");
+    Console.WriteLine($"DynamoDB error: {other.Message}");
 }
 ```
 
@@ -1541,7 +1574,7 @@ async Task<T> ExecuteWithRetry<T>(
         {
             return await operation();
         }
-        catch (ProvisionedThroughputExceededException) when (i < maxRetries - 1)
+        catch (DynamoDbMappingException ex) when (ex.InnerException is ProvisionedThroughputExceededException && i < maxRetries - 1)
         {
             // Exponential backoff: 100ms, 200ms, 400ms
             await Task.Delay(100 * (int)Math.Pow(2, i));
@@ -1599,6 +1632,10 @@ You can freely mix both patterns in the same codebase:
 
 ```csharp
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("users")]
 public partial class User
@@ -1663,7 +1700,7 @@ public class UserService
                 .UpdateAsync();
             return true;
         }
-        catch (ConditionalCheckFailedException)
+        catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
         {
             return false;
         }

@@ -47,7 +47,7 @@ Understanding log levels and event IDs helps you filter and analyze DynamoDB ope
 [Debug] Mapping property Name from String
 [Debug] Converting Tags from String Set with 3 elements
 [Debug] Converting Metadata to Map with 5 entries
-[Debug] Skipping empty collection Tags
+[Debug] Skipping property Tags: null value
 ```
 
 **When to Enable:**

@@ -18,6 +18,7 @@ This document provides practical examples for using advanced types in Oproto.Flu
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("products")]
 public partial class Product
@@ -274,6 +275,8 @@ await table.Users.Update("user-001")
 ```csharp
 using System.Security.Cryptography;
 using System.Text;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("files")]
 public partial class FileRecord
@@ -509,6 +512,9 @@ await cacheTable.Put(cacheEntry).PutAsync();
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.SystemTextJson
 using System.Text.Json;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
 public class Address
@@ -603,7 +609,10 @@ await orderTable.Orders.Put(order).PutAsync();
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.NewtonsoftJson
 using Newtonsoft.Json;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.NewtonsoftJson;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public class AppConfiguration
 {
@@ -678,8 +687,11 @@ These examples store large data in S3 and keep only a reference in DynamoDB, usi
 ```csharp
 // Install: dotnet add package Oproto.FluentDynamoDb.BlobStorage.S3
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("documents")]
 public partial class Document
@@ -725,6 +737,7 @@ File.WriteAllBytes("downloaded.pdf", loaded.Content.Value);
 ### Image Storage
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
 
 [DynamoDbTable("images")]
@@ -767,8 +780,11 @@ var image = new Image
 
 ```csharp
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
 public class ReportSection
@@ -850,8 +866,11 @@ await reportTable.Reports.Put(report).PutAsync();
 
 ```csharp
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.SystemTextJson;
 
 public class Review

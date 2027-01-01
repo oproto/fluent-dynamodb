@@ -6,8 +6,7 @@ Security fixes are made in the latest stable release and in the current pre-rele
 
 | Version | Supported |
 |---------|-----------|
-| 1.1.x (latest stable) | Yes |
-| 1.2.0 pre-releases | Yes, until 1.2.0 is released |
+| 1.2.x (latest stable) | Yes |
 | Older versions | No, please upgrade |
 
 ## Reporting a vulnerability

@@ -481,6 +481,7 @@ Stick to well-known .NET format strings for predictable behavior:
 Verify that computed keys produce expected values, especially when using format specifiers with dates or locale-sensitive types:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
 using Xunit;
 
 [DynamoDbTable("Events")]

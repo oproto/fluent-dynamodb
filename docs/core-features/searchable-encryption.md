@@ -83,7 +83,10 @@ public partial class Employee
 The options register the encryptor and the hasher that computes the hash. This example keeps the master key in memory. Load a real key from your secret store (see [Registering a hasher](#registering-a-hasher)).
 
 ```csharp fixture=searchable-encryption
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var options = new FluentDynamoDbOptions()
     .WithEncryption(fieldEncryptor)
@@ -153,6 +156,7 @@ They are alternatives, not layers. A KMS key cannot be exported, so an index wri
 
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 
@@ -242,7 +246,10 @@ Some writes send what you built and do not add, change or remove an index attrib
 A writer like this must write the index attribute itself, **in the same request** as the source. Use `BlindIndexAlgorithm.ComputeStoredValueAsync` with the label, normalizer, `Bits` and key version of the declaration. A non-.NET writer follows [the algorithm](../reference/BlindIndexSpecification.md) and the rules of its section "Writes that do not maintain the index". A source that is removed, `null` or empty after normalization needs a `REMOVE` of the index attribute, never a `NULL` or an empty string.
 
 ```csharp fixture=searchable-encryption
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 IBlindIndexHasher hasher = options.GetBlindIndexHasher(null)!;
 
@@ -386,7 +393,12 @@ The example reads one tenant's partition. Without tenants, use `Scan()` with the
 ```csharp fixture=searchable-encryption
 // Put each item back: the mapper recomputes every declared index.
 // Safe only while nothing else writes these items between the read and the Put.
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 var skippedNoIndexByDesign = 0;
 var previousTenant = DynamoDbOperationContext.EncryptionContextId;
 try
@@ -429,7 +441,12 @@ finally
 For items that other writers change at the same time, write **only the index attribute**, and only while the raw source is still the one you read. A `Put` replaces the whole item, so it would overwrite their change. If another writer changed the source between your read and your write, the condition fails and the item is skipped. Count it and find it again on the next pass: a stored hash that belongs to an older source is worse than a missing one.
 
 ```csharp fixture=searchable-encryption
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 DynamoDbOperationContext.EncryptionContextId = tenantId;
 IBlindIndexHasher hasher = options.GetBlindIndexHasher(null)!;
@@ -532,8 +549,12 @@ While both are declared:
 The two attribute names are the contract. Do not point `KeyVersion = 2` at an attribute that holds version 1 hashes: every old hash would stop matching.
 
 ```csharp
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Context;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("employees")]
 public partial class Employee
@@ -592,6 +613,7 @@ A KMS key and a local key can never agree on a hash, so a switch is a rotation w
 
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;

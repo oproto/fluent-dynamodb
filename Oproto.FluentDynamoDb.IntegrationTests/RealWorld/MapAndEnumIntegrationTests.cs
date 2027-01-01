@@ -119,7 +119,7 @@ public class MapAndEnumIntegrationTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task EmptyAndNullMaps_AreNotStored()
+    public async Task EmptyMaps_AreStoredAsAnEmptyMap_AndNullMapsAreNotStored()
     {
         var item = Sample("empty");
         item.IntMap = new();
@@ -127,7 +127,8 @@ public class MapAndEnumIntegrationTests : IntegrationTestBase
         await _table.MapAndEnumE2eItems.Put(item).PutAsync();
 
         var raw = await RawAsync("empty");
-        raw.Should().NotContainKey("m_int");
+        // Issue #471: an empty map is stored as M {}, a null map drops the attribute
+        raw["m_int"].M.Should().NotBeNull().And.BeEmpty();
         raw.Should().NotContainKey("m_opt");
         var read = (await _table.MapAndEnumE2eItems.Get("empty").GetItemAsync())!;
         read.IntMap.Should().BeEmpty();

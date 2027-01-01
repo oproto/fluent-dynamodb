@@ -87,6 +87,8 @@ The source generator creates:
 When you add prefixes to your keys, the generated key builders format them automatically:
 
 ```csharp
+using Oproto.FluentDynamoDb.Attributes;
+
 [DynamoDbTable("entities")]
 public partial class User
 {
@@ -109,6 +111,7 @@ This ensures consistent key formatting across your application. See [Entity Defi
 ```csharp fixture=getting-started
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 // Create DynamoDB client
@@ -254,6 +257,7 @@ Here's a complete working example:
 using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Oproto.FluentDynamoDb.Storage;
 
 // Entity definition
@@ -324,7 +328,7 @@ class Program
 
 ## Adding Optional Features
 
-For advanced scenarios, use `FluentDynamoDbOptions` to configure optional features:
+For advanced scenarios, use `FluentDynamoDbOptions` to configure optional features. The logging adapter below is in the `Oproto.FluentDynamoDb.Logging.Extensions` package (`dotnet add package Oproto.FluentDynamoDb.Logging.Extensions`):
 
 ```csharp fixture=getting-started
 using Oproto.FluentDynamoDb;

@@ -20,6 +20,8 @@ DynamicTable and DynamicEntity provide this flexibility while maintaining the fl
 ```csharp fixture=dynamic-table
 using Oproto.FluentDynamoDb.Storage;
 using Oproto.FluentDynamoDb.Entities;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb;
 
 // Basic DynamicTable - requires AttributeValue keys for all operations
 var basicTable = new DynamicTable(client, "my-table");
@@ -306,6 +308,12 @@ foreach (var item in sample)
 
 ```csharp
 using Amazon;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Entities;
+using Oproto.FluentDynamoDb.Requests;
+using Oproto.FluentDynamoDb.Requests.Extensions;
+using Oproto.FluentDynamoDb.Storage;
 
 // Copy data between tables with transformation
 var sourceClient = new AmazonDynamoDBClient(RegionEndpoint.USEast1);

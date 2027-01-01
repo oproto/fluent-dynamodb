@@ -191,8 +191,11 @@ Large data is stored in S3 with `[BlobStorage]` and the `BlobData<T>` wrapper; D
 
 ```csharp
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 [DynamoDbTable("attachments")]
 public partial class Attachment
@@ -260,10 +263,11 @@ await table.Products.Update(productId)
 ## Empty Collection Handling
 
 ```csharp fixture=advanced-types
-// Empty collections are automatically omitted
+// An empty dictionary or list is stored as an empty map or list, an empty set is omitted, null is omitted
 var newProduct = new Product
 {
-    Tags = new HashSet<string>() // Empty - will be omitted
+    Metadata = new Dictionary<string, string>(), // Empty - stored as M {}
+    Tags = new HashSet<string>()                 // Empty set - omitted
 };
 
 // Format strings validate empty collections
@@ -374,8 +378,11 @@ var product = new Product
 ### Document with Large Content
 ```csharp fixture=advanced-types
 using Amazon.S3;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.BlobStorage.S3;
 using Oproto.FluentDynamoDb.Providers.BlobStorage;
+using Oproto.FluentDynamoDb.SystemTextJson;
 
 [DynamoDbTable("documents")]
 public partial class Document

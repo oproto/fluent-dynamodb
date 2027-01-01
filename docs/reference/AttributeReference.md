@@ -1245,7 +1245,7 @@ Marks a property as a related entity that should be automatically populated base
 
 ### Purpose
 
-Enables automatic population of related entities in composite entity patterns. When you query for a parent entity, related entities matching the sort key pattern are automatically loaded into the specified property.
+Enables automatic population of related entities in composite entity patterns. When you query for a parent entity, related entities matching the sort key pattern are automatically loaded into the specified property. Every other attribute-mapped property of the parent, a list, set or map included, is read from the parent item as a read of that item alone reads it; a collection property is never spread over the related items.
 
 ### Constructors
 
@@ -1954,6 +1954,9 @@ JSON serialization is configured at runtime via `FluentDynamoDbOptions`:
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Newtonsoft.Json;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.NewtonsoftJson;
+using Oproto.FluentDynamoDb.SystemTextJson;
 
 // Using System.Text.Json (recommended for AOT)
 var options = new FluentDynamoDbOptions()

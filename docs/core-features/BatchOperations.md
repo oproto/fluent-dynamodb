@@ -354,7 +354,10 @@ if (writeResponse.UnprocessedItems.Count > 0)
 `BatchGetResponse` is index based and cannot be constructed outside the library, so a retry works on the raw SDK response. Resend the unprocessed keys with the DynamoDB client and collect the returned items:
 
 ```csharp fixture=batch-transactions
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Requests;
 
 async Task<Dictionary<string, List<Dictionary<string, AttributeValue>>>> RetryUnprocessedKeys(
     IAmazonDynamoDB dynamoDb,
@@ -432,6 +435,8 @@ await DynamoDbBatch.Write
 
 ```csharp fixture=batch-transactions
 using Amazon;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb;
 
 // A client with narrower permissions, for example one created from STS credentials
 // (see [Scoped Security](../advanced-topics/ScopedSecurity.md))
@@ -736,7 +741,9 @@ await ParallelBatchWrite(new List<User>(), u => userTable.Put(u));
 ### Common Exceptions
 
 ```csharp fixture=batch-transactions
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
 
 try
 {

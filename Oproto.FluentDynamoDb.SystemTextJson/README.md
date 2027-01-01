@@ -1,12 +1,14 @@
 # Oproto.FluentDynamoDb.SystemTextJson
 
-System.Text.Json serialization support for `[JsonBlob]` properties in [Oproto.FluentDynamoDb](https://www.nuget.org/packages/Oproto.FluentDynamoDb) entities. Fully compatible with Native AOT compilation and produces no trim warnings.
+System.Text.Json serialization support for `[JsonBlob]` properties in [Oproto.FluentDynamoDb](https://www.nuget.org/packages/Oproto.FluentDynamoDb) entities. Works with Native AOT when you pass a source-generated `JsonSerializerContext`; the package builds with the trim and AOT analyzers enabled and reports no trim or AOT warnings.
 
 ## Installation
 
 ```bash
 dotnet add package Oproto.FluentDynamoDb.SystemTextJson
 ```
+
+The package targets .NET 8 and .NET 10. It depends on `Oproto.FluentDynamoDb` of the same version.
 
 ## Quick Start
 
@@ -21,7 +23,7 @@ var options = new FluentDynamoDbOptions()
     .WithSystemTextJson();
 
 // Create your table with the configured options
-var table = new OrderTable(dynamoDbClient, "Orders", options);
+var table = new OrdersTable(dynamoDbClient, "Orders", options);
 ```
 
 ## Configuration Options
@@ -70,7 +72,7 @@ internal partial class MyJsonContext : JsonSerializerContext { }
 var options = new FluentDynamoDbOptions()
     .WithSystemTextJson(MyJsonContext.Default);
 
-var table = new OrderTable(dynamoDbClient, "Orders", options);
+var table = new OrdersTable(dynamoDbClient, "Orders", options);
 ```
 
 ## Complete Usage Example
@@ -80,6 +82,7 @@ using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.SystemTextJson;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -114,7 +117,7 @@ internal partial class OrderJsonContext : JsonSerializerContext { }
 // Usage
 public class OrderService
 {
-    private readonly OrderTable _table;
+    private readonly OrdersTable _table;
     
     public OrderService(IAmazonDynamoDB client)
     {
@@ -133,12 +136,12 @@ public class OrderService
         var aotOptions = new FluentDynamoDbOptions()
             .WithSystemTextJson(OrderJsonContext.Default);
         
-        _table = new OrderTable(client, "orders", aotOptions);
+        _table = new OrdersTable(client, "orders", aotOptions);
     }
     
     public async Task<Order?> GetOrderAsync(string orderId)
     {
-        return await _table.Orders.Get(orderId).GetItemAsync();
+        return await _table.Orders.Get(orderId, "ORDER").GetItemAsync();
     }
     
     public async Task SaveOrderAsync(Order order)
@@ -152,8 +155,8 @@ public class OrderService
 
 | Feature | Description |
 |---------|-------------|
-| **Full AOT Compatibility** | No reflection when using `JsonSerializerContext` |
-| **Trim Safe** | No trim warnings with source-generated context |
+| **Native AOT** | No reflection when using `JsonSerializerContext` |
+| **Trim Safe** | The package has no trim warnings, and a source-generated context needs no reflection |
 | **Customizable** | Full control via `JsonSerializerOptions` |
 | **High Performance** | Optimized for speed and low allocations |
 
@@ -162,7 +165,7 @@ public class OrderService
 | Feature | SystemTextJson | NewtonsoftJson |
 |---------|---------------|----------------|
 | AOT Compatible | ✅ Full support | ⚠️ Limited |
-| Trim Safe | ✅ No warnings | ❌ Warnings |
+| Trim Safe | ✅ With a `JsonSerializerContext` | ❌ Uses reflection |
 | Reflection | ❌ None (with context) | ✅ Required |
 | Performance | ⚡ Faster | 🐢 Slower |
 

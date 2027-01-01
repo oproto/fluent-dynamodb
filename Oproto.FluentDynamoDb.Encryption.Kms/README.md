@@ -34,7 +34,8 @@ dotnet add package Oproto.FluentDynamoDb.Encryption.Kms
 ```
 
 **Prerequisites:**
-- Oproto.FluentDynamoDb (core library). It contains the source generator and the `[Encrypted]` and `[Sensitive]` attributes
+- Oproto.FluentDynamoDb (core library) of the same version, which NuGet installs with this package. It contains the source generator and the `[Encrypted]` and `[Sensitive]` attributes
+- .NET 8 or .NET 10 (the package targets `net8.0` and `net10.0`)
 - AWS account with KMS access
 - IAM permissions for `kms:GenerateDataKey` and `kms:Decrypt`
 

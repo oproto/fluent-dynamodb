@@ -236,9 +236,13 @@ public partial class TenantDocument
 ### Configuration and DI Registration
 
 ```csharp fixture=named-blob-providers
+using Amazon.DynamoDBv2;
 using Amazon.S3;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.BlobStorage.S3;
+using Oproto.FluentDynamoDb.Logging.Extensions;
 
 // In your service configuration (e.g., Startup.cs or Program.cs)
 services.AddSingleton(sp =>

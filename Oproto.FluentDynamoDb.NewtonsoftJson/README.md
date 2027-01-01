@@ -8,6 +8,8 @@ Newtonsoft.Json serialization support for `[JsonBlob]` properties in [Oproto.Flu
 dotnet add package Oproto.FluentDynamoDb.NewtonsoftJson
 ```
 
+The package targets .NET 8 and .NET 10. It depends on `Oproto.FluentDynamoDb` of the same version and on `Newtonsoft.Json`.
+
 ## Quick Start
 
 Configure Newtonsoft.Json serialization using the `WithNewtonsoftJson()` extension method on `FluentDynamoDbOptions`:
@@ -21,10 +23,10 @@ var options = new FluentDynamoDbOptions()
     .WithNewtonsoftJson();
 
 // Create your table with the configured options
-var table = new OrderTable(dynamoDbClient, "Orders", options);
+var table = new OrdersTable(dynamoDbClient, "Orders", options);
 ```
 
-> ⚠️ **AOT Compatibility Notice**: This serializer uses runtime reflection and has limited Native AOT compatibility. For full AOT support with no trim warnings, use [Oproto.FluentDynamoDb.SystemTextJson](https://www.nuget.org/packages/Oproto.FluentDynamoDb.SystemTextJson) instead.
+> ⚠️ **AOT Compatibility Notice**: This serializer uses runtime reflection and has limited Native AOT compatibility. For Native AOT, use [Oproto.FluentDynamoDb.SystemTextJson](https://www.nuget.org/packages/Oproto.FluentDynamoDb.SystemTextJson) with a source-generated `JsonSerializerContext` instead.
 
 ## Configuration Options
 
@@ -69,6 +71,7 @@ using Amazon.DynamoDBv2;
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.NewtonsoftJson;
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 
@@ -99,7 +102,7 @@ public class OrderMetadata
 // Usage
 public class OrderService
 {
-    private readonly OrderTable _table;
+    private readonly OrdersTable _table;
     
     public OrderService(IAmazonDynamoDB client)
     {
@@ -115,12 +118,12 @@ public class OrderService
                 NullValueHandling = NullValueHandling.Include
             });
         
-        _table = new OrderTable(client, "orders", options);
+        _table = new OrdersTable(client, "orders", options);
     }
     
     public async Task<Order?> GetOrderAsync(string orderId)
     {
-        return await _table.Orders.Get(orderId).GetItemAsync();
+        return await _table.Orders.Get(orderId, "ORDER").GetItemAsync();
     }
     
     public async Task SaveOrderAsync(Order order)
@@ -144,7 +147,7 @@ public class OrderService
 | Feature | NewtonsoftJson | SystemTextJson |
 |---------|----------------|---------------|
 | AOT Compatible | ⚠️ Limited | ✅ Full support |
-| Trim Safe | ❌ Warnings | ✅ No warnings |
+| Trim Safe | ❌ Uses reflection | ✅ With a `JsonSerializerContext` |
 | Reflection | ✅ Required | ❌ None (with context) |
 | Advanced Features | ✅ More options | ⚠️ Limited |
 

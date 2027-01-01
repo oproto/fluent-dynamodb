@@ -65,7 +65,7 @@ public class DictionaryIntegrationTests : IntegrationTestBase
     }
     
     [Fact]
-    public async Task Dictionary_WithEmptyDictionary_OmitsFromDynamoDBItem()
+    public async Task Dictionary_WithEmptyDictionary_IsStoredAsAnEmptyMap()
     {
         // Arrange
         var entity = new DictionaryTestEntity
@@ -78,10 +78,15 @@ public class DictionaryIntegrationTests : IntegrationTestBase
         // Act - Convert to DynamoDB item
         var item = DictionaryTestEntity.ToDynamoDb(entity);
         
-        // Assert - Empty dictionaries should not be stored in DynamoDB
-        // DynamoDB doesn't support empty maps, so they should be omitted
+        // Assert - Issue #471: an empty (not null) dictionary is an empty map, and only null drops the attribute
         item.Should().ContainKey("pk", "partition key should always be present");
-        item.Should().NotContainKey("metadata", "empty Dictionary should be omitted");
-        item.Should().NotContainKey("settings", "empty Dictionary should be omitted");
+        item["metadata"].M.Should().NotBeNull().And.BeEmpty("an empty Dictionary is stored as an empty map");
+        item["metadata"].IsMSet.Should().BeTrue();
+        item["settings"].M.Should().NotBeNull().And.BeEmpty("an empty Dictionary is stored as an empty map");
+        item["settings"].IsMSet.Should().BeTrue();
+        // The empty map is accepted by DynamoDB and read back as an empty dictionary, not null
+        var loaded = await SaveAndLoadAsync(entity);
+        loaded.Metadata.Should().NotBeNull().And.BeEmpty();
+        loaded.Settings.Should().NotBeNull().And.BeEmpty();
     }
 }

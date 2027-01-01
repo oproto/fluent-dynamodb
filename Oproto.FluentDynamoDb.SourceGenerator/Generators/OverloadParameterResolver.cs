@@ -52,7 +52,8 @@ internal static class OverloadParameterResolver
     /// <summary>
     /// Returns the combined typed overload parameter list for an entity's keys (PK + SK) in declaration order.
     /// For computed keys, resolves individual source property parameters.
-    /// For non-computed keys, uses a single string parameter with standard naming ("pK" or "sK").
+    /// For non-computed keys, uses a single parameter with standard naming ("pK" or "sK"): a <c>string</c> for a
+    /// prefixed key, the property type for a bare key.
     /// A source property used by both keys appears once, at its first position.
     /// Returns null if any source property resolution fails.
     /// </summary>
@@ -72,7 +73,7 @@ internal static class OverloadParameterResolver
         }
         else if (pk != null && !pk.IsConstantKey)
         {
-            parameters.Add(new ParameterInfo("pK", "string", false));
+            parameters.Add(new ParameterInfo("pK", KeyParameterType(pk), false));
         }
 
         if (sk?.IsComputed == true)
@@ -83,7 +84,7 @@ internal static class OverloadParameterResolver
         }
         else if (sk != null && !sk.IsConstantKey)
         {
-            parameters.Add(new ParameterInfo("sK", "string", false));
+            parameters.Add(new ParameterInfo("sK", KeyParameterType(sk), false));
         }
 
         return parameters;
@@ -102,7 +103,7 @@ internal static class OverloadParameterResolver
         }
     }
     /// <summary>
-    /// Returns the standard overload parameter types for the entity's existing string accessor methods.
+    /// Returns the standard overload parameter types for the entity's existing accessor methods (the property type for a bare key, <c>string</c> for a prefixed key).
     /// Uses "pK" for partition key and "sK" for sort key.
     /// </summary>
     /// <param name="entity">The entity model to get standard parameters for.</param>
@@ -111,11 +112,21 @@ internal static class OverloadParameterResolver
     {
         var parameters = new List<ParameterInfo>();
         if (entity.PartitionKeyProperty != null && !entity.PartitionKeyProperty.IsConstantKey)
-            parameters.Add(new ParameterInfo("pK", "string", false));
+            parameters.Add(new ParameterInfo("pK", KeyParameterType(entity.PartitionKeyProperty), false));
         if (entity.SortKeyProperty != null && !entity.SortKeyProperty.IsConstantKey)
-            parameters.Add(new ParameterInfo("sK", "string", false));
+            parameters.Add(new ParameterInfo("sK", KeyParameterType(entity.SortKeyProperty), false));
         return parameters;
     }
+    /// <summary>
+    /// The type of the parameter that stands for a non-computed key in a typed overload: the type the standard
+    /// accessor overload takes for that key (<c>TableGenerator.GetKeyParameterType</c>). A prefixed key takes the
+    /// key text as a <c>string</c>. A bare key keeps its own type, which the standard overload converts to the
+    /// stored text, so the typed overload forwards the value unchanged.
+    /// </summary>
+    private static string KeyParameterType(PropertyModel key) =>
+        !string.IsNullOrEmpty(key.KeyFormat?.Prefix) || key.IsComputed
+            ? "string"
+            : key.PropertyType.TrimEnd('?');
 
     /// <summary>
     /// Converts a property name to camelCase (first character lowercased, rest unchanged).

@@ -530,6 +530,7 @@ Format strings are applied unconditionally. For conditional formatting, use comp
 
 ```csharp
 using System.Globalization;
+using Oproto.FluentDynamoDb.Attributes;
 
 public class Product
 {

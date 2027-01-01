@@ -187,37 +187,39 @@ public class ExpressionTranslatorDateTimeCollectionTests
     }
 
     [Fact]
-    public void Equal_EmptyList_IsAnAbsentAttributeOrNull()
+    public void Equal_EmptyList_IsAnAbsentAttributeNullOrEmptyList()
     {
         var context = Context();
         var empty = new List<DateTime>();
-
         var result = Translate(x => x.Slots == empty, context);
-
-        result.Should().Be("(attribute_not_exists(#attr0) OR #attr0 = :p0)");
-        context.AttributeValues.AttributeValues.Should().ContainSingle().Which.Value.NULL.Should().BeTrue();
+        // Absent (a null collection, an item of an earlier version), NULL (an update that assigned null) and L [] (a Put since issue #471)
+        result.Should().Be("(attribute_not_exists(#attr0) OR #attr0 = :p0 OR #attr0 = :p1)");
+        context.AttributeValues.AttributeValues[":p0"].NULL.Should().BeTrue();
+        context.AttributeValues.AttributeValues[":p1"].L.Should().NotBeNull().And.BeEmpty();
+        context.AttributeValues.AttributeValues[":p1"].IsLSet.Should().BeTrue();
     }
 
     [Fact]
-    public void NotEqual_EmptyList_IsAnExistingAttributeThatIsNotNull()
+    public void NotEqual_EmptyList_IsAnExistingAttributeThatIsNeitherNullNorAnEmptyList()
     {
         var context = Context();
         var empty = new List<DateTime>();
-
         var result = Translate(x => x.Slots != empty, context);
-
-        result.Should().Be("(attribute_exists(#attr0) AND #attr0 <> :p0)");
-        context.AttributeValues.AttributeValues.Should().ContainSingle().Which.Value.NULL.Should().BeTrue();
+        result.Should().Be("(attribute_exists(#attr0) AND #attr0 <> :p0 AND #attr0 <> :p1)");
+        context.AttributeValues.AttributeValues[":p0"].NULL.Should().BeTrue();
+        context.AttributeValues.AttributeValues[":p1"].L.Should().NotBeNull().And.BeEmpty();
+        context.AttributeValues.AttributeValues[":p1"].IsLSet.Should().BeTrue();
     }
 
     [Fact]
-    public void Equal_EmptyDictionary_IsAnAbsentAttributeOrNull_EitherOperandOrder()
+    public void Equal_EmptyDictionary_IsAnAbsentAttributeNullOrEmptyMap_EitherOperandOrder()
     {
         var context = Context();
         var empty = new Dictionary<string, DateTime>();
-
-        Translate(x => x.Moments == empty, context).Should().Be("(attribute_not_exists(#attr0) OR #attr0 = :p0)");
-        Translate(x => empty != x.MappedMoments, context).Should().Be("(attribute_exists(#attr1) AND #attr1 <> :p1)");
+        Translate(x => x.Moments == empty, context).Should().Be("(attribute_not_exists(#attr0) OR #attr0 = :p0 OR #attr0 = :p1)");
+        Translate(x => empty != x.MappedMoments, context).Should().Be("(attribute_exists(#attr1) AND #attr1 <> :p2 AND #attr1 <> :p3)");
+        context.AttributeValues.AttributeValues[":p1"].M.Should().NotBeNull().And.BeEmpty();
+        context.AttributeValues.AttributeValues[":p1"].IsMSet.Should().BeTrue();
     }
 
     [Fact]
@@ -228,7 +230,7 @@ public class ExpressionTranslatorDateTimeCollectionTests
 
         var result = Translate(x => x.Id == "a" && x.Slots == empty, context);
 
-        result.Should().Be("(#attr0 = :p0) AND ((attribute_not_exists(#attr1) OR #attr1 = :p1))");
+        result.Should().Be("(#attr0 = :p0) AND ((attribute_not_exists(#attr1) OR #attr1 = :p1 OR #attr1 = :p2))");
     }
 
     [Fact]

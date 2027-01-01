@@ -143,7 +143,9 @@ public partial class UserProfile
 Access response metadata after execution:
 
 ```csharp
+using Amazon.DynamoDBv2.Model;
 using Amazon.Runtime;
+using Oproto.FluentDynamoDb.Requests;
 
 var builder = table.ExecutePartiQL<User>(
     "SELECT * FROM Users WHERE pk = {0}",

@@ -1033,6 +1033,7 @@ catch (DiscriminatorMismatchException ex)
 ### 5. Test Discriminator Patterns
 
 ```csharp fixture=discriminators
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Xunit;
 
 [Fact]

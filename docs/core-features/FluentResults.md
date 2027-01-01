@@ -20,7 +20,10 @@ dotnet add package Oproto.FluentDynamoDb.FluentResults
 ## Quick Start
 
 ```csharp
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Traditional async pattern (throws exceptions)
 try
@@ -500,6 +503,7 @@ DynamoDbError (abstract)
 
 ```csharp fixture=fluent-results
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
 
 var result = await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { Version = x.Version + 1 })
@@ -556,6 +560,12 @@ if (result.IsFailed)
     }
 }
 ```
+
+### Which Error a Failed AWS Call Returns
+
+Every `...AsyncResult` method returns the error type of the AWS exception that failed the call, whether the call goes through a builder, a generated convenience method or a spatial query. A failed condition (`Where`, `IfExists`, `IfNotExists`) is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and throttling is a `ProvisionedThroughputExceededError` or a `RequestLimitExceededError`. An AWS exception that has no error type of its own, such as a `ValidationException`, is an `UnexpectedError`. `InnerException` of the error is the AWS exception.
+
+The methods that throw are unchanged: the typed terminals (`GetItemAsync()`, `ToListAsync()`, `PutAsync()`, `UpdateAsync()`, `DeleteAsync()` and the PartiQL select) throw a `DynamoDbMappingException` that has the AWS exception as its inner exception. A failed condition of `UpdateAsync()`, `PutAsync()` or `DeleteAsync()` is a `DynamoDbMappingException` with a `ConditionalCheckFailedException` inside, and [#472](https://github.com/oproto/fluent-dynamodb/issues/472) tracks a design in which it is not a mapping exception. The `ExecuteAsync()` of the transaction, batch and PartiQL statement builders throws the AWS exception itself, a `TransactionCanceledException` for a cancelled transaction. `TransactionCancelledError.CancellationReasons` is a list of text with one entry for each cancellation reason of that exception that has a message or a code: the message when there is one, otherwise the code (the list is `Unknown reason` when the exception has none). The Result maps that inner exception and keeps the `DynamoDbMappingException` in `error.Reasons`. A `MappingError` is what remains when the cause is not a failure of the DynamoDB service: a value that does not convert, a failed encryption, blob or blind index operation, or an item that does not match the entity.
 
 ### Error Code Reference
 
@@ -693,7 +703,11 @@ catch (OperationCanceledException)
 ### From Traditional Async
 
 ```csharp fixture=fluent-results
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Before: Traditional async with try/catch
 try
@@ -830,6 +844,7 @@ foreach (var error in result.Errors.OfType<DynamoDbError>())
 
 ```csharp fixture=fluent-results
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.FluentResults;
 
 var result = await table.Users.Get(userId).GetItemAsyncResult();
 

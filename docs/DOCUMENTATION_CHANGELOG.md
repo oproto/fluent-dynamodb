@@ -52,6 +52,91 @@ Entries may carry an optional `**Category:**` line (older entries use it; the st
 ## Changelog Entries
 
 <!-- Add new entries below this line, with most recent at the top -->
+## [2027-01-01]
+
+### Corrected Behavior: a failed condition of `PutAsync()`, `UpdateAsync()` and `DeleteAsync()` is a `DynamoDbMappingException`
+
+**Affected pages:** `docs/core-features/BasicOperations.md` ("A Failed Condition", "Common Exceptions", "Retry Strategy"), `docs/core-features/Transactions.md`, `docs/core-features/FluentResults.md`, `docs/reference/ErrorHandling.md`, `docs/TroubleshootingGuide.md`, `docs/QUICK_REFERENCE.md`, `.kiro/steering/fluentdynamodb.md`
+
+- The pages showed `catch (ConditionalCheckFailedException)` around these calls. The typed terminals wrap the failure of the DynamoDB call in a `DynamoDbMappingException` and keep the AWS exception as `InnerException`, so that catch never runs. The correct form is `catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)`. The same holds for throttling and a missing table.
+- `DynamoDbTransactions.Write ... ExecuteAsync()` is not wrapped: it throws `TransactionCanceledException`. The `...AsyncResult` methods return `OptimisticLockingError` and `TransactionCancelledError`, and `TransactionCancelledError.CancellationReasons` is a list of text.
+- Issue #472 tracks a design in which a failed condition does not arrive as a mapping exception.
+
+## [2026-12-31]
+### Newly Documented: a composite read takes the collection properties from the primary item
+**Affected pages:** `docs/advanced-topics/CompositeEntities.md` ("Related Entities with [RelatedEntity] Attribute"), `docs/reference/AttributeReference.md` ("[RelatedEntity]"), `README.md`, `.kiro/steering/fluentdynamodb.md`
+- A composite read (`ToCompositeEntityAsync`, `ToCompositeEntityListAsync`, `FromDynamoDb` of several items) reads every attribute-mapped property of the parent, a list, set or map included, from the primary item, as a read of that item alone does. Only the `[RelatedEntity]` properties are built from the other items. A collection property with `[DynamoDbAttribute]` is one `L`, `SS`, `NS` or `M` attribute of the primary item and is never spread over the related items.
+- Before the fix, a `List<string>` of such an entity read as `[null]` (one element per item) and other collection kinds threw or read wrong values. See the `CHANGELOG.md` entry for #477.
+## [2026-12-29]
+### Corrected Behavior: an empty dictionary or list is stored as an empty map or list
+**Affected pages:** `docs/advanced-topics/AdvancedTypes.md` ("Empty Collection Handling"), `docs/reference/AdvancedTypesQuickReference.md`, `docs/core-features/MapsAndLists.md` ("Assign a Whole Dictionary"), `docs/core-features/datetime-kind-guide.md`, `docs/reference/DataMigration.md` (group 10), `docs/core-features/LogLevelsAndEventIds.md`, `docs/reference/LoggingTroubleshooting.md`, `.kiro/steering/fluentdynamodb.md`
+- The pages said that DynamoDB does not support empty maps and lists and that the library omits them. DynamoDB accepts `M: {}` and `L: []`. An empty (not null) `Dictionary<string, T>` or list is written as `M: {}` or `L: []` by `Put` and by an update that assigns the whole value, and it reads back as an empty collection. `null` is not written by `Put` and is `NULL` in an update. An empty set is still not written by `Put`, because DynamoDB rejects an empty string, number or binary set; a whole-value update that assigns an empty set still stores `NULL`.
+- A condition that used `attribute_not_exists` on such an attribute to mean "empty" is false for an item written with an empty collection: use `attribute_not_exists(#attr) OR #attr = :empty`.
+- The debug log line `Skipping empty collection Tags` is not a message of the library. The skip message is `Skipping property Tags: null value`.
+
+## [2026-12-23]
+### Corrected Behavior: a nested update model must be built inline in `Set(x => new Model { ... })`
+**Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline", "Nested Updates vs Full Replacement", Troubleshooting)
+- A nested update model (`ShippingAddress = new AddressUpdateModel { City = "Portland" }`) becomes nested paths only when it is written inline in the lambda. A generated `*UpdateModel` instance from a variable, a field or property of another object, a method result, a subclass of the model or `new AddressUpdateModel()` without an object initializer now throws `UnsupportedExpressionException` from `Set()`. It used to be written as the type name of the model in a string attribute.
+- The "replace the entire nested object" example assigned a captured `AddressUpdateModel`. It did not replace the map: it wrote the type name. An inline model with every member updates one path per member and keeps other members of the stored map. `Put` replaces the whole map.
+### Newly Documented: `NoUpdate()` on a nested map member
+**Affected pages:** `docs/core-features/MapsAndLists.md` ("Build the Nested Model Inline"), `docs/core-features/ExpressionBasedUpdates.md`, `.kiro/steering/fluentdynamodb.md`
+- `x.ShippingAddress.NoUpdate()` skips a nested map in an update lambda, as `x.Name.NoUpdate()` skips a scalar. Use it as the other branch of a conditional: `ShippingAddress = flag ? new AddressUpdateModel { City = "Portland" } : x.ShippingAddress.NoUpdate()` writes nested paths when `flag` is true and nothing when it is false. A captured `null` stays `SET attr = NULL`.
+
+### Corrected Behavior: samples that show `using` lines show every namespace they need
+
+**Affected pages:** 50 pages under `docs/`, `.kiro/steering/documentation.md` and `.kiro/steering/fluentdynamodb.md`; the most changed are `docs/examples/ProjectionModelsExamples.md`, `docs/advanced-topics/ManualPatterns.md`, `docs/reference/ErrorHandling.md`, `docs/advanced-topics/ClientConfiguration.md` and `docs/core-features/QueryingData.md`
+
+- The builder terminals and expression methods that a sample calls on a request builder (`GetItemAsync`, `PutAsync`, `ToListAsync`, `WithFilter`, `WithAttribute`, `WithValue`, ...) are extension methods in `Oproto.FluentDynamoDb.Requests.Extensions`. A complete sample that calls them has `using Oproto.FluentDynamoDb.Requests.Extensions;`, next to `using Oproto.FluentDynamoDb;` (the table, options and `DynamoDbBatch` types), `using Oproto.FluentDynamoDb.Attributes;` (entity attributes) and `using Amazon.DynamoDBv2;` or `using Amazon.DynamoDBv2.Model;` when it names an SDK type.
+- A sample that lists only some of these lines does not compile in a project that has none of them as global usings. Before, such samples listed the unusual namespaces (`Amazon.DynamoDBv2.Model`, `Oproto.FluentDynamoDb.Expressions`) and left out the one every builder call needs. Every sample with `using` lines now lists all of the namespaces it uses. Samples without `using` lines (fragments and entity-only samples) stay as they were.
+
+### Newly Documented: `HasValue` and `.Value` of a nullable property in a lambda condition
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("HasValue and Value of a Nullable Property", "Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Lambda Expression Functions", "Values Compared With a Property")
+
+- `x.P.HasValue` of a nullable property (also `== true`, `== false`, `!=`, `!`, joined with `&&` and `||`, also a nested map member) is translated to `attribute_exists(#p)`, and its negation to `attribute_not_exists(#p)`, in filters and in Put, Update, Delete and transaction conditions. `x.P.Value` is the property itself, with the value conversion, `Format`, `DateTimeKind` and TTL conversion of `x.P`. Before, both were built as the path to a child attribute and matched nothing.
+- `HasValue` means "the attribute exists". An attribute that holds an explicit DynamoDB `NULL` exists, so `HasValue` is true for it; the mapper leaves a `null` property out of the item, and `Remove()` deletes the attribute. `x.P == null` matches only an explicit `NULL`.
+- `GetValueOrDefault()` (also of a converted property), `HasValue` compared with another property or condition, a member read below `Value`, `Value` of a property with a `Format` under a conversion (`x.Count.Value == 7L`), `Value` under a narrowing, checked or rounding conversion (`(byte)x.Count.Value == 1`), `Value` or `HasValue` inside an array, list initializer or lambda, `HasValue` or `Value` of a list element and `x.Status.Value == Status.Shipped` of a nullable enum throw `UnsupportedExpressionException` that names the property. `HasValue` in a key condition throws `InvalidKeyExpressionException`.
+
+### Corrected Behavior: `HasValue` and `Value` of a nullable `short`, `byte`, `sbyte` or `ushort` property with a `Format` are translated (supersedes the 2026-12-16 entry on those members)
+
+**Affected pages:** `docs/core-features/LinqExpressions.md` ("Values Compared With a Property"), `.kiro/steering/fluentdynamodb.md` ("Values Compared With a Property")
+
+- The pages said that `x.ShortN.Value` and `x.ShortN.HasValue` throw. They are translated like those of every other nullable property: `HasValue` is `attribute_exists`, and `Value` is the property with its `Format` (`x.ShortN.Value == 7` compares with `00007`). A narrowing cast, `CompareTo` and `GetValueOrDefault()` still throw.
+
+### Corrected Behavior: key prefixes are applied to the key values of `Get`, `Put`, `Update` and `Delete`
+
+**Affected pages:** `.kiro/steering/fluentdynamodb.md`
+
+- The steering reference said that the generated methods "do NOT automatically apply prefixes" and that `Get`, `Update` and `Delete` "take RAW values". With the default `KeyInputMode.Auto` a key value without the prefix gets the prefix (`Get("12345")` sends `ORDER#12345`), and a value that already starts with the prefix and separator is not prefixed twice (`Get(Order.Keys.Pk("12345"))` and `Put` of an entity whose `Pk` is already `ORDER#12345`). `KeyInputMode.Raw` sends the value as given, and `KeyInputMode.Value` always prepends.
+- A value in a lambda, format-string or manual condition (`Query`, `Where`, `WithFilter`, `Update(...).Where`) is never prefixed in any mode: build it with `Keys.Pk()` and `Keys.Sk()`. The guide that covers the modes is `docs/core-features/KeyInputMode.md`.
+
+### Removed or Renamed: install lines and package APIs that do not exist
+
+**Affected pages:** `Oproto.FluentDynamoDb/README.md`, `docs/getting-started/Installation.md`, `Oproto.FluentDynamoDb.Streams/README.md`, `Oproto.FluentDynamoDb.BlobStorage.S3/README.md`, `Oproto.FluentDynamoDb.Geospatial/README.md`, `Oproto.FluentDynamoDb.FluentResults/README.md`
+
+- `dotnet add package Oproto.FluentDynamoDb.SourceGenerator` does not exist. The source generator and the analyzer ship inside `Oproto.FluentDynamoDb`.
+- Stream processing is installed with `Oproto.FluentDynamoDb.Streams` (it brings `Amazon.Lambda.DynamoDBEvents`), not with `Amazon.Lambda.DynamoDBEvents` alone.
+- `new StreamProcessor<T>()` and `MultiEntityStreamProcessor` do not exist. A record is processed with `record.Process<T>()` (`OnInsert`, `OnUpdate`, `OnDelete`, `ProcessAsync`) and, in a single-table design, with `record.Process().WithDiscriminator(...).For<T>(...)`.
+- `FluentDynamoDbOptions.BlobStorageProvider` and `S3BlobStorageProvider` do not exist. Use `WithBlobStorage(new S3BlobProvider(...))` and `BlobData<T>` properties.
+- `GetItemAsyncResult(blobProvider)` and `PutAsyncResult(blobProvider)` do not exist: the blob provider comes from the options of the table.
+- Geospatial: `storeTable.Query.Where<Store>(...).ExecuteAsync()` and `SpatialQueryAsync` without a type argument are the pre-1.0 forms. Use `table.Stores.Query(x => ...)...ToListAsync()` and `table.SpatialQueryAsync<Store>(locationSelector, spatialIndexType, precision, ...)`. `GeoLocation.FromGeoHash` is `GeoHashExtensions.FromGeoHash`, and a decoded location has no `SpatialIndex`. A proximity query needs the location property as the sort key (or the sort key of a GSI).
+- FluentResults: `ProjectionValidationError` and `DecryptionError` exist as classes, but `DynamoDbErrors.FromException` never returns them. They are no longer listed in the error tables of the package README.
+
+### Corrected Behavior: Native AOT support is bounded
+
+**Affected pages:** `docs/getting-started/Installation.md`, `docs/README.md`, `Oproto.FluentDynamoDb/README.md` and the package READMEs
+
+- The pages said that the library is "fully compatible with AOT compilation" and has "zero runtime reflection". The generated mappers use no reflection, and the AOT test application of the repository (`Oproto.FluentDynamoDb.AotTests`) publishes as Native AOT and passes (run by hand, no CI job). Known exceptions: the `[BlobStorage]` helper (IL2075, IL2091, IL3050), `DynamoDbMappingException.ToString()` (IL2026, IL3050) and `Oproto.FluentDynamoDb.NewtonsoftJson` use reflection, and a lambda update shows IL2026 at the call site.
+### Newly Documented: which error a failed AWS call returns from a Result method
+**Affected pages:** `docs/core-features/FluentResults.md` ("Which Error a Failed AWS Call Returns"), `Oproto.FluentDynamoDb.FluentResults/README.md`
+- A failed condition (`Where`, `IfExists`, `IfNotExists`) in `UpdateAsyncResult`, `PutAsyncResult` and `DeleteAsyncResult` is an `OptimisticLockingError`, a missing table is a `ResourceNotFoundError`, and an AWS exception without an error type of its own is an `UnexpectedError`. The pages already showed the `OptimisticLockingError` handling; the library returned a `MappingError` for it until this fix (#460).
+- A `MappingError` is the error of a failure that is not an AWS failure (a value that does not convert, a failed encryption, blob or blind index operation, an item that does not match the entity). The `DynamoDbMappingException` that the typed terminals throw stays in `error.Reasons`.
+### Corrected Behavior: the typed `Get`/`Delete`/`Update` overloads of a computed key take a bare non-string key in its own type
+**Affected pages:** `docs/core-features/ComputedKeyOverloads.md` ("When Typed Overloads Are Generated", "A Bare Non-String Key")
+- The page said that the non-computed key of a typed overload is a `string`. It is a `string` for a string key or a key with a `Prefix`. A bare `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `int`, `long`, `Guid`, `decimal`, enum, `TimeSpan` or `char` key keeps its type: `Get(int tenantId, DateOnly day, DateTimeOffset sK)`. The same holds for a bare non-string partition key with a computed sort key: `Get(DateTime pK, string region, int seq)`.
+- The value is written like `Put` writes the key (see `docs/reference/StoredFormats.md`). The overload did not compile for such an entity before.
+- A computed key with one source is not excluded from typed overloads. It gets one when the full typed signature differs from the standard overload: one `int` source gives `Get(int tenantNo)`, and with a bare non-string other key `Get(int tenantNo, DateTime sK)`. One `string` source gives the standard signature, so no typed overload is generated.
 ## [2026-12-17]
 ### Newly Documented: the packages target .NET 8 and .NET 10, and building the library needs the .NET 10 SDK
 **Affected pages:** `README.md`, `docs/getting-started/Installation.md`, `docs/getting-started/QuickStart.md`, `docs/TroubleshootingGuide.md`, `.kiro/steering/tech.md`, `CONTRIBUTING.md`

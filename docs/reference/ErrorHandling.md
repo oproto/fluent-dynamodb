@@ -28,12 +28,15 @@ DynamoDB operations can fail for various reasons: conditional checks, throughput
 - An item doesn't exist when checking for its presence
 - Optimistic locking fails due to concurrent modifications
 
-**Exception Type:** `Amazon.DynamoDBv2.Model.ConditionalCheckFailedException`
+**Exception Type:** `Amazon.DynamoDBv2.Model.ConditionalCheckFailedException`, as the `InnerException` of an `Oproto.FluentDynamoDb.Mapping.DynamoDbMappingException`. `PutAsync()`, `UpdateAsync()` and `DeleteAsync()` wrap every failure of the DynamoDB call (cancellation aside), so the catch clause filters on the inner exception: `catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)`. `DynamoDbTransactions.Write` throws its `TransactionCanceledException` unwrapped. See [A Failed Condition](../core-features/BasicOperations.md#a-failed-condition). The `...AsyncResult` methods return an `OptimisticLockingError`. Issue [#472](https://github.com/oproto/fluent-dynamodb/issues/472) tracks a design in which a failed condition is not a mapping exception.
 
 **Example Scenarios:**
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var currentVersion = 1;
 
@@ -46,7 +49,7 @@ try
 
     Console.WriteLine("User created successfully");
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     Console.WriteLine("User already exists");
     // Handle duplicate - maybe return existing user or throw custom exception
@@ -60,7 +63,7 @@ try
         .Where(x => x.Version == currentVersion)
         .UpdateAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     throw new InvalidOperationException(
         "User was modified by another process. Please refresh and try again.");
@@ -73,7 +76,7 @@ try
         .Where(x => x.Status == "inactive")
         .DeleteAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     throw new InvalidOperationException(
         "Cannot delete user - status is not inactive");
@@ -161,6 +164,7 @@ var found = await ExecuteWithRetry(async () =>
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -207,6 +211,9 @@ async Task<bool> TableExistsAsync(IAmazonDynamoDB dynamoDbClient, string tableNa
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -280,7 +287,10 @@ async Task TransferFundsAsync(string fromAccount, string toAccount, decimal amou
 **Example Scenarios:**
 
 ```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -340,6 +350,7 @@ public partial class Document
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 var orderItem = new OrderLine { CustomerId = customerId, LineId = "line-1" };
 
@@ -369,6 +380,7 @@ Implement exponential backoff for transient errors:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Usage
 var retryPolicy = new RetryPolicy(maxRetries: 5, baseDelayMs: 100);
@@ -513,6 +525,7 @@ public class CircuitBreaker
 
 ```csharp fixture=quick-reference
 using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 try
 {
@@ -554,7 +567,9 @@ For applications using the FluentResults pattern, the library provides optional 
 
 ```csharp fixture=quick-reference
 using FluentResults;
+using Oproto.FluentDynamoDb.Expressions;
 using Oproto.FluentDynamoDb.FluentResults;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // The *AsyncResult methods return a Result instead of throwing
 var result = await usersTable.Put(user)
@@ -603,14 +618,17 @@ dotnet add package Oproto.FluentDynamoDb.FluentResults
 Always catch specific exceptions rather than generic `Exception`:
 
 ```csharp fixture=quick-reference
+using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // ✅ Good - specific exception handling
 try
 {
     await usersTable.Put(user).PutAsync();
 }
-catch (ConditionalCheckFailedException)
+catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
 {
     // Handle duplicate
 }
@@ -641,6 +659,9 @@ Convert DynamoDB exceptions to domain-specific errors:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 async Task CreateUserAsync(User newUser)
 {
@@ -650,7 +671,7 @@ async Task CreateUserAsync(User newUser)
             .Where(x => x.UserId.AttributeNotExists())
             .PutAsync();
     }
-    catch (ConditionalCheckFailedException)
+    catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
     {
         throw new UserAlreadyExistsException(newUser.UserId);
     }
@@ -672,6 +693,7 @@ Log errors with context for debugging:
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
 using Microsoft.Extensions.Logging;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public class UserRepository
 {
@@ -715,6 +737,8 @@ Make operations idempotent where possible:
 
 ```csharp fixture=quick-reference
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Mapping;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Idempotent put with timestamp
 async Task SaveUserAsync(User toSave)
@@ -739,7 +763,7 @@ async Task IncrementCounterAsync(string id)
             .Where("attribute_not_exists(lastRequestId) OR lastRequestId <> {0}", requestId)
             .UpdateAsync();
     }
-    catch (ConditionalCheckFailedException)
+    catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)
     {
         // Already processed this request
     }
@@ -753,6 +777,7 @@ Set up monitoring for error rates:
 ```csharp fixture=quick-reference
 using System.Diagnostics;
 using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public interface IMetrics
 {

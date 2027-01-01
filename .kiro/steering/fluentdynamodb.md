@@ -150,7 +150,7 @@ public partial class StrictOrder
 }
 ```
 
-A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
+A list property can be declared as `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` or `IReadOnlyCollection<T>` (stored as `L`), a set property as `HashSet<T>`, `ISet<T>` or `IReadOnlySet<T>` (stored as `SS`, `NS` or `BS`). Reads create a `List<T>` or `HashSet<T>`. An empty (not null) dictionary or list is written as `M: {}` or `L: []` and read back empty, `null` and an empty set are not written. The update operations `Append`, `Prepend`, `SetAt`, `RemoveAt`, `Add` and `Delete` are written on `List<T>` and `HashSet<T>` properties; an interface-typed property is assigned as a whole value. A property without `[DynamoDbAttribute]` is not mapped and its type is not checked.
 
 An entity accessor name (`[GenerateEntityProperty(Name = "...")]`, or the class name plus `s`) and an index property name must not be the name of a table member (`Options`, `Name`, `Query`, `Get`, ...) or of each other: DYNDB146.
 
@@ -216,7 +216,7 @@ A projection property may be `[Encrypted]`, `[BlobStorage]` or `[JsonBlob]` on i
 
 ## Composite Entity Definition (Multi-Item Entities)
 
-Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships.
+Composite entities span multiple DynamoDB items sharing the same partition key but different sort keys. Use `[RelatedEntity]` to define parent-child relationships. A composite read takes every attribute-mapped property (a `List<string>`, set, map or `[DynamoDbMap]` list included) from the primary item, as a single-item read does, and builds only the `[RelatedEntity]` properties from the other items.
 
 ```csharp
 // Recommended: Bare [RelatedEntity] — pattern inferred from child entity's key structure
@@ -303,7 +303,7 @@ Hierarchical sort keys enable single-query retrieval. Query with `begins_with(sk
 
 A `Prefix` is only valid on a `string` key. On `int`, `Guid`, `DateTime`, an enum, `char`, `TimeSpan` or any other non-string key property it is the build error DYNDB129 (the prefixed text cannot be read back). To prefix a typed value, use a `[Computed("CUSTOMER#{CustomerId}")]` string key with an `[Extracted]` component.
 
-When you define a key with a prefix, the source generator creates helper methods but does NOT automatically apply prefixes in CRUD operations:
+When you define a key with a prefix, the source generator creates the `Keys` helper methods, and `Get`, `Put`, `Update` and `Delete` add the prefix to a key value that lacks it (`KeyInputMode`, see "Get/Put/Update/Delete Apply the Prefix" below):
 
 ```csharp
 [DynamoDbTable("Orders")]
@@ -328,19 +328,34 @@ Order.Keys.Sk("abc")             // Returns "META#abc" (if SK has prefix)
 Order.Keys.ExtractPkComponents("ORDER#12345")  // Returns "12345"
 ```
 
-### CRITICAL: Get/Update/Delete Take RAW Values
+### Get/Put/Update/Delete Apply the Prefix (`KeyInputMode`)
 
-The generated convenience methods pass values directly to DynamoDB - they do NOT prepend prefixes:
+`KeyInputMode` (default `Auto`, set with `FluentDynamoDbOptions.UseKeyInputMode(...)`) decides what `Get`, `Put` (the key properties of the entity), `Update` and `Delete` do with a key value on a string key that has a `Prefix`. Guide: `docs/core-features/KeyInputMode.md`.
 
-```csharp
-// ❌ WRONG - This looks for pk="12345", not "ORDER#12345"
-var order = await table.Orders.Get("12345").GetItemAsync();
+| Mode | `"12345"` is sent as | `"ORDER#12345"` is sent as |
+|------|----------------------|----------------------------|
+| `Auto` (default) | `ORDER#12345` | `ORDER#12345` (a value that already starts with prefix + separator is not prefixed twice) |
+| `Raw` | `12345` | `ORDER#12345` |
+| `Value` | `ORDER#12345` | `ORDER#ORDER#12345` |
 
-// ✅ CORRECT - Use Keys.Pk() to build the prefixed key
-var order = await table.Orders.Get(Order.Keys.Pk("12345")).GetItemAsync();
+A key without a `Prefix` is always sent as given. A sort key with a `Prefix` follows the same rule.
 
-// ✅ CORRECT - Or use the full prefixed value directly
-var order = await table.Orders.Get("ORDER#12345").GetItemAsync();
+```csharp fixture=key-input-mode
+// Default KeyInputMode.Auto: a raw value gets the prefix (Order: Pk prefix "ORDER", Sk prefix "LINE")
+var order = await table.Orders.Get("12345", "abc").GetItemAsync();                 // pk = "ORDER#12345", sk = "LINE#abc"
+// Idempotent in Auto and Raw: an already prefixed value is not prefixed again
+var same = await table.Orders.Get(Order.Keys.Pk("12345"), Order.Keys.Sk("abc")).GetItemAsync();  // same key
+var alsoSame = await table.Orders.Get("ORDER#12345", "LINE#abc").GetItemAsync();   // same key
+// Opt out: Raw sends the value as given
+var rawTable = new OrdersTable(client, "orders", new FluentDynamoDbOptions().UseKeyInputMode(KeyInputMode.Raw));
+var notFound = await rawTable.Orders.Get("12345", "abc").GetItemAsync();           // pk = "12345", sk = "abc"
+```
+
+A value in a lambda, format string or manual condition (`Query`, `Where`, `WithFilter`, `Update(...).Where`) is never prefixed, in any mode. Build the key with `Keys.Pk()` / `Keys.Sk()`:
+
+```csharp fixture=key-input-mode
+var orders = await table.Orders.Query(x => x.Pk == Order.Keys.Pk("12345")).ToListAsync();   // pk = "ORDER#12345"
+var none = await table.Orders.Query(x => x.Pk == "12345").ToListAsync();                    // pk = "12345", never prefixed
 ```
 
 ### When Reading Back: Full Prefixed Value
@@ -510,34 +525,38 @@ Pass UTC values for key components: a `DateTime` key is its clock time with a li
 
 | Operation | What You Pass | What's Stored in DynamoDB |
 |-----------|---------------|---------------------------|
-| `Get(value)` | Raw value OR prefixed value | N/A (read operation) |
-| `Put(entity)` | Entity with `Pk` set | Whatever is in `entity.Pk` |
+| `Get(value)`, `Update(value)`, `Delete(value)` | Raw value OR prefixed value | Prefixed value (`Auto`), the value as given (`Raw`) |
+| `Put(entity)` | Entity with `Pk` set to a raw or a prefixed value | Prefixed value (`Auto`), `entity.Pk` as given (`Raw`) |
+| `Query(x => x.Pk == value)` | Prefixed value (`Keys.Pk()`) | The value as given, in every mode |
 | `entity.Pk` after read | N/A | Full prefixed value |
 | `Keys.Pk(value)` | Raw value | Returns prefixed value |
 | `Keys.ExtractPkComponents(pk)` | Full prefixed value | Returns raw value(s) |
 
-### Best Practice: Always Use Keys Class
+### Best Practice: Use the Keys Class for Conditions
 
-```csharp
-// Building keys for operations - ALWAYS use Keys.Pk() for prefixed keys
+```csharp fixture=key-input-mode
+var lineId = "abc";
+var newOrderId = "67890";
+
+// Building keys: use Keys.Pk() / Keys.Sk() wherever a value is sent as written (queries, filters, conditions)
 var pk = Order.Keys.Pk(orderId);                    // "ORDER#12345"
 var sk = Order.Keys.Sk(lineId);                     // "LINE#abc"
 
-// CRUD operations with prefixed keys
-var order = await table.Orders.Get(Order.Keys.Pk(orderId)).GetItemAsync();
+// CRUD operations: a raw or a prefixed value works in Auto mode, and Keys.Pk() also works in Raw mode
+var order = await table.Orders.Get(Order.Keys.Pk(orderId), Order.Keys.Sk(lineId)).GetItemAsync();
 await table.Orders.Delete(Order.Keys.Pk(orderId), Order.Keys.Sk(lineId)).DeleteAsync();
 
-// Creating new entities - set the prefixed key value
-var newOrder = new Order 
-{ 
-    Pk = Order.Keys.Pk(newOrderId),  // "ORDER#newId"
-    Sk = Order.Keys.Sk(lineId),      // "LINE#lineId"
-    // ... other properties
+// Creating new entities - in Auto mode a raw or a prefixed value is stored with the prefix
+var newOrder = new Order
+{
+    Pk = Order.Keys.Pk(newOrderId),  // "ORDER#67890"
+    Sk = Order.Keys.Sk(lineId),      // "LINE#abc"
+    Status = "open"
 };
 await table.Orders.Put(newOrder).PutAsync();
 
 // Extracting raw values from prefixed keys (manual)
-var rawOrderId = order.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
+var rawOrderId = order!.Pk.Split('#')[1];  // "12345" from "ORDER#12345"
 ```
 
 ## Get Operations
@@ -634,6 +653,8 @@ await table.Users.Update(userId)
     .Set(x => new UserUpdateModel { MiddleName = null })  // Sets attribute to NULL
     .UpdateAsync();
 ```
+
+A failed condition of `UpdateAsync()`, `PutAsync()` or `DeleteAsync()` throws `DynamoDbMappingException` with the AWS `ConditionalCheckFailedException` as `InnerException` (`catch (DynamoDbMappingException ex) when (ex.InnerException is ConditionalCheckFailedException)`); `...AsyncResult` returns `OptimisticLockingError`. A design without the wrapper is tracked in #472.
 
 ### Null vs NoUpdate() vs Remove()
 
@@ -960,6 +981,8 @@ var response = await DynamoDbTransactions.Get.Add(table.Users.Get(userId)).Add(t
 await DynamoDbTransactions.Write.Add(table.Orders.Put(order)).WithClientRequestToken(token).ExecuteAsync();
 ```
 
+A cancelled `DynamoDbTransactions.Write` throws `TransactionCanceledException` itself (no `DynamoDbMappingException`); `ExecuteAsyncResult()` returns `TransactionCancelledError` whose `CancellationReasons` is a list of text.
+
 The transaction response has the same async twins: `GetItemAsync<T>(i)`, `GetItemsAsync<T>(indices)` and `GetItemsRangeAsync<T>(start, end)`.
 
 ```csharp
@@ -1034,8 +1057,11 @@ await DynamoDbTransactions.WriteAsync(client, transactWriteRequest);
 | `.Between(low, high)` | `BETWEEN` | `x => x.Age.Between(18, 65)`; also on `int?`, `decimal?`, `DateTime?` (bounds not nullable) |
 | `.AttributeExists()` | `attribute_exists()` | `x => x.Field.AttributeExists()` |
 | `.AttributeNotExists()` | `attribute_not_exists()` | `x => x.Id.AttributeNotExists()` |
+| `.HasValue` of a nullable property | `attribute_exists()`, negated `attribute_not_exists()` | `x => x.Age.HasValue`, `x => !x.Age.HasValue`; `x.Age.Value > 5` is the property itself |
 | `.Size()` | `size()` | `x => x.Items.Size() > 5` |
 | `.CompareTo(value)` | `<`, `>`, `<=`, `>=` | `x => x.SortKey.CompareTo("2024-01-01") >= 0` |
+
+`HasValue` (also `== true`, `== false`, `!=`, `!`, joined with `&&`, `||`) and `.Value` of a nullable property, also a nested map member, are translated in filters and in Put, Update, Delete and transaction conditions. `HasValue` means "the attribute exists": an attribute that holds an explicit DynamoDB `NULL` (`= null` in an update, or another writer) exists, while the mapper leaves a `null` property out of the item and `Remove()` deletes the attribute. `x.P == null` matches only an explicit `NULL`. `x.P.Value` is `x.P` with its `Format`, `DateTimeKind` and TTL conversion, and an `[Encrypted]` property is rejected. `GetValueOrDefault()`, `HasValue` compared with another property or condition, a member below `Value` (`x.At.Value.Year`), `Value` under a narrowing, checked or rounding cast (`(byte)x.Count.Value`), `HasValue` or `Value` of a list element and `x.Status.Value == Status.Shipped` of a nullable enum (use `x.Status == Status.Shipped`) throw `UnsupportedExpressionException` that names the property. `HasValue` in a key condition (also under `||`) throws `InvalidKeyExpressionException`: use it in the filter (`Query(keyCondition, x => x.P.HasValue)`).
 
 ### String Comparison Operators
 
@@ -1066,7 +1092,7 @@ C# doesn't support `<`, `>`, `<=`, `>=` operators on strings directly. Use `Comp
 
 ## Values Compared With a Property
 
-A lambda condition, filter or update value is written like a Put writes the property. A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property compared with a value of its type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`). An enum with `Format = "D"` (`1`) is formatted when compared with an `enum?` value, and an `enum?` property also against an enum local or constant; an `enum` property compared with an enum local or constant is not. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is formatted in every shape, although C# promotes it to `int` in a comparison: the value is converted to the property type first (`T`, `T?`, an `int` constant or variable, a wider value), and a value that does not fit it (`x.Short == 70000`) throws `ExpressionTranslationException` when the condition is built. A narrowing cast on the property, `CompareTo` on it and `x.ShortN.Value`, `x.ShortN.HasValue` and `x.ShortN.GetValueOrDefault()` throw `UnsupportedExpressionException`. A value that C# widens another number property to (an `int` property compared with a `long`) is sent as the number. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970, for `DateTime` and `DateTimeOffset`, and has no upper bound).
+A lambda condition, filter or update value is written like a Put writes the property. A number, `DateTimeOffset`, `DateOnly` or `TimeOnly` property compared with a value of its type or a nullable value of it (`x.Count == nullableCount`) gets the `Format` of the property (`Format = "D5"`: `00007`). An enum with `Format = "D"` (`1`) is formatted when compared with an `enum?` value, and an `enum?` property also against an enum local or constant; an `enum` property compared with an enum local or constant is not. A `short`, `byte`, `sbyte` or `ushort` property with a `Format` is formatted in every shape, although C# promotes it to `int` in a comparison: the value is converted to the property type first (`T`, `T?`, an `int` constant or variable, a wider value), and a value that does not fit it (`x.Short == 70000`) throws `ExpressionTranslationException` when the condition is built. A narrowing cast on the property, `CompareTo` on it and `x.ShortN.GetValueOrDefault()` throw `UnsupportedExpressionException`. A value that C# widens another number property to (an `int` property compared with a `long`) is sent as the number. A `[TimeToLive]` `DateTime`, `DateTime?`, `DateTimeOffset` or `DateTimeOffset?` property is stored as Unix seconds in an `N`: a condition, filter or `Set`/`IfNotExists` value is converted to those seconds (UTC instant, whole seconds), and the `Format` and `DateTimeKind` of the property are ignored, as a Put ignores them. A condition and an update value are not range checked (a Put rejects a value before 1970, for `DateTime` and `DateTimeOffset`, and has no upper bound).
 
 ```csharp fixture=advanced-types
 await table.Sessions.Query(x => x.SessionId == "sess-123").WithFilter(x => x.ExpiresAt < DateTime.UtcNow).ToListAsync();
@@ -1107,6 +1133,7 @@ await table.Customers.Update(customerId)
 
 ```csharp fixture=maps-lists
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Filter on list element by index (works in .WithFilter() and .Where(), NOT key conditions)
 var items = await table.Items.Query(x => x.Category == "electronics")
@@ -1151,6 +1178,12 @@ await table.Products.Update(productId).Set(x => x.Metadata.Keywords.Append("sale
 // Assigning a literal still works: SET #stats.#viewCount = :v0
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = new StatsUpdateModel { ViewCount = 5 } }).UpdateAsync();
 ```
+A nested update model must be built inline (`Stats = new StatsUpdateModel { ... }`). A generated `*UpdateModel` held in a variable, a field, a property or a method result (or a subclass of one) throws `UnsupportedExpressionException` from `Set()`; a captured `null` is still `SET attr = NULL`. To skip a nested map conditionally use the generated `x.Stats.NoUpdate()` as the other branch (the condition must not read `x`; an entity with its own `NoUpdate` property gets no such method).
+```csharp fixture=maps-lists
+var updateStats = true;
+// updateStats = true: SET #stats.#viewCount = :v0. false: no write for stats
+await table.Products.Update(productId).Set(x => new ProductUpdateModel { Stats = updateStats ? new StatsUpdateModel { ViewCount = 5 } : x.Stats.NoUpdate() }).UpdateAsync();
+```
 ## Set Operations
 
 ```csharp fixture=maps-lists
@@ -1164,7 +1197,7 @@ await table.Products.Update(productId).Set(x => new ProductUpdateModel { Categor
 ```
 
 ## Whole Dictionary Assignment
-A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
+A whole `Dictionary<string, T>` assigned in an update is stored as a map (`M`) with the values converted as a Put converts them (a `DateTime` takes the declared kind and `Format`; an empty dictionary is `M: {}`, an empty list `L: []`, an empty set and `null` are `NULL`; an unsupported value type throws `UnsupportedExpressionException`). An expression tree cannot contain a dictionary initializer: build the dictionary first.
 ```csharp fixture=maps-lists
 var specs = new Dictionary<string, string> { ["color"] = "red" };
 await table.Products.Update(productId).Set(x => new ProductUpdateModel { Specs = specs }).UpdateAsync();
@@ -1250,6 +1283,8 @@ The index property must be a mapped `string`, cannot be `[Encrypted]`, the base 
 Hashers, tenant and rotation (guide: `docs/core-features/searchable-encryption.md`): `WithBlindIndex(hasher)` registers the default provider and `WithBlindIndex(name, hasher)` a named one that `[BlindIndex(Provider = name)]` selects; the two shipped hashers (`LocalBlindIndexHasher`, `KmsBlindIndexHasher`) are alternatives, one per index, and switching is a new index. Each hasher offers a set of key versions, and an index whose provider or key version is missing fails at its first write or search with `InvalidOperationException`. The tenant is the ambient `DynamoDbOperationContext.EncryptionContextId` read when the write or search runs. `KeyVersion` (default 1), `Provider`, `Normalization`, `Bits` and the attribute name are not stored in the item and never change in place. **Rotation** declares a second index on the same source with another `KeyVersion` and its own GSI (the same version is BIDX007): every write computes both hashes, a search names one index property (one hash, one request), and `x.Ssn == v` is ambiguous while two exist. The stored text is the lowercase hex of the (truncated) tag with no version prefix. A writer that does not use the mapper (`WithItem`, `WithRequest`, a manual `Set("SET ...")`, PartiQL, non-.NET) writes the index itself in the same request, with `BlindIndexAlgorithm.ComputeStoredValueAsync`. A backfill finds items with `attribute_type(#src, {0}) AND attribute_not_exists(#idx)` (`"B"`), one tenant at a time with the ambient tenant set per tenant, and puts them back or writes the index alone under the condition `#src = :src AND attribute_not_exists(#idx)`. Raw items for the conditioned write come from `ToDynamoDbResponseAsync()` of a query or scan without a search.
 ```csharp
 using Amazon.KeyManagementService;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Context;
 using Oproto.FluentDynamoDb.Encryption.Kms;
 using Oproto.FluentDynamoDb.Providers.Encryption;
 IFieldEncryptor fieldEncryptor = null!;
@@ -1269,7 +1304,10 @@ DynamoDbOperationContext.EncryptionContextId = "tenant-a";   // the tenant of th
 
 ```csharp
 using Amazon.Lambda.DynamoDBEvents;
+using Oproto.FluentDynamoDb;
+using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Providers.Encryption;
+using Oproto.FluentDynamoDb.Streams.Extensions;
 
 [DynamoDbTable("StreamOrders", DiscriminatorProperty = "entity_type", DiscriminatorValue = "ORDER")]
 [GenerateStreamConversion]

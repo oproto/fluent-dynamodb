@@ -726,6 +726,7 @@ For large fields that might exceed DynamoDB's 400KB item size limit, use externa
 
 ```csharp
 using Oproto.FluentDynamoDb.Attributes;
+using Oproto.FluentDynamoDb.Providers.BlobStorage;
 
 [DynamoDbTable("Documents")]
 public partial class Document

@@ -350,6 +350,8 @@ public partial class TenantResource
 
 ```csharp fixture=code-examples
 using System.Security.Claims;
+using Amazon.DynamoDBv2;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 // Your own service that returns a DynamoDB client scoped to a tenant (see Scoped Security)
 public interface IStsTokenService
@@ -1148,6 +1150,7 @@ An order that moves through a set of statuses, with a flags enum for the sales c
 using Oproto.FluentDynamoDb;
 using Oproto.FluentDynamoDb.Attributes;
 using Oproto.FluentDynamoDb.Expressions;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 
 public enum OrderStatus { Pending, Processing, Shipped, Delivered, Cancelled }
 

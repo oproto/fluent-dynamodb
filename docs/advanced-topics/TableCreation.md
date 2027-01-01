@@ -221,6 +221,10 @@ var resultWithTtl = await UsersTable.CreateTableAsync(
 A complete example for integration testing with DynamoDB Local:
 
 ```csharp fixture=table-creation
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Oproto.FluentDynamoDb.Provisioning;
+using Oproto.FluentDynamoDb.Requests.Extensions;
 using Xunit;
 
 [Collection("DynamoDB Local")]
@@ -315,6 +319,7 @@ public class UserRepositoryTests : IAsyncLifetime
 For multiple test classes sharing the same table:
 
 ```csharp fixture=table-creation
+using Amazon.DynamoDBv2;
 using Xunit;
 
 public class DynamoDbLocalFixture : IAsyncLifetime

@@ -19,6 +19,8 @@ public static class Causes
     public const string MissingType = "missing-type";
     public const string MissingName = "missing-name";
     public const string Generator = "generator";
+    /// <summary>The block compiles with the harness's usings but not with only its own usings.</summary>
+    public const string MissingUsing = "missing-using";
     public const string Other = "other";
 }
 
@@ -41,15 +43,26 @@ public sealed class SnippetResult
     public bool MissingContext { get; init; }
     public List<string> ContextIdentifiers { get; init; } = new();
     public List<SnippetDiagnostic> Diagnostics { get; init; } = new();
+    /// <summary>For a <c>missing-using</c> failure: the namespaces the block uses without importing them.</summary>
+    public List<string> MissingUsings { get; init; } = new();
     public string Head { get; init; } = "";
 
     public bool Failed => Status == "fail";
     public string Key => $"{File}|{Hash}";
 }
 
+/// <summary>One compile of a block: its errors, the tables the snippet declares, and the compilation for semantic queries.</summary>
+public sealed record CompileOutcome(List<SnippetDiagnostic> Errors, List<string> OwnTables, Compilation Compilation, SyntaxTree Snippet);
+
 public sealed class CompileOptions
 {
+    /// <summary>Compile every block with only the SDK's implicit usings, whether or not it has usings of its own.</summary>
     public bool StrictUsings { get; init; }
+    /// <summary>
+    /// A block that has at least one <c>using</c> directive presents itself as a complete sample. After it compiles with the
+    /// harness's usings it is compiled again with only the implicit usings and must still compile (cause <c>missing-using</c>).
+    /// </summary>
+    public bool CheckOwnUsings { get; init; } = true;
     public int Parallelism { get; init; } = Environment.ProcessorCount;
 }
 
@@ -67,6 +80,7 @@ public sealed class SnippetCompiler
     readonly HarnessBuilder _harnesses;
     readonly CompileOptions _options;
     readonly SyntaxTree _globalUsings;
+    readonly SyntaxTree _strictGlobalUsings;
 
     public SnippetCompiler(HarnessBuilder harnesses, CompileOptions options)
     {
@@ -74,6 +88,8 @@ public sealed class SnippetCompiler
         _options = options;
         _globalUsings = CSharpSyntaxTree.ParseText(
             Prelude.GlobalUsings(options.StrictUsings, HarnessBuilder.LibraryNamespaces), GeneratorRunner.ParseOptions, "GlobalUsings.cs");
+        _strictGlobalUsings = options.StrictUsings ? _globalUsings : CSharpSyntaxTree.ParseText(
+            Prelude.GlobalUsings(true, HarnessBuilder.LibraryNamespaces), GeneratorRunner.ParseOptions, "GlobalUsings.cs");
     }
 
     public static string NormalisedHash(string code)
@@ -144,20 +160,45 @@ public sealed class SnippetCompiler
             return Make("syntax", "fail", diags, Causes.Syntax);
         }
 
-        var errors = CompileText(b, wrapped.Text);
-        if (errors.Count == 0) return Make(wrapped.Kind, "pass");
+        var lenient = CompileText(b, wrapped.Text, _globalUsings);
+        if (lenient.Errors.Count > 0)
+        {
+            var (cause, missing, ctx) = Classify(b, lenient.Errors, declared);
+            return Make(wrapped.Kind, "fail", lenient.Errors, cause, missing, ctx);
+        }
 
-        var (cause, missing, ctx) = Classify(b, errors, declared);
-        return Make(wrapped.Kind, "fail", errors, cause, missing, ctx);
+        // A block with usings of its own shows itself as a complete sample: it must not need the harness's usings.
+        if (_options.CheckOwnUsings && !_options.StrictUsings && HasOwnUsings(wrapped.Text))
+        {
+            var strict = CompileText(b, wrapped.Text, _strictGlobalUsings);
+            if (strict.Errors.Count > 0)
+            {
+                var missingUsings = MissingUsings.Find(lenient, HarnessBuilder.LibraryNamespaces.Concat(Prelude.LenientUsings));
+                var summary = missingUsings.Count > 0
+                    ? "The block compiles only because the harness imports namespaces it does not: add " + string.Join(" ", missingUsings.Select(u => $"`using {u};`"))
+                    : "The block compiles only because the harness imports namespaces it does not (could not tell which)";
+                var first = strict.Errors[0];
+                var diags = new List<SnippetDiagnostic> { new("DOCS001", summary, first.Line, first.Column, false) };
+                diags.AddRange(strict.Errors);
+                var result = Make(wrapped.Kind, "fail", diags, Causes.MissingUsing);
+                result.MissingUsings.AddRange(missingUsings);
+                return result;
+            }
+        }
+        return Make(wrapped.Kind, "pass");
     }
+
+    /// <summary>True when the wrapped block holds a <c>using</c> directive (alias and static usings included). A <c>using</c> statement is not one.</summary>
+    static bool HasOwnUsings(string wrappedText) =>
+        CSharpSyntaxTree.ParseText(wrappedText, GeneratorRunner.ParseOptions).GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>().Any();
 
     /// <summary>Prelude variables that hold the harness table; they are rebound to the snippet's own generated table.</summary>
     static readonly string[] TableVariables = { "table", "userTable", "orderTable", "_table" };
 
-    List<SnippetDiagnostic> CompileText(Block b, string text)
+    CompileOutcome CompileText(Block b, string text, SyntaxTree globalUsings)
     {
-        var first = CompileOnce(b, text);
-        if (first.Errors.Count == 0 || first.OwnTables.Count != 1) return first.Errors;
+        var first = CompileOnce(b, text, globalUsings);
+        if (first.Errors.Count == 0 || first.OwnTables.Count != 1) return first;
 
         // The snippet declares its own entities, so the table class the generator made from them is the one the
         // snippet means by `table`. Compile again with the prelude's table variables bound to it, and keep that
@@ -165,19 +206,17 @@ public sealed class SnippetCompiler
         var rebound = text.Replace(": " + Prelude.BaseClass, ": __SnippetPrelude") + "\n"
             + "abstract class __SnippetPrelude : " + Prelude.BaseClass + " {\n"
             + string.Concat(TableVariables.Select(v => $" public static new {first.OwnTables[0]} {v} = null!;\n")) + "}\n";
-        var second = CompileOnce(b, rebound);
-        return second.Errors.Count < first.Errors.Count ? second.Errors : first.Errors;
+        var second = CompileOnce(b, rebound, globalUsings);
+        return second.Errors.Count < first.Errors.Count ? second : first;
     }
 
-    sealed record CompileOutcome(List<SnippetDiagnostic> Errors, List<string> OwnTables);
-
-    CompileOutcome CompileOnce(Block b, string text)
+    CompileOutcome CompileOnce(Block b, string text, SyntaxTree globalUsings)
     {
         var harness = _harnesses.Get(b.Fixture ?? "default");
         var snippetTree = CSharpSyntaxTree.ParseText(text, GeneratorRunner.ParseOptions, "snippet.cs");
         var references = new List<MetadataReference>(HarnessBuilder.BaseReferences) { harness.Reference };
         var compilation = CSharpCompilation.Create(
-            Prelude.SnippetAssemblyName, new[] { _globalUsings, snippetTree }, references, GeneratorRunner.CompilationOptions());
+            Prelude.SnippetAssemblyName, new[] { globalUsings, snippetTree }, references, GeneratorRunner.CompilationOptions());
         var output = GeneratorRunner.Run(compilation);
         var generated = new HashSet<SyntaxTree>(output.GeneratedTrees);
 
@@ -208,7 +247,7 @@ public sealed class SnippetCompiler
 
         var tables = new List<string>();
         if (errors.Count > 0 && text.Contains("DynamoDbTable", StringComparison.Ordinal)) CollectTables(output.Compilation.Assembly.GlobalNamespace, tables);
-        return new CompileOutcome(errors, tables);
+        return new CompileOutcome(errors, tables, output.Compilation, snippetTree);
     }
 
     static void CollectTables(INamespaceSymbol ns, List<string> tables)
